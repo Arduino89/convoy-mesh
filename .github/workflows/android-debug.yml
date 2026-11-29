@@ -7,6 +7,7 @@ on:
     paths:
       - 'ConvoyMeshApp/**'
       - 'tools/android_smoke.sh'
+      - 'tools/wifi_direct_invite_smoke/**'
       - '.github/workflows/android-debug.yml'
   push:
     # The experimental PR targets fix/v0.4-stability, so only this push event
@@ -15,6 +16,7 @@ on:
     paths:
       - 'ConvoyMeshApp/**'
       - 'tools/android_smoke.sh'
+      - 'tools/wifi_direct_invite_smoke/**'
       - '.github/workflows/android-debug.yml'
 
 permissions:
@@ -478,7 +480,31 @@ jobs:
           emulator-boot-timeout: 600
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
           disable-animations: true
-          script: bash tools/wifi_direct_invite_smoke/check.sh "$RUNNER_TEMP/convoy-invite-test.apk" && EXPECTED_OUTDOOR_VERSION=0.7.7-outdoor+29 EXPECTED_BUILD_COMMIT=${{ github.sha }} bash tools/android_smoke.sh ConvoyMeshApp/build/app/outputs/flutter-apk/app-debug.apk com.example.convoy_mesh.outdoor
+          script: EXPECTED_OUTDOOR_VERSION=0.7.7-outdoor+29 EXPECTED_BUILD_COMMIT=${{ github.sha }} bash tools/android_smoke.sh ConvoyMeshApp/build/app/outputs/flutter-apk/app-debug.apk com.example.convoy_mesh.outdoor
+
+      - name: Exercise Android MethodChannel invite on API 35
+        if: github.ref_name == 'experiment/wifi-direct-offline-lab-20261121'
+        uses: ReactiveCircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          emulator-boot-timeout: 600
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
+          disable-animations: true
+          script: bash tools/wifi_direct_invite_smoke/check.sh "$RUNNER_TEMP/convoy-invite-test.apk"
+
+      - name: Preserve Wi-Fi LAB smoke failure evidence
+        if: failure() && github.ref_name == 'experiment/wifi-direct-offline-lab-20261121'
+        uses: actions/upload-artifact@v7
+        with:
+          name: convoy-wifi-smoke-failure
+          path: |
+            emulator-artifacts/ui-*.xml
+            emulator-artifacts/final-screen.png
+            emulator-artifacts/readiness.txt
+          if-no-files-found: ignore
+          retention-days: 7
 
   android-emulator-smoke:
     if: github.ref_name != 'experiment/wifi-direct-offline-lab-20261121'

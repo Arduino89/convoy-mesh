@@ -35,7 +35,9 @@ jobs:
             jq -e --arg source "$source" --arg branch "$GITHUB_REF_NAME" \
               '.head_sha == $source and .head_branch == $branch and .conclusion == "success" and .path == ".github/workflows/android-debug.yml"'
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs" |
-            jq -e 'any(.jobs[].steps[]; .name == "Exercise Wi-Fi LAB and Outdoor on API 35" and .conclusion == "success")'
+            jq -e '[.jobs[].steps[] | select(.conclusion == "success") | .name] |
+              index("Exercise Wi-Fi LAB and Outdoor on API 35") != null and
+              index("Exercise Android MethodChannel invite on API 35") != null'
           printf 'source=%s\nci_run=%s\n' "$source" "$run" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v7
         with:
