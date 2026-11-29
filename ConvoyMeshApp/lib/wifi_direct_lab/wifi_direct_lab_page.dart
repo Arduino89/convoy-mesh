@@ -193,7 +193,7 @@ class _WifiDirectLabPageState extends State<WifiDirectLabPage>
                 icon: const Icon(Icons.arrow_back),
               )
             : null,
-        title: const Text('Convoy Wi-Fi Direct LAB • Gate 1'),
+        title: const Text('Convoy Wi-Fi Direct LAB', maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
           if (widget.shellOwnsSession && _controller.isGroupFormed)
             IconButton(
@@ -597,26 +597,36 @@ class _WifiDirectLabPageState extends State<WifiDirectLabPage>
     );
   }
 
-  Widget _buildPeerRow(WifiDirectSyntheticPeer peer) => ListTile(
-    contentPadding: EdgeInsets.zero,
-    leading: const Icon(Icons.phonelink_ring),
-    title: Text(
-      peer.declaredName == null
-          ? '${peer.peerId} (${peer.status})'
-          : '${peer.declaredName} — ${peer.peerId} (${peer.status})',
-      style: const TextStyle(fontWeight: FontWeight.w600),
-    ),
-    subtitle: Text(
-      '${peer.declaredName == null ? '' : 'Nome dichiarato, non autenticato.\n'}'
-      'Rilevato a t=${peer.firstSeenElapsedMs} ms • agg. ${peer.lastSeenElapsedMs} ms',
-      style: const TextStyle(fontSize: 12),
-    ),
-    trailing: FilledButton.tonal(
-      key: Key('wfd_connect_${peer.peerId}'),
-      onPressed: (_controller.radioOperationPending || _controller.isConnecting || _controller.isGroupFormed)
-          ? null
-          : () => _confirmAndConnectPeer(peer.peerId),
-      child: const Text('Connetti'),
+  Widget _buildPeerRow(WifiDirectSyntheticPeer peer) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 6),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            const Icon(Icons.phonelink_ring),
+            const SizedBox(width: 8),
+            Expanded(child: Text(
+              peer.declaredName == null
+                  ? '${peer.peerId} (${peer.status})'
+                  : '${peer.declaredName} — ${peer.peerId} (${peer.status})',
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            )),
+          ],
+        ),
+        Text(
+          '${peer.declaredName == null ? '' : 'Nome dichiarato, non autenticato.\n'}'
+          'Rilevato a t=${peer.firstSeenElapsedMs} ms • agg. ${peer.lastSeenElapsedMs} ms',
+          style: const TextStyle(fontSize: 12),
+        ),
+        FilledButton.tonal(
+          key: Key('wfd_connect_${peer.peerId}'),
+          onPressed: (_controller.radioOperationPending || _controller.isConnecting || _controller.isGroupFormed)
+              ? null
+              : () => _confirmAndConnectPeer(peer.peerId),
+          child: const Text('Connetti'),
+        ),
+      ],
     ),
   );
 
@@ -762,8 +772,9 @@ class _WifiDirectLabPageState extends State<WifiDirectLabPage>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            Wrap(
+              spacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Text(
                   '4. Log eventi distinguibili (${_controller.logs.length})',
