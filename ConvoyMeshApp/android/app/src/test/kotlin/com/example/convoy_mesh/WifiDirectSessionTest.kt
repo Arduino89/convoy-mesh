@@ -13,6 +13,8 @@ class WifiDirectSessionTest {
         session.beginNameDiscovery()
         assertTrue(session.receiveGroupCode("first", "07"))
         assertTrue(session.receiveGroupCode("second", "07"))
+        assertEquals(WifiDirectSession.NameMapping.LABEL_ABSENT, session.mapDeclaredName("second", null))
+        assertEquals(WifiDirectSession.NameMapping.INVALID_LABEL, session.mapDeclaredName("second", "bad\u202ename"))
         assertEquals("07", session.groupCodeForAddress("first"))
         assertEquals("07", session.groupCodeForAddress("second"))
         assertTrue(session.receiveGroupCode("first", "07\n"))

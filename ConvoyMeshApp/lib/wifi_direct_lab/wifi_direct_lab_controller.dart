@@ -1118,7 +1118,7 @@ class WifiDirectLabController extends ChangeNotifier {
         const stages = {'clear_advertisement', 'advertisement', 'remove_advertisement', 'clear_request',
           'add_request', 'query', 'txt', 'peer_mapping'};
         const outcomes = {'accepted', 'rejected', 'unavailable', 'received', 'mapped', 'retrying', 'timed_out'};
-        const mappings = {'mapped', 'unchanged', 'waiting_peer', 'invalid_label', 'other_domain'};
+        const mappings = {'mapped', 'unchanged', 'waiting_peer', 'label_absent', 'invalid_label', 'other_domain'};
         if (!stages.contains(stage) || !outcomes.contains(outcome)) break;
         _record(WifiDirectLabEventKind.dnsSdStatus, data: {
           'stage': stage,
@@ -1278,8 +1278,12 @@ class WifiDirectLabController extends ChangeNotifier {
           if (reply != null) _sendProof(reply, generation);
           finishInvite();
           _notify();
+        } on WifiDirectInviteException catch (error) {
+          if (current()) {
+            await _dropBackgroundSocket('group_invite_${error.failure.wireName}');
+          }
         } catch (_) {
-          if (current()) await _dropBackgroundSocket('group_invite_rejected');
+          if (current()) await _dropBackgroundSocket('group_invite_internal');
         } finally {
           queuedInviteLines--;
         }

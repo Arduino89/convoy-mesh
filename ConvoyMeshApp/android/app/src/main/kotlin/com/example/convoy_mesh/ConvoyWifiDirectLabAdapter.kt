@@ -73,7 +73,7 @@ class ConvoyWifiDirectLabAdapter(
     private val cleanupReplies = mutableListOf<MethodChannel.Result>()
     private var pendingConnectResult: MethodChannel.Result? = null
 
-    private var inviteKey: Pair<String, WifiDirectGroupKey>? = null
+    private val inviteKeys = WifiDirectInviteKeys()
     private var backgroundSessionId: String? = null
     private var pendingPermissionResult: MethodChannel.Result? = null
 
@@ -165,6 +165,7 @@ class ConvoyWifiDirectLabAdapter(
                         result.success(started)
                     }) { stoppedId, reason ->
                         if (backgroundSessionId == stoppedId) {
+                            inviteKeys.clear()
                             backgroundSessionId = null
                             val session = p2pSession
                             if (session?.id == stoppedId) endSession(session, reason)
@@ -174,22 +175,8 @@ class ConvoyWifiDirectLabAdapter(
                     }
                 }
                 "createInviteKey", "deriveInviteKey" -> {
-                    val id = call.argument<String>("sessionId")
-                    val attempt = call.argument<String>("attempt")
-                    check(id != null && backgroundSessionId == id && p2pSession?.id == id &&
-                        !attempt.isNullOrBlank()) { "Invito LAB inattivo" }
-                    if (call.method == "createInviteKey") {
-                        val key = WifiDirectGroupKey()
-                        inviteKey = attempt to key
-                        result.success(key.publicKey)
-                    } else {
-                        val key = inviteKey
-                        check(key != null && key.first == attempt) { "Invito LAB inattivo" }
-                        inviteKey = null
-                        val remote = call.argument<ByteArray>("remoteKey")
-                        check(remote != null) { "Chiave LAB mancante" }
-                        result.success(key.second.derive(remote))
-                    }
+                    val activeId = backgroundSessionId?.takeIf { p2pSession?.id == it }
+                    inviteKeys.reply(call, result, activeId)
                 }
                 "stopAll" -> {
                     val sessionId = call.argument<String>("sessionId")
@@ -223,7 +210,7 @@ class ConvoyWifiDirectLabAdapter(
     }
 
     private fun stopBackgroundLab() {
-        inviteKey = null
+        inviteKeys.clear()
         val id = backgroundSessionId ?: return
         backgroundSessionId = null
         WifiDirectLabService.stop(app, id)

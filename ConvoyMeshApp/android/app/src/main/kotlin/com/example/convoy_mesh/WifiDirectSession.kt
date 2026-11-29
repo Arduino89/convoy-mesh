@@ -42,6 +42,7 @@ internal class WifiDirectSession(val id: String) {
         MAPPED("mapped"),
         UNCHANGED("unchanged"),
         WAITING_PEER("waiting_peer"),
+        LABEL_ABSENT("label_absent"),
         INVALID_LABEL("invalid_label"),
     }
 
@@ -50,6 +51,7 @@ internal class WifiDirectSession(val id: String) {
 
     fun mapDeclaredName(address: String, name: String?): NameMapping {
         if (!isActive || !nameDiscoveryAllowed || address.isBlank()) return NameMapping.INVALID_LABEL
+        if (name == null) return NameMapping.LABEL_ABSENT
         val clean = cleanDeclaredName(name) ?: return NameMapping.INVALID_LABEL
         if (address !in addressToPeer) {
             if (pendingNames.size < 32 || address in pendingNames) pendingNames[address] = clean

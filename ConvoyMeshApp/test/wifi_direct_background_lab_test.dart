@@ -1,8 +1,10 @@
-import 'dart:typed_data';
+import 'dart:async';
+import 'dart:io';
 
 import 'package:convoy_mesh/wifi_direct_lab/wifi_direct_lab_controller.dart';
 import 'package:convoy_mesh/wifi_direct_lab/wifi_direct_lab_pairing.dart';
 import 'package:convoy_mesh/wifi_direct_lab/wifi_direct_lab_transport.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -19,9 +21,11 @@ class _BackgroundBridge extends FakeWifiDirectPlatformBridge
 }
 
 class _GroupBridge extends _BackgroundBridge implements WifiDirectGroupBridge {
-  _GroupBridge(this.identity);
+  _GroupBridge(this.identity, {this.keyReady});
   final int identity;
+  final Future<void>? keyReady;
   String? announcedRoom;
+  int agreements = 0;
 
   @override
   Future<void> discoverGroupPeers({
@@ -34,15 +38,25 @@ class _GroupBridge extends _BackgroundBridge implements WifiDirectGroupBridge {
   }
 
   @override
-  Future<Uint8List> createInviteKey(String sessionId, String attempt) async =>
-      Uint8List.fromList(List.filled(92, identity));
+  Future<Uint8List> createInviteKey(String sessionId, String attempt) async {
+    await keyReady;
+    return Uint8List.fromList(List.filled(92, identity));
+  }
 
   @override
   Future<Uint8List> deriveInviteKey(
     String sessionId,
     String attempt,
     Uint8List remoteKey,
-  ) async => Uint8List.fromList(List.filled(32, identity + remoteKey.first));
+  ) async {
+    agreements++;
+    const codec = StandardMethodCodec();
+    final secret = Uint8List.fromList(
+      List.filled(32, identity + remoteKey.first),
+    );
+    final reply = codec.encodeSuccessEnvelope(secret).asUnmodifiableView();
+    return codec.decodeEnvelope(reply) as Uint8List;
+  }
 }
 
 Future<void> _until(bool Function() ready, String description) async {
@@ -225,95 +239,192 @@ void main() {
     expect(client.isSocketOpen, isFalse);
     expect(owner.isBackgroundLab, isFalse);
   }, timeout: const Timeout(Duration(seconds: 38)));
+  for (final organizerOwnsGroup in [true, false]) {
+    test(
+      'group join, recovery and authenticated leave over TCP (organizer is Android owner: $organizerOwnsGroup)',
+      () async {
+        final ready = Completer<void>();
+        final hostBridge = _GroupBridge(5, keyReady: ready.future);
+        final guestBridge = _GroupBridge(7);
+        final tcpHost = TcpWifiDirectSocketTransport();
+        final tcpGuest = TcpWifiDirectSocketTransport();
+        final host = WifiDirectLabController(
+          platform: hostBridge,
+          socketTransport: tcpHost,
+        );
+        final guest = WifiDirectLabController(
+          platform: guestBridge,
+          socketTransport: tcpGuest,
+        );
+        addTearDown(() async {
+          if (!ready.isCompleted) ready.complete();
+          host.dispose();
+          guest.dispose();
+          await hostBridge.dispose();
+          await guestBridge.dispose();
+        });
+
+        expect(await host.startGroup(organizer: true, room: '07'), isTrue);
+        expect(await guest.startGroup(organizer: false, room: '07'), isTrue);
+        expect(hostBridge.announcedRoom, '07');
+        expect(guestBridge.announcedRoom, isNull);
+        guestBridge.emit({
+          'type': 'peers_updated',
+          'peers': [
+            {'peer_id': 'peer-01', 'status': 'available', 'group_hint': '07'},
+            {'peer_id': 'peer-02', 'status': 'available', 'group_hint': '08'},
+            {'peer_id': 'peer-03', 'status': 'available', 'group_hint': '07'},
+          ],
+        });
+        await _until(
+          () => guest.groupCandidates.length == 2,
+          'both matching invites stay visible',
+        );
+        expect(
+          await guest.requestConnect(peerId: 'peer-02', userConsented: true),
+          isFalse,
+        );
+        expect(guestBridge.connectCalls, 0);
+        expect(
+          await guest.requestConnect(peerId: 'peer-01', userConsented: true),
+          isTrue,
+        );
+
+        Future<void> formGroup() async {
+          final (nativeOwner, client, server) = organizerOwnsGroup
+              ? (hostBridge, guestBridge, tcpHost)
+              : (guestBridge, hostBridge, tcpGuest);
+          nativeOwner.emit({
+            'type': 'group_formed',
+            'role': 'group_owner',
+            'group_owner_host': '127.0.0.1',
+            'port': 0,
+          });
+          await _until(
+            () => server.boundPort != null,
+            'Android owner is listening',
+          );
+          client.emit({
+            'type': 'group_formed',
+            'role': 'client',
+            'group_owner_host': '127.0.0.1',
+            'port': server.boundPort,
+          });
+        }
+
+        await formGroup();
+        await _until(
+          () => tcpHost.isSocketOpen && tcpGuest.isSocketOpen,
+          'tentative TCP is open before Android returns the organizer key',
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 150));
+        expect(host.inviteVerification, isNull);
+        expect(guest.inviteVerification, isNull);
+        ready.complete();
+        await _until(
+          () =>
+              host.inviteVerification != null &&
+              guest.inviteVerification != null,
+          'both devices can compare the invite',
+        );
+        expect(host.inviteVerification, guest.inviteVerification);
+        final verification = host.inviteVerification!;
+        guest.approveGroupPeer();
+        expect(host.hasTrustedPeer, isFalse);
+        expect(await guest.sendSingleProbe(userConsented: true), isFalse);
+        host.approveGroupPeer();
+        await _until(
+          () => host.isSocketOpen && guest.isSocketOpen,
+          'both approvals unlock the protocol',
+        );
+        expect(await guest.sendSingleProbe(userConsented: true), isTrue);
+        await _until(
+          () => guest.acksConfirmedCount == 1,
+          'first authenticated probe is acknowledged',
+        );
+        expect(host.exportJsonl(), isNot(contains(verification)));
+        expect(host.exportJsonl(), isNot(contains('group_hint')));
+
+        for (final bridge in [hostBridge, guestBridge]) {
+          bridge.emit({'type': 'p2p_disconnected', 'reason': 'p2p_group_lost'});
+        }
+        await _until(
+          () => hostBridge.discoverCalls >= 2 && guestBridge.discoverCalls >= 2,
+          'both sides rescan after P2P loss',
+        );
+        guestBridge.emit({
+          'type': 'peers_updated',
+          'peers': [
+            {'peer_id': 'peer-01', 'status': 'available'},
+          ],
+        });
+        await _until(
+          () => guestBridge.connectCalls == 2,
+          'previously authorized peer is reused',
+        );
+        expect(hostBridge.connectCalls, 0);
+        await formGroup();
+        await _until(
+          () => host.isSocketOpen && guest.isSocketOpen,
+          'same peer is authenticated again',
+        );
+        expect(hostBridge.agreements, 1);
+        expect(guestBridge.agreements, 1);
+        final priorAcks = host.acksConfirmedCount;
+        expect(await host.sendSingleProbe(userConsented: true), isTrue);
+        await _until(
+          () => host.acksConfirmedCount > priorAcks,
+          'probe acknowledged in the other direction',
+        );
+
+        await host.stopAll();
+        await _until(
+          () => guest.logs.any((entry) => entry.data['source'] == 'peer_stop'),
+          'verified leave stops the other participant',
+        );
+        expect(guest.isBackgroundLab, isFalse);
+      },
+    );
+  }
+
   test(
-    'group discovery, separate visual approval and authenticated leave over TCP',
+    'a premature invite frame closes the group without exporting its contents',
     () async {
-      final hostBridge = _GroupBridge(5);
-      final guestBridge = _GroupBridge(7);
-      final tcpHost = TcpWifiDirectSocketTransport();
-      final host = WifiDirectLabController(
-        platform: hostBridge,
-        socketTransport: tcpHost,
+      final bridge = _GroupBridge(5);
+      final tcp = TcpWifiDirectSocketTransport();
+      final controller = WifiDirectLabController(
+        platform: bridge,
+        socketTransport: tcp,
       );
-      final guest = WifiDirectLabController(platform: guestBridge);
       addTearDown(() async {
-        host.dispose();
-        guest.dispose();
-        await hostBridge.dispose();
-        await guestBridge.dispose();
+        controller.dispose();
+        await bridge.dispose();
       });
-
-      expect(await host.startGroup(organizer: true, room: '07'), isTrue);
-      expect(await guest.startGroup(organizer: false, room: '07'), isTrue);
-      expect(hostBridge.announcedRoom, '07');
-      expect(guestBridge.announcedRoom, isNull);
-      guestBridge.emit({
-        'type': 'peers_updated',
-        'peers': [
-          {'peer_id': 'peer-01', 'status': 'available', 'group_hint': '07'},
-          {'peer_id': 'peer-02', 'status': 'available', 'group_hint': '08'},
-          {'peer_id': 'peer-03', 'status': 'available', 'group_hint': '07'},
-        ],
-      });
-      await _until(
-        () => guest.groupCandidates.length == 2,
-        'both matching invites stay visible',
-      );
-      expect(
-        await guest.requestConnect(peerId: 'peer-02', userConsented: true),
-        isFalse,
-      );
-      expect(guestBridge.connectCalls, 0);
-      expect(
-        await guest.requestConnect(peerId: 'peer-01', userConsented: true),
-        isTrue,
-      );
-
-      hostBridge.emit({
+      expect(await controller.startGroup(organizer: true, room: '07'), isTrue);
+      bridge.emit({
         'type': 'group_formed',
         'role': 'group_owner',
         'group_owner_host': '127.0.0.1',
         'port': 0,
       });
+      await _until(() => tcp.boundPort != null, 'Android owner is listening');
+      final unapproved = await Socket.connect('127.0.0.1', tcp.boundPort!);
+      addTearDown(unapproved.destroy);
+      unapproved.listen((_) {});
+      unapproved.write('G1R:unapproved_fixture_payload\n');
       await _until(
-        () => tcpHost.boundPort != null,
-        'organizer server is listening',
+        () => controller.logs.any(
+          (entry) => entry.data['reason'] == 'group_invite_frame_order',
+        ),
+        'out-of-order frame is explicitly rejected',
       );
-      guestBridge.emit({
-        'type': 'group_formed',
-        'role': 'client',
-        'group_owner_host': '127.0.0.1',
-        'port': tcpHost.boundPort,
-      });
-      await _until(
-        () =>
-            host.inviteVerification != null && guest.inviteVerification != null,
-        'both devices can compare the invite',
+      expect(controller.isBackgroundLab, isFalse);
+      expect(controller.hasTrustedPeer, isFalse);
+      expect(controller.probesSentCount, 0);
+      expect(
+        controller.exportJsonl(),
+        isNot(contains('unapproved_fixture_payload')),
       );
-      expect(host.inviteVerification, guest.inviteVerification);
-      final verification = host.inviteVerification!;
-      guest.approveGroupPeer();
-      expect(host.hasTrustedPeer, isFalse);
-      expect(await guest.sendSingleProbe(userConsented: true), isFalse);
-      host.approveGroupPeer();
-      await _until(
-        () => host.isSocketOpen && guest.isSocketOpen,
-        'both approvals unlock the protocol',
-      );
-      expect(await guest.sendSingleProbe(userConsented: true), isTrue);
-      await _until(
-        () => guest.acksConfirmedCount == 1,
-        'first authenticated probe is acknowledged',
-      );
-      expect(host.exportJsonl(), isNot(contains(verification)));
-      expect(host.exportJsonl(), isNot(contains('group_hint')));
-
-      await host.stopAll();
-      await _until(
-        () => guest.logs.any((entry) => entry.data['source'] == 'peer_stop'),
-        'verified leave stops the other participant',
-      );
-      expect(guest.isBackgroundLab, isFalse);
     },
   );
 
@@ -322,19 +433,30 @@ void main() {
   ) async {
     final hostBridge = _GroupBridge(5);
     final guestBridge = _GroupBridge(7);
-    final (hostSocket, guestSocket) = PairedInMemorySocketTransport.createPair();
+    final (hostSocket, guestSocket) =
+        PairedInMemorySocketTransport.createPair();
     hostSocket.deferWrites = true;
     guestSocket.deferWrites = true;
-    final host = WifiDirectLabController(platform: hostBridge, socketTransport: hostSocket);
-    final guest = WifiDirectLabController(platform: guestBridge, socketTransport: guestSocket);
+    final host = WifiDirectLabController(
+      platform: hostBridge,
+      socketTransport: hostSocket,
+    );
+    final guest = WifiDirectLabController(
+      platform: guestBridge,
+      socketTransport: guestSocket,
+    );
     try {
       expect(await host.startGroup(organizer: true, room: '07'), isTrue);
       expect(await guest.startGroup(organizer: false, room: '07'), isTrue);
       hostBridge.emit({
-        'type': 'group_formed', 'role': 'group_owner', 'group_owner_host': '127.0.0.1',
+        'type': 'group_formed',
+        'role': 'group_owner',
+        'group_owner_host': '127.0.0.1',
       });
       guestBridge.emit({
-        'type': 'group_formed', 'role': 'client', 'group_owner_host': '127.0.0.1',
+        'type': 'group_formed',
+        'role': 'client',
+        'group_owner_host': '127.0.0.1',
       });
       await tester.pump();
       expect(host.inviteVerification, isNotNull);
@@ -350,7 +472,9 @@ void main() {
       await tester.pump();
 
       Iterable<Object?> delays() => host.logs
-          .where((event) => event.data['state'] == 'background_recovery_scheduled')
+          .where(
+            (event) => event.data['state'] == 'background_recovery_scheduled',
+          )
           .map((event) => event.data['delay_seconds']);
       const initial = [2, 4, 8, 16, 30, 30];
       for (final seconds in initial) {

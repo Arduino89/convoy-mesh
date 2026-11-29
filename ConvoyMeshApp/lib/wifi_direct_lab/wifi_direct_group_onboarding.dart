@@ -4,6 +4,24 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 
+enum WifiDirectInviteFailure {
+  commitment('commitment'),
+  reveal('reveal'),
+  keyAgreement('key_agreement'),
+  approval('approval'),
+  frameOrder('frame_order');
+
+  const WifiDirectInviteFailure(this.wireName);
+  final String wireName;
+}
+
+class WifiDirectInviteException extends FormatException {
+  const WifiDirectInviteException(this.failure)
+    : super('Invito LAB non valido');
+
+  final WifiDirectInviteFailure failure;
+}
+
 /// Pairing on a tentative TCP link. The short room code is public. Both people
 /// compare a separate verifier before the existing authenticated transport starts.
 class WifiDirectGroupOnboarding {
@@ -42,11 +60,15 @@ class WifiDirectGroupOnboarding {
   String get hello => 'G1C:${_commit(_local)}';
 
   Future<String?> receive(String line) async {
-    if (line.length > 360) throw const FormatException('Invito LAB non valido');
+    if (line.length > 360) {
+      throw const WifiDirectInviteException(WifiDirectInviteFailure.frameOrder);
+    }
     if (_remoteCommit == null && line.startsWith('G1C:')) {
       final commit = line.substring(4);
       if (!_digestPattern.hasMatch(commit) || commit == _commit(_local)) {
-        throw const FormatException('Invito LAB non valido');
+        throw const WifiDirectInviteException(
+          WifiDirectInviteFailure.commitment,
+        );
       }
       _remoteCommit = commit;
       return 'G1R:$_local';
@@ -58,18 +80,33 @@ class WifiDirectGroupOnboarding {
           parts[0] != room ||
           parts[1] != _otherRole ||
           !_equal(_remoteCommit!, _commit(reveal))) {
-        throw const FormatException('Invito LAB non valido');
+        throw const WifiDirectInviteException(WifiDirectInviteFailure.reveal);
       }
-      final remoteKey = base64Url.decode(parts[2]);
-      if (remoteKey.length < 60 ||
-          remoteKey.length > 160 ||
-          base64Url.decode(parts[3]).length != 24) {
-        throw const FormatException('Invito LAB non valido');
+      final Uint8List remoteKey;
+      try {
+        remoteKey = base64Url.decode(parts[2]);
+        if (remoteKey.length < 60 ||
+            remoteKey.length > 160 ||
+            base64Url.decode(parts[3]).length != 24) {
+          throw const FormatException();
+        }
+      } on FormatException {
+        throw const WifiDirectInviteException(WifiDirectInviteFailure.reveal);
       }
-      final shared = await derive(remoteKey);
+      final Uint8List shared;
+      try {
+        // Method-channel replies are read-only. Only erase bytes owned here.
+        shared = Uint8List.fromList(await derive(remoteKey));
+      } catch (_) {
+        throw const WifiDirectInviteException(
+          WifiDirectInviteFailure.keyAgreement,
+        );
+      }
       try {
         if (shared.length != 32) {
-          throw const FormatException('Chiave LAB non valida');
+          throw const WifiDirectInviteException(
+            WifiDirectInviteFailure.keyAgreement,
+          );
         }
         final transcript = organizer ? '$_local|$reveal' : '$reveal|$_local';
         final salt = sha256
@@ -86,14 +123,14 @@ class WifiDirectGroupOnboarding {
       }
       return null;
     }
-    if (_key != null &&
-        !_remoteApproved &&
-        line.startsWith('G1A:') &&
-        _equal(line.substring(4), _tag('approval:$_otherRole'))) {
+    if (_key != null && !_remoteApproved && line.startsWith('G1A:')) {
+      if (!_equal(line.substring(4), _tag('approval:$_otherRole'))) {
+        throw const WifiDirectInviteException(WifiDirectInviteFailure.approval);
+      }
       _remoteApproved = true;
       return null;
     }
-    throw const FormatException('Invito LAB non valido');
+    throw const WifiDirectInviteException(WifiDirectInviteFailure.frameOrder);
   }
 
   String? approve() {

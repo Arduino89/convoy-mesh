@@ -1,8 +1,8 @@
 # Wi-Fi Direct offline LAB — Convoy Mesh
 
-## Candidata +28 — Creare un gruppo e unire un partecipante
+## Candidata +29 — Creare un gruppo e unire un partecipante
 
-1. Apri **Wi-Fi Direct LAB** su entrambi i telefoni con la +28. Se richiesto, concedi il permesso Wi-Fi Direct e attiva la Posizione Android per consentire la scoperta. L'organizzatore preme **Crea gruppo** e comunica a voce il codice di due cifre. Il partecipante preme **Unisciti al gruppo**, inserisce il codice e sceglie il risultato. Se più gruppi hanno lo stesso codice, la lista li mostra separatamente. Conferma gli eventuali dialoghi Android.
+1. Apri **Wi-Fi Direct LAB** su entrambi i telefoni con la +29. Se richiesto, concedi il permesso Wi-Fi Direct e attiva la Posizione Android per consentire la scoperta. L'organizzatore preme **Crea gruppo** e comunica a voce il codice di due cifre. Il partecipante preme **Unisciti al gruppo**, inserisce il codice e sceglie il risultato. Se più gruppi hanno lo stesso codice, la lista li mostra separatamente. Conferma gli eventuali dialoghi Android.
 2. Confrontate di persona la **Verifica visiva** di sei cifre sui due schermi. L'organizzatore preme **Autorizza partecipante** e l'altra persona **Conferma organizzatore** solo se i valori coincidono. Se differiscono, termina la sessione e riparti. Il primo tentativo di verifica scade dopo 45 secondi dall'apertura del socket. La sessione accetta un solo partecipante e un solo tentativo di verifica iniziale. Un nuovo tentativo richiede una nuova sessione.
 3. Una volta autorizzati, controlla lo stato del partecipante e la qualità. **Termina sessione** o lo Stop nella notifica interrompono il LAB sul telefono. Apri **Diagnostica avanzata** per eventi, esportazione JSONL, comandi tecnici e procedura manuale +27.
 
@@ -10,7 +10,9 @@ Il codice pubblico DNS-SD filtra la ricerca. Nomi dichiarati e codice di ricerca
 
 La ripresa usa prima il gruppo esistente. Dopo perdita P2P, cambia la frequenza di ricerca dopo i tentativi iniziali (2, 4, 8, 16, 30 e 30 secondi, poi 60 secondi, sempre entro la finestra della sessione di massimo 30 minuti). Solo l'iniziatore può richiedere ad Android di riconnettere il partecipante già autorizzato. Dopo riassociazione TCP la stessa identità deve superare di nuovo la prova. Cambi di alias, riavvii o consensi Android/OEM possono richiedere l'intervento dell'utente. Lo Stop nell'app prova a notificare il peer se il socket è ancora utilizzabile. In assenza di canale (o con Stop dalla notifica) il peer può restare in ricerca fino al proprio Stop o alla scadenza.
 
-### Collaudo fisico della +28
+La +29 corregge la pulizia del buffer in sola lettura restituito da Android durante la derivazione della chiave. In diagnostica, `label_absent` indica che l'annuncio Convoy non include un nome. I rifiuti dell'invito identificano la fase senza registrare i dati scambiati. La prova su Android usa il MethodChannel e JCA con sessioni sintetiche. La prova del controller usa TCP locale con entrambi i ruoli Android, un ritardo nel ritorno della chiave e una perdita del gruppo simulata.
+
+### Collaudo fisico della +29
 
 1. Verifica ingresso, rifiuto in caso di codice sbagliato, conferma reciproca e scambio sintetico con Bluetooth e Internet spenti. Se hai un telefono aggiuntivo, prova un codice di ricerca identico su due gruppi e controlla che la verifica visiva richieda comunque l'approvazione del gruppo scelto.
 2. Tieni entrambi gli schermi spenti per almeno dieci minuti. Perdi il gruppo per più di due minuti, poi riavvicina i telefoni entro la finestra del LAB. Registra ruolo Android, modello/OEM, eventuali dialoghi e tempo al primo ACK. Ripeti invertendo chi avvia e, in un passaggio separato, spegnendo temporaneamente il Wi-Fi sul Group Owner.

@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Retrieve verified +27 and stage verified +28 on the existing private Site.
+# Retrieve verified +28 and stage verified +29 on the existing private Site.
 # Only a wrapped, short-lived transport credential may use the public repo.
 set -euo pipefail
 set +x
 umask 077
 site_id=appgprj_6b0475c8e9348191bd3b3a0715880f9c
 remote=https://git.chatgpt-team.site/58a70ba3-41f5-47ae-afae-59a6e052ab91/$site_id.git
-private="${RUNNER_TEMP:?}/convoy-wifi28-private"
+private="${RUNNER_TEMP:?}/convoy-wifi29-private"
 : "${SOURCE_COMMIT:?}"
 
 git_settings() {
@@ -31,7 +31,7 @@ if [[ ${1:?operation required} == prepare ]]; then
   deadline=$((SECONDS + 600))
   while (( SECONDS < deadline )); do
     if gh api -H 'Accept: application/vnd.github.raw+json' \
-        "repos/$GITHUB_REPOSITORY/contents/.github/convoy-wifi28-delivery.json?ref=$GITHUB_REF_NAME" \
+        "repos/$GITHUB_REPOSITORY/contents/.github/convoy-wifi29-delivery.json?ref=$GITHUB_REF_NAME" \
         > "$private/transport.json" 2>/dev/null &&
       jq -e --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" --arg source "$SOURCE_COMMIT" \
         '.run == $run and .attempt == $attempt and .source_sha == $source and
@@ -49,10 +49,10 @@ if [[ ${1:?operation required} == prepare ]]; then
   git clone --quiet --depth 1 --branch main "$remote" "$private/site"
   cd "$private/site"
   jq -e --arg id "$site_id" '.project_id == $id and .static.directory == "dist"' .openai/hosting.json >/dev/null
-  jq -e --arg sha "$BASE_HASH" '.apk_sha256 == $sha and .version_code == 27 and
-    .signing_run == "46066839026" and .attempt == "3"' dist/receipt.json >/dev/null
-  cat dist/beta27-46066839026-3/part-* > "$private/Convoy-Outdoor-Beta-27.apk"
-  printf '%s  %s\n' "$BASE_HASH" "$private/Convoy-Outdoor-Beta-27.apk" | sha256sum --check -
+  jq -e --arg sha "$BASE_HASH" '.apk_sha256 == $sha and .version_code == 28 and
+    .signing_run == "46296931192" and .attempt == "1"' dist/receipt.json >/dev/null
+  cat dist/beta28-46296931192-1/part-* > "$private/Convoy-Outdoor-Beta-28.apk"
+  printf '%s  %s\n' "$BASE_HASH" "$private/Convoy-Outdoor-Beta-28.apk" | sha256sum --check -
   exit
 fi
 
@@ -64,10 +64,10 @@ expected_size=$(jq -er '.apk_bytes | numbers' "$receipt")
 printf '%s  %s\n' "$expected_hash" "$apk" | sha256sum --check -
 test "$(stat -c%s "$apk")" = "$expected_size"
 jq -e --arg source "$SOURCE_COMMIT" --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" \
-  '.source_sha == $source and .signing_run == $run and .attempt == $attempt and .version_code == 28 and .upgrade_api == 35' "$receipt" >/dev/null
+  '.source_sha == $source and .signing_run == $run and .attempt == $attempt and .version_code == 29 and .upgrade_api == 35' "$receipt" >/dev/null
 git_settings
 cd "$private/site"
-parts_dir="dist/beta28-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+parts_dir="dist/beta29-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
 mkdir -p "$parts_dir"
 split -b 8388608 -d -a 2 "$apk" "$parts_dir/part-"
 test "$(cat "$parts_dir"/part-* | sha256sum | cut -d' ' -f1)" = "$expected_hash"
@@ -87,20 +87,20 @@ import sys
 digest, size, directory = sys.argv[1:]
 page = Path("dist/index.html")
 page.write_text(re.sub(r"[a-f0-9]{64}", digest, page.read_text())
-                .replace("+27", "+28").replace("dalla +26", "dalla +27"))
+                .replace("+28", "+29").replace("dalla +27", "dalla +28"))
 page.write_text(re.sub(r"\d+,\d+ MB", f"{int(size) / 1_000_000:.1f} MB".replace(".", ","), page.read_text()))
 script = Path("dist/download.js")
-text = script.read_text().replace("Convoy-Outdoor-Beta-27.apk", "Convoy-Outdoor-Beta-28.apk")
+text = script.read_text().replace("Convoy-Outdoor-Beta-28.apk", "Convoy-Outdoor-Beta-29.apk")
 text = re.sub(r"const expectedSize = \d+;", f"const expectedSize = {size};", text)
 text = re.sub(r"const expectedDigest = '[a-f0-9]{64}';", f"const expectedDigest = '{digest}';", text)
 text = re.sub(r"fetch\('[^']*/part-'", f"fetch('{directory.removeprefix('dist/')}/part-'", text)
-assert all(value in text for value in (size, digest, directory.removeprefix("dist/"), "Beta-28.apk"))
+assert all(value in text for value in (size, digest, directory.removeprefix("dist/"), "Beta-29.apk"))
 script.write_text(text)
 PY
 cp "$receipt" dist/receipt.json
-git rm -qr dist/beta27-46066839026-3
+git rm -qr dist/beta28-46296931192-1
 git add dist/index.html dist/download.js dist/receipt.json
-git commit --quiet -m 'Prepare owner-private signed Outdoor +28 download'
+git commit --quiet -m 'Prepare owner-private signed Outdoor +29 download'
 git push --quiet origin HEAD:refs/heads/main
 unset GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0 GIT_CONFIG_KEY_1 GIT_CONFIG_VALUE_1
 printf 'Private Site source prepared at %s\n' "$(git rev-parse HEAD)"
