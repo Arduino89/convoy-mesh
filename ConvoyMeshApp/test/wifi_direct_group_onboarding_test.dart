@@ -1,5 +1,3 @@
-import 'dart:typed_data';
-
 import 'package:convoy_mesh/wifi_direct_lab/wifi_direct_group_onboarding.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
