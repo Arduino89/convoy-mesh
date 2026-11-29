@@ -73,6 +73,7 @@ class ConvoyWifiDirectLabAdapter(
     private val cleanupReplies = mutableListOf<MethodChannel.Result>()
     private var pendingConnectResult: MethodChannel.Result? = null
 
+    private var inviteKey: Pair<String, WifiDirectGroupKey>? = null
     private var backgroundSessionId: String? = null
     private var pendingPermissionResult: MethodChannel.Result? = null
 
@@ -172,6 +173,24 @@ class ConvoyWifiDirectLabAdapter(
                         }
                     }
                 }
+                "createInviteKey", "deriveInviteKey" -> {
+                    val id = call.argument<String>("sessionId")
+                    val attempt = call.argument<String>("attempt")
+                    check(id != null && backgroundSessionId == id && p2pSession?.id == id &&
+                        !attempt.isNullOrBlank()) { "Invito LAB inattivo" }
+                    if (call.method == "createInviteKey") {
+                        val key = WifiDirectGroupKey()
+                        inviteKey = attempt to key
+                        result.success(key.publicKey)
+                    } else {
+                        val key = inviteKey
+                        check(key != null && key.first == attempt) { "Invito LAB inattivo" }
+                        inviteKey = null
+                        val remote = call.argument<ByteArray>("remoteKey")
+                        check(remote != null) { "Chiave LAB mancante" }
+                        result.success(key.second.derive(remote))
+                    }
+                }
                 "stopAll" -> {
                     val sessionId = call.argument<String>("sessionId")
                     if (sessionId != null && backgroundSessionId == sessionId) stopBackgroundLab()
@@ -204,6 +223,7 @@ class ConvoyWifiDirectLabAdapter(
     }
 
     private fun stopBackgroundLab() {
+        inviteKey = null
         val id = backgroundSessionId ?: return
         backgroundSessionId = null
         WifiDirectLabService.stop(app, id)
@@ -318,6 +338,7 @@ class ConvoyWifiDirectLabAdapter(
             }
 
         pendingDiscoverResult = result
+        session.hostCode = WifiDirectSession.cleanGroupCode(call.argument<String>("hostCode"))
         session.beginNameDiscovery()
         val revision = session.nameDiscoveryRevision
         val current = { session.isActive && session.nameDiscoveryAllowed &&
@@ -490,6 +511,7 @@ class ConvoyWifiDirectLabAdapter(
                         "peer_id" to syntheticId,
                         "status" to deviceStatusToText(device.status),
                         "declared_name" to name,
+                        "group_hint" to session.groupCodeForAddress(rawAddress),
                     )
                 }
                 emitEvent(
@@ -673,23 +695,28 @@ class ConvoyWifiDirectLabAdapter(
         name: String?,
         complete: (Boolean) -> Unit,
     ) {
-        if ((name == null && advertisedService == null) || (name != null && session.requestedName == name)) {
+        val room = session.hostCode
+        if ((name == null && room == null && advertisedService == null) ||
+            (advertisedService != null && session.requestedName == name && session.advertisedCode == room)
+        ) {
             complete(true)
             return
         }
         val current = { session.isActive }
         fun add() {
-            if (name == null || !current()) {
+            if ((name == null && room == null) || !current()) {
                 complete(current())
                 return
             }
-            val info = WifiP2pDnsSdServiceInfo.newInstance(
-                CONVOY_NAME_INSTANCE, CONVOY_NAME_SERVICE, mapOf(CONVOY_NAME_FIELD to name),
-            )
+            val fields = mutableMapOf<String, String>()
+            if (name != null) fields[CONVOY_NAME_FIELD] = name
+            if (room != null) fields["room"] = room
+            val info = WifiP2pDnsSdServiceInfo.newInstance(CONVOY_NAME_INSTANCE, CONVOY_NAME_SERVICE, fields)
             runDnsAction(session, "advertisement", current, { manager.addLocalService(channel, info, it) }) { outcome ->
                 if (outcome == "accepted") {
                     advertisedService = info
                     session.requestedName = name
+                    session.advertisedCode = room
                 }
                 if (outcome == "timed_out") {
                     complete(false)
@@ -707,6 +734,7 @@ class ConvoyWifiDirectLabAdapter(
         runDnsAction(session, "remove_advertisement", current, { manager.removeLocalService(channel, previous, it) }) { outcome ->
             if (outcome == "accepted") {
                 session.requestedName = null
+                session.advertisedCode = null
                 advertisedService = null
                 add()
             } else {
@@ -747,12 +775,11 @@ class ConvoyWifiDirectLabAdapter(
             manager.setDnsSdResponseListeners(channel, { _, _, _ -> }) { domain, txt, peer ->
                 if (!current()) return@setDnsSdResponseListeners
                 val matches = domain.trimEnd('.').equals(CONVOY_NAME_DOMAIN, ignoreCase = true)
-                val mapping = if (matches) {
-                    val address = peer.deviceAddress?.trim()?.lowercase(Locale.ROOT).orEmpty()
-                    session.mapDeclaredName(address, txt[CONVOY_NAME_FIELD])
-                } else null
+                val address = peer.deviceAddress?.trim()?.lowercase(Locale.ROOT).orEmpty()
+                val groupChanged = matches && session.receiveGroupCode(address, txt["room"])
+                val mapping = if (matches) session.mapDeclaredName(address, txt[CONVOY_NAME_FIELD]) else null
                 session.countTxt(matches, mapping)?.let { emitDnsSdStatus(session, "txt", "received", it) }
-                if (mapping == WifiDirectSession.NameMapping.MAPPED ||
+                if (groupChanged || mapping == WifiDirectSession.NameMapping.MAPPED ||
                     mapping == WifiDirectSession.NameMapping.WAITING_PEER
                 ) requestCurrentPeers(session)
             }

@@ -30,9 +30,15 @@ abstract interface class WifiDirectBackgroundBridge {
   Future<bool> startBackgroundLab(String sessionId);
 }
 
+abstract interface class WifiDirectGroupBridge {
+  Future<void> discoverGroupPeers({required String sessionId, String? declaredName, String? hostCode});
+  Future<Uint8List> createInviteKey(String sessionId, String attempt);
+  Future<Uint8List> deriveInviteKey(String sessionId, String attempt, Uint8List remoteKey);
+}
+
 /// Production [MethodChannel] + [EventChannel] bridge to
 /// `ConvoyWifiDirectLabAdapter.kt`.
-class MethodChannelWifiDirectPlatformBridge implements WifiDirectPlatformBridge, WifiDirectBackgroundBridge {
+class MethodChannelWifiDirectPlatformBridge implements WifiDirectPlatformBridge, WifiDirectBackgroundBridge, WifiDirectGroupBridge {
   MethodChannelWifiDirectPlatformBridge({
     MethodChannel? methodChannel,
     EventChannel? eventChannel,
@@ -96,6 +102,22 @@ class MethodChannelWifiDirectPlatformBridge implements WifiDirectPlatformBridge,
       <String, Object?>{'sessionId': sessionId, 'declaredName': declaredName},
     );
   }
+
+  @override
+  Future<void> discoverGroupPeers({required String sessionId, String? declaredName, String? hostCode}) async {
+    await _method.invokeMapMethod<String, Object?>('discoverPeers',
+        {'sessionId': sessionId, 'declaredName': declaredName, 'hostCode': hostCode});
+  }
+
+  @override
+  Future<Uint8List> createInviteKey(String sessionId, String attempt) async =>
+      (await _method.invokeMethod<Uint8List>('createInviteKey',
+          {'sessionId': sessionId, 'attempt': attempt}))!;
+
+  @override
+  Future<Uint8List> deriveInviteKey(String sessionId, String attempt, Uint8List remoteKey) async =>
+      (await _method.invokeMethod<Uint8List>('deriveInviteKey',
+          {'sessionId': sessionId, 'attempt': attempt, 'remoteKey': remoteKey}))!;
 
   @override
   Future<void> advertiseConvoyName({required String sessionId, required String? declaredName}) async {

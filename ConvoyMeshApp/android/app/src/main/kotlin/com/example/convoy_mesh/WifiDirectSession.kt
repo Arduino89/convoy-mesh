@@ -8,6 +8,7 @@ internal class WifiDirectSession(val id: String) {
     private val addressToPeer = linkedMapOf<String, String>()
     private val peerToAddress = linkedMapOf<String, String>()
     private val declaredNames = mutableMapOf<String, String>()
+    private val groupCodes = linkedMapOf<String, String>()
     private val pendingNames = linkedMapOf<String, String>()
     private var txtReceived = 0
     private var domainMatched = 0
@@ -20,6 +21,8 @@ internal class WifiDirectSession(val id: String) {
     var nameDiscoveryRevision = 0
         private set
     var requestedName: String? = null
+    var hostCode: String? = null
+    var advertisedCode: String? = null
 
     fun beginNameDiscovery(clearNames: Boolean = true) {
         nameDiscoveryRevision++
@@ -29,7 +32,10 @@ internal class WifiDirectSession(val id: String) {
         domainMatched = 0
         mapped = 0
         pendingNames.clear()
-        if (clearNames) declaredNames.clear()
+        if (clearNames) {
+            declaredNames.clear()
+            groupCodes.clear()
+        }
     }
 
     enum class NameMapping(val wireName: String) {
@@ -68,7 +74,19 @@ internal class WifiDirectSession(val id: String) {
 
     fun declaredNameForAddress(address: String): String? = declaredNames[address]
 
+    fun groupCodeForAddress(address: String): String? = groupCodes[address]
+
+    fun receiveGroupCode(address: String, rawCode: String?): Boolean {
+        if (!isActive || !nameDiscoveryAllowed || address.isBlank()) return false
+        val code = cleanGroupCode(rawCode) ?: return groupCodes.remove(address) != null
+        if (address !in groupCodes && groupCodes.size >= 32) return false
+        return groupCodes.put(address, code) != code
+    }
+
     companion object {
+        fun cleanGroupCode(code: String?): String? =
+            code?.takeIf { it.length == 2 && it.all { digit -> digit in '0'..'9' } }
+
         fun cleanDeclaredName(value: String?): String? {
             // Keep the Convoy limit of ten code points, with a narrower radio
             // alphabet that excludes control characters and address syntax.
@@ -107,6 +125,9 @@ internal class WifiDirectSession(val id: String) {
         wasGroupFormed = false
         declaredNames.clear()
         requestedName = null
+        groupCodes.clear()
+        hostCode = null
+        advertisedCode = null
         nameDiscoveryAllowed = false
         addressToPeer.clear()
         peerToAddress.clear()

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'wifi_direct_group_onboarding.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import 'wifi_direct_lab_controller.dart';
@@ -215,24 +216,190 @@ class _WifiDirectLabPageState extends State<WifiDirectLabPage>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _buildIsolationBanner(scheme),
+            _buildGroupCard(scheme),
             const SizedBox(height: 10),
-            if (_controller.lastError != null) ...[
-              _buildErrorBanner(_controller.lastError!, scheme),
-              const SizedBox(height: 10),
-            ],
-            _buildEnvironmentCard(env, scheme),
-            const SizedBox(height: 10),
-            _buildBackgroundLabCard(),
-            const SizedBox(height: 10),
-            _buildDiscoveryAndPeersCard(env, scheme),
-            const SizedBox(height: 10),
-            _buildSocketAndProbesCard(scheme),
-            const SizedBox(height: 10),
-            _buildEventLogCard(scheme),
+            if (!env.locationServiceEnabled)
+              OutlinedButton.icon(
+                onPressed: _controller.openLocationSettings,
+                icon: const Icon(Icons.location_searching),
+                label: const Text('Impostazioni Posizione'),
+              ),
+            if (env.wifiDirectFeatureSupported && !env.requiredRuntimePermissionGranted)
+              OutlinedButton.icon(
+                onPressed: _controller.requestPermission,
+                icon: const Icon(Icons.verified_user_outlined),
+                label: const Text('Consenti Wi-Fi Direct'),
+              ),
+            Card(
+              child: ExpansionTile(
+                key: const Key('wfd_advanced_diagnostics'),
+                title: const Text('Diagnostica avanzata'),
+                maintainState: true,
+                children: [
+                  _buildIsolationBanner(scheme),
+                  if (_controller.lastError != null)
+                    _buildErrorBanner(_controller.lastError!, scheme),
+                  _buildEnvironmentCard(env, scheme),
+                  _buildBackgroundLabCard(),
+                  _buildDiscoveryAndPeersCard(env, scheme),
+                  _buildSocketAndProbesCard(scheme),
+                  _buildEventLogCard(scheme),
+                ],
+              ),
+            ),
           ],
         ),
       ),
+      ),
+    );
+  }
+
+  Future<void> _openGroup({required bool organizer}) async {
+    if (!_controller.canStartGroup) return;
+    var room = WifiDirectGroupOnboarding.roomCode();
+    if (!organizer) {
+      final entered = await showDialog<String>(
+        context: context,
+        builder: (dialogContext) {
+          String value = '';
+          return AlertDialog(
+            title: const Text('Unisciti al gruppo'),
+            content: TextField(
+              autofocus: true,
+              keyboardType: TextInputType.number,
+              maxLength: 2,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: const InputDecoration(labelText: 'Codice gruppo (2 cifre)'),
+              onChanged: (text) => value = text,
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.of(dialogContext).pop(),
+                  child: const Text('Annulla')),
+              FilledButton(onPressed: () => Navigator.of(dialogContext).pop(value),
+                  child: const Text('Cerca')),
+            ],
+          );
+        },
+      );
+      if (!mounted || entered == null) return;
+      if (!WifiDirectGroupOnboarding.validRoom(entered)) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Il codice del gruppo deve avere due cifre.')));
+        return;
+      }
+      room = entered;
+    }
+    if (_controller.environment.sdkInt >= 33 &&
+        !(await Permission.notification.request()).isGranted) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Concedi Notifiche per fermare il gruppo anche a schermo spento.'),
+        ));
+      }
+      return;
+    }
+    if (mounted) await _controller.startGroup(organizer: organizer, room: room);
+  }
+
+  Widget _buildGroupCard(ColorScheme scheme) {
+    final room = _controller.inviteRoom;
+    final verification = _controller.inviteVerification;
+    final quality = _controller.quality;
+    final matches = _controller.groupCandidates;
+    final active = room != null || _controller.isGroupFormed || _controller.isBackgroundLab;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(room == null ? 'Gruppo Wi-Fi Direct' : 'Gruppo $room',
+                style: Theme.of(context).textTheme.titleLarge),
+            if (!active) ...[
+              const Text('LAB per due telefoni, anche a schermo spento.'),
+              if (_controller.lastError != null)
+                const Text('Operazione interrotta. I dettagli sono nella diagnostica.'),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  FilledButton.icon(
+                    key: const Key('wfd_create_group'),
+                    onPressed: _controller.canStartGroup ? () => _openGroup(organizer: true) : null,
+                    icon: const Icon(Icons.group_add_outlined),
+                    label: const Text('Crea gruppo'),
+                  ),
+                  OutlinedButton(
+                    key: const Key('wfd_join_group'),
+                    onPressed: _controller.canStartGroup ? () => _openGroup(organizer: false) : null,
+                    child: const Text('Unisciti al gruppo'),
+                  ),
+                ],
+              ),
+            ] else ...[
+              const SizedBox(height: 8),
+              Text(_controller.backgroundStatus),
+              if (room != null && _controller.isOrganizer && !_controller.hasTrustedPeer)
+                const Text('Comunica il codice del gruppo a chi vuoi invitare.'),
+              if (room != null && !_controller.isOrganizer && !_controller.hasTrustedPeer &&
+                    !_controller.isGroupFormed && !_controller.isConnecting) ...[
+                if (matches.isEmpty)
+                  const Text('Nessun gruppo con questo codice rilevato.'),
+                if (matches.length > 1)
+                  const Text('Più gruppi hanno questo codice. Scegli quello giusto e confronta la verifica prima di autorizzare.'),
+                for (final peer in matches)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: OutlinedButton(
+                      key: Key('wfd_group_candidate_${peer.peerId}'),
+                      onPressed: _controller.radioOperationPending
+                          ? null
+                          : () => _controller.requestConnect(peerId: peer.peerId, userConsented: true),
+                      child: Text(peer.declaredName == null
+                          ? 'Richiedi ingresso · ${peer.peerId}'
+                          : 'Richiedi ingresso · ${peer.declaredName} (${peer.peerId})'),
+                    ),
+                  ),
+              ],
+              if (room != null && !_controller.hasTrustedPeer &&
+                  !_controller.isGroupFormed && !_controller.isConnecting &&
+                  (!_controller.isOrganizer || _controller.lastError != null))
+                TextButton(
+                  onPressed: _controller.radioOperationPending ? null : _controller.requestDiscovery,
+                  child: const Text('Cerca di nuovo'),
+                ),
+              if (verification != null) ...[
+                Text('Verifica visiva $verification',
+                  key: const Key('wfd_group_verification'),
+                  style: Theme.of(context).textTheme.titleMedium),
+                const Text('Confronta questo valore su entrambi i telefoni. Conferma solo se è uguale e riconosci la persona.'),
+                FilledButton.tonal(
+                  key: const Key('wfd_approve_group'),
+                  onPressed: _controller.inviteLocallyApproved ? null : _controller.approveGroupPeer,
+                  child: Text(_controller.inviteLocallyApproved
+                      ? 'Attendo l’altra conferma'
+                      : _controller.isOrganizer ? 'Autorizza partecipante' : 'Conferma organizzatore'),
+                ),
+              ],
+              if (_controller.hasTrustedPeer)
+                Text(_controller.isSocketOpen ? 'Partecipante autorizzato · connesso'
+                    : 'Partecipante autorizzato · ${_controller.backgroundStatus}'),
+              Text('Qualità · ${quality.label}'),
+              if (quality.ackPercentage != null)
+                LinearProgressIndicator(value: quality.ackPercentage! / 100),
+              if (_controller.lastError != null)
+                Text('Connessione da verificare. Vedi diagnostica.',
+                     style: TextStyle(color: scheme.error)),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: () => _controller.stopAll(reason: 'manual_stop'),
+                icon: const Icon(Icons.stop),
+                label: const Text('Termina sessione'),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }

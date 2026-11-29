@@ -217,6 +217,7 @@ class WifiDirectSyntheticPeer {
     required this.firstSeenElapsedMs,
     required this.lastSeenElapsedMs,
     this.declaredName,
+    this.groupHint,
   });
 
   final String peerId;
@@ -224,6 +225,7 @@ class WifiDirectSyntheticPeer {
   final int firstSeenElapsedMs;
   final int lastSeenElapsedMs;
   final String? declaredName;
+  final String? groupHint;
 
   static String? cleanDeclaredName(String? value) {
     if (value == null || value.length > 64) return null;

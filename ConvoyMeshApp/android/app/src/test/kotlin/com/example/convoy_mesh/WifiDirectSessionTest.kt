@@ -8,6 +8,25 @@ import org.junit.Test
 
 class WifiDirectSessionTest {
     @Test
+    fun shortGroupHintsKeepCollisionsSeparateAndExpireWithDiscovery() {
+        val session = WifiDirectSession("room")
+        session.beginNameDiscovery()
+        assertTrue(session.receiveGroupCode("first", "07"))
+        assertTrue(session.receiveGroupCode("second", "07"))
+        assertEquals("07", session.groupCodeForAddress("first"))
+        assertEquals("07", session.groupCodeForAddress("second"))
+        assertTrue(session.receiveGroupCode("first", "07\n"))
+        assertNull(session.groupCodeForAddress("first"))
+        assertEquals("07", session.groupCodeForAddress("second"))
+        for (index in 0..30) assertTrue(session.receiveGroupCode("peer$index", "00"))
+        assertFalse(session.receiveGroupCode("overflow", "00"))
+        session.beginNameDiscovery()
+        assertNull(session.groupCodeForAddress("second"))
+        session.invalidate()
+        assertFalse(session.receiveGroupCode("late", "07"))
+    }
+
+    @Test
     fun invalidatedSessionDropsQueuedEventsAndCannotRecreateAliases() {
         val old = WifiDirectSession("old")
         val queue = mutableListOf<Runnable>()

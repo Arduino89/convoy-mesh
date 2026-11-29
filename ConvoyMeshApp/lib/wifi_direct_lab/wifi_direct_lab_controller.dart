@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'wifi_direct_lab_models.dart';
+import 'wifi_direct_group_onboarding.dart';
 import 'wifi_direct_lab_pairing.dart';
 import 'wifi_direct_lab_transport.dart';
 
@@ -93,6 +94,10 @@ class WifiDirectLabController extends ChangeNotifier {
   Future<void>? _radioCleanup;
 
   String? _backgroundCode;
+  String? _inviteRoom;
+  bool _organizer = false;
+  WifiDirectGroupOnboarding? _invite;
+  void Function()? _startApprovedTransport;
   bool _startingBackground = false;
   String? _trustedNode;
   String? _trustedPeerAlias;
@@ -117,15 +122,45 @@ class WifiDirectLabController extends ChangeNotifier {
   static const _recoveryDelays = [2, 4, 8, 16, 30, 30];
   static const _ackTimeoutMs = 4000;
 
-  bool get isBackgroundLab => _backgroundCode != null;
+  bool get isBackgroundLab => _backgroundCode != null || _inviteRoom != null;
+  bool get canStartGroup => _platform is WifiDirectGroupBridge && canStartBackgroundLab;
+  String? get inviteRoom => _inviteRoom;
+  bool get isOrganizer => _organizer;
+  String? get inviteVerification => _invite?.verification;
+  bool get inviteLocallyApproved => _invite?.locallyApproved ?? false;
+  bool get hasTrustedPeer => _trustedNode != null;
+  List<WifiDirectSyntheticPeer> get groupCandidates => [
+    if (!_organizer && _inviteRoom != null)
+      for (final peer in peers)
+        if (peer.groupHint == _inviteRoom && peer.status == 'available') peer,
+  ];
+
+  Future<bool> startGroup({required bool organizer, required String room}) async {
+    if (!canStartGroup || !WifiDirectGroupOnboarding.validRoom(room)) return false;
+    final started = await _startBackground(room: room, organizer: organizer);
+    if (started) await requestDiscovery();
+    return started;
+  }
+
+  void approveGroupPeer() {
+    final frame = _invite?.approve();
+    if (frame == null) return;
+    _sendProof(frame, _socketGeneration);
+    _startApprovedTransport?.call();
+    _notify();
+  }
   bool get canStartBackgroundLab =>
       _platform is WifiDirectBackgroundBridge && _radioSessionId == null && !radioOperationPending;
   String get backgroundStatus {
     if (!isBackgroundLab) return 'Solo in primo piano';
     if (isSocketOpen) return 'Peer autorizzato, attivo anche a schermo spento';
     if (_trustedNode == null) return 'In attesa di autorizzare il peer';
-    return _recoveryStep >= _recoveryDelays.length && _recovery == null && !_isConnecting
-        ? 'Tentativi automatici esauriti'
+    if (_inviteRoom == null && _recoveryStep >= _recoveryDelays.length &&
+        _recovery == null && !_isConnecting) {
+      return 'Tentativi automatici esauriti';
+    }
+    return _recoveryStep > _recoveryDelays.length
+        ? 'Fuori portata · ricerca periodica'
         : 'Collegamento interrotto, ripresa in corso';
   }
 
@@ -150,14 +185,19 @@ class WifiDirectLabController extends ChangeNotifier {
   }
 
   Future<bool> startBackgroundLab(String enteredCode) async {
-    final bridge = _platform;
     final code = enteredCode.trim().toLowerCase();
-    if (bridge is! WifiDirectBackgroundBridge || !canStartBackgroundLab) return false;
+    if (!canStartBackgroundLab) return false;
     if (!WifiDirectLabPairing.isCode(code)) {
       _recordError(stage: 'background_lab', code: 'LAB_CODE_REQUIRED',
           message: 'Inserisci il codice LAB generato di 32 caratteri.');
       return false;
     }
+    return _startBackground(code: code);
+  }
+
+  Future<bool> _startBackground({String? code, String? room, bool organizer = false}) async {
+    final bridge = _platform;
+    if (bridge is! WifiDirectBackgroundBridge || !canStartBackgroundLab) return false;
     _startingBackground = true;
     final id = _newRadioSession();
     _radioSessionId = id;
@@ -175,6 +215,8 @@ class WifiDirectLabController extends ChangeNotifier {
       if (!_isRadioSessionCurrent(id)) return false;
       if (!started) throw StateError('Servizio LAB non disponibile');
       _backgroundCode = code;
+      _inviteRoom = room;
+      _organizer = organizer;
       _localNodeId = WifiDirectSyntheticFrame.generateSyntheticNodeId(_random);
       _backgroundStarted = _elapsedMs();
       _sentProbes.clear();
@@ -471,7 +513,15 @@ class WifiDirectLabController extends ChangeNotifier {
     if (!_isRadioEpochCurrent(epoch)) return false;
     final sessionId = _radioSessionId ??= _newRadioSession();
     try {
-      await _platform.discoverPeers(sessionId: sessionId, declaredName: _advertisedName);
+      final bridge = _platform;
+      if (_inviteRoom != null && bridge is WifiDirectGroupBridge) {
+        await (bridge as WifiDirectGroupBridge).discoverGroupPeers(
+          sessionId: sessionId, declaredName: _advertisedName,
+          hostCode: _organizer && _trustedNode == null ? _inviteRoom : null,
+        );
+      } else {
+        await bridge.discoverPeers(sessionId: sessionId, declaredName: _advertisedName);
+      }
       if (!_isRadioSessionCurrent(sessionId)) return false;
       _isDiscovering = true;
       _lastError = null;
@@ -507,6 +557,7 @@ class WifiDirectLabController extends ChangeNotifier {
   Future<bool> requestConnect({
     required String peerId,
     required bool userConsented,
+    bool automatic = false,
   }) async {
     if (_disposed || radioOperationPending) return false;
     if (!userConsented) {
@@ -535,6 +586,10 @@ class WifiDirectLabController extends ChangeNotifier {
       return false;
     }
 
+    if (_inviteRoom != null && _trustedNode == null &&
+        !groupCandidates.any((peer) => peer.peerId == peerId)) {
+      return false;
+    }
     if (isBackgroundLab && _trustedNode != null && peerId != _trustedPeerAlias) {
       return false;
     }
@@ -570,6 +625,7 @@ class WifiDirectLabController extends ChangeNotifier {
       data: <String, Object?>{
         'peer_id': peerId,
         'user_consented': true,
+        'automatic': automatic,
       },
     );
 
@@ -842,6 +898,11 @@ class WifiDirectLabController extends ChangeNotifier {
   /// Step 5: Stop discovery, close TCP sockets, tear down Wi-Fi Direct group,
   /// and unregister native receivers.
   Future<void> stopAll({String reason = 'manual_stop'}) async {
+    final proof = _pairing;
+    final leave = reason == 'manual_stop' && _inviteRoom != null &&
+            isSocketOpen && proof?.verified == true
+        ? proof!.seal('LAB28_LEAVE')
+        : null;
     final sessionId = _invalidateRadioSession();
     _stopsInProgress++;
     _batchEpoch++;
@@ -857,7 +918,7 @@ class WifiDirectLabController extends ChangeNotifier {
     _groupRole = WifiDirectGroupRole.none;
     _selectedPeerId = null;
     _peers.clear();
-    final cleanup = _releaseRadio(sessionId, reason);
+    final cleanup = _releaseRadio(sessionId, reason, leave: leave);
     _notify();
 
     try {
@@ -872,7 +933,7 @@ class WifiDirectLabController extends ChangeNotifier {
         layer: WifiDirectEvidenceLayer.transport,
         data: <String, Object?>{
           'reason': reason,
-          'source': 'local_stop',
+          'source': reason == 'peer_ended_group' ? 'peer_stop' : 'local_stop',
           ...stateBeforeStop,
           'probes_sent': probesSentCount,
           'acks_confirmed': acksConfirmedCount,
@@ -922,6 +983,10 @@ class WifiDirectLabController extends ChangeNotifier {
     final sessionId = _radioSessionId;
     _radioSessionId = null;
     _backgroundCode = null;
+    _inviteRoom = null;
+    _invite = null;
+    _startApprovedTransport = null;
+    _organizer = false;
     _startingBackground = false;
     _trustedNode = null;
     _trustedPeerAlias = null;
@@ -983,6 +1048,9 @@ class WifiDirectLabController extends ChangeNotifier {
                 status: status,
                 firstSeenElapsedMs: existing?.firstSeenElapsedMs ?? now,
                 lastSeenElapsedMs: now,
+                groupHint: item['group_hint'] is String && WifiDirectGroupOnboarding.validRoom(item['group_hint'] as String)
+                    ? item['group_hint'] as String
+                    : null,
                 declaredName: WifiDirectSyntheticPeer.cleanDeclaredName(
                   item['declared_name'] is String ? item['declared_name'] as String : null,
                 ),
@@ -1081,13 +1149,9 @@ class WifiDirectLabController extends ChangeNotifier {
     final generation = ++_socketGeneration;
     bool current() => _isRadioSessionCurrent(sessionId) && _isGroupFormed &&
         generation == _socketGeneration;
-    void opened(int activePort) {
-      if (!current()) return;
-      _activePort = activePort;
-      final code = _backgroundCode;
-      if (code == null) {
-        _markSocketOpen(role);
-      } else {
+    Future<void> pendingInvite = Future<void>.value();
+    int queuedInviteLines = 0;
+    void startTransport(String code) {
         final proof = WifiDirectLabPairing(code,
             owner: role == WifiDirectGroupRole.groupOwner, localNode: _localNodeId,
             initiated: _selectedPeerId != null);
@@ -1099,9 +1163,52 @@ class WifiDirectLabController extends ChangeNotifier {
           }
         });
         _sendProof(proof.hello, generation);
+    }
+    void finishInvite() {
+      if (!current()) return;
+      final secret = _invite?.approvedSecret;
+      if (secret == null || _backgroundCode != null) return;
+      _invite = null;
+      _startApprovedTransport = null;
+      _backgroundCode = secret;
+      startTransport(secret);
+    }
+    void opened(int activePort) {
+      if (!current()) return;
+      _activePort = activePort;
+      final room = _inviteRoom;
+      final code = _backgroundCode;
+      if (code != null) {
+        startTransport(code);
+      } else if (room != null) {
+        final bridge = _platform as WifiDirectGroupBridge;
+        final attempt = generation.toString();
+        _startApprovedTransport = finishInvite;
+        _proofDeadline?.cancel();
+        _proofDeadline = Timer(const Duration(seconds: 45), () {
+          if (current() && _backgroundCode == null) {
+            unawaited(_dropBackgroundSocket('group_invite_deadline'));
+          }
+        });
+        pendingInvite = () async {
+          try {
+            final publicKey = await bridge.createInviteKey(sessionId, attempt);
+            if (!current()) return;
+            final invite = WifiDirectGroupOnboarding(
+              organizer: _organizer, room: room, publicKey: publicKey,
+              derive: (remote) => bridge.deriveInviteKey(sessionId, attempt, remote),
+            );
+            _invite = invite;
+            _sendProof(invite.hello, generation);
+          } catch (_) {
+            if (current()) await _dropBackgroundSocket('group_invite_key_failed');
+          }
+        }();
+      } else {
+        _markSocketOpen(role);
       }
     }
-    void receive(String line) {
+    void receiveProtected(String line) {
       if (!current()) return;
       final proof = _pairing;
       if (!isBackgroundLab) {
@@ -1138,10 +1245,45 @@ class WifiDirectLabController extends ChangeNotifier {
               targetTotalProbes: 0, maxRetransmissions: 3));
           }
         }
-        if (message.payload != null) _handleIncomingJsonLine(message.payload!);
+        if (message.payload == 'LAB28_LEAVE' && _inviteRoom != null) {
+          unawaited(stopAll(reason: 'peer_ended_group'));
+        } else if (message.payload != null) {
+          _handleIncomingJsonLine(message.payload!);
+        }
       } on FormatException {
         unawaited(_dropBackgroundSocket('peer_proof_rejected'));
       }
+    }
+    void receive(String line) {
+      if (!current()) return;
+      if (_inviteRoom == null || (_backgroundCode != null && queuedInviteLines == 0)) {
+        receiveProtected(line);
+        return;
+      }
+      if (queuedInviteLines >= 8) {
+        unawaited(_dropBackgroundSocket('group_invite_too_many_frames'));
+        return;
+      }
+      queuedInviteLines++;
+      pendingInvite = pendingInvite.then((_) async {
+        try {
+          if (!current()) return;
+          if (_backgroundCode != null) {
+            receiveProtected(line);
+            return;
+          }
+          final invite = _invite!;
+          final reply = await invite.receive(line);
+          if (!current()) return;
+          if (reply != null) _sendProof(reply, generation);
+          finishInvite();
+          _notify();
+        } catch (_) {
+          if (current()) await _dropBackgroundSocket('group_invite_rejected');
+        } finally {
+          queuedInviteLines--;
+        }
+      });
     }
     void disconnected(String reason) {
       if (!current()) return;
@@ -1212,6 +1354,12 @@ class WifiDirectLabController extends ChangeNotifier {
   Future<void> _dropBackgroundSocket(String reason) async {
     final id = _radioSessionId;
     if (id == null || !isBackgroundLab || !_groupSocketArmed) return;
+    if (_inviteRoom != null && _trustedNode == null) {
+      await stopAll(reason: reason);
+      _recordError(stage: 'group_invite', code: 'INVITE_CLOSED',
+          message: 'Ingresso interrotto. Controlla il gruppo e riprova.');
+      return;
+    }
     _groupSocketArmed = false;
     _socketGeneration++;
     _pairing = null;
@@ -1253,10 +1401,16 @@ class WifiDirectLabController extends ChangeNotifier {
   }
 
   void _scheduleRecovery(String id) {
-    if (!isBackgroundLab || _recovery != null || _recoveryStep >= _recoveryDelays.length) return;
+    if (!isBackgroundLab || _recovery != null ||
+        (_inviteRoom == null && _recoveryStep >= _recoveryDelays.length)) {
+      return;
+    }
     // Until the first proof succeeds, only reopen TCP inside an existing group.
     if (!_isGroupFormed && _trustedNode == null) return;
-    final seconds = _recoveryDelays[_recoveryStep++];
+    final seconds = _recoveryStep < _recoveryDelays.length
+        ? _recoveryDelays[_recoveryStep]
+        : 60;
+    _recoveryStep++;
     _recovery = Timer(Duration(seconds: seconds), () {
       _recovery = null;
       if (_isRadioSessionCurrent(id) && isBackgroundLab) {
@@ -1279,8 +1433,8 @@ class WifiDirectLabController extends ChangeNotifier {
     // session-scoped Android alias. The application proof is required again.
     final alias = _trustedPeerAlias;
     if (_isDiscovering && alias != null && _peers[alias]?.status == 'available') {
-      if (await requestConnect(peerId: alias, userConsented: true)) return;
-    } else if (!_discoveryPending && (!_isDiscovering || alias != null)) {
+      if (await requestConnect(peerId: alias, userConsented: true, automatic: true)) return;
+    } else if (!_discoveryPending && (!_isDiscovering || alias != null || _recoveryStep > _recoveryDelays.length)) {
       await requestDiscovery();
     }
     if (_isRadioSessionCurrent(id) && !_isGroupFormed) {
@@ -1448,6 +1602,7 @@ class WifiDirectLabController extends ChangeNotifier {
         'seq': ack.seq,
         'nonce': ack.nonce,
         'local_rtt_ms': rtt,
+        'attempt': sent.attempts,
         'confirmed_total': acksConfirmedCount,
         'unconfirmed_total': unconfirmedProbesCount,
       },
@@ -1516,11 +1671,20 @@ class WifiDirectLabController extends ChangeNotifier {
     }
   }
 
-  Future<void> _releaseRadio(String? sessionId, String reason) async {
-    final cleanup = _radioCleanup ??= Future.wait([
-      _closeSocket(),
-      _platform.stopAll(sessionId: sessionId, reason: reason).catchError((Object _) {}),
-    ]).then<void>((_) {});
+  Future<void> _releaseRadio(String? sessionId, String reason, {String? leave}) async {
+    final cleanup = _radioCleanup ??= () async {
+      if (leave != null) {
+        try {
+          await _socket.sendJsonLine(leave).timeout(const Duration(milliseconds: 250));
+        } catch (_) {
+          // The radio may already be gone. Local cleanup always proceeds.
+        }
+      }
+      await Future.wait([
+        _closeSocket(),
+        _platform.stopAll(sessionId: sessionId, reason: reason).catchError((Object _) {}),
+      ]);
+    }();
     try {
       await cleanup;
     } finally {

@@ -272,7 +272,7 @@ timeout 15 adb exec-out screencap -p > "$OUT/nearby-screen.png"
 wait_and_tap_text 'Test log' open-test-log
 # The integrated branch uses the same Outdoor package; the Wi-Fi LAB is a
 # separate route, not a second installed app or an always-running transport.
-if [[ "$PACKAGE" == "com.example.convoy_mesh.outdoor" && "${EXPECTED_OUTDOOR_VERSION:-}" == "0.7.7-outdoor+27" ]]; then
+if [[ "$PACKAGE" == "com.example.convoy_mesh.outdoor" && "${EXPECTED_OUTDOOR_VERSION:-}" == "0.7.7-outdoor+28" ]]; then
   timeout 15 adb shell cmd location set-location-enabled false
   wait_and_tap_text 'Apri Wi-Fi Direct LAB (solo probe sintetici)' open-integrated-wifi
   sleep 3
@@ -286,6 +286,12 @@ if [[ "$PACKAGE" == "com.example.convoy_mesh.outdoor" && "${EXPECTED_OUTDOOR_VER
     sleep 1
   done
   grep -Fq 'Convoy Wi-Fi Direct LAB' "$OUT/ui-integrated-wifi.xml"
+  grep -Fq 'Crea gruppo' "$OUT/ui-integrated-wifi.xml"
+  grep -Fq 'Unisciti al gruppo' "$OUT/ui-integrated-wifi.xml"
+  if grep -Fq 'Richiedi permesso P2P' "$OUT/ui-integrated-wifi.xml"; then
+    echo 'Technical controls visible before opening advanced diagnostics' >&2
+    exit 1
+  fi
   if grep -Fq 'Torna a Convoy mantenendo il gruppo' "$OUT/ui-integrated-wifi.xml"; then
     echo 'Retention offered without a Wi-Fi Direct group' >&2
     exit 1

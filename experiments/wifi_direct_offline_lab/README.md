@@ -1,5 +1,21 @@
 # Wi-Fi Direct offline LAB — Convoy Mesh
 
+## Candidata +28 — Creare un gruppo e unire un partecipante
+
+1. Apri **Wi-Fi Direct LAB** su entrambi i telefoni con la +28. Se richiesto, concedi il permesso Wi-Fi Direct e attiva la Posizione Android per consentire la scoperta. L'organizzatore preme **Crea gruppo** e comunica a voce il codice di due cifre. Il partecipante preme **Unisciti al gruppo**, inserisce il codice e sceglie il risultato. Se più gruppi hanno lo stesso codice, la lista li mostra separatamente. Conferma gli eventuali dialoghi Android.
+2. Confrontate di persona la **Verifica visiva** di sei cifre sui due schermi. L'organizzatore preme **Autorizza partecipante** e l'altra persona **Conferma organizzatore** solo se i valori coincidono. Se differiscono, termina la sessione e riparti. Il primo tentativo di verifica scade dopo 45 secondi dall'apertura del socket. La sessione accetta un solo partecipante e un solo tentativo di verifica iniziale. Un nuovo tentativo richiede una nuova sessione.
+3. Una volta autorizzati, controlla lo stato del partecipante e la qualità. **Termina sessione** o lo Stop nella notifica interrompono il LAB sul telefono. Apri **Diagnostica avanzata** per eventi, esportazione JSONL, comandi tecnici e procedura manuale +27.
+
+Il codice pubblico DNS-SD filtra la ricerca. Nomi dichiarati e codice di ricerca possono coincidere fra gruppi. La verifica visiva deriva da uno scambio effimero P-256 con impegni prima della rivelazione e conferma reciproca. Il trasporto sintetico riusa la prova HMAC della +27 con una chiave derivata, anche dopo una perdita di collegamento. Codici, chiavi e nomi non vengono esportati nel JSONL. BLE, GPS e coordinate reali restano fuori dal LAB.
+
+La ripresa usa prima il gruppo esistente. Dopo perdita P2P, cambia la frequenza di ricerca dopo i tentativi iniziali (2, 4, 8, 16, 30 e 30 secondi, poi 60 secondi, sempre entro la finestra della sessione di massimo 30 minuti). Solo l'iniziatore può richiedere ad Android di riconnettere il partecipante già autorizzato. Dopo riassociazione TCP la stessa identità deve superare di nuovo la prova. Cambi di alias, riavvii o consensi Android/OEM possono richiedere l'intervento dell'utente. Lo Stop nell'app prova a notificare il peer se il socket è ancora utilizzabile. In assenza di canale (o con Stop dalla notifica) il peer può restare in ricerca fino al proprio Stop o alla scadenza.
+
+### Collaudo fisico della +28
+
+1. Verifica ingresso, rifiuto in caso di codice sbagliato, conferma reciproca e scambio sintetico con Bluetooth e Internet spenti. Se hai un telefono aggiuntivo, prova un codice di ricerca identico su due gruppi e controlla che la verifica visiva richieda comunque l'approvazione del gruppo scelto.
+2. Tieni entrambi gli schermi spenti per almeno dieci minuti. Perdi il gruppo per più di due minuti, poi riavvicina i telefoni entro la finestra del LAB. Registra ruolo Android, modello/OEM, eventuali dialoghi e tempo al primo ACK. Ripeti invertendo chi avvia e, in un passaggio separato, spegnendo temporaneamente il Wi-Fi sul Group Owner.
+3. Prova **Termina sessione** con il socket attivo e con la radio interrotta. Prova anche Stop dalla notifica. Controlla sul telefono che ha fermato il LAB che non compaiano nuovi tentativi. Verifica portata e consumo con il protocollo +27 riportato sotto. I test automatici non misurano portata o batteria.
+
 ## Sessione esplicita a schermo spento (+27)
 
 Il LAB standard conserva la chiusura allo sfondo. Per provare il nuovo comportamento, genera un codice LAB su un telefono e riportalo in privato sull'altro. Su entrambi, concedi Notifiche e premi **Avvia LAB schermo spento** prima di cercare i peer. Poi connetti da un solo telefono, con il consenso Android richiesto. Il codice generato usa 128 bit casuali, vive solo nella sessione e non compare nel JSONL. Usa un nuovo codice a ogni nuova sessione.

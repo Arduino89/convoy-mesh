@@ -144,6 +144,7 @@ class PairedInMemorySocketTransport implements WifiDirectSocketTransport {
   void Function(String reason)? _onDisconnected;
   void Function(String code, String message)? _onError;
   bool Function(WifiDirectSyntheticFrame frame)? outboundFilter;
+  bool deferWrites = false;
 
   static (PairedInMemorySocketTransport, PairedInMemorySocketTransport)
       createPair() {
@@ -195,6 +196,7 @@ class PairedInMemorySocketTransport implements WifiDirectSocketTransport {
 
   @override
   Future<void> sendJsonLine(String jsonLine) async {
+    if (deferWrites) await Future<void>.value();
     if (!_open) {
       throw StateError('In-memory socket closed');
     }
@@ -844,6 +846,8 @@ void main() {
       expect(BackgroundRuntimeService.instance.isRunning, isFalse);
       expect(LocationFusionService.instance.last, isNull);
       expect(find.textContaining('Convoy Wi-Fi Direct LAB'), findsWidgets);
+      await tester.tap(find.byKey(const Key('wfd_advanced_diagnostics')));
+      await tester.pumpAndSettle();
       expect(find.text('SPENTO (OK)'), findsOneWidget);
 
       // Tap Discover:
@@ -936,7 +940,7 @@ void main() {
       await tester.tap(find.text('Open synthetic LAB'));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('wfd_return_to_outdoor')), findsOneWidget);
-      expect(find.byKey(const Key('wfd_discover_button')), findsOneWidget);
+      expect(find.byKey(const Key('wfd_advanced_diagnostics')), findsOneWidget);
       await tester.tap(find.byKey(const Key('wfd_return_to_outdoor')));
       await tester.pumpAndSettle();
       expect(find.text('Open synthetic LAB'), findsOneWidget);
