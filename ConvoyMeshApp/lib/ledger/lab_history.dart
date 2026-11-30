@@ -149,8 +149,9 @@ class LabHistorySync {
 
   /// Returns whether the accepted frame changed diagnostic counters.
   bool receive(String frame) {
-    if (!_online || frame.length > frameLimit || !frame.startsWith(prefix))
+    if (!_online || frame.length > frameLimit || !frame.startsWith(prefix)) {
       return false;
+    }
     final fields = frame.substring(prefix.length).split(':');
     if (fields.length < 3 || !_incarnation.hasMatch(fields[1])) return false;
     final incarnation = fields[1];
@@ -170,8 +171,9 @@ class LabHistorySync {
   }
 
   bool _receiveInventory(String incarnation, String encoded) {
-    if (_remoteStream != null && _remoteStream!.incarnationId != incarnation)
+    if (_remoteStream != null && _remoteStream!.incarnationId != incarnation) {
       return false;
+    }
     if (encoded.length != 88) return false;
     final Uint8List inventory;
     try {
@@ -214,8 +216,9 @@ class LabHistorySync {
         state == null ||
         state < 0 ||
         state > 3 ||
-        '$state' != rawState)
+        '$state' != rawState) {
       return false;
+    }
     final existing = record(id);
     if (existing == null && !_available.contains(id)) return false;
     final incoming = _point(_remoteStream!, id, state);
@@ -228,8 +231,9 @@ class LabHistorySync {
     } else {
       _remote.insert(incoming);
       _requests.remove(id);
-      if (_missing.remove(id) && _missing.isEmpty)
+      if (_missing.remove(id) && _missing.isEmpty) {
         _elapsed = nowMs() - _startedAt;
+      }
     }
     return true;
   }
