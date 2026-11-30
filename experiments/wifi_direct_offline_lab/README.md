@@ -1,5 +1,26 @@
 # Wi-Fi Direct offline LAB — Convoy Mesh
 
+## Candidata +33 — Ingresso seriale e diagnostica multiutente
+
+Il capogruppo gestisce al massimo due client. Durante un confronto in corso può tenere in attesa una seconda richiesta sul suo socket, senza richiedere un altro tocco sul telefono in attesa. La coda conserva un solo messaggio di impegno crittografico e ha un limite di 50 secondi. Il nuovo turno richiede lo stesso confronto visivo e la conferma da entrambi i telefoni. Il rientro di un client già autorizzato mantiene il suo posto e richiede di nuovo la prova del socket. Il LAB distingue attesa, gruppo pieno, rifiuto volontario, timeout e perdita del collegamento. I messaggi di attesa e di esito precedono l’autenticazione, hanno effetto solo sull’ingresso in corso e non concedono accesso. Usare la +33 su tutti i telefoni durante questa prova.
+
+La diagnostica distingue gruppo Android, listener TCP, client autorizzati e client connessi. Qualità e comandi di invio sono associati al singolo partecipante. Gli eventi JSONL `ledger_sync` riportano solo contatori sintetici per aggancio, lacune a partire da un lotto, convergenza iniziale o di un lotto, conflitti, saturazione e interruzione. Il capogruppo riporta il numero di partecipante della sessione per gli eventi dei client. La saturazione a 512 record mantiene quanto già conservato.
+
+### Evidenza fisica +32 del 30 novembre 2026
+
+Secondo il rapporto di gestione, 872 eventi su tre telefoni documentano due client autenticati nello stesso gruppo, 186/188 probe confermati e ricevuti, sei ritrasmissioni e zero duplicati ricevuti. Tutti e tre hanno comunicato in background. Entrambi i client sono rientrati automaticamente dopo circa 38 secondi di Wi-Fi spento, con nuova autenticazione entro 6,8 secondi dalla riattivazione. Lo screenshot del capogruppo mostra due archivi allineati da 35/35 e 29/29 osservazioni, con zero lacune, duplicati e conflitti. I JSONL originali restano privati. Il recupero massivo e la perdita del Wi-Fi dell’organizzatore restano da verificare fisicamente.
+
+### Prova sul campo della +33
+
+1. A crea il gruppo. B e C chiedono l’ingresso quasi insieme. Confronta il codice del primo, approvalo e verifica che al secondo compaia il proprio confronto senza ripetere l’ingresso. Ripeti con rifiuto del primo, poi con scadenza del turno.
+2. Controlla la diagnostica con zero, uno e due client connessi. Verifica che il listener disponibile resti distinguibile dalla qualità di ciascun link. Ripeti un rientro di B già autorizzato mentre C attende la sua approvazione.
+3. Prova il recupero di almeno 120 osservazioni seguendo la procedura +32 qui sotto. Interrompi durante il recupero e riprendi. Ripeti con perdita del Wi-Fi di A e verifica il rientro di entrambi i client.
+4. Termina il gruppo mentre una richiesta è in attesa e verifica la chiusura. Tieni in privato i JSONL delle prove.
+
+### Revisione indipendente da acquisire
+
+Gemini/Argon può verificare i limiti e il rilascio del socket in attesa, la precedenza delle riconnessioni già autorizzate, l’attribuzione dei campioni per partecipante e il volume del JSONL. La revisione è in attesa di un esito.
+
 ## Candidata +32 — Storico sintetico su Wi-Fi Direct
 
 Ogni sessione LAB genera un’osservazione sintetica ogni cinque secondi finché il processo può eseguire il timer. Nella diagnostica avanzata, **Genera fino a 120 osservazioni** funziona anche a radio scollegata, dopo l’avvio esplicito del gruppo. L’archivio conserva fino a 512 osservazioni per autore per la durata della sessione. A capacità raggiunta conserva le osservazioni esistenti. Stop, revoca della relativa autorizzazione, scadenza e terminazione del processo fanno perdere lo storico applicabile. La +32 non usa la persistenza Outdoor e non offre durabilità dopo la chiusura del processo.

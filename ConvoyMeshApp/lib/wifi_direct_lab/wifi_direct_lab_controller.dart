@@ -34,9 +34,11 @@ class WifiDirectLabController extends ChangeNotifier {
     int Function()? elapsedMsProvider,
     Random? random,
     bool observePlatform = true,
+    Duration groupJoinQueueTimeout = _WifiDirectLabGroupHost.queueTimeout,
     this.labPort = TcpWifiDirectSocketTransport.defaultLabPort,
   })  : _platform = platform ?? MethodChannelWifiDirectPlatformBridge(),
         _socket = socketTransport ?? TcpWifiDirectSocketTransport(),
+        _groupJoinQueueTimeout = groupJoinQueueTimeout,
         _nowUtc = nowUtc ?? (() => DateTime.now().toUtc()),
         _random = random ?? Random.secure() {
     _stopwatch.start();
@@ -70,6 +72,7 @@ class WifiDirectLabController extends ChangeNotifier {
   late final int Function() _elapsedMs;
   final Random _random;
   final int labPort;
+  final Duration _groupJoinQueueTimeout;
 
   StreamSubscription<Map<String, Object?>>? _platformEventSub;
   late String _sessionId;
@@ -113,6 +116,9 @@ class WifiDirectLabController extends ChangeNotifier {
   LabHistorySync? _ledgerSync;
   Timer? _ledgerTick;
   bool _ledgerWritePending = false;
+  bool _ledgerBulkReported = false;
+  bool _ledgerFirstSync = true;
+  bool _waitingForJoin = false;
   Timer? _proofDeadline;
   Timer? _recovery;
   Timer? _connectDeadline;
@@ -148,6 +154,7 @@ class WifiDirectLabController extends ChangeNotifier {
   bool get hasTrustedPeer => _trustedNode != null || (_groupHost?.hasTrustedPeer ?? false);
   bool get peerLeftGroup => _peerLeftGroup;
   String? get groupEndMessage => _groupEndMessage;
+  bool get hasWaitingJoin => _groupHost?.hasWaitingJoin ?? false;
   bool get managesGroup => _groupHost != null;
   int? get groupListeningPort => _groupHost?.listener.port;
   List<WifiDirectLabMember> get groupMembers => _groupHost?.members ?? const [];
@@ -163,8 +170,19 @@ class WifiDirectLabController extends ChangeNotifier {
   }
 
   int addSyntheticObservations([int count = 120]) {
-    final added = _ledgerLocal?.generate(count.clamp(0, LabSyntheticHistory.capacity)) ?? 0;
-    if (added > 0) _notify();
+    final local = _ledgerLocal;
+    if (local == null) return 0;
+    final before = local.count;
+    final added = local.generate(count.clamp(0, LabSyntheticHistory.capacity));
+    if (before < LabSyntheticHistory.capacity &&
+        local.count == LabSyntheticHistory.capacity) {
+      _record(WifiDirectLabEventKind.ledgerSync, data: {
+        'state': 'archive_saturated',
+        'local_generated': local.count,
+      });
+    } else if (added > 0) {
+      _notify();
+    }
     return added;
   }
 
@@ -204,8 +222,14 @@ class WifiDirectLabController extends ChangeNotifier {
     if (!isBackgroundLab) return 'Solo in primo piano';
     if (_waitingForWifi) return 'Scollegato · in attesa del Wi-Fi';
     if (_groupHost != null) {
-      return _isGroupFormed ? 'Gruppo pronto, anche a schermo spento' : 'Preparazione del gruppo Wi-Fi Direct';
+      if (!_isGroupFormed) return 'Preparazione del gruppo Wi-Fi Direct';
+      if (groupListeningPort == null) return 'Gruppo Android formato · listener in preparazione';
+      final (_, online) = _groupHost!.counts;
+      return online == 1
+          ? 'Gruppo pronto · in attesa di partecipanti'
+          : 'Gruppo attivo anche a schermo spento';
     }
+    if (_waitingForJoin) return 'Richiesta in attesa · un altro ingresso è in corso';
     if (isSocketOpen) return 'Peer autorizzato, attivo anche a schermo spento';
     if (_trustedNode == null) return 'In attesa di autorizzare il peer';
     if (_inviteRoom == null && _recoveryStep >= _recoveryDelays.length &&
@@ -219,8 +243,10 @@ class WifiDirectLabController extends ChangeNotifier {
 
   WifiDirectLabQuality get quality {
     final now = _elapsedMs();
+    final connectedSince = _connectedSince;
+    final from = max(now - 60000, connectedSince ?? 0);
     final recent = _sentProbes.values.where((probe) =>
-        now - probe.lastSentElapsedMs <= 60000).toList(growable: false);
+        probe.lastSentElapsedMs >= from).toList(growable: false);
     final rtts = recent.map((probe) => probe.localRttMs).whereType<int>().toList()..sort();
     final timeouts = recent.where((probe) =>
         !probe.ackConfirmed && now - probe.lastSentElapsedMs >= _ackTimeoutMs).length;
@@ -231,7 +257,9 @@ class WifiDirectLabController extends ChangeNotifier {
       timeouts: timeouts,
       retries: retries,
       medianRttMs: rtts.isEmpty ? null : rtts[(rtts.length - 1) ~/ 2],
-      lastAckAgeMs: _latestAck == null ? null : now - _latestAck!,
+      lastAckAgeMs: _latestAck == null || _latestAck! < (connectedSince ?? 0)
+          ? null
+          : now - _latestAck!,
       connectedMs: _connectedMs + (_connectedSince == null ? 0 : now - _connectedSince!),
       interruptions: _losses,
     );
@@ -984,6 +1012,9 @@ class WifiDirectLabController extends ChangeNotifier {
     _groupEndMessage = switch (reason) {
       'group_ended_by_organizer' => 'L’organizzatore ha terminato il gruppo.',
       'authorization_revoked' => 'L’organizzatore ha revocato l’autorizzazione.',
+      'group_join_full' => 'Il gruppo è pieno.',
+      'group_join_rejected' => 'L’organizzatore ha rifiutato l’ingresso.',
+      'group_join_timeout' || 'group_invite_deadline' => 'Tempo di attesa per l’ingresso scaduto.',
       _ => null,
     };
     final proof = _pairing;
@@ -997,6 +1028,7 @@ class WifiDirectLabController extends ChangeNotifier {
         ? proof!.seal(departure)
         : null;
     final group = _groupHost;
+    final stateBeforeStop = _radioLogState;
     _groupHost = null;
     final sessionId = _invalidateRadioSession();
     _stopsInProgress++;
@@ -1004,7 +1036,6 @@ class WifiDirectLabController extends ChangeNotifier {
     _isSendingBatch = false;
     final hadActiveResources =
         sessionId != null || _isDiscovering || _isConnecting || _isGroupFormed || _isSocketOpen || _socket.isSocketOpen;
-    final stateBeforeStop = _radioLogState;
 
     _isDiscovering = false;
     _isConnecting = false;
@@ -1044,7 +1075,11 @@ class WifiDirectLabController extends ChangeNotifier {
     'discovering': _isDiscovering,
     'connecting': _isConnecting,
     'group_formed': _isGroupFormed,
-    'socket_open': _isSocketOpen,
+    if (_groupHost case final host?) ...{
+      'listener_ready': host.listener.port != null,
+      'authenticated_clients': host.counts.$1 - 1,
+      'connected_clients': host.counts.$2 - 1,
+    } else 'socket_open': _isSocketOpen,
   };
 
   /// Losing window focus to an Android system dialog keeps the LAB session.
@@ -1091,6 +1126,7 @@ class WifiDirectLabController extends ChangeNotifier {
     _ledgerLocal = null;
     _labTick?.cancel();
     _proofDeadline?.cancel();
+    _waitingForJoin = false;
     _connectDeadline?.cancel();
     _recovery?.cancel();
     _recovery = null;
@@ -1296,6 +1332,16 @@ class WifiDirectLabController extends ChangeNotifier {
       _backgroundCode = secret;
       startTransport(secret);
     }
+    void setInviteDeadline(Duration duration) {
+      _proofDeadline?.cancel();
+      _proofDeadline = Timer(duration, () {
+        if (current() && _backgroundCode == null) {
+          unawaited(_dropBackgroundSocket('group_invite_deadline'));
+        }
+      });
+    }
+
+    var waitAnnounced = false;
     void opened(int activePort) {
       if (!current()) return;
       _activePort = activePort;
@@ -1308,12 +1354,7 @@ class WifiDirectLabController extends ChangeNotifier {
         final bridge = _platform as WifiDirectGroupBridge;
         final attempt = '${_inboundPeerNode ?? _localNodeId}:$generation';
         _startApprovedTransport = finishInvite;
-        _proofDeadline?.cancel();
-        _proofDeadline = Timer(const Duration(seconds: 45), () {
-          if (current() && _backgroundCode == null) {
-            unawaited(_dropBackgroundSocket('group_invite_deadline'));
-          }
-        });
+        setInviteDeadline(_WifiDirectLabGroupHost.inviteTimeout);
         pendingInvite = () async {
           try {
             final publicKey = await bridge.createInviteKey(sessionId, attempt);
@@ -1380,7 +1421,7 @@ class WifiDirectLabController extends ChangeNotifier {
         } else if (message.payload != null) {
           final payload = message.payload!;
           if (payload.startsWith(LabHistorySync.prefix)) {
-            if (proof.verified && (_ledgerSync?.receive(payload) ?? false)) _notify();
+            if (proof.verified) _receiveLedgerFrame(payload);
           } else {
             _handleIncomingJsonLine(payload);
           }
@@ -1391,6 +1432,31 @@ class WifiDirectLabController extends ChangeNotifier {
     }
     void receive(String line) {
       if (!current()) return;
+      if (_modernGroup && !_organizer && _backgroundCode == null) {
+        switch (line) {
+          case 'LAB33_WAIT':
+            if (!waitAnnounced && _invite?.verification == null) {
+              waitAnnounced = true;
+              _waitingForJoin = true;
+              setInviteDeadline(_WifiDirectLabGroupHost.queueTimeout +
+                  _WifiDirectLabGroupHost.inviteTimeout);
+              _record(WifiDirectLabEventKind.lifecycle, data: {
+                'state': 'group_join_waiting',
+              });
+            }
+            return;
+          case 'LAB33_FULL':
+          case 'LAB33_REJECTED':
+          case 'LAB33_TIMEOUT':
+            unawaited(stopAll(reason: 'group_join_${line.substring(6).toLowerCase()}'));
+            return;
+        }
+        if (_waitingForJoin && line.startsWith('G1C:')) {
+          _waitingForJoin = false;
+          setInviteDeadline(_WifiDirectLabGroupHost.inviteTimeout);
+          _notify();
+        }
+      }
       if (_inviteRoom == null || (_backgroundCode != null && queuedInviteLines == 0)) {
         receiveProtected(line);
         return;
@@ -1458,18 +1524,54 @@ class WifiDirectLabController extends ChangeNotifier {
     }
   }
 
+  void _receiveLedgerFrame(String frame) {
+    final sync = _ledgerSync;
+    if (sync == null) return;
+    final before = sync.stats;
+    if (!sync.receive(frame)) return;
+    final after = sync.stats;
+    if (after.conflicts != before.conflicts &&
+        (after.conflicts == 1 || after.conflicts % 16 == 0)) {
+      _recordLedgerState('conflict', after);
+    } else if (!_ledgerBulkReported && after.missing >= LabHistorySync.batchSize) {
+      _ledgerBulkReported = true;
+      _recordLedgerState('backlog', after);
+    } else if (after.phase == LabHistoryPhase.converged &&
+        (_ledgerFirstSync || _ledgerBulkReported)) {
+      _ledgerFirstSync = false;
+      _ledgerBulkReported = false;
+      _recordLedgerState('converged', after);
+    } else {
+      _notify();
+    }
+  }
+
+  void _recordLedgerState(String state, LabHistoryStats sample) {
+    _record(WifiDirectLabEventKind.ledgerSync, data: {
+      'state': state,
+      'local_generated': _ledgerLocal?.count ?? 0,
+      'remote_available': sample.available,
+      'missing': sample.missing,
+      'recovered': sample.recovered,
+      'duplicates': sample.duplicates,
+      'conflicts': sample.conflicts,
+      'sync_ms': sample.elapsedMs,
+    });
+  }
+
   void _attachLedger(WifiDirectLabPairing proof, int generation) {
     final local = _ledgerLocal;
     final author = proof.remoteNode;
     if (!proof.verified || local == null || author == null) return;
     final sync = _ledgerSync ??= LabHistorySync(local, author: author, nowMs: _elapsedMs);
     sync.attach();
+    _ledgerFirstSync = true;
     _ledgerTick = Timer.periodic(const Duration(milliseconds: 50), (_) {
       if (generation != _socketGeneration || _ledgerWritePending || _isSendingBatch) return;
       final frame = sync.nextFrame();
       if (frame != null) unawaited(_sendLedgerFrame(proof, generation, frame));
     });
-    _notify();
+    _recordLedgerState('attached', sync.stats);
   }
 
   Future<void> _sendLedgerFrame(WifiDirectLabPairing proof, int generation, String frame) async {
@@ -1487,7 +1589,15 @@ class WifiDirectLabController extends ChangeNotifier {
     _ledgerTick?.cancel();
     _ledgerTick = null;
     _ledgerWritePending = false;
-    _ledgerSync?.detach();
+    final sync = _ledgerSync;
+    if (sync != null) {
+      final stats = sync.stats;
+      sync.detach();
+      if (stats.phase != LabHistoryPhase.offline) {
+        _recordLedgerState('interrupted', stats);
+      }
+    }
+    _ledgerBulkReported = false;
   }
 
   void _sendProof(String line, int generation) {
@@ -1527,8 +1637,10 @@ class WifiDirectLabController extends ChangeNotifier {
     if (id == null || !isBackgroundLab || !_groupSocketArmed) return;
     if (_inviteRoom != null && _trustedNode == null) {
       await stopAll(reason: reason);
-      _recordError(stage: 'group_invite', code: 'INVITE_CLOSED',
-          message: 'Ingresso interrotto. Controlla il gruppo e riprova.');
+      if (reason != 'group_invite_deadline') {
+        _recordError(stage: 'group_invite', code: 'INVITE_CLOSED',
+            message: 'Ingresso interrotto. Controlla il gruppo e riprova.');
+      }
       return;
     }
     _groupSocketArmed = false;
@@ -1944,7 +2056,7 @@ class WifiDirectLabController extends ChangeNotifier {
     if (_environment.foregroundServiceRunning) {
       return (
         'FOREGROUND_SERVICE_ACTIVE',
-        'Servizio foreground attivo: il laboratorio Wi-Fi Direct richiede zero servizi in background.'
+        'Il servizio dell’uscita Outdoor è attivo. Termina l’uscita prima di avviare il LAB.'
       );
     }
     return null;

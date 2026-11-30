@@ -90,6 +90,14 @@ class _WifiDirectLabGroupHost {
   int _nextNumber = 0;
   bool _closed = false;
   bool _accepting = false;
+  final _fullReplies = <WifiDirectIncomingSocket>{};
+  int? _lastFullLog;
+  static const inviteTimeout = Duration(seconds: 45);
+  static const queueTimeout = Duration(seconds: 50);
+  ({String node, WifiDirectIncomingSocket socket, Timer timer})? _queued;
+  String? _queuedHello;
+
+  bool get hasWaitingJoin => _queued != null;
 
   WifiDirectLabController? get pending {
     for (final peer in _peers.values) {
@@ -108,7 +116,8 @@ class _WifiDirectLabGroupHost {
 
   List<(int, LabHistoryStats)> get historyStats => [
     for (final peer in _peers.values)
-      if (peer.controller._ledgerSync case final sync?) (peer.number, sync.stats),
+      if (peer.controller._ledgerSync case final sync?)
+        (peer.number, sync.stats),
   ];
 
   List<WifiDirectLabMember> get members => [
@@ -151,7 +160,7 @@ class _WifiDirectLabGroupHost {
         message: 'Il gruppo non riesce ad aprire il servizio TCP.',
       );
       unawaited(
-        listener.close().then((_) {
+        Future.wait([listener.close(), _clearWaiting()]).then((_) {
           if (owner._isRadioSessionCurrent(id)) owner._scheduleRecovery(id);
         }),
       );
@@ -169,6 +178,14 @@ class _WifiDirectLabGroupHost {
     _accepting = true;
     try {
       await listener.listen(host, port, _accept, failed);
+      if (_accepting &&
+          listener.port != null &&
+          owner._isRadioSessionCurrent(id)) {
+        owner._record(
+          WifiDirectLabEventKind.lifecycle,
+          data: {'state': 'group_listener_ready'},
+        );
+      }
     } catch (_) {
       failed();
     }
@@ -183,10 +200,40 @@ class _WifiDirectLabGroupHost {
         node == owner._localNodeId) {
       return false;
     }
+    return _acceptPeer(socket, node, id);
+  }
+
+  bool _acceptPeer(
+    WifiDirectIncomingSocket socket,
+    String node,
+    String id, {
+    String? firstInvite,
+  }) {
     var peer = _peers[node];
     if (peer == null) {
-      // One tentative approval at a time and at most two concurrent Client slots.
-      if (_peers.length >= 2 || pending != null) return false;
+      if (_peers.length + (_queued == null ? 0 : 1) >= 2 ||
+          node == _queued?.node) {
+        if (_fullReplies.length >= 2) return false;
+        _fullReplies.add(socket);
+        unawaited(
+          _finishJoin(socket, 'FULL').whenComplete(() {
+            _fullReplies.remove(socket);
+          }),
+        );
+        final now = owner._elapsedMs();
+        if (_lastFullLog == null || now - _lastFullLog! >= 2000) {
+          _lastFullLog = now;
+          owner._record(
+            WifiDirectLabEventKind.lifecycle,
+            data: {'state': 'group_join_full'},
+          );
+        }
+        return true;
+      }
+      if (pending != null) {
+        _waitForApproval(socket, node);
+        return true;
+      }
       final transport = _HostedLabTransport();
       final controller =
           WifiDirectLabController(
@@ -220,7 +267,9 @@ class _WifiDirectLabGroupHost {
         !controller._isRadioSessionCurrent(id)) {
       return false;
     }
-    peer.transport.incoming = socket;
+    peer.transport
+      ..incoming = socket
+      ..firstInvite = firstInvite;
     controller._isGroupFormed = true;
     controller._groupRole = WifiDirectGroupRole.groupOwner;
     unawaited(
@@ -232,6 +281,90 @@ class _WifiDirectLabGroupHost {
       ),
     );
     return true;
+  }
+
+  void _waitForApproval(WifiDirectIncomingSocket socket, String node) {
+    final timer = Timer(owner._groupJoinQueueTimeout, () {
+      unawaited(_clearWaiting('TIMEOUT'));
+      owner._record(
+        WifiDirectLabEventKind.lifecycle,
+        data: {'state': 'group_join_wait_timeout'},
+      );
+    });
+    _queued = (node: node, socket: socket, timer: timer);
+    socket.bind(
+      line: (line) {
+        // The guest sends only its commitment before the host's first frame.
+        if (_queuedHello == null && _inviteCommitment.hasMatch(line)) {
+          _queuedHello = line;
+        } else {
+          unawaited(_clearWaiting());
+        }
+      },
+      disconnected: (_) => unawaited(_clearWaiting()),
+      failed: (_, _) => unawaited(_clearWaiting()),
+    );
+    unawaited(
+      socket.sendJsonLine('LAB33_WAIT').catchError((Object _) async {
+        if (identical(_queued?.socket, socket)) {
+          await _clearWaiting();
+        }
+      }),
+    );
+    owner._record(
+      WifiDirectLabEventKind.lifecycle,
+      data: {'state': 'group_join_waiting'},
+    );
+  }
+
+  static final _inviteCommitment = RegExp(r'^G1C:[0-9a-f]{64}$');
+
+  void _promoteWaiting() {
+    final entry = _queued;
+    final id = owner._radioSessionId;
+    if (entry == null ||
+        id == null ||
+        !_accepting ||
+        _closed ||
+        pending != null) {
+      return;
+    }
+    final hello = _queuedHello;
+    _queued = null;
+    _queuedHello = null;
+    entry.timer.cancel();
+    if (!_acceptPeer(entry.socket, entry.node, id, firstInvite: hello)) {
+      unawaited(entry.socket.close());
+    }
+  }
+
+  Future<void> _clearWaiting([String? outcome]) async {
+    final entry = _queued;
+    if (entry == null) return;
+    _queued = null;
+    _queuedHello = null;
+    entry.timer.cancel();
+    owner._notify();
+    if (outcome == null) {
+      await entry.socket.close();
+    } else {
+      await _finishJoin(entry.socket, outcome);
+    }
+  }
+
+  Future<void> _finishJoin(
+    WifiDirectIncomingSocket socket,
+    String outcome,
+  ) async {
+    try {
+      await socket
+          .sendJsonLine('LAB33_$outcome')
+          .timeout(const Duration(milliseconds: 250));
+    } catch (_) {
+      // The socket may already have disconnected.
+    } finally {
+      await socket.close();
+    }
   }
 
   void _peerChanged(String node) {
@@ -254,6 +387,7 @@ class _WifiDirectLabGroupHost {
       }
       scheduleMicrotask(controller.dispose);
     }
+    _promoteWaiting();
     _broadcastCounts();
     owner._notify();
   }
@@ -300,9 +434,16 @@ class _WifiDirectLabGroupHost {
     }
     if (node == null) return;
     final peer = _peers.remove(node)!;
-    if (peer.controller.hasTrustedPeer) {
+    final authorized = peer.controller.hasTrustedPeer;
+    if (authorized) {
       _rememberDeparture(number, 'Autorizzazione revocata');
+    } else {
+      _rememberDeparture(number, 'Ingresso rifiutato');
+      if (peer.transport.incoming case final socket?) {
+        await _finishJoin(socket, 'REJECTED');
+      }
     }
+    _promoteWaiting();
     _broadcastCounts();
     owner._notify();
     await peer.controller.stopAll(reason: 'authorization_revoked');
@@ -322,6 +463,8 @@ class _WifiDirectLabGroupHost {
     _accepting = false;
     await Future.wait([
       listener.close(),
+      _clearWaiting(),
+      for (final socket in _fullReplies.toList()) socket.close(),
       for (final peer in _peers.values.toList())
         peer.controller._dropBackgroundSocket('group_radio_lost'),
     ]);
@@ -334,6 +477,8 @@ class _WifiDirectLabGroupHost {
     _peers.clear();
     await Future.wait([
       listener.close(),
+      _clearWaiting(),
+      for (final socket in _fullReplies.toList()) socket.close(),
       for (final peer in peers) _closePeer(peer, notifyPeers),
     ]);
   }
@@ -359,6 +504,7 @@ class _HostedLabPeer {
 /// Binds an already accepted socket to the existing per-peer controller.
 class _HostedLabTransport implements WifiDirectSocketTransport {
   WifiDirectIncomingSocket? incoming;
+  String? firstInvite;
 
   @override
   bool get isSocketOpen => incoming?.isSocketOpen ?? false;
@@ -388,6 +534,9 @@ class _HostedLabTransport implements WifiDirectSocketTransport {
       failed: onSocketError,
     );
     onSocketOpen(socket.port);
+    final hello = firstInvite;
+    firstInvite = null;
+    if (hello != null) onLineReceived(hello);
   }
 
   @override

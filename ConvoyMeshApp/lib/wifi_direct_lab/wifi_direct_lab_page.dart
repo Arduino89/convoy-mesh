@@ -389,7 +389,11 @@ class _WifiDirectLabPageState extends State<WifiDirectLabPage>
                 ),
               ],
               if (_controller.groupCounts case (final total, final online))
-                Text('$online online · $total nel gruppo'),
+                Text(_controller.managesGroup
+                    ? '${online - 1} client connessi · ${total - 1} autorizzati'
+                    : '$online online · $total nel gruppo'),
+              if (_controller.hasWaitingJoin)
+                const Text('Una richiesta attende il prossimo turno.'),
               if (_controller.managesGroup)
                 for (final peer in _controller.groupMembers)
                   Padding(
@@ -458,7 +462,7 @@ class _WifiDirectLabPageState extends State<WifiDirectLabPage>
             const SizedBox(height: 4),
             Text(
               'Bluetooth spento • Internet assente • Solo probe sintetici e ACK '
-              '(nessuna coordinata reale, nessun BLE, nessun FGS, nessun PostHog o Rescue).',
+              '(nessuna coordinata reale, nessun BLE, PostHog o Rescue).',
               style: TextStyle(
                 fontSize: 12.5,
                 color: scheme.onSecondaryContainer,
@@ -563,10 +567,10 @@ class _WifiDirectLabPageState extends State<WifiDirectLabPage>
               ok: env.locationServiceEnabled,
             ),
             _statusRow(
-              label: 'Servizio Foreground (FGS)',
+              label: 'Servizio foreground Outdoor',
               value: !env.foregroundServiceRunning
                   ? 'Inattivo (OK)'
-                  : 'Attivo (non consentito nel LAB)',
+                  : 'Attivo · termina l’uscita Outdoor',
               ok: !env.foregroundServiceRunning,
             ),
             if (env.readinessBlockers.isNotEmpty) ...[
@@ -655,6 +659,8 @@ class _WifiDirectLabPageState extends State<WifiDirectLabPage>
             Text('Storico sintetico', style: Theme.of(context).textTheme.titleMedium),
             Text('Osservazioni locali: $count/${LabSyntheticHistory.capacity}'),
             const Text('Conservate in memoria fino alla fine della sessione LAB.'),
+            if (count == LabSyntheticHistory.capacity)
+              const Text('Archivio pieno. Le osservazioni già raccolte restano disponibili.'),
             TextButton(
               onPressed: count == LabSyntheticHistory.capacity
                   ? null
@@ -685,15 +691,7 @@ class _WifiDirectLabPageState extends State<WifiDirectLabPage>
 
   Widget _buildBackgroundLabCard() {
     final active = _controller.isBackgroundLab;
-    final quality = _controller.quality;
     final theme = Theme.of(context);
-    final percent = quality.ackPercentage;
-    final color = switch (quality.label) {
-      'Stabile' => theme.colorScheme.primary,
-      'Variabile' => theme.colorScheme.tertiary,
-      'Debole' => theme.colorScheme.error,
-      _ => theme.colorScheme.outline,
-    };
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(12),
@@ -731,30 +729,51 @@ class _WifiDirectLabPageState extends State<WifiDirectLabPage>
                 ],
               ),
             ],
-            const SizedBox(height: 8),
-            Row(children: [
-              Icon(Icons.network_check, color: color, size: 20),
-              const SizedBox(width: 8),
-              Expanded(child: Text('Qualità Wi-Fi Direct · ${quality.label}',
-                  key: const Key('wfd_link_quality'))),
-            ]),
-            LinearProgressIndicator(
-              value: quality.connected && quality.samples >= 5 ? percent! / 100 : 0,
-              color: color,
-            ),
-            Text([
-              if (percent != null) 'ACK $percent%',
-              if (quality.medianRttMs != null) 'RTT mediano ${quality.medianRttMs} ms',
-              'Timeout ${quality.timeouts}',
-              'Ritrasmissioni ${quality.retries}',
-              if (quality.lastAckAgeMs != null) 'Ultimo ACK ${quality.lastAckAgeMs! ~/ 1000} s fa',
-              'Collegato ${quality.connectedMs ~/ 1000} s',
-              'Interruzioni ${quality.interruptions}',
-            ].join(' · ')),
+            if (_controller.managesGroup)
+              for (final peer in _controller.groupMembers)
+                if (peer.quality case final quality?) ...[
+                  const SizedBox(height: 8),
+                  _buildLinkQuality('Partecipante ${peer.number}', quality),
+                ],
+            if (!_controller.managesGroup)
+              _buildLinkQuality('Qualità Wi-Fi Direct', _controller.quality),
             const Text('Finestra di 60 secondi. RSSI Wi-Fi Direct non disponibile.'),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildLinkQuality(String label, WifiDirectLabQuality quality) {
+    final scheme = Theme.of(context).colorScheme;
+    final percent = quality.ackPercentage;
+    final color = switch (quality.label) {
+      'Stabile' => scheme.primary,
+      'Variabile' => scheme.tertiary,
+      'Debole' => scheme.error,
+      _ => scheme.outline,
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(children: [
+          Icon(Icons.network_check, color: color, size: 20),
+          const SizedBox(width: 8),
+          Expanded(child: Text('$label · ${quality.label}',
+              key: label == 'Qualità Wi-Fi Direct' ? const Key('wfd_link_quality') : null)),
+        ]),
+        if (quality.connected && quality.samples >= 5)
+          LinearProgressIndicator(value: percent! / 100, color: color),
+        Text([
+          if (percent != null) 'ACK $percent%',
+          if (quality.medianRttMs != null) 'RTT mediano ${quality.medianRttMs} ms',
+          'Timeout ${quality.timeouts}',
+          'Ritrasmissioni ${quality.retries}',
+          if (quality.lastAckAgeMs != null) 'Ultimo ACK ${quality.lastAckAgeMs! ~/ 1000} s fa',
+          'Collegato ${quality.connectedMs ~/ 1000} s',
+          'Interruzioni ${quality.interruptions}',
+        ].join(' · ')),
+      ],
     );
   }
 
@@ -871,6 +890,32 @@ class _WifiDirectLabPageState extends State<WifiDirectLabPage>
   );
 
   Widget _buildSocketAndProbesCard(ColorScheme scheme) {
+    if (_controller.managesGroup) {
+      final port = _controller.groupListeningPort;
+      final (total, online) = _controller.groupCounts!;
+      return Card(
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _statusRow(
+                label: 'Gruppo Android',
+                value: _controller.isGroupFormed ? 'Formato' : 'Non formato',
+                ok: _controller.isGroupFormed,
+              ),
+              _statusRow(
+                label: 'Listener TCP del capogruppo',
+                value: port == null ? 'Non disponibile' : 'In ascolto (porta $port)',
+                ok: port != null,
+              ),
+              Text('Client autenticati: ${total - 1} · connessi: ${online - 1}'),
+              const Text('Seleziona un partecipante nella scheda del gruppo per inviare un probe.'),
+            ],
+          ),
+        ),
+      );
+    }
     final rttMean = _controller.meanRttMs;
     return Card(
       child: Padding(

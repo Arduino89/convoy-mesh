@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:convoy_mesh/ledger/lab_history.dart';
@@ -96,7 +97,12 @@ void main() {
         bridges[2],
       );
       final peers = bridges
-          .map((bridge) => WifiDirectLabController(platform: bridge))
+          .map(
+            (bridge) => WifiDirectLabController(
+              platform: bridge,
+              groupJoinQueueTimeout: const Duration(seconds: 3),
+            ),
+          )
           .toList();
       final (owner, first, second) = (peers[0], peers[1], peers[2]);
       addTearDown(() async {
@@ -131,7 +137,7 @@ void main() {
         'group_owner_host': '127.0.0.1',
         'port': owner.groupListeningPort,
       });
-      Future<void> join(
+      Future<void> beginJoin(
         WifiDirectLabController peer,
         _MultiGroupBridge bridge,
       ) async {
@@ -146,6 +152,9 @@ void main() {
           isTrue,
         );
         connectSocket(bridge);
+      }
+
+      Future<void> approveJoin(WifiDirectLabController peer) async {
         await _until(
           () =>
               owner.inviteVerification != null &&
@@ -159,12 +168,46 @@ void main() {
         await _until(() => peer.isSocketOpen, 'both approvals required');
       }
 
+      Future<void> join(
+        WifiDirectLabController peer,
+        _MultiGroupBridge bridge,
+      ) async {
+        await beginJoin(peer, bridge);
+        await approveJoin(peer);
+      }
+
       expect(await owner.startGroup(organizer: true, room: '07'), isTrue);
       expect(ownerBridge.createCalls, 1);
       await openOwner();
-      await join(first, firstBridge);
+      expect(owner.groupCounts, (1, 1));
+      expect(owner.backgroundStatus, contains('in attesa di partecipanti'));
+      await beginJoin(second, secondBridge);
+      await _until(
+        () => owner.inviteVerification != null,
+        'first request active',
+      );
+      await beginJoin(first, firstBridge);
+      await _until(
+        () =>
+            owner.hasWaitingJoin &&
+            first.backgroundStatus.contains('Richiesta in attesa'),
+        'second request waits on its original socket',
+      );
+      expect(first.inviteVerification, isNull);
+      final rejected = owner.groupMembers.single.number;
+      await owner.removeGroupMember(rejected);
+      await _until(
+        () => second.groupEndMessage?.contains('rifiutato') == true,
+        'the first client receives the voluntary rejection',
+      );
+      expect(second.lastError, isNull);
+      await approveJoin(first);
+      expect(firstBridge.connectCalls, 1);
+      expect(owner.hasWaitingJoin, isFalse);
       await _until(() => first.groupCounts == (2, 2), 'authenticated roster');
-      final firstNumber = owner.groupMembers.single.number;
+      final firstNumber = owner.groupMembers
+          .singleWhere((peer) => peer.authorized)
+          .number;
       LabHistoryStats? historyOf(int number) => owner.ledgerLinkStats
           .where((link) => link.$1 == number)
           .firstOrNull
@@ -194,7 +237,10 @@ void main() {
         () => first.groupCounts == (3, 3) && second.groupCounts == (3, 3),
         'two sockets online',
       );
-      final secondNumber = owner.groupMembers.last.number;
+      final secondAgreements = secondBridge.agreements;
+      final secondNumber = owner.groupMembers
+          .singleWhere((peer) => peer.authorized && peer.number != firstNumber)
+          .number;
       for (final number in [firstNumber, secondNumber]) {
         expect(await owner.sendGroupProbe(number), isTrue);
       }
@@ -202,9 +248,9 @@ void main() {
       expect(await second.sendSingleProbe(userConsented: true), isTrue);
       await _until(
         () =>
-            owner.groupMembers.every(
-              (peer) => (peer.quality?.confirmed ?? 0) >= 1,
-            ) &&
+            owner.groupMembers
+                .where((peer) => peer.authorized)
+                .every((peer) => (peer.quality?.confirmed ?? 0) >= 1) &&
             first.acksConfirmedCount >= 1 &&
             second.acksConfirmedCount >= 1,
         'bidirectional ACKs for both slots',
@@ -213,6 +259,13 @@ void main() {
       for (final peer in peers) {
         await peer.onAppLifecycleStateChanged(AppLifecycleState.paused);
       }
+      final paused = owner.logs.lastWhere(
+        (event) => event.data['state'] == 'paused',
+      );
+      expect(paused.data['listener_ready'], isTrue);
+      expect(paused.data['authenticated_clients'], 2);
+      expect(paused.data['connected_clients'], 2);
+      expect(paused.data.containsKey('socket_open'), isFalse);
       firstBridge.environment = firstBridge.environment.copyWith(
         wifiEnabled: false,
         p2pStateEnabled: false,
@@ -260,7 +313,7 @@ void main() {
         'individual socket restored',
       );
       expect(firstBridge.agreements, 1);
-      expect(secondBridge.agreements, 1);
+      expect(secondBridge.agreements, secondAgreements);
       await _until(
         () => historyOf(firstNumber)?.phase == LabHistoryPhase.syncing,
         'first client has a history backlog',
@@ -279,12 +332,54 @@ void main() {
       await _until(
         () =>
             (historyOf(firstNumber)?.recovered ?? 0) >= 120 &&
+            historyOf(firstNumber)?.phase == LabHistoryPhase.converged &&
             (historyOf(secondNumber)?.phase == LabHistoryPhase.converged) &&
             (first.ledgerLinkStats.single.$2.recovered) >= 120 &&
             (second.ledgerLinkStats.single.$2.recovered) >= 120,
         'all authenticated authors recover independently',
       );
       expect(historyOf(firstNumber)?.conflicts, 0);
+      final ledgerEvents = owner.logs.where(
+        (entry) => entry.kind.wireName == 'ledger_sync',
+      );
+      expect(
+        ledgerEvents.any((entry) => entry.data['state'] == 'interrupted'),
+        isTrue,
+      );
+      expect(
+        ledgerEvents.any(
+          (entry) =>
+              entry.data['state'] == 'backlog' &&
+              (entry.data['missing'] as int) >= 120,
+        ),
+        isTrue,
+      );
+      expect(
+        ledgerEvents.any(
+          (entry) =>
+              entry.data['state'] == 'converged' &&
+              (entry.data['recovered'] as int) >= 120,
+        ),
+        isTrue,
+      );
+      final probe = await Socket.connect(
+        '127.0.0.1',
+        owner.groupListeningPort!,
+      );
+      try {
+        probe.writeln('LAB31:node-000000ff');
+        expect(
+          await probe
+              .cast<List<int>>()
+              .transform(utf8.decoder)
+              .transform(const LineSplitter())
+              .first
+              .timeout(const Duration(seconds: 5)),
+          contains('LAB33_FULL'),
+        );
+      } finally {
+        probe.destroy();
+      }
       expect(historyOf(secondNumber)?.recovered, lessThan(20));
 
       ownerBridge.emit({
@@ -349,6 +444,13 @@ void main() {
       );
       expect(owner.groupCounts, (2, 2));
       expect(second.isSocketOpen, isTrue);
+      expect(owner.addSyntheticObservations(512), greaterThan(0));
+      expect(owner.ledgerLocalCount, 512);
+      expect(owner.addSyntheticObservations(), 0);
+      expect(
+        owner.logs.where((entry) => entry.data['state'] == 'archive_saturated'),
+        hasLength(1),
+      );
       await owner.stopAll();
       await _until(
         () => second.groupEndMessage != null && !second.isBackgroundLab,
@@ -360,6 +462,63 @@ void main() {
         expect(peer.ledgerLocalCount, isNull);
         expect(peer.ledgerLinkStats, isEmpty);
       }
+
+      expect(await owner.startGroup(organizer: true, room: '07'), isTrue);
+      await openOwner();
+      await beginJoin(first, firstBridge);
+      await _until(() => owner.inviteVerification != null, 'active request');
+      await beginJoin(second, secondBridge);
+      await _until(() => owner.hasWaitingJoin, 'queue before timeout');
+      await _until(
+        () => second.groupEndMessage?.contains('scaduto') == true,
+        'queued guest sees a timeout',
+      );
+      expect(owner.hasWaitingJoin, isFalse);
+      expect(owner.inviteVerification, first.inviteVerification);
+      await beginJoin(second, secondBridge);
+      await _until(() => owner.hasWaitingJoin, 'another request can queue');
+      await approveJoin(first);
+      await _until(
+        () => !owner.hasWaitingJoin,
+        'first approval advances the queue',
+      );
+      expect(second.isSocketOpen, isFalse);
+      final agreements = firstBridge.agreements;
+      firstBridge.emit({
+        'type': 'p2p_disconnected',
+        'reason': 'p2p_group_lost',
+      });
+      await _until(() => owner.groupCounts == (2, 1), 'first socket offline');
+      connectSocket(firstBridge);
+      await _until(
+        () => owner.groupCounts == (2, 2),
+        'authorized peer bypasses pending approval',
+      );
+      expect(firstBridge.agreements, agreements);
+      await approveJoin(second);
+      expect(owner.groupCounts, (3, 3));
+      await owner.stopAll();
+      await _until(
+        () => !first.isBackgroundLab && !second.isBackgroundLab,
+        'end group',
+      );
+
+      expect(await owner.startGroup(organizer: true, room: '07'), isTrue);
+      await openOwner();
+      await beginJoin(first, firstBridge);
+      await _until(
+        () => owner.inviteVerification != null,
+        'active before Stop',
+      );
+      await beginJoin(second, secondBridge);
+      await _until(() => owner.hasWaitingJoin, 'queued before Stop');
+      await owner.stopAll();
+      await _until(
+        () => !first.isBackgroundLab && !second.isBackgroundLab,
+        'Stop closes both pending sockets',
+      );
+      expect(owner.hasWaitingJoin, isFalse);
+      expect(owner.groupListeningPort, isNull);
     },
     timeout: const Timeout(Duration(seconds: 55)),
   );
