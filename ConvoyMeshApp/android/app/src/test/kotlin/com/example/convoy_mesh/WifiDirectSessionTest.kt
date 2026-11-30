@@ -8,6 +8,29 @@ import org.junit.Test
 
 class WifiDirectSessionTest {
     @Test
+    fun transportResetKeepsAliasForSameAddressUntilSessionEnds() {
+        val session = WifiDirectSession("authorized")
+        session.beginNameDiscovery()
+        session.nameRequestRegistered = true
+        session.wasGroupFormed = true
+        val connectionRevision = session.connectionInfoRevision
+        val peerRevision = session.peerSnapshotRevision
+        assertEquals("peer-01", session.peerForAddress("known"))
+        assertTrue(session.receiveGroupCode("known", "07"))
+        session.resetTransport()
+        assertTrue(session.isActive)
+        assertTrue(session.connectionInfoRevision > connectionRevision)
+        assertTrue(session.peerSnapshotRevision > peerRevision)
+        assertFalse(session.wasGroupFormed)
+        assertFalse(session.nameRequestRegistered)
+        assertNull(session.groupCodeForAddress("known"))
+        assertEquals("peer-02", session.peerForAddress("new"))
+        assertEquals("peer-01", session.peerForAddress("known"))
+        session.invalidate()
+        assertNull(session.addressForPeer("peer-01"))
+    }
+
+    @Test
     fun shortGroupHintsKeepCollisionsSeparateAndExpireWithDiscovery() {
         val session = WifiDirectSession("room")
         session.beginNameDiscovery()

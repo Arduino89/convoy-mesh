@@ -1,13 +1,13 @@
-name: Wi-Fi +29 protected signing and update
+name: Wi-Fi +30 protected signing and update
 on:
   push:
     branches: [experiment/wifi-direct-offline-lab-20261121]
-    paths: ['.github/convoy-wifi29-signing-request.json']
+    paths: ['.github/convoy-wifi30-signing-request.json']
 permissions:
   actions: read
   contents: read
 concurrency:
-  group: convoy-wifi29-owner-signing
+  group: convoy-wifi30-owner-signing
 jobs:
   sign-and-upgrade:
     if: github.repository == 'Arduino89/convoy-mesh'
@@ -16,7 +16,7 @@ jobs:
     timeout-minutes: 45
     env:
       EXPECTED_CERT: dd058e998369d9e3b46ae91e60177b95a31aa096a6ed04b9f7ba29142480f965
-      BASE_HASH: 91c309580afea38d0a553a3dac8a8a5264c473a70714a43d33eeadfd6ff27011
+      BASE_HASH: d5b328e7f2189b08b6444657f7b7a3360a172afb7cf3a8f7ea832a639a0da243
       PACKAGE: com.example.convoy_mesh.outdoor
     steps:
       - uses: actions/checkout@v7
@@ -28,7 +28,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          request=.github/convoy-wifi29-signing-request.json
+          request=.github/convoy-wifi30-signing-request.json
           run=$(jq -er '.run | strings | select(test("^[0-9]+$"))' "$request")
           source=$(jq -er '.source_sha | strings | select(test("^[0-9a-f]{40}$"))' "$request")
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" |
@@ -53,7 +53,7 @@ jobs:
           channel: stable
           flutter-version: '3.47.4'
           cache: true
-      - name: Build the private +29 signing input from the reviewed source
+      - name: Build the private +30 signing input from the reviewed source
         working-directory: candidate-source/ConvoyMeshApp
         env:
           SOURCE_COMMIT: ${{ steps.gate.outputs.source }}
@@ -63,14 +63,14 @@ jobs:
           test "$(git rev-parse HEAD)" = "$SOURCE_COMMIT"
           flutter pub get --enforce-lockfile
           flutter build apk --no-pub --debug --dart-define=BUILD_COMMIT="$SOURCE_COMMIT" \
-            --dart-define=CONVOY_APP_VERSION=0.7.7-outdoor+29 --dart-define=CONVOY_DEFAULT_OUTDOOR=true \
+            --dart-define=CONVOY_APP_VERSION=0.7.7-outdoor+30 --dart-define=CONVOY_DEFAULT_OUTDOOR=true \
             --dart-define=CONVOY_WIFI_DIRECT_LAB_INTEGRATED=true --dart-define=CONVOY_POSTHOG_TEMPORARILY_DISABLED=true
-      - name: Authorize private Sites transfer and recover the verified +28 baseline
+      - name: Authorize private Sites transfer and recover the verified +29 baseline
         env:
           GH_TOKEN: ${{ github.token }}
           WIFI23_RECIPIENT_PEM: ${{ secrets.CONVOY_WIFI23_RECIPIENT_PEM }}
           SOURCE_COMMIT: ${{ steps.gate.outputs.source }}
-        run: bash tools/wifi29_private_delivery.sh prepare
+        run: bash tools/wifi30_private_delivery.sh prepare
       - name: Sign with the pinned owner certificate and validate both APKs
         env:
           KEYSTORE_BASE64: ${{ secrets.CONVOY_KEYSTORE_BASE64 }}
@@ -80,7 +80,7 @@ jobs:
           set -euo pipefail
           umask 077
           : "${KEYSTORE_BASE64:?}" "${KEYSTORE_PASSWORD:?}"
-          temp=$(mktemp -d "$RUNNER_TEMP/convoy-wifi29.XXXXXX")
+          temp=$(mktemp -d "$RUNNER_TEMP/convoy-wifi30.XXXXXX")
           trap 'rm -rf -- "$temp"' EXIT
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$temp/owner.p12"
           unset KEYSTORE_BASE64
@@ -92,11 +92,11 @@ jobs:
             "$tools/aapt" dump badging "$1" > "$temp/badging"
             grep -Fq "package: name='$PACKAGE' versionCode='$2' versionName='0.7.7-outdoor'" "$temp/badging"
           }
-          base="$RUNNER_TEMP/convoy-wifi29-private/Convoy-Outdoor-Beta-28.apk"
+          base="$RUNNER_TEMP/convoy-wifi30-private/Convoy-Outdoor-Beta-29.apk"
           debug=candidate-source/ConvoyMeshApp/build/app/outputs/flutter-apk/app-debug.apk
-          identity "$base" 28
+          identity "$base" 29
           verify "$base"
-          identity "$debug" 29
+          identity "$debug" 30
           "$tools/apksigner" verify "$debug"
           "$tools/zipalign" -c -P 16 4 "$debug"
           if verify "$debug" >/dev/null 2>&1; then echo 'Signing input already carries the owner certificate'; exit 1; fi
@@ -104,11 +104,11 @@ jobs:
             -storepass:env KEYSTORE_PASSWORD -file "$temp/owner.der"
           printf '%s  %s\n' "$EXPECTED_CERT" "$temp/owner.der" | sha256sum --check -
           "$tools/apksigner" sign --ks "$temp/owner.p12" --ks-type PKCS12 --ks-key-alias convoy-beta \
-            --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD --out Convoy-Outdoor-Beta-29.apk "$debug"
-          "$tools/zipalign" -c -P 16 4 Convoy-Outdoor-Beta-29.apk
-          identity Convoy-Outdoor-Beta-29.apk 29
-          verify Convoy-Outdoor-Beta-29.apk
-          sha256sum Convoy-Outdoor-Beta-29.apk > signed-29.sha256
+            --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD --out Convoy-Outdoor-Beta-30.apk "$debug"
+          "$tools/zipalign" -c -P 16 4 Convoy-Outdoor-Beta-30.apk
+          identity Convoy-Outdoor-Beta-30.apk 30
+          verify Convoy-Outdoor-Beta-30.apk
+          sha256sum Convoy-Outdoor-Beta-30.apk > signed-30.sha256
       - name: Enable KVM
         run: |
           test -c /dev/kvm
@@ -122,7 +122,7 @@ jobs:
           emulator-boot-timeout: 600
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
           disable-animations: true
-          script: bash tools/android_wifi23_signed_upgrade.sh "$RUNNER_TEMP/convoy-wifi29-private/Convoy-Outdoor-Beta-28.apk" Convoy-Outdoor-Beta-29.apk 28 29
+          script: bash tools/android_wifi23_signed_upgrade.sh "$RUNNER_TEMP/convoy-wifi30-private/Convoy-Outdoor-Beta-29.apk" Convoy-Outdoor-Beta-30.apk 29 30
       - name: Record verified final APK provenance
         env:
           SOURCE_COMMIT: ${{ steps.gate.outputs.source }}
@@ -130,22 +130,22 @@ jobs:
         run: |
           set -euo pipefail
           grep -q '^PASS:' evidence/result.txt
-          sha256sum --check signed-29.sha256
+          sha256sum --check signed-30.sha256
           jq -n --arg source "$SOURCE_COMMIT" --arg ci "$CI_RUN" --arg run "$GITHUB_RUN_ID" \
             --arg attempt "$GITHUB_RUN_ATTEMPT" --arg pkg "$PACKAGE" --arg cert "$EXPECTED_CERT" \
-            --arg sha "$(cut -d' ' -f1 signed-29.sha256)" --argjson size "$(stat -c%s Convoy-Outdoor-Beta-29.apk)" \
-            '{source_sha:$source,ci_run:$ci,signing_run:$run,attempt:$attempt,package:$pkg,version_name:"0.7.7-outdoor",version_code:29,certificate_sha256:$cert,apk_sha256:$sha,apk_bytes:$size,upgrade_api:35}' \
-            | tee signed-29-receipt.json
+            --arg sha "$(cut -d' ' -f1 signed-30.sha256)" --argjson size "$(stat -c%s Convoy-Outdoor-Beta-30.apk)" \
+            '{source_sha:$source,ci_run:$ci,signing_run:$run,attempt:$attempt,package:$pkg,version_name:"0.7.7-outdoor",version_code:30,certificate_sha256:$cert,apk_sha256:$sha,apk_bytes:$size,upgrade_api:35}' \
+            | tee signed-30-receipt.json
       - name: Upload provenance only
         uses: actions/upload-artifact@v7
         with:
-          name: convoy-wifi29-signed-provenance
-          path: signed-29-receipt.json
+          name: convoy-wifi30-signed-provenance
+          path: signed-30-receipt.json
           if-no-files-found: error
       - name: Transfer the verified APK to the existing private Site source
         env:
           SOURCE_COMMIT: ${{ steps.gate.outputs.source }}
-        run: bash tools/wifi29_private_delivery.sh stage Convoy-Outdoor-Beta-29.apk signed-29-receipt.json
+        run: bash tools/wifi30_private_delivery.sh stage Convoy-Outdoor-Beta-30.apk signed-30-receipt.json
       - name: Clear runner-local transfer material
         if: always()
-        run: rm -rf -- "$RUNNER_TEMP/convoy-wifi29-private"
+        run: rm -rf -- "$RUNNER_TEMP/convoy-wifi30-private"

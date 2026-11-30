@@ -18,6 +18,8 @@ internal class WifiDirectSession(val id: String) {
     var nameRequestRegistered = false
     var peerSnapshotRevision = 0
     var connectionInfoRevision = 0
+    var transportRevision = 0
+        private set
     var nameDiscoveryRevision = 0
         private set
     var requestedName: String? = null
@@ -121,16 +123,21 @@ internal class WifiDirectSession(val id: String) {
 
     fun addressForPeer(peerId: String): String? = peerToAddress[peerId]
 
-    fun invalidate() {
-        pendingNames.clear()
-        isActive = false
+    fun resetTransport() {
+        transportRevision++
+        connectionInfoRevision++
+        beginNameDiscovery()
         wasGroupFormed = false
-        declaredNames.clear()
+        nameDiscoveryAllowed = false
+        nameRequestRegistered = false
         requestedName = null
-        groupCodes.clear()
         hostCode = null
         advertisedCode = null
-        nameDiscoveryAllowed = false
+    }
+
+    fun invalidate() {
+        isActive = false
+        resetTransport()
         addressToPeer.clear()
         peerToAddress.clear()
     }

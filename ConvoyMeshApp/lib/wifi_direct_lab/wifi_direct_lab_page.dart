@@ -317,6 +317,8 @@ class _WifiDirectLabPageState extends State<WifiDirectLabPage>
                 style: Theme.of(context).textTheme.titleLarge),
             if (!active) ...[
               const Text('LAB per due telefoni, anche a schermo spento.'),
+              if (_controller.peerLeftGroup)
+                const Text('Il partecipante ha lasciato il gruppo.'),
               if (_controller.lastError != null)
                 const Text('Operazione interrotta. I dettagli sono nella diagnostica.'),
               const SizedBox(height: 12),

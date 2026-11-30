@@ -241,7 +241,7 @@ void main() {
   }, timeout: const Timeout(Duration(seconds: 38)));
   for (final organizerOwnsGroup in [true, false]) {
     test(
-      'group join, recovery and authenticated leave over TCP (organizer is Android owner: $organizerOwnsGroup)',
+      'group join, Wi-Fi toggle and authenticated leave (organizer is Android owner: $organizerOwnsGroup)',
       () async {
         final ready = Completer<void>();
         final hostBridge = _GroupBridge(5, keyReady: ready.future);
@@ -345,13 +345,63 @@ void main() {
         expect(host.exportJsonl(), isNot(contains(verification)));
         expect(host.exportJsonl(), isNot(contains('group_hint')));
 
-        for (final bridge in [hostBridge, guestBridge]) {
-          bridge.emit({'type': 'p2p_disconnected', 'reason': 'p2p_group_lost'});
+        await host.onAppLifecycleStateChanged(AppLifecycleState.paused);
+        await guest.onAppLifecycleStateChanged(AppLifecycleState.paused);
+        guestBridge.environment = guestBridge.environment.copyWith(
+          wifiEnabled: false,
+          p2pStateEnabled: false,
+        );
+        guestBridge.emit({
+          'type': 'p2p_state_changed',
+          'enabled': false,
+          'wifi_enabled': false,
+        });
+        guestBridge.emit({
+          'type': 'p2p_disconnected',
+          'reason': 'p2p_channel_disconnected',
+        });
+        if (!organizerOwnsGroup) {
+          hostBridge.emit({
+            'type': 'p2p_disconnected',
+            'reason': 'p2p_group_lost',
+          });
         }
         await _until(
-          () => hostBridge.discoverCalls >= 2 && guestBridge.discoverCalls >= 2,
-          'both sides rescan after P2P loss',
+          () => guest.backgroundStatus == 'Scollegato · in attesa del Wi-Fi',
+          'Wi-Fi off keeps the authorized guest waiting',
         );
+        expect(guest.hasTrustedPeer, isTrue);
+        expect(guestBridge.stopCalls, 0);
+        await Future<void>.delayed(const Duration(milliseconds: 2200));
+        expect(guestBridge.discoverCalls, 1);
+        guestBridge.environment = guestBridge.environment.copyWith(
+          wifiEnabled: true,
+          p2pStateEnabled: true,
+        );
+        // In the other role, simulate Android missing the enable callback and
+        // let the periodic environment snapshot notice the restored radio.
+        if (organizerOwnsGroup) {
+          guestBridge.emit({
+            'type': 'p2p_state_changed',
+            'enabled': true,
+            'wifi_enabled': true,
+          });
+        }
+        await _until(
+          () => guestBridge.discoverCalls >= 2,
+          'automatic discovery after Wi-Fi on',
+        );
+        guestBridge.emit({
+          'type': 'peers_updated',
+          'peers': [
+            {'peer_id': 'peer-02', 'status': 'available'},
+          ],
+        });
+        await _until(
+          () => guestBridge.discoverCalls >= 3,
+          'a different alias is never selected',
+        );
+        expect(guestBridge.connectCalls, 1);
         guestBridge.emit({
           'type': 'peers_updated',
           'peers': [
@@ -383,6 +433,7 @@ void main() {
           'verified leave stops the other participant',
         );
         expect(guest.isBackgroundLab, isFalse);
+        expect(guest.peerLeftGroup, isTrue);
       },
     );
   }
@@ -490,7 +541,19 @@ void main() {
       expect(host.hasTrustedPeer, isTrue);
       expect(hostBridge.connectCalls, 0);
 
+      hostBridge.emit({
+        'type': 'p2p_state_changed',
+        'enabled': false,
+        'wifi_enabled': false,
+      });
+      await tester.pump();
+      expect(host.hasTrustedPeer, isTrue);
       await host.stopAll();
+      hostBridge.emit({
+        'type': 'p2p_state_changed',
+        'enabled': true,
+        'wifi_enabled': true,
+      });
       await guest.stopAll();
       await tester.pump(const Duration(seconds: 60));
       expect(hostBridge.discoverCalls, scans + 1);

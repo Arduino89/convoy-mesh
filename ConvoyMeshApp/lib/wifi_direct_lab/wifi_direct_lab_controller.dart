@@ -112,6 +112,8 @@ class WifiDirectLabController extends ChangeNotifier {
   String _ownerHost = '';
   int _recoveryStep = 0;
   bool _probeTickPending = false;
+  bool _waitingForWifi = false;
+  bool _peerLeftGroup = false;
   int? _pairedAt;
   int? _latestAck;
   int? _lossStarted;
@@ -129,6 +131,7 @@ class WifiDirectLabController extends ChangeNotifier {
   String? get inviteVerification => _invite?.verification;
   bool get inviteLocallyApproved => _invite?.locallyApproved ?? false;
   bool get hasTrustedPeer => _trustedNode != null;
+  bool get peerLeftGroup => _peerLeftGroup;
   List<WifiDirectSyntheticPeer> get groupCandidates => [
     if (!_organizer && _inviteRoom != null)
       for (final peer in peers)
@@ -155,6 +158,7 @@ class WifiDirectLabController extends ChangeNotifier {
     if (!isBackgroundLab) return 'Solo in primo piano';
     if (isSocketOpen) return 'Peer autorizzato, attivo anche a schermo spento';
     if (_trustedNode == null) return 'In attesa di autorizzare il peer';
+    if (_waitingForWifi) return 'Scollegato · in attesa del Wi-Fi';
     if (_inviteRoom == null && _recoveryStep >= _recoveryDelays.length &&
         _recovery == null && !_isConnecting) {
       return 'Tentativi automatici esauriti';
@@ -219,6 +223,7 @@ class WifiDirectLabController extends ChangeNotifier {
       _organizer = organizer;
       _localNodeId = WifiDirectSyntheticFrame.generateSyntheticNodeId(_random);
       _backgroundStarted = _elapsedMs();
+      _peerLeftGroup = false;
       _sentProbes.clear();
       _deliveredProbesByRemote.clear();
       _resetQuality();
@@ -256,6 +261,20 @@ class WifiDirectLabController extends ChangeNotifier {
 
   Future<void> _sampleBackground() async {
     if (_probeTickPending || !isBackgroundLab) return;
+    if (_waitingForWifi) {
+      final epoch = _radioEpoch;
+      _probeTickPending = true;
+      try {
+        final status = await refreshEnvironment();
+        if (_isRadioEpochCurrent(epoch) && _waitingForWifi &&
+            status.wifiEnabled && status.p2pStateEnabled) {
+          _resumeAfterWifi();
+        }
+      } finally {
+        if (_isRadioEpochCurrent(epoch)) _probeTickPending = false;
+      }
+      return;
+    }
     final now = _elapsedMs();
     if (_trustedNode == null && now - _backgroundStarted! >= 120000) {
       await stopAll(reason: 'pairing_deadline');
@@ -371,10 +390,14 @@ class WifiDirectLabController extends ChangeNotifier {
   }
 
   Future<WifiDirectEnvironmentStatus> refreshEnvironment() async {
+    final epoch = _radioEpoch;
     try {
-      _environment = await _platform.getEnvironmentStatus();
+      final status = await _platform.getEnvironmentStatus();
+      if (!_isRadioEpochCurrent(epoch)) return _environment;
+      _environment = status;
       _notify();
     } catch (e) {
+      if (!_isRadioEpochCurrent(epoch)) return _environment;
       _recordError(
         stage: 'environment_check',
         code: 'ENVIRONMENT_CHECK_FAILED',
@@ -462,7 +485,7 @@ class WifiDirectLabController extends ChangeNotifier {
   /// Bluetooth is enabled, Wi-Fi is off, Wi-Fi Direct is unsupported, or the
   /// required permission is missing.
   Future<bool> requestDiscovery() async {
-    if (_disposed || radioOperationPending) return false;
+    if (_disposed || radioOperationPending || _waitingForWifi) return false;
     if (_isConnecting || _isGroupFormed) {
       _recordError(
         stage: 'discover_preflight',
@@ -522,13 +545,13 @@ class WifiDirectLabController extends ChangeNotifier {
       } else {
         await bridge.discoverPeers(sessionId: sessionId, declaredName: _advertisedName);
       }
-      if (!_isRadioSessionCurrent(sessionId)) return false;
+      if (!_isRadioEpochCurrent(epoch) || !_isRadioSessionCurrent(sessionId)) return false;
       _isDiscovering = true;
       _lastError = null;
       _notify();
       return true;
     } catch (e) {
-      if (!_isRadioSessionCurrent(sessionId)) return false;
+      if (!_isRadioEpochCurrent(epoch) || !_isRadioSessionCurrent(sessionId)) return false;
       _isDiscovering = false;
       _recordError(
         stage: 'discover_peers',
@@ -559,7 +582,7 @@ class WifiDirectLabController extends ChangeNotifier {
     required bool userConsented,
     bool automatic = false,
   }) async {
-    if (_disposed || radioOperationPending) return false;
+    if (_disposed || radioOperationPending || _waitingForWifi) return false;
     if (!userConsented) {
       _recordError(
         stage: 'connect_preflight',
@@ -595,8 +618,12 @@ class WifiDirectLabController extends ChangeNotifier {
     }
     final sessionId = _radioSessionId;
     if (sessionId == null) return false;
+    final epoch = _radioEpoch;
     await refreshEnvironment();
-    if (!_isRadioSessionCurrent(sessionId) || radioOperationPending || !_peers.containsKey(peerId)) return false;
+    if (!_isRadioEpochCurrent(epoch) || !_isRadioSessionCurrent(sessionId) ||
+        radioOperationPending || !_peers.containsKey(peerId)) {
+      return false;
+    }
     final preflightFailure = _checkPreflightCodeAndMessage();
     if (preflightFailure != null) {
       _recordError(
@@ -636,7 +663,7 @@ class WifiDirectLabController extends ChangeNotifier {
         peerId: peerId,
         userConsented: true,
       );
-      if (!_isRadioSessionCurrent(sessionId)) return false;
+      if (!_isRadioEpochCurrent(epoch) || !_isRadioSessionCurrent(sessionId)) return false;
       _lastError = null;
       if (isBackgroundLab && _isConnecting) {
         _connectDeadline?.cancel();
@@ -649,7 +676,7 @@ class WifiDirectLabController extends ChangeNotifier {
       _notify();
       return true;
     } catch (e) {
-      if (!_isRadioSessionCurrent(sessionId)) return false;
+      if (!_isRadioEpochCurrent(epoch) || !_isRadioSessionCurrent(sessionId)) return false;
       _isConnecting = false;
       _recordError(
         stage: 'connect_peer',
@@ -898,6 +925,7 @@ class WifiDirectLabController extends ChangeNotifier {
   /// Step 5: Stop discovery, close TCP sockets, tear down Wi-Fi Direct group,
   /// and unregister native receivers.
   Future<void> stopAll({String reason = 'manual_stop'}) async {
+    _peerLeftGroup = reason == 'peer_ended_group';
     final proof = _pairing;
     final leave = reason == 'manual_stop' && _inviteRoom != null &&
             isSocketOpen && proof?.verified == true
@@ -998,6 +1026,7 @@ class WifiDirectLabController extends ChangeNotifier {
     _recovery = null;
     _recoveryStep = 0;
     _probeTickPending = false;
+    _waitingForWifi = false;
     _groupSocketArmed = false;
     _socketGeneration++;
     _closeQualityInterval();
@@ -1015,20 +1044,35 @@ class WifiDirectLabController extends ChangeNotifier {
     switch (type) {
       case 'p2p_state_changed':
         final enabled = event['enabled'] == true;
-        _environment = _environment.copyWith(p2pStateEnabled: enabled);
-        if (!enabled) {
+        final wifiEnabled = event['wifi_enabled'];
+        _environment = _environment.copyWith(
+          p2pStateEnabled: enabled,
+          wifiEnabled: wifiEnabled is bool ? wifiEnabled : null,
+        );
+        if (!enabled && _trustedNode != null && isBackgroundLab) {
+          if (!_waitingForWifi) {
+            _waitingForWifi = true;
+            _resetRadioOperations();
+            unawaited(_recoverAfterGroupLoss(
+              wifiEnabled == false ? 'wifi_disabled' : 'wifi_p2p_disabled',
+            ));
+          }
+        } else if (!enabled) {
           _recordError(
             stage: 'p2p_state',
             code: 'WIFI_P2P_DISABLED',
             message: 'Wi-Fi Direct disabilitato a livello di sistema.',
           );
           unawaited(_closeTransportOnDisconnect('wifi_p2p_disabled'));
+        } else if (_waitingForWifi) {
+          _resumeAfterWifi();
         } else {
           _notify();
         }
         break;
 
       case 'peers_updated':
+        if (_waitingForWifi) break;
         final rawPeers = event['peers'];
         final now = _elapsedMs();
         final seenIds = <String>{};
@@ -1074,6 +1118,7 @@ class WifiDirectLabController extends ChangeNotifier {
         break;
 
       case 'group_formed':
+        if (_waitingForWifi) break;
         final role = WifiDirectGroupRole.fromWire(event['role']?.toString());
         final clientCount = (event['client_count'] as num?)?.toInt() ?? 0;
         final ownerHost = event['group_owner_host']?.toString().trim() ?? '';
@@ -1104,9 +1149,11 @@ class WifiDirectLabController extends ChangeNotifier {
 
       case 'p2p_disconnected':
         final reason = event['reason']?.toString() ?? 'p2p_disconnected';
-        if (isBackgroundLab && _trustedNode != null && reason == 'p2p_group_lost' &&
+        if (isBackgroundLab && _trustedNode != null &&
+            (reason == 'p2p_group_lost' || reason == 'p2p_channel_disconnected') &&
             event['session_ended'] != true) {
-          unawaited(_recoverAfterGroupLoss(reason));
+          if (reason == 'p2p_channel_disconnected') _resetRadioOperations();
+          if (!_waitingForWifi) unawaited(_recoverAfterGroupLoss(reason));
         } else {
           unawaited(_closeTransportOnDisconnect(reason));
         }
@@ -1389,6 +1436,7 @@ class WifiDirectLabController extends ChangeNotifier {
 
   Future<void> _recoverAfterGroupLoss(String reason) async {
     final id = _radioSessionId;
+    final epoch = _radioEpoch;
     if (id == null) return;
     _isGroupFormed = false;
     _isConnecting = false;
@@ -1401,11 +1449,27 @@ class WifiDirectLabController extends ChangeNotifier {
     _record(WifiDirectLabEventKind.disconnect, layer: WifiDirectEvidenceLayer.system,
         data: {'reason': reason, 'source': 'android_p2p'});
     await cleanup;
-    if (_isRadioSessionCurrent(id)) _scheduleRecovery(id);
+    if (_isRadioEpochCurrent(epoch) && _isRadioSessionCurrent(id)) _scheduleRecovery(id);
+  }
+
+  void _resetRadioOperations() {
+    _radioEpoch++;
+    _discoveryPending = false;
+    _nameSettingPending = false;
+    _probeTickPending = false;
+  }
+
+  void _resumeAfterWifi() {
+    final id = _radioSessionId;
+    if (id == null || !_waitingForWifi) return;
+    _waitingForWifi = false;
+    _recoveryStep = 0;
+    _record(WifiDirectLabEventKind.lifecycle, data: {'state': 'wifi_p2p_reenabled'});
+    _scheduleRecovery(id);
   }
 
   void _scheduleRecovery(String id) {
-    if (!isBackgroundLab || _recovery != null ||
+    if (!isBackgroundLab || _waitingForWifi || _recovery != null ||
         (_inviteRoom == null && _recoveryStep >= _recoveryDelays.length)) {
       return;
     }
@@ -1427,7 +1491,8 @@ class WifiDirectLabController extends ChangeNotifier {
   }
 
   Future<void> _tryRecovery(String id) async {
-    if (isSocketOpen || _isConnecting) return;
+    if (_waitingForWifi || isSocketOpen || _isConnecting) return;
+    final epoch = _radioEpoch;
     if (_isGroupFormed) {
       await _openSocketForGroup(sessionId: id, role: _groupRole, ownerHost: _ownerHost,
           port: _activePort);
@@ -1441,7 +1506,7 @@ class WifiDirectLabController extends ChangeNotifier {
     } else if (!_discoveryPending && (!_isDiscovering || alias != null || _recoveryStep > _recoveryDelays.length)) {
       await requestDiscovery();
     }
-    if (_isRadioSessionCurrent(id) && !_isGroupFormed) {
+    if (_isRadioEpochCurrent(epoch) && _isRadioSessionCurrent(id) && !_isGroupFormed) {
       _scheduleRecovery(id);
       _notify();
     }

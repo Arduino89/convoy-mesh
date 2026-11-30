@@ -1,6 +1,18 @@
 # Wi-Fi Direct offline LAB — Convoy Mesh
 
-## Candidata +29 — Creare un gruppo e unire un partecipante
+## Candidata +30 — Ripresa dopo spegnimento del Wi-Fi
+
+Durante una sessione esplicita con peer già autorizzato, Wi-Fi Direct disabilitato sospende scoperta e connessione mantenendo l'identità e l'autorizzazione in memoria. Dopo la riattivazione riparte la sequenza di recupero, anche se Android ha sostituito il canale. L'iniziatore può richiedere la connessione solo all'alias del peer già autorizzato. Ogni socket deve superare la prova reciproca con nonce freschi. Un alias diverso non è un motivo per connettersi automaticamente. Una riaffiliazione P2P effettuata da Android deve a sua volta superare la prova del socket. Android può richiedere consensi o cambiare l'identità radio. In quel caso il rientro può richiedere una nuova sessione. Stop, chiusura del processo e scadenza del servizio terminano la sessione. Lo stato «ha lasciato il gruppo» richiede un messaggio di uscita autenticato. Una perdita radio non fornisce quella prova.
+
+Prova su due telefoni con la +30 già installata. Autorizza il partecipante, scambia probe, poi disattiva il Wi-Fi prima sul Client e poi sul Group Owner in sessioni distinte. Verifica attesa senza tentativi mentre il Wi-Fi è spento, ripresa a schermo spento entro la sessione, stesso peer e ACK dopo riaccensione. Ripeti dopo un'interruzione prolungata, rilevando eventuali richieste di Android o cambi di alias senza esportare identificatori radio. Per l'ultimo passaggio, usa Stop mentre il Wi-Fi è spento e verifica che la riaccensione non riapra la sessione. La radio va verificata su due telefoni fisici.
+
+### Preparazione del collaudo su tre telefoni
+
+1. Verificare prima che i dispositivi accettino un Group Owner con due Client simultanei, invertendo il ruolo tra i modelli disponibili. Oggi il server TCP accetta un solo socket attivo in modalità autenticata, e il controller conserva un solo peer autorizzato.
+2. Come passo successivo, riusare invito a due cifre, confronto visivo e prova del socket per ogni partecipante. Conservare autorizzazione e chiave per peer e unire socket e alias radio alla relativa identità soltanto dopo la verifica. Un'uscita individuale deve rimuovere solo quel partecipante. Buffer, retry, stop e timer vanno limitati per peer.
+3. Prima di ampliare i dati, provare consegna e ACK sintetici distinti per partecipante, qualità individuale e riconnessione di un peer mentre l'altro continua a scambiare probe. Per il futuro ledger, conservare l'identità dei record indipendentemente dal numero di sequenza usato dal trasporto. [PR #3](https://github.com/Arduino89/convoy-mesh/pull/3)
+
+## Creare un gruppo e unire un partecipante (+29 e successive)
 
 1. Apri **Wi-Fi Direct LAB** su entrambi i telefoni con la +29. Se richiesto, concedi il permesso Wi-Fi Direct e attiva la Posizione Android per consentire la scoperta. L'organizzatore preme **Crea gruppo** e comunica a voce il codice di due cifre. Il partecipante preme **Unisciti al gruppo**, inserisce il codice e sceglie il risultato. Se più gruppi hanno lo stesso codice, la lista li mostra separatamente. Conferma gli eventuali dialoghi Android.
 2. Confrontate di persona la **Verifica visiva** di sei cifre sui due schermi. L'organizzatore preme **Autorizza partecipante** e l'altra persona **Conferma organizzatore** solo se i valori coincidono. Se differiscono, termina la sessione e riparti. Il primo tentativo di verifica scade dopo 45 secondi dall'apertura del socket. La sessione accetta un solo partecipante e un solo tentativo di verifica iniziale. Un nuovo tentativo richiede una nuova sessione.

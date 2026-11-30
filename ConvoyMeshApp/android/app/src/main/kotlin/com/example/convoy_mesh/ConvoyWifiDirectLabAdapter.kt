@@ -65,6 +65,7 @@ class ConvoyWifiDirectLabAdapter(
     private var p2pChannel: WifiP2pManager.Channel? = null
     private var p2pReceiver: BroadcastReceiver? = null
     private var p2pBroadcastEnabled: Boolean? = null
+    private var p2pChannelGeneration = 0
     private var p2pSession: WifiDirectSession? = null
     private var pendingDiscoverResult: MethodChannel.Result? = null
     private var pendingNameResult: MethodChannel.Result? = null
@@ -87,14 +88,17 @@ class ConvoyWifiDirectLabAdapter(
                         WifiP2pManager.WIFI_P2P_STATE_DISABLED,
                     )
                     val enabled = state == WifiP2pManager.WIFI_P2P_STATE_ENABLED
+                    if (!enabled && p2pBroadcastEnabled != false) resetP2pTransport(session)
                     p2pBroadcastEnabled = enabled
                     emitEvent(
                         session,
                         mapOf(
                             "type" to "p2p_state_changed",
                             "enabled" to enabled,
+                            "wifi_enabled" to isWifiEnabled(),
                         ),
                     )
+                    if (enabled) requestCurrentConnectionInfo(session)
                 }
 
                 WifiP2pManager.WIFI_P2P_PEERS_CHANGED_ACTION -> {
@@ -223,17 +227,18 @@ class ConvoyWifiDirectLabAdapter(
         eventSink = null
     }
 
+    private fun isWifiEnabled(): Boolean = try {
+        (app.getSystemService(Context.WIFI_SERVICE) as? WifiManager)?.isWifiEnabled == true
+    } catch (_: Exception) {
+        false
+    }
+
     private fun buildEnvironmentStatus(): Map<String, Any?> {
         val sdkInt = Build.VERSION.SDK_INT
         val pm = app.packageManager
         val wifiDirectFeatureSupported = pm.hasSystemFeature(PackageManager.FEATURE_WIFI_DIRECT)
         val manager = app.getSystemService(Context.WIFI_P2P_SERVICE) as? WifiP2pManager
-        val wifiManager = app.getSystemService(Context.WIFI_SERVICE) as? WifiManager
-        val wifiEnabled = try {
-            wifiManager?.isWifiEnabled == true
-        } catch (_: Exception) {
-            false
-        }
+        val wifiEnabled = isWifiEnabled()
         val bluetoothAdapter =
             (app.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
         val bluetoothEnabled = try {
@@ -325,6 +330,10 @@ class ConvoyWifiDirectLabAdapter(
             }
 
         pendingDiscoverResult = result
+        // Android can restore the group before the new channel is ready.
+        if (backgroundSessionId == sessionId && session.transportRevision > 0) {
+            requestCurrentConnectionInfo(session)
+        }
         session.hostCode = WifiDirectSession.cleanGroupCode(call.argument<String>("hostCode"))
         session.beginNameDiscovery()
         val revision = session.nameDiscoveryRevision
@@ -525,6 +534,7 @@ class ConvoyWifiDirectLabAdapter(
 
     @SuppressLint("MissingPermission")
     private fun requestCurrentConnectionInfo(session: WifiDirectSession) {
+        if (p2pBroadcastEnabled == false) return
         val manager = p2pManager ?: return
         val channel = p2pChannel ?: return
         try {
@@ -689,7 +699,9 @@ class ConvoyWifiDirectLabAdapter(
             complete(true)
             return
         }
-        val current = { session.isActive }
+        val revision = session.transportRevision
+        val current = { session.isActive && session.transportRevision == revision &&
+            p2pChannel === channel && p2pBroadcastEnabled != false }
         fun add() {
             if ((name == null && room == null) || !current()) {
                 complete(current())
@@ -724,10 +736,12 @@ class ConvoyWifiDirectLabAdapter(
                 session.advertisedCode = null
                 advertisedService = null
                 add()
-            } else {
+            } else if (current()) {
                 // Do not retain an old name when Android cannot confirm removal.
                 complete(false)
                 endSession(session, "name_advertisement_cleanup_failed")
+            } else {
+                complete(false)
             }
         }
     }
@@ -818,8 +832,17 @@ class ConvoyWifiDirectLabAdapter(
         }
         var channel = p2pChannel
         if (channel == null) {
+            val generation = ++p2pChannelGeneration
             channel = manager.initialize(app, Looper.getMainLooper()) {
-                session.post(handler::post) { endSession(session, "p2p_channel_disconnected") }
+                session.post(handler::post) {
+                    if (generation != p2pChannelGeneration) return@post
+                    if (backgroundSessionId == session.id) {
+                        p2pChannel = null
+                        resetP2pTransport(session)
+                        emitEvent(session, mapOf("type" to "p2p_disconnected",
+                            "reason" to "p2p_channel_disconnected"))
+                    } else endSession(session, "p2p_channel_disconnected")
+                }
             } ?: return null
             p2pChannel = channel
         }
@@ -853,16 +876,12 @@ class ConvoyWifiDirectLabAdapter(
         val sessionId = p2pSession?.id
         p2pSession?.invalidate()
         p2pSession = null
-        pendingDiscoverResult?.error("DISCOVERY_CANCELLED", "Scoperta P2P annullata: Stop", null)
-        pendingDiscoverResult = null
-        pendingNameResult?.error("NAME_ADVERTISEMENT_CANCELLED", "Annuncio annullato: Stop", null)
-        pendingNameResult = null
-        pendingConnectResult?.error("CONNECT_CANCELLED", "Connessione P2P annullata: Stop", null)
-        pendingConnectResult = null
+        cancelPendingP2pActions()
         advertisedService = null
         val manager = p2pManager
         val channel = p2pChannel
         p2pChannel = null
+        p2pChannelGeneration++
         p2pBroadcastEnabled = null
         p2pReceiver?.let { receiver ->
             try {
@@ -905,6 +924,21 @@ class ConvoyWifiDirectLabAdapter(
         runP2pAction({ cleaningSessionId == sessionId },
             start = { manager.removeGroup(channel, it) },
         ) { _, _ -> finish() }
+    }
+
+    private fun resetP2pTransport(session: WifiDirectSession) {
+        session.resetTransport()
+        advertisedService = null
+        cancelPendingP2pActions()
+    }
+
+    private fun cancelPendingP2pActions() {
+        pendingDiscoverResult?.error("DISCOVERY_CANCELLED", "Scoperta P2P annullata", null)
+        pendingDiscoverResult = null
+        pendingNameResult?.error("NAME_ADVERTISEMENT_CANCELLED", "Annuncio annullato", null)
+        pendingNameResult = null
+        pendingConnectResult?.error("CONNECT_CANCELLED", "Connessione P2P annullata", null)
+        pendingConnectResult = null
     }
 
     private fun hasPermission(permission: String): Boolean =
@@ -980,8 +1014,12 @@ class ConvoyWifiDirectLabAdapter(
 
     private fun emitEvent(session: WifiDirectSession, payload: Map<String, Any?>) {
         val sink = eventSink ?: return
+        val revision = session.transportRevision
         session.post(handler::post) {
-            if (eventSink === sink) sink.success(payload + ("session_id" to session.id))
+            if (eventSink === sink && (payload["type"] == "p2p_state_changed" ||
+                    session.transportRevision == revision)) {
+                sink.success(payload + ("session_id" to session.id))
+            }
         }
     }
 }
