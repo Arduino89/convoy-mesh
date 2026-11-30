@@ -152,6 +152,7 @@ class ConvoyWifiDirectLabAdapter(
                     result.success(true)
                 }
                 "discoverPeers" -> handleDiscoverPeers(call, result)
+                "createOwnerGroup" -> handleCreateOwnerGroup(call, result)
                 "connectPeer" -> handleConnectPeer(call, result)
                 "advertiseConvoyName" -> handleAdvertiseConvoyName(call, result)
                 "startBackgroundLab" -> {
@@ -298,6 +299,61 @@ class ConvoyWifiDirectLabAdapter(
             arrayOf(permissionToRequest),
             REQUEST_CODE_WIFI_P2P_PERMISSION,
         )
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun handleCreateOwnerGroup(call: MethodCall, result: MethodChannel.Result) {
+        val id = call.argument<String>("sessionId")
+        val room = WifiDirectSession.cleanGroupCode(call.argument<String>("hostCode"))
+        if (id.isNullOrBlank() || id != backgroundSessionId || room == null) {
+            result.error("P2P_HOST_SESSION_REQUIRED", "Sessione di gruppo LAB non disponibile", null)
+            return
+        }
+        val preflight = checkP2pPreflight()
+        if (preflight != null) {
+            result.error(preflight.first, preflight.second, null)
+            return
+        }
+        if (cleaningSessionId != null || pendingConnectResult != null ||
+            pendingDiscoverResult != null || pendingNameResult != null ||
+            (p2pSession != null && p2pSession?.id != id)
+        ) {
+            result.error("P2P_OPERATION_IN_PROGRESS", "Operazione Wi-Fi Direct in corso", null)
+            return
+        }
+        val session = p2pSession ?: WifiDirectSession(id).also { p2pSession = it }
+        if (session.wasGroupFormed) {
+            requestCurrentConnectionInfo(session)
+            result.success(true)
+            return
+        }
+        val (manager, channel) = ensureP2pChannelAndReceiver(session) ?: run {
+            result.error("WIFI_P2P_UNAVAILABLE", "Canale Wi-Fi Direct non disponibile", null)
+            return
+        }
+        pendingConnectResult = result
+        session.hostCode = room
+        val name = WifiDirectSession.cleanDeclaredName(call.argument<String>("declaredName"))
+        val current = { session.isActive && pendingConnectResult === result && p2pChannel === channel }
+        updateNameAdvertisement(manager, channel, session, name) { advertised ->
+            if (!current()) return@updateNameAdvertisement
+            if (!advertised || session.advertisedCode != room) {
+                pendingConnectResult = null
+                result.error("P2P_HOST_NOT_ADVERTISED", "Annuncio del gruppo non disponibile", null)
+                return@updateNameAdvertisement
+            }
+            runP2pAction(current, start = { manager.createGroup(channel, it) }) { outcome, code ->
+                if (!current()) return@runP2pAction
+                pendingConnectResult = null
+                if (outcome == "accepted") {
+                    result.success(true)
+                } else {
+                    result.error("P2P_CREATE_GROUP_FAILED", "Android non ha ancora confermato il gruppo", code)
+                }
+                // A delayed callback can coexist with a formed group.
+                requestCurrentConnectionInfo(session)
+            }
+        }
     }
 
     @SuppressLint("MissingPermission")

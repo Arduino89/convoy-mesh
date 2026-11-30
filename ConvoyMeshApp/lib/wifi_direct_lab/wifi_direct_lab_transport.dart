@@ -36,9 +36,13 @@ abstract interface class WifiDirectGroupBridge {
   Future<Uint8List> deriveInviteKey(String sessionId, String attempt, Uint8List remoteKey);
 }
 
+abstract interface class WifiDirectGroupOwnerBridge {
+  Future<void> createOwnerGroup(String sessionId, String room, String? declaredName);
+}
+
 /// Production [MethodChannel] + [EventChannel] bridge to
 /// `ConvoyWifiDirectLabAdapter.kt`.
-class MethodChannelWifiDirectPlatformBridge implements WifiDirectPlatformBridge, WifiDirectBackgroundBridge, WifiDirectGroupBridge {
+class MethodChannelWifiDirectPlatformBridge implements WifiDirectPlatformBridge, WifiDirectBackgroundBridge, WifiDirectGroupBridge, WifiDirectGroupOwnerBridge {
   MethodChannelWifiDirectPlatformBridge({
     MethodChannel? methodChannel,
     EventChannel? eventChannel,
@@ -107,6 +111,13 @@ class MethodChannelWifiDirectPlatformBridge implements WifiDirectPlatformBridge,
   Future<void> discoverGroupPeers({required String sessionId, String? declaredName, String? hostCode}) async {
     await _method.invokeMapMethod<String, Object?>('discoverPeers',
         {'sessionId': sessionId, 'declaredName': declaredName, 'hostCode': hostCode});
+  }
+
+  @override
+  Future<void> createOwnerGroup(String sessionId, String room, String? declaredName) async {
+    await _method.invokeMethod<bool>('createOwnerGroup', {
+      'sessionId': sessionId, 'hostCode': room, 'declaredName': declaredName,
+    });
   }
 
   @override
@@ -351,6 +362,7 @@ class TcpWifiDirectSocketTransport implements WifiDirectSocketTransport {
       if (notifiedDisconnect || epoch != _epoch || !identical(_activeSocket, socket)) return;
       notifiedDisconnect = true;
       _activeSocket = null;
+      socket.destroy();
       onSocketDisconnected(reason);
     }
 
@@ -457,5 +469,92 @@ class TcpWifiDirectSocketTransport implements WifiDirectSocketTransport {
     try {
       await srv?.close();
     } catch (_) {}
+  }
+}
+
+/// One accepted TCP connection using the existing bounded line and write logic.
+class WifiDirectIncomingSocket extends TcpWifiDirectSocketTransport {
+  WifiDirectIncomingSocket._(Socket socket, this.port, void Function(String) firstLine,
+      VoidCallback reject) {
+    pairedOnly = true;
+    _line = firstLine;
+    _disconnected = (_) => reject();
+    _failed = (_, _) => reject();
+    _attachActiveSocket(
+      socket: socket, epoch: _epoch, port: port, onSocketOpen: (_) {},
+      onLineReceived: (line) => _line(line),
+      onSocketDisconnected: (reason) => _disconnected(reason),
+      onSocketError: (code, message) => _failed(code, message),
+    );
+  }
+
+  final int port;
+  late void Function(String) _line;
+  late void Function(String) _disconnected;
+  late void Function(String, String) _failed;
+
+  void bind({required void Function(String) line, required void Function(String) disconnected,
+    required void Function(String, String) failed}) {
+    _line = line;
+    _disconnected = disconnected;
+    _failed = failed;
+  }
+}
+
+/// Owns only the listener and sockets waiting for their first routing line.
+class WifiDirectGroupListener {
+  ServerSocket? _server;
+  StreamSubscription<Socket>? _subscription;
+  final _pending = <WifiDirectIncomingSocket, Timer>{};
+  int _generation = 0;
+
+  int? get port => _server?.port;
+
+  Future<void> listen(String host, int port,
+      bool Function(WifiDirectIncomingSocket, String) accept,
+      VoidCallback failed) async {
+    final generation = ++_generation;
+    final server = await ServerSocket.bind(host, port);
+    if (generation != _generation) {
+      await server.close();
+      return;
+    }
+    _server = server;
+    _subscription = server.listen((socket) {
+      if (generation != _generation || _pending.length >= 3) {
+        socket.destroy();
+        return;
+      }
+      late final WifiDirectIncomingSocket incoming;
+      void reject() {
+        _pending.remove(incoming)?.cancel();
+        unawaited(incoming.close());
+      }
+      incoming = WifiDirectIncomingSocket._(socket, server.port, (line) {
+        _pending.remove(incoming)?.cancel();
+        if (!accept(incoming, line)) reject();
+      }, reject);
+      _pending[incoming] = Timer(const Duration(seconds: 3), reject);
+    }, onError: (Object _) => failed(), onDone: () {
+      if (generation == _generation) failed();
+    });
+  }
+
+  Future<void> close() async {
+    _generation++;
+    final server = _server;
+    final sub = _subscription;
+    _server = null;
+    _subscription = null;
+    final pending = _pending.entries.toList();
+    _pending.clear();
+    await Future.wait([
+      if (sub != null) sub.cancel(),
+      if (server != null) server.close(),
+      for (final entry in pending) (() {
+        entry.value.cancel();
+        return entry.key.close();
+      })(),
+    ]);
   }
 }

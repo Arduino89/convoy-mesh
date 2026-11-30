@@ -316,7 +316,8 @@ class _WifiDirectLabPageState extends State<WifiDirectLabPage>
             Text(room == null ? 'Gruppo Wi-Fi Direct' : 'Gruppo $room',
                 style: Theme.of(context).textTheme.titleLarge),
             if (!active) ...[
-              const Text('LAB per due telefoni, anche a schermo spento.'),
+              const Text('LAB Wi-Fi Direct, anche a schermo spento.'),
+              if (_controller.groupEndMessage case final message?) Text(message),
               if (_controller.peerLeftGroup)
                 const Text('Il partecipante ha lasciato il gruppo.'),
               if (_controller.lastError != null)
@@ -342,7 +343,8 @@ class _WifiDirectLabPageState extends State<WifiDirectLabPage>
             ] else ...[
               const SizedBox(height: 8),
               Text(_controller.backgroundStatus),
-              if (room != null && _controller.isOrganizer && !_controller.hasTrustedPeer)
+              if (room != null && _controller.isOrganizer &&
+                  (_controller.managesGroup || !_controller.hasTrustedPeer))
                 const Text('Comunica il codice del gruppo a chi vuoi invitare.'),
               if (room != null && !_controller.isOrganizer && !_controller.hasTrustedPeer &&
                     !_controller.isGroupFormed && !_controller.isConnecting) ...[
@@ -384,11 +386,37 @@ class _WifiDirectLabPageState extends State<WifiDirectLabPage>
                       : _controller.isOrganizer ? 'Autorizza partecipante' : 'Conferma organizzatore'),
                 ),
               ],
-              if (_controller.hasTrustedPeer)
+              if (_controller.groupCounts case (final total, final online))
+                Text('$online online · $total nel gruppo'),
+              if (_controller.managesGroup)
+                for (final peer in _controller.groupMembers)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Partecipante ${peer.number} · ${peer.status}'),
+                        if (peer.quality case final quality?) Text('Qualità · ${quality.label}'),
+                        if (peer.authorized || peer.status == 'In attesa di autorizzazione')
+                          Wrap(children: [
+                            if (peer.connected)
+                              TextButton(
+                                onPressed: () => _controller.sendGroupProbe(peer.number),
+                                child: const Text('Invia probe'),
+                              ),
+                            TextButton(
+                              onPressed: () => _controller.removeGroupMember(peer.number),
+                              child: Text(peer.authorized ? 'Revoca' : 'Rifiuta'),
+                            ),
+                          ]),
+                      ],
+                    ),
+                  ),
+              if (_controller.hasTrustedPeer && !_controller.managesGroup)
                 Text(_controller.isSocketOpen ? 'Partecipante autorizzato · connesso'
                     : 'Partecipante autorizzato · ${_controller.backgroundStatus}'),
-              Text('Qualità · ${quality.label}'),
-              if (quality.ackPercentage != null)
+              if (!_controller.managesGroup) Text('Qualità · ${quality.label}'),
+              if (!_controller.managesGroup && quality.ackPercentage != null)
                 LinearProgressIndicator(value: quality.ackPercentage! / 100),
               if (_controller.lastError != null)
                 Text('Connessione da verificare. Vedi diagnostica.',
@@ -397,7 +425,9 @@ class _WifiDirectLabPageState extends State<WifiDirectLabPage>
               OutlinedButton.icon(
                 onPressed: () => _controller.stopAll(reason: 'manual_stop'),
                 icon: const Icon(Icons.stop),
-                label: const Text('Termina sessione'),
+                label: Text(room != null && !_controller.isOrganizer
+                    ? 'Lascia il gruppo'
+                    : _controller.managesGroup ? 'Termina gruppo' : 'Termina sessione'),
               ),
             ],
           ],

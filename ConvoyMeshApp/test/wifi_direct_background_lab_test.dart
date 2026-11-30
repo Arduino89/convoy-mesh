@@ -59,6 +59,23 @@ class _GroupBridge extends _BackgroundBridge implements WifiDirectGroupBridge {
   }
 }
 
+class _MultiGroupBridge extends _GroupBridge
+    implements WifiDirectGroupOwnerBridge {
+  _MultiGroupBridge(super.identity);
+  int createCalls = 0;
+
+  @override
+  Future<void> createOwnerGroup(
+    String sessionId,
+    String room,
+    String? declaredName,
+  ) async {
+    expect(this.sessionId, sessionId);
+    expect(room, '07');
+    createCalls++;
+  }
+}
+
 Future<void> _until(bool Function() ready, String description) async {
   final clock = Stopwatch()..start();
   while (!ready() && clock.elapsed < const Duration(seconds: 16)) {
@@ -68,6 +85,237 @@ Future<void> _until(bool Function() ready, String description) async {
 }
 
 void main() {
+  test(
+    'two authenticated clients share the Android owner and recover independently',
+    () async {
+      final bridges = List.generate(3, (index) => _MultiGroupBridge(index + 7));
+      final (ownerBridge, firstBridge, secondBridge) = (
+        bridges[0],
+        bridges[1],
+        bridges[2],
+      );
+      final peers = bridges
+          .map((bridge) => WifiDirectLabController(platform: bridge))
+          .toList();
+      final (owner, first, second) = (peers[0], peers[1], peers[2]);
+      addTearDown(() async {
+        for (final peer in peers) {
+          await peer.stopAll();
+          peer.dispose();
+        }
+        for (final bridge in bridges) {
+          await bridge.dispose();
+        }
+      });
+
+      void announce(_MultiGroupBridge bridge) => bridge.emit({
+        'type': 'peers_updated',
+        'peers': [
+          {'peer_id': 'peer-01', 'status': 'available', 'group_hint': '07'},
+        ],
+      });
+      Future<void> openOwner() async {
+        ownerBridge.emit({
+          'type': 'group_formed',
+          'role': 'group_owner',
+          'group_owner_host': '127.0.0.1',
+          'port': 0,
+        });
+        await _until(() => owner.groupListeningPort != null, 'listener ready');
+      }
+
+      void connectSocket(_MultiGroupBridge bridge) => bridge.emit({
+        'type': 'group_formed',
+        'role': 'client',
+        'group_owner_host': '127.0.0.1',
+        'port': owner.groupListeningPort,
+      });
+      Future<void> join(
+        WifiDirectLabController peer,
+        _MultiGroupBridge bridge,
+      ) async {
+        expect(await peer.startGroup(organizer: false, room: '07'), isTrue);
+        announce(bridge);
+        await _until(
+          () => peer.groupCandidates.isNotEmpty,
+          'new client finds organizer',
+        );
+        expect(
+          await peer.requestConnect(peerId: 'peer-01', userConsented: true),
+          isTrue,
+        );
+        connectSocket(bridge);
+        await _until(
+          () =>
+              owner.inviteVerification != null &&
+              peer.inviteVerification != null,
+          'independent visual code',
+        );
+        expect(owner.inviteVerification, peer.inviteVerification);
+        peer.approveGroupPeer();
+        expect(peer.isSocketOpen, isFalse);
+        owner.approveGroupPeer();
+        await _until(() => peer.isSocketOpen, 'both approvals required');
+      }
+
+      expect(await owner.startGroup(organizer: true, room: '07'), isTrue);
+      expect(ownerBridge.createCalls, 1);
+      await openOwner();
+      await join(first, firstBridge);
+      await _until(() => first.groupCounts == (2, 2), 'authenticated roster');
+      final firstNumber = owner.groupMembers.single.number;
+
+      final badSocket = await Socket.connect(
+        '127.0.0.1',
+        owner.groupListeningPort!,
+      );
+      final badClosed = Completer<void>();
+      badSocket.listen((_) {}, onDone: () => badClosed.complete());
+      badSocket.write('LAB31:node-000000ff\nG1R:unverified\n');
+      await badClosed.future.timeout(const Duration(seconds: 5));
+      badSocket.destroy();
+      expect(first.isSocketOpen, isTrue);
+      expect(owner.groupCounts, (2, 2));
+
+      await join(second, secondBridge);
+      await _until(
+        () => first.groupCounts == (3, 3) && second.groupCounts == (3, 3),
+        'two sockets online',
+      );
+      final secondNumber = owner.groupMembers.last.number;
+      for (final number in [firstNumber, secondNumber]) {
+        expect(await owner.sendGroupProbe(number), isTrue);
+      }
+      expect(await first.sendSingleProbe(userConsented: true), isTrue);
+      expect(await second.sendSingleProbe(userConsented: true), isTrue);
+      await _until(
+        () =>
+            owner.groupMembers.every(
+              (peer) => (peer.quality?.confirmed ?? 0) >= 1,
+            ) &&
+            first.acksConfirmedCount >= 1 &&
+            second.acksConfirmedCount >= 1,
+        'bidirectional ACKs for both slots',
+      );
+
+      for (final peer in peers) {
+        await peer.onAppLifecycleStateChanged(AppLifecycleState.paused);
+      }
+      firstBridge.environment = firstBridge.environment.copyWith(
+        wifiEnabled: false,
+        p2pStateEnabled: false,
+      );
+      firstBridge.emit({
+        'type': 'p2p_state_changed',
+        'enabled': false,
+        'wifi_enabled': false,
+      });
+      await _until(() => owner.groupCounts == (3, 2), 'one client offline');
+      final priorAcks = second.acksConfirmedCount;
+      expect(await second.sendSingleProbe(userConsented: true), isTrue);
+      await _until(
+        () => second.acksConfirmedCount > priorAcks,
+        'other client continues',
+      );
+      firstBridge.environment = firstBridge.environment.copyWith(
+        wifiEnabled: true,
+        p2pStateEnabled: true,
+      );
+      firstBridge.emit({
+        'type': 'p2p_state_changed',
+        'enabled': true,
+        'wifi_enabled': true,
+      });
+      await _until(
+        () => firstBridge.discoverCalls >= 2,
+        'client searches again',
+      );
+      announce(firstBridge);
+      await _until(
+        () => firstBridge.connectCalls == 2,
+        'rejoin the same owner alias',
+      );
+      connectSocket(firstBridge);
+      await _until(
+        () => owner.groupCounts == (3, 3) && first.isSocketOpen,
+        'individual socket restored',
+      );
+      expect(firstBridge.agreements, 1);
+      expect(secondBridge.agreements, 1);
+
+      ownerBridge.emit({
+        'type': 'p2p_state_changed',
+        'enabled': false,
+        'wifi_enabled': false,
+      });
+      firstBridge.emit({
+        'type': 'p2p_disconnected',
+        'reason': 'p2p_group_lost',
+      });
+      secondBridge.emit({
+        'type': 'p2p_disconnected',
+        'reason': 'p2p_group_lost',
+      });
+      await _until(
+        () => owner.groupListeningPort == null && owner.groupCounts == (3, 1),
+        'radio loss preserves both members',
+      );
+      ownerBridge.emit({
+        'type': 'p2p_state_changed',
+        'enabled': true,
+        'wifi_enabled': true,
+      });
+      await _until(
+        () => ownerBridge.createCalls == 2,
+        'organizer recreates the Android group',
+      );
+      await openOwner();
+      connectSocket(firstBridge);
+      connectSocket(secondBridge);
+      await _until(
+        () =>
+            owner.groupCounts == (3, 3) &&
+            first.isSocketOpen &&
+            second.isSocketOpen,
+        'both members reauthenticate',
+      );
+
+      await first.stopAll();
+      await _until(
+        () =>
+            owner.groupCounts == (2, 2) &&
+            owner.groupMembers.any((p) => p.status == 'Uscito dal gruppo'),
+        'voluntary exit leaves the other member online',
+      );
+      expect(second.isSocketOpen, isTrue);
+      await join(first, firstBridge);
+      await _until(
+        () => owner.groupCounts == (3, 3),
+        'new approval after leaving',
+      );
+      final rejoined = owner.groupMembers.firstWhere(
+        (member) => member.authorized && member.number != secondNumber,
+      );
+      await owner.removeGroupMember(rejoined.number);
+      await _until(
+        () =>
+            !first.isBackgroundLab &&
+            first.groupEndMessage!.contains('revocato'),
+        'authenticated revocation reaches the selected client',
+      );
+      expect(owner.groupCounts, (2, 2));
+      expect(second.isSocketOpen, isTrue);
+      await owner.stopAll();
+      await _until(
+        () => second.groupEndMessage != null && !second.isBackgroundLab,
+        'explicit group termination',
+      );
+      expect(ownerBridge.stopCalls, 1);
+      expect(owner.groupListeningPort, isNull);
+    },
+    timeout: const Timeout(Duration(seconds: 55)),
+  );
+
   test(
     'LAB proof rejects wrong codes, reflection, replay and modified data',
     () {

@@ -17,6 +17,26 @@ void main() {
     expect(connect, isNot(contains(RegExp(r'\.stopPeerDiscovery\s*\('))));
   });
 
+  test(
+    'native autonomous group uses the existing LAB lease and advertised code',
+    () {
+      final create = _method(adapter, 'handleCreateOwnerGroup');
+      expect(
+        create,
+        stringContainsInOrder([
+          'id != backgroundSessionId',
+          'checkP2pPreflight()',
+          'session.hostCode = room',
+          'updateNameAdvertisement(',
+          'session.advertisedCode != room',
+          'manager.createGroup(channel, it)',
+          'requestCurrentConnectionInfo(session)',
+        ]),
+      );
+      expect(create, isNot(contains('stopAllInternal()')));
+    },
+  );
+
   test('native Stop cancels the pending reply and requests P2P cleanup', () {
     final stop = _method(adapter, 'stopAllInternal');
 
