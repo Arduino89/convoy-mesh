@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../ledger/lab_history.dart';
 import 'wifi_direct_lab_models.dart';
 import 'wifi_direct_group_onboarding.dart';
 import 'wifi_direct_lab_pairing.dart';
@@ -108,6 +109,10 @@ class WifiDirectLabController extends ChangeNotifier {
   String? _trustedPeerAlias;
   WifiDirectLabPairing? _pairing;
   Timer? _labTick;
+  LabSyntheticHistory? _ledgerLocal;
+  LabHistorySync? _ledgerSync;
+  Timer? _ledgerTick;
+  bool _ledgerWritePending = false;
   Timer? _proofDeadline;
   Timer? _recovery;
   Timer? _connectDeadline;
@@ -149,6 +154,20 @@ class WifiDirectLabController extends ChangeNotifier {
   (int, int)? get groupCounts => _groupHost?.counts ?? _receivedGroupCounts;
   Future<void> removeGroupMember(int number) async => _groupHost?.remove(number);
   Future<bool> sendGroupProbe(int number) async => await _groupHost?.sendProbe(number) ?? false;
+  int? get ledgerLocalCount => _ledgerLocal?.count;
+  List<(int?, LabHistoryStats)> get ledgerLinkStats {
+    final group = _groupHost;
+    if (group != null) return group.historyStats;
+    final stats = _ledgerSync?.stats;
+    return [if (stats != null) (null, stats)];
+  }
+
+  int addSyntheticObservations([int count = 120]) {
+    final added = _ledgerLocal?.generate(count.clamp(0, LabSyntheticHistory.capacity)) ?? 0;
+    if (added > 0) _notify();
+    return added;
+  }
+
   bool get _modernGroup => _inviteRoom != null && _platform is WifiDirectGroupOwnerBridge;
   List<WifiDirectSyntheticPeer> get groupCandidates => [
     if (!_organizer && _inviteRoom != null)
@@ -252,6 +271,9 @@ class WifiDirectLabController extends ChangeNotifier {
       _inviteRoom = room;
       _organizer = organizer;
       _localNodeId = WifiDirectSyntheticFrame.generateSyntheticNodeId(_random);
+      if (_modernGroup) {
+        _ledgerLocal = LabSyntheticHistory(origin: _localNodeId, random: Random.secure());
+      }
       _backgroundStarted = _elapsedMs();
       _peerLeftGroup = false;
       _groupEndMessage = null;
@@ -260,6 +282,7 @@ class WifiDirectLabController extends ChangeNotifier {
       _deliveredProbesByRemote.clear();
       _resetQuality();
       _labTick = Timer.periodic(const Duration(seconds: 5), (_) {
+        addSyntheticObservations(1);
         unawaited(_sampleBackground());
       });
       _record(WifiDirectLabEventKind.lifecycle, data: {'state': 'background_lab_started'});
@@ -1063,6 +1086,9 @@ class WifiDirectLabController extends ChangeNotifier {
     _trustedNode = null;
     _trustedPeerAlias = null;
     _pairing = null;
+    _detachLedger();
+    _ledgerSync = null;
+    _ledgerLocal = null;
     _labTick?.cancel();
     _proofDeadline?.cancel();
     _connectDeadline?.cancel();
@@ -1335,6 +1361,7 @@ class WifiDirectLabController extends ChangeNotifier {
           _proofDeadline?.cancel();
           _recoveryStep = 0;
           _markSocketOpen(role);
+          _attachLedger(proof, generation);
           final lostAt = _lossStarted;
           _lossStarted = null;
           _record(WifiDirectLabEventKind.lifecycle, data: {
@@ -1351,7 +1378,12 @@ class WifiDirectLabController extends ChangeNotifier {
         } else if (_modernGroup && !_organizer && _receiveGroupNotice(message.payload)) {
           return;
         } else if (message.payload != null) {
-          _handleIncomingJsonLine(message.payload!);
+          final payload = message.payload!;
+          if (payload.startsWith(LabHistorySync.prefix)) {
+            if (proof.verified && (_ledgerSync?.receive(payload) ?? false)) _notify();
+          } else {
+            _handleIncomingJsonLine(payload);
+          }
         }
       } on FormatException {
         unawaited(_dropBackgroundSocket('peer_proof_rejected'));
@@ -1426,6 +1458,38 @@ class WifiDirectLabController extends ChangeNotifier {
     }
   }
 
+  void _attachLedger(WifiDirectLabPairing proof, int generation) {
+    final local = _ledgerLocal;
+    final author = proof.remoteNode;
+    if (!proof.verified || local == null || author == null) return;
+    final sync = _ledgerSync ??= LabHistorySync(local, author: author, nowMs: _elapsedMs);
+    sync.attach();
+    _ledgerTick = Timer.periodic(const Duration(milliseconds: 50), (_) {
+      if (generation != _socketGeneration || _ledgerWritePending || _isSendingBatch) return;
+      final frame = sync.nextFrame();
+      if (frame != null) unawaited(_sendLedgerFrame(proof, generation, frame));
+    });
+    _notify();
+  }
+
+  Future<void> _sendLedgerFrame(WifiDirectLabPairing proof, int generation, String frame) async {
+    _ledgerWritePending = true;
+    try {
+      await _socket.sendJsonLine(proof.seal(frame));
+    } catch (_) {
+      if (generation == _socketGeneration) await _dropBackgroundSocket('ledger_write_failed');
+    } finally {
+      if (generation == _socketGeneration) _ledgerWritePending = false;
+    }
+  }
+
+  void _detachLedger() {
+    _ledgerTick?.cancel();
+    _ledgerTick = null;
+    _ledgerWritePending = false;
+    _ledgerSync?.detach();
+  }
+
   void _sendProof(String line, int generation) {
     unawaited(_socket.sendJsonLine(line).catchError((Object _) async {
       if (generation == _socketGeneration && isBackgroundLab) {
@@ -1470,6 +1534,7 @@ class WifiDirectLabController extends ChangeNotifier {
     _groupSocketArmed = false;
     _socketGeneration++;
     _pairing = null;
+    _detachLedger();
     _receivedGroupCounts = null;
     _proofDeadline?.cancel();
     if (_trustedNode != null && _lossStarted == null) {

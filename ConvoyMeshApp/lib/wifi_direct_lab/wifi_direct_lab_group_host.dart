@@ -106,6 +106,11 @@ class _WifiDirectLabGroupHost {
     1 + _peers.values.where((peer) => peer.controller.isSocketOpen).length,
   );
 
+  List<(int, LabHistoryStats)> get historyStats => [
+    for (final peer in _peers.values)
+      if (peer.controller._ledgerSync case final sync?) (peer.number, sync.stats),
+  ];
+
   List<WifiDirectLabMember> get members => [
     for (final peer in _peers.values)
       WifiDirectLabMember(
@@ -193,6 +198,7 @@ class _WifiDirectLabGroupHost {
             .._organizer = true
             .._inviteRoom = owner._inviteRoom
             .._radioSessionId = id
+            .._ledgerLocal = owner._ledgerLocal
             .._localNodeId = owner._localNodeId
             .._environment = owner._environment;
       controller._backgroundStarted = controller._elapsedMs();

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:convoy_mesh/ledger/lab_history.dart';
 import 'package:convoy_mesh/wifi_direct_lab/wifi_direct_lab_controller.dart';
 import 'package:convoy_mesh/wifi_direct_lab/wifi_direct_lab_pairing.dart';
 import 'package:convoy_mesh/wifi_direct_lab/wifi_direct_lab_transport.dart';
@@ -164,6 +165,14 @@ void main() {
       await join(first, firstBridge);
       await _until(() => first.groupCounts == (2, 2), 'authenticated roster');
       final firstNumber = owner.groupMembers.single.number;
+      LabHistoryStats? historyOf(int number) => owner.ledgerLinkStats
+          .where((link) => link.$1 == number)
+          .firstOrNull
+          ?.$2;
+      await _until(
+        () => historyOf(firstNumber)?.phase == LabHistoryPhase.converged,
+        'initial authorized inventory',
+      );
 
       final badSocket = await Socket.connect(
         '127.0.0.1',
@@ -171,11 +180,14 @@ void main() {
       );
       final badClosed = Completer<void>();
       badSocket.listen((_) {}, onDone: () => badClosed.complete());
-      badSocket.write('LAB31:node-000000ff\nG1R:unverified\n');
+      badSocket.write(
+        'LAB31:node-000000ff\nLH32:I:${'0' * 32}:${'A' * 86}==\n',
+      );
       await badClosed.future.timeout(const Duration(seconds: 5));
       badSocket.destroy();
       expect(first.isSocketOpen, isTrue);
       expect(owner.groupCounts, (2, 2));
+      expect(owner.ledgerLinkStats.length, 1);
 
       await join(second, secondBridge);
       await _until(
@@ -211,6 +223,13 @@ void main() {
         'wifi_enabled': false,
       });
       await _until(() => owner.groupCounts == (3, 2), 'one client offline');
+      expect(first.addSyntheticObservations(), 120);
+      expect(owner.addSyntheticObservations(), 120);
+      expect(first.ledgerLocalCount, greaterThanOrEqualTo(120));
+      await _until(
+        () => first.ledgerLocalCount! > 120,
+        'periodic observations continue with the client radio disabled',
+      );
       final priorAcks = second.acksConfirmedCount;
       expect(await second.sendSingleProbe(userConsented: true), isTrue);
       await _until(
@@ -242,6 +261,31 @@ void main() {
       );
       expect(firstBridge.agreements, 1);
       expect(secondBridge.agreements, 1);
+      await _until(
+        () => historyOf(firstNumber)?.phase == LabHistoryPhase.syncing,
+        'first client has a history backlog',
+      );
+      final firstAcksDuringRecovery = first.acksConfirmedCount;
+      final secondAcksDuringRecovery = second.acksConfirmedCount;
+      expect(await first.sendSingleProbe(userConsented: true), isTrue);
+      expect(await second.sendSingleProbe(userConsented: true), isTrue);
+      await _until(
+        () =>
+            first.acksConfirmedCount > firstAcksDuringRecovery &&
+            second.acksConfirmedCount > secondAcksDuringRecovery,
+        'live ACKs on both sockets during history recovery',
+      );
+      expect(historyOf(firstNumber)?.phase, LabHistoryPhase.syncing);
+      await _until(
+        () =>
+            (historyOf(firstNumber)?.recovered ?? 0) >= 120 &&
+            (historyOf(secondNumber)?.phase == LabHistoryPhase.converged) &&
+            (first.ledgerLinkStats.single.$2.recovered) >= 120 &&
+            (second.ledgerLinkStats.single.$2.recovered) >= 120,
+        'all authenticated authors recover independently',
+      );
+      expect(historyOf(firstNumber)?.conflicts, 0);
+      expect(historyOf(secondNumber)?.recovered, lessThan(20));
 
       ownerBridge.emit({
         'type': 'p2p_state_changed',
@@ -312,6 +356,10 @@ void main() {
       );
       expect(ownerBridge.stopCalls, 1);
       expect(owner.groupListeningPort, isNull);
+      for (final peer in peers) {
+        expect(peer.ledgerLocalCount, isNull);
+        expect(peer.ledgerLinkStats, isEmpty);
+      }
     },
     timeout: const Timeout(Duration(seconds: 55)),
   );

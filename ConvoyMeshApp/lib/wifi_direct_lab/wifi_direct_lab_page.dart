@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'wifi_direct_group_onboarding.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import '../ledger/lab_history.dart';
 import 'wifi_direct_lab_controller.dart';
 import 'wifi_direct_lab_models.dart';
 import 'wifi_direct_lab_pairing.dart';
@@ -241,6 +242,7 @@ class _WifiDirectLabPageState extends State<WifiDirectLabPage>
                     _buildErrorBanner(_controller.lastError!, scheme),
                   _buildEnvironmentCard(env, scheme),
                   _buildBackgroundLabCard(),
+                  if (_controller.ledgerLocalCount != null) _buildHistoryCard(),
                   _buildDiscoveryAndPeersCard(env, scheme),
                   _buildSocketAndProbesCard(scheme),
                   _buildEventLogCard(scheme),
@@ -640,6 +642,45 @@ class _WifiDirectLabPageState extends State<WifiDirectLabPage>
     if (mounted && await _controller.startBackgroundLab(code) && mounted) {
       _labCode.clear();
     }
+  }
+
+  Widget _buildHistoryCard() {
+    final count = _controller.ledgerLocalCount!;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Storico sintetico', style: Theme.of(context).textTheme.titleMedium),
+            Text('Osservazioni locali: $count/${LabSyntheticHistory.capacity}'),
+            const Text('Conservate in memoria fino alla fine della sessione LAB.'),
+            TextButton(
+              onPressed: count == LabSyntheticHistory.capacity
+                  ? null
+                  : () => _controller.addSyntheticObservations(),
+              child: const Text('Genera fino a 120 osservazioni'),
+            ),
+            for (final (member, stats) in _controller.ledgerLinkStats) ...[
+              Text(member == null ? 'Organizzatore' : 'Partecipante $member'),
+              Text(
+                'Disponibili: ${stats.available} · Mancanti: ${stats.missing} · '
+                'Recuperate: ${stats.recovered}',
+              ),
+              Text('Duplicati: ${stats.duplicates} · Conflitti: ${stats.conflicts}'),
+              Text(
+                '${switch (stats.phase) {
+                  LabHistoryPhase.offline => 'Collegamento assente',
+                  LabHistoryPhase.waiting => 'In attesa dell’inventario',
+                  LabHistoryPhase.syncing => 'Recupero in corso',
+                  LabHistoryPhase.converged => 'Storico allineato',
+                }} · ${stats.elapsedMs} ms',
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
   }
 
   Widget _buildBackgroundLabCard() {

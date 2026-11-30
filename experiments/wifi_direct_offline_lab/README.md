@@ -1,5 +1,25 @@
 # Wi-Fi Direct offline LAB — Convoy Mesh
 
+## Candidata +32 — Storico sintetico su Wi-Fi Direct
+
+Ogni sessione LAB genera un’osservazione sintetica ogni cinque secondi finché il processo può eseguire il timer. Nella diagnostica avanzata, **Genera fino a 120 osservazioni** funziona anche a radio scollegata, dopo l’avvio esplicito del gruppo. L’archivio conserva fino a 512 osservazioni per autore per la durata della sessione. A capacità raggiunta conserva le osservazioni esistenti. Stop, revoca della relativa autorizzazione, scadenza e terminazione del processo fanno perdere lo storico applicabile. La +32 non usa la persistenza Outdoor e non offre durabilità dopo la chiusura del processo.
+
+Il modello immutabile e le prove di base provengono dalla [PR #3](https://github.com/Arduino89/convoy-mesh/pull/3), commit `8a12692f05786382a4d828d83537ef7811f44d50`. L’identità combina l’autore verificato dal socket, un’incarnazione casuale della sessione e un numero di osservazione. Il ricevente confronta l’inventario esatto di 512 bit con ciò che conserva. Richiede fino a 8 identificativi per volta, con un retry dopo due secondi se mancano risposte. L’inventario parziale può cambiare la disponibilità dichiarata. Le osservazioni già ricevute restano archiviate. Per ogni identità in conflitto la prima osservazione resta valida ai fini dello storico e il contatore segnala la presenza di un contenuto diverso. Nessun timestamp remoto partecipa alla riconciliazione.
+
+Lo storico usa messaggi protetti dalla prova LAB esistente, con un massimo di 128 caratteri per messaggio prima dell’involucro e un invio pendente alla volta per socket. Un timer per peer emette al massimo un messaggio ogni 50 ms. L’organizzatore condivide le proprie osservazioni con entrambi i client e mantiene archivi ricevuti indipendenti. I record recuperati non sono inoltrati e non aggiornano probe, qualità del link o posizione live. Il payload contiene solo identificativi sintetici e un valore di prova. Lo storico non accede a GPS, BLE, mappe o Rescue.
+
+### Collaudo del ledger su due telefoni
+
+1. Installa la stessa Outdoor +32 su A e B. Avvia il gruppo su A, fai entrare B e approva su entrambi dopo il confronto a sei cifre. Apri la diagnostica avanzata. Verifica che lo storico risulti allineato e che i probe ricevano ACK.
+2. Spegni il Wi-Fi di B senza terminare il gruppo. Su entrambi premi una volta **Genera fino a 120 osservazioni**. Annota i contatori. Se lo spazio residuo è sotto 120, inizia una nuova sessione prima della prova.
+3. Riattiva il Wi-Fi di B e osserva l’eventuale richiesta di Android. Dopo il rientro controlla che ciascun telefono recuperi almeno 120 nuove osservazioni dell’altro e che **Mancanti** torni a zero. Scambia probe durante il recupero e annota il tempo esposto nell’interfaccia.
+4. Ripeti la separazione. Interrompi il collegamento mentre lo storico è in recupero e riattivalo. Verifica che la ripresa conservi quanto già ricevuto. Ripeti a schermo spento entro il limite dei 30 minuti del LAB e annota modello, versione Android, comportamento del rientro e contatori. Termina il gruppo e controlla che i dati della sessione e la notifica LAB spariscano.
+5. Se Android cambia alias, termina il processo o richiede un nuovo consenso, registra il caso. Il collaudo radio della topologia a tre telefoni della +31 resta aperto.
+
+### Richiesta di revisione indipendente per Gemini/Argon
+
+Verificare il collegamento tra autore autenticato e identità dei record, la riconciliazione di lacune non consecutive e i conflitti dopo una riconnessione. Cercare gare tra Stop, perdita radio, nuova prova e invii pendenti. Controllare che la finestra storica per socket lasci passare il live e che un peer non possa alterare l’archivio o la coda di un altro. Esaminare regressioni mirate e prova TCP a tre controller. La revisione è da acquisire.
+
 ## Candidata +31 — Un organizzatore e due partecipanti
 
 Usa la +31 su tutti e tre i telefoni. L'organizzatore preme **Crea gruppo**, annunciando il codice di due cifre e chiedendo ad Android di diventare Group Owner con `createGroup()`. Il ruolo logico Convoy e il ruolo Android restano informazioni distinte. In questa fase l'organizzatore assume entrambi; i due partecipanti si collegano come Client. Quanti dispositivi possano associarsi e quali consensi Android richieda dipende dai telefoni e va verificato sul campo. [Guida Android](https://developer.android.com/develop/connectivity/wifi/wifi-direct)
