@@ -112,28 +112,42 @@ wait_and_tap_text() {
     timeout 15 adb shell uiautomator dump /sdcard/convoy-ui.xml >/dev/null 2>&1 || true
     timeout 15 adb shell cat /sdcard/convoy-ui.xml > "$OUT/ui-$name.xml" 2>/dev/null || true
     local bounds
-    bounds=$(python3 - "$OUT/ui-$name.xml" "$text" <<'PY'
+    bounds=$(python3 - "$OUT/ui-$name.xml" "$text" "$name" <<'PY'
 import re, sys, xml.etree.ElementTree as ET
-path, wanted = sys.argv[1], sys.argv[2]
+path, wanted, step = sys.argv[1:]
 try:
     root = ET.parse(path).getroot()
 except Exception:
     raise SystemExit(1)
-for node in root.iter('node'):
+nodes = list(root.iter('node'))
+# Play Services can cover the test route just after globally disabling Location.
+# Dismiss only that exact warning and leave Location off for the LAB assertion.
+system_warning = step == 'open-integrated-wifi' and any(
+    node.get('package') == 'com.google.android.gms' and node.get('text') == 'No location access'
+    for node in nodes
+)
+for node in nodes:
     text = node.attrib.get('text', '')
     desc = node.attrib.get('content-desc', '')
-    if text == wanted or desc == wanted or desc.startswith(wanted + '\n'):
+    dismiss = system_warning and node.get('package') == 'com.google.android.gms' and text == 'Close'
+    target = not system_warning and (text == wanted or desc == wanted or desc.startswith(wanted + '\n'))
+    if dismiss or target:
         m = re.fullmatch(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]', node.attrib.get('bounds',''))
         if m:
             x1,y1,x2,y2 = map(int,m.groups())
-            print((x1+x2)//2, (y1+y2)//2)
+            print('dismiss' if dismiss else 'target', (x1+x2)//2, (y1+y2)//2)
             raise SystemExit(0)
 raise SystemExit(1)
 PY
 ) || true
     if [ -n "$bounds" ]; then
-      read -r x y <<< "$bounds"
+      local action x y
+      read -r action x y <<< "$bounds"
       timeout 15 adb shell input tap "$x" "$y"
+      if [[ "$action" == 'dismiss' ]]; then
+        printf '%s\n' "DISMISS: Android location warning at $x,$y" >> "$OUT/readiness.txt"
+        continue
+      fi
       printf '%s\n' "TAP: $text at $x,$y" >> "$OUT/readiness.txt"
       return 0
     fi
