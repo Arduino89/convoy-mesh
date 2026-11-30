@@ -24,9 +24,7 @@ void main() {
       stop,
       stringContainsInOrder([
         'p2pSession?.invalidate()',
-        'pendingDiscoverResult?.error("DISCOVERY_CANCELLED"',
-        'pendingConnectResult?.error("CONNECT_CANCELLED"',
-        'pendingConnectResult = null',
+        'cancelPendingP2pActions()',
         'manager.stopPeerDiscovery(channel, null)',
         'manager.cancelConnect(channel, null)',
         'manager.removeGroup(channel, it)',
@@ -35,19 +33,47 @@ void main() {
     expect(stop, contains('app.unregisterReceiver(receiver)'));
     expect(stop, contains('channel?.close()'));
     expect(stop, contains(') { _, _ -> finish() }'));
+    expect(
+      _method(adapter, 'cancelPendingP2pActions'),
+      stringContainsInOrder([
+        'pendingDiscoverResult?.error("DISCOVERY_CANCELLED"',
+        'pendingDiscoverResult = null',
+        'pendingConnectResult?.error("CONNECT_CANCELLED"',
+        'pendingConnectResult = null',
+      ]),
+    );
   });
+
+  test(
+    'native transport recovery cancels old actions while keeping the LAB lease',
+    () {
+      final reset = _method(adapter, 'resetP2pTransport');
+      expect(
+        reset,
+        stringContainsInOrder([
+          'session.resetTransport()',
+          'cancelPendingP2pActions()',
+        ]),
+      );
+      expect(reset, isNot(contains('stopBackgroundLab()')));
+      expect(reset, isNot(contains('stopAllInternal()')));
+    },
+  );
 
   test('native discovery sets up the name before selecting one scan path', () {
     final discover = _method(adapter, 'handleDiscoverPeers');
-    expect(discover, stringContainsInOrder([
-      'pendingDiscoverResult = result',
-      'updateNameAdvertisement(',
-      'discoverConvoyNames(',
-      'if (outcome == "timed_out")',
-      'endSession(session, "dns_sd_callback_timed_out")',
-      'else if (outcome == "accepted" || !current())',
-      'manager.discoverPeers(channel, it)',
-    ]));
+    expect(
+      discover,
+      stringContainsInOrder([
+        'pendingDiscoverResult = result',
+        'updateNameAdvertisement(',
+        'discoverConvoyNames(',
+        'if (outcome == "timed_out")',
+        'endSession(session, "dns_sd_callback_timed_out")',
+        'else if (outcome == "accepted" || !current())',
+        'manager.discoverPeers(channel, it)',
+      ]),
+    );
     final advertise = _method(adapter, 'updateNameAdvertisement');
     expect(advertise, isNot(contains('clearLocalServices(')));
     expect(advertise, contains('manager.removeLocalService('));
