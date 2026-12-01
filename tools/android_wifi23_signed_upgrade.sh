@@ -61,6 +61,41 @@ done
 adb shell pidof "$PACKAGE" | grep -q '[0-9]'
 sleep 5
 adb shell pidof "$PACKAGE" | grep -q '[0-9]'
+if [[ "${EXPECTED_WIFI_POSITION_FLAG:-}" == true ]]; then
+  dump_upgrade_ui() {
+    timeout 15 adb shell uiautomator dump /sdcard/convoy-upgrade-flag.xml >/dev/null &&
+      timeout 15 adb shell cat /sdcard/convoy-upgrade-flag.xml > evidence/wifi-position-flag.xml
+  }
+  for attempt in {1..5}; do
+    if dump_upgrade_ui; then
+      point=$(python3 - evidence/wifi-position-flag.xml <<'PYTHON'
+import re
+import sys
+import xml.etree.ElementTree as ET
+for node in ET.parse(sys.argv[1]).iter('node'):
+    if 'Test log' in (node.get('text'), node.get('content-desc')):
+        left, top, right, bottom = map(int, re.findall(r'\d+', node.get('bounds', '')))
+        print((left + right) // 2, (top + bottom) // 2)
+        break
+PYTHON
+)
+      if [[ -n "$point" ]]; then
+        read -r x y <<< "$point"
+        timeout 15 adb shell input tap "$x" "$y"
+        break
+      fi
+    fi
+    sleep 1
+  done
+  for attempt in {1..5}; do
+    if dump_upgrade_ui && grep -Fq 'Apri gruppo Wi-Fi Direct con GPS' evidence/wifi-position-flag.xml; then
+      break
+    fi
+    sleep 1
+  done
+  grep -Fq 'Apri gruppo Wi-Fi Direct con GPS' evidence/wifi-position-flag.xml
+  printf '%s\n' 'GPS_POSITION_FLAG=true' | tee evidence/wifi-position-flag.txt
+fi
 if adb install -r "$base" > evidence/downgrade.txt 2>&1; then
   echo "::error::Downgrade incorrectly accepted"; exit 1
 fi

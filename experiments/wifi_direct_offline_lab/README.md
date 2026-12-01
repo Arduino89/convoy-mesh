@@ -2,7 +2,9 @@
 
 ## Integrazione GPS +35 — Revisione mirata prima dell’attivazione
 
-La revisione Gemini/Argon riferita da Jarvis sulla +34 ha esito **PASS CON RISERVE**. Il nuovo percorso conserva autenticazione, HKDF direzionale e ordinata per socket, AES-GCM e involucro L1D sequenziato. La +35 aggiunge un flusso ripetuto per inventario, richieste, live e storico. Per questa estensione resta da acquisire una revisione mirata prima di abilitare la condivisione reale. Il build di verifica mantiene `CONVOY_WIFI_DIRECT_POSITIONS` disabilitato. I test possono esercitare il percorso con dati sintetici.
+Jarvis riporta che la revisione indipendente di Gemini/Argon sulla +35 ha confermato il percorso crittografico, la separazione live/storico e la privacy. L’unico blocco riguardava il rilascio del GPS alla fine della sessione Android. La correzione avvia il cleanup GPS prima di invalidare l’archivio della sessione e attende il rilascio insieme al cleanup radio. Una rilevazione di fine sessione arresta il provider. Una perdita temporanea della radio conserva l’acquisizione e la revoca di un peer non arresta il provider del capogruppo.
+
+Il build CI di verifica compila con `CONVOY_WIFI_DIRECT_POSITIONS=true` e l’emulatore controlla l’ingresso GPS nel menu. Il workflow protetto è predisposto per ricompilare con lo stesso flag e verificare l’ingresso direttamente nell’APK firmato dopo l’aggiornamento. Il via libera sul diff correttivo resta da acquisire prima di aprire il gate di firma. La +34 firmata resta disponibile sul sito privato.
 
 Lo shell conserva il controller durante la navigazione fra gruppo, mappa e diagnostica. Per interrompere il gruppo si usa Stop, uscita volontaria, revoca o scadenza. La mappa Wi-Fi usa lo stesso renderer Convoy con sfondo online disabilitato. Su Android il consenso esplicito, il permesso preciso e il passaggio del servizio LAB a `connectedDevice|location` precedono l’avvio di `LocationFusionService` in anteprima privata. Si usa il provider già esistente. Durante il LAB restano esclusi BLE, Uscita, traccia Outdoor e registrazione GPS grezza.
 

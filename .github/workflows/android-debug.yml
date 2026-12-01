@@ -221,7 +221,7 @@ jobs:
           else
             if [[ "$GITHUB_REF_NAME" == "experiment/wifi-direct-offline-lab-20261121" ]]; then
               export ORG_GRADLE_PROJECT_convoyOutdoorLab=true
-              flutter build apk --no-pub --debug --dart-define=BUILD_COMMIT=${{ github.event.pull_request.head.sha || github.sha }} --dart-define=CONVOY_APP_VERSION=0.7.7-outdoor+35 --dart-define=CONVOY_DEFAULT_OUTDOOR=true --dart-define=CONVOY_WIFI_DIRECT_LAB_INTEGRATED=true --dart-define=CONVOY_POSTHOG_TEMPORARILY_DISABLED=true
+              flutter build apk --no-pub --debug --dart-define=BUILD_COMMIT=${{ github.event.pull_request.head.sha || github.sha }} --dart-define=CONVOY_APP_VERSION=0.7.7-outdoor+35 --dart-define=CONVOY_WIFI_DIRECT_POSITIONS=true --dart-define=CONVOY_DEFAULT_OUTDOOR=true --dart-define=CONVOY_WIFI_DIRECT_LAB_INTEGRATED=true --dart-define=CONVOY_POSTHOG_TEMPORARILY_DISABLED=true
             else
               flutter build apk --no-pub --debug --dart-define=BUILD_COMMIT=${{ github.event.pull_request.head.sha || github.sha }}
             fi
@@ -481,7 +481,7 @@ jobs:
           emulator-boot-timeout: 600
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
           disable-animations: true
-          script: EXPECTED_OUTDOOR_VERSION=0.7.7-outdoor+35 EXPECTED_BUILD_COMMIT=${{ github.sha }} bash tools/android_smoke.sh ConvoyMeshApp/build/app/outputs/flutter-apk/app-debug.apk com.example.convoy_mesh.outdoor
+          script: EXPECTED_WIFI_POSITION_FLAG=true EXPECTED_OUTDOOR_VERSION=0.7.7-outdoor+35 EXPECTED_BUILD_COMMIT=${{ github.sha }} bash tools/android_smoke.sh ConvoyMeshApp/build/app/outputs/flutter-apk/app-debug.apk com.example.convoy_mesh.outdoor
 
       - name: Exercise Android MethodChannel invite on API 35
         if: (success() || failure()) && steps.invite_harness.outcome == 'success'

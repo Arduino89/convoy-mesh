@@ -172,7 +172,9 @@ class _DiagnosticPageState extends State<DiagnosticPage> {
               if (widget.onOpenWifiDirectLab != null)
                 IconButton(
                   key: const Key('diag-open-wifi-lab-btn'),
-                  tooltip: 'Apri Wi-Fi Direct LAB (solo probe sintetici)',
+                  tooltip: const bool.fromEnvironment('CONVOY_WIFI_DIRECT_POSITIONS')
+                      ? 'Apri gruppo Wi-Fi Direct con GPS'
+                      : 'Apri Wi-Fi Direct LAB (solo probe sintetici)',
                   icon: const Icon(Icons.wifi_tethering_outlined),
                   onPressed: widget.onOpenWifiDirectLab,
                 ),

@@ -185,18 +185,24 @@ class WifiDirectLabController extends ChangeNotifier {
   }
 
   Future<void> _haltPositionSharing() {
+    // Hosted links borrow the archive; only the session controller owns GPS.
+    if (_inboundPeerNode != null) return _positionOperation;
     final local = _positionLocal;
-    if (local == null || _inboundPeerNode != null) return _positionOperation;
-    ++local.consentEpoch;
-    final usedGps = local.sharing || positionShareBusy;
-    local.sharing = false;
-    positionShareBusy = false;
-    if (!usedGps) return _positionOperation;
     final subscription = _positionSubscription;
+    final usedGps = local?.sharing == true || positionShareBusy || subscription != null;
+    if (local != null) {
+      ++local.consentEpoch;
+      local.sharing = false;
+    }
+    positionShareBusy = false;
     _positionSubscription = null;
+    if (!usedGps) return _positionOperation;
     _positionOperation = _positionOperation.then((_) async {
-      await subscription?.cancel();
-      await LocationFusionService.instance.disposeService();
+      try {
+        await subscription?.cancel();
+      } finally {
+        await LocationFusionService.instance.disposeService();
+      }
     });
     _notify();
     return _positionOperation;
@@ -2238,8 +2244,9 @@ class WifiDirectLabController extends ChangeNotifier {
     _isSendingBatch = false;
     final group = _groupHost;
     _groupHost = null;
-    final sessionId = _invalidateRadioSession();
     final stateBeforeClose = _radioLogState;
+    final gpsCleanup = _haltPositionSharing();
+    final sessionId = _invalidateRadioSession();
     _stopsInProgress++;
     _isDiscovering = false;
     _peers.clear();
@@ -2262,7 +2269,7 @@ class WifiDirectLabController extends ChangeNotifier {
           'unconfirmed_probes': unconfirmedProbesCount,
         },
       );
-      await cleanup;
+      await Future.wait([cleanup, gpsCleanup]);
     } finally {
       _stopsInProgress--;
       _notify();

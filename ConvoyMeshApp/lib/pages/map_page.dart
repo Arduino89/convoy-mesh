@@ -28,6 +28,7 @@ class _MapPageState extends State<MapPage> {
   // Reparent its state in the same frame instead of remounting the camera.
   final _mapKey = GlobalKey();
   late final Listenable _mergedListenable;
+  bool _centeredOnWifiPeer = false;
   bool _centered = false, _onlineBasemap = true, _centerOnNextFresh = false;
 
   @override
@@ -86,12 +87,20 @@ class _MapPageState extends State<MapPage> {
         final mePos = me?.lat != null && me?.lon != null ? LatLng(me!.lat!, me.lon!) : null;
         final myFresh = me?.hasFreshFixAt(now) ?? false;
         final gpsVisual = GpsVisualState.from(loc.last, now);
-        final centre = mePos ?? const LatLng(45.25, 10.75);
+        final wifiPeers = lab?.groupPositions;
+        final firstFix = wifiPeers?.where((peer) => peer.lat != null && peer.lon != null).firstOrNull;
+        final peerCenter = firstFix == null ? null : LatLng(firstFix.lat!, firstFix.lon!);
+        final centre = mePos ?? peerCenter ?? const LatLng(45.25, 10.75);
         if ((!_centered || _centerOnNextFresh) && myFresh && mePos != null) {
           _centered = true;
           _centerOnNextFresh = false;
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (mounted) _map.move(mePos, 16);
+          });
+        } else if (!_centered && !_centeredOnWifiPeer && peerCenter != null) {
+          _centeredOnWifiPeer = true;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _map.move(peerCenter, 15);
           });
         }
 
@@ -222,8 +231,8 @@ class _MapPageState extends State<MapPage> {
           ));
         }
 
-        if (lab != null) {
-          for (final peer in lab.groupPositions) {
+        if (wifiPeers != null) {
+          for (final peer in wifiPeers) {
             if (peer.lat == null || peer.lon == null) continue;
             final fresh = peer.connected && (peer.ageMs ?? 16000) <= 15000;
             final name = peer.number == 0 ? 'Capogruppo' : 'Partecipante ${peer.number}';

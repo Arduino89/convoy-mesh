@@ -73,4 +73,55 @@ void main() {
       expect(outgoing.nextFrame(offerLocal: false), isNull);
     },
   );
+  test(
+    'bounded archive continues live and shares wire bounds with its receiver',
+    () {
+      var now = 0;
+      final local = LabPositionHistory(
+        origin: 'sender',
+        random: Random(1),
+        nowMs: () => now,
+      );
+      final remote = LabPositionHistory(
+        origin: 'receiver',
+        random: Random(2),
+        nowMs: () => 0,
+      );
+      final sender = LabHistorySync(local, author: 'receiver', nowMs: () => now)
+        ..attach();
+      final receiver = LabHistorySync(remote, author: 'sender', nowMs: () => 0)
+        ..attach();
+      bool add() =>
+          local.add(latitude: 0, longitude: 0, accuracyM: 1, ageMs: 0);
+      for (var id = 1; id <= 2048; id++) {
+        now++;
+        expect(add(), isTrue);
+      }
+      expect(local.count, LabSyntheticHistory.capacity);
+      expect(receiver.receive(sender.nextFrame()!), isTrue);
+      expect(receiver.livePoint?.key.pointId, 2048);
+      now++;
+      expect(
+        add(),
+        isFalse,
+        reason: 'Do not emit IDs rejected by the receiver',
+      );
+
+      final timed = LabPositionHistory(
+        origin: 'timed',
+        random: Random(3),
+        nowMs: () => now,
+      );
+      now = 1800000;
+      expect(
+        timed.add(latitude: 90, longitude: -180, accuracyM: 1000, ageMs: 0),
+        isTrue,
+      );
+      now++;
+      expect(
+        timed.add(latitude: 90, longitude: -180, accuracyM: 1000, ageMs: 0),
+        isFalse,
+      );
+    },
+  );
 }

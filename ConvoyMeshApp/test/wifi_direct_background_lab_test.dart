@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:convoy_mesh/ledger/lab_history.dart';
+import 'package:convoy_mesh/services/location_fusion_service.dart';
 import 'package:convoy_mesh/wifi_direct_lab/wifi_direct_lab_controller.dart';
 import 'package:convoy_mesh/wifi_direct_lab/wifi_direct_lab_pairing.dart';
 import 'package:convoy_mesh/wifi_direct_lab/wifi_direct_lab_transport.dart';
@@ -11,6 +12,8 @@ import 'package:flutter/services.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:sensors_plus/sensors_plus.dart';
 
 import 'wifi_direct_offline_lab_test.dart'
     show FakeWifiDirectPlatformBridge, PairedInMemorySocketTransport;
@@ -71,6 +74,8 @@ class _MultiGroupBridge extends _GroupBridge
   Completer<void>? sealHold;
   int sealsStarted = 0;
   bool alterNextPosition = false;
+  Completer<void>? openPositionHold;
+  int positionOpensStarted = 0;
 
   // Controller test double. Android's actual AES-GCM is exercised separately
   // by Kotlin and by the MethodChannel smoke harness.
@@ -98,6 +103,10 @@ class _MultiGroupBridge extends _GroupBridge
       return sealed;
     }
     final clear = payload.sublist(12, payload.length - 16);
+    if (clear.length > 2) {
+      positionOpensStarted++;
+      await openPositionHold?.future;
+    }
     final tag = mac.convert(clear).bytes.take(16).toList();
     for (var i = 0; i < tag.length; i++) {
       if (tag[i] != payload[payload.length - 16 + i]) {
@@ -120,6 +129,63 @@ class _MultiGroupBridge extends _GroupBridge
   }
 }
 
+class _LocationOwnerBridge extends _MultiGroupBridge
+    implements WifiDirectLabLocationBridge {
+  _LocationOwnerBridge() : super(12);
+  Completer<bool>? promotion;
+  int enableCalls = 0;
+
+  @override
+  Future<bool> enableLabLocation(String id) async {
+    expect(id, sessionId);
+    enableCalls++;
+    return await promotion?.future ?? true;
+  }
+}
+
+class _LeaseGpsPlatform extends GeolocatorPlatform {
+  int starts = 0;
+  int cancels = 0;
+  late final positions = StreamController<Position>.broadcast(
+    sync: true,
+    onCancel: () => cancels++,
+  );
+
+  @override
+  Future<bool> isLocationServiceEnabled() async => true;
+
+  @override
+  Stream<ServiceStatus> getServiceStatusStream() => const Stream.empty();
+
+  @override
+  Stream<Position> getPositionStream({LocationSettings? locationSettings}) {
+    starts++;
+    return positions.stream;
+  }
+
+  void fix() => positions.add(
+    Position(
+      latitude: 0,
+      longitude: 0,
+      timestamp: DateTime.now(),
+      accuracy: 3,
+      altitude: 0,
+      altitudeAccuracy: 0,
+      heading: 0,
+      headingAccuracy: 0,
+      speed: 0,
+      speedAccuracy: 0,
+    ),
+  );
+}
+
+class _LeaseGpsSensors extends SensorsPlatform {
+  @override
+  Stream<UserAccelerometerEvent> userAccelerometerEventStream({
+    Duration samplingPeriod = SensorInterval.normalInterval,
+  }) => const Stream.empty();
+}
+
 Future<void> _until(bool Function() ready, String description) async {
   final clock = Stopwatch()..start();
   while (!ready() && clock.elapsed < const Duration(seconds: 16)) {
@@ -129,6 +195,125 @@ Future<void> _until(bool Function() ready, String description) async {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  for (final reason in [
+    'notification_stop',
+    'background_session_expired',
+    'p2p_group_lost',
+  ]) {
+    test(
+      'native terminal $reason releases the GPS lease and restores Outdoor',
+      () async {
+        final binding = TestWidgetsFlutterBinding.ensureInitialized();
+        binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        final messenger =
+            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+        const permissions = MethodChannel(
+          'flutter.baseflow.com/permissions/methods',
+        );
+        messenger.setMockMethodCallHandler(permissions, (call) async {
+          if (call.method == 'requestPermissions') {
+            return {for (final value in call.arguments as List) value: 1};
+          }
+          expect(call.method, 'checkPermissionStatus');
+          return 1;
+        });
+        final previousPlatform = GeolocatorPlatform.instance;
+        final previousSensors = SensorsPlatform.instance;
+        final gps = _LeaseGpsPlatform();
+        GeolocatorPlatform.instance = gps;
+        SensorsPlatform.instance = _LeaseGpsSensors();
+        final bridge = _LocationOwnerBridge();
+        final location = LocationFusionService.instance;
+        final owner = WifiDirectLabController(
+          platform: bridge,
+          positionTransportEnabled: true,
+        );
+        addTearDown(() async {
+          await owner.stopAll();
+          owner.dispose();
+          await location.disposeService();
+          await bridge.dispose();
+          await gps.positions.close();
+          GeolocatorPlatform.instance = previousPlatform;
+          SensorsPlatform.instance = previousSensors;
+          messenger.setMockMethodCallHandler(permissions, null);
+        });
+
+        expect(await owner.startGroup(organizer: true, room: '07'), isTrue);
+        await owner.setPositionSharing(true);
+        expect(owner.sharesPosition, isTrue);
+        expect(gps.starts, 1);
+        expect(location.isRecordingTrack, isFalse);
+        gps.fix();
+        expect(location.last!.rawLat, 0);
+
+        bridge.emit({'type': 'p2p_disconnected', 'reason': 'p2p_group_lost'});
+        await _until(
+          () => owner.logs.any((e) => e.data['reason'] == 'p2p_group_lost'),
+          'ordinary radio loss was handled',
+        );
+        expect(owner.sharesPosition, isTrue);
+        expect(gps.positions.hasListener, isTrue);
+        expect(gps.cancels, 0);
+
+        final session = bridge.sessionId;
+        bridge.emit({
+          'type': 'p2p_disconnected',
+          'reason': reason,
+          'session_ended': true,
+        });
+        await _until(
+          () => !owner.isBackgroundLab && !owner.radioOperationPending,
+          'native terminal cleanup finished',
+        );
+        expect(owner.sharesPosition, isFalse);
+        expect(gps.positions.hasListener, isFalse);
+        expect(gps.cancels, 1);
+        expect(location.last?.rawLat, isNull);
+        bridge.emit({
+          'type': 'p2p_disconnected',
+          'reason': reason,
+          'session_ended': true,
+          'session_id': session,
+        });
+        await owner.stopAll();
+        expect(gps.cancels, 1);
+
+        await location.startOuting();
+        expect(location.isRecordingTrack, isTrue);
+        gps.fix();
+        expect(location.last!.rawLat, 0);
+        await location.disposeService();
+        // Normal Outdoor keeps its cached raw diagnostic fix on stop.
+        expect(location.last!.rawLat, 0);
+        expect(gps.cancels, 2);
+
+        if (reason == 'notification_stop') {
+          expect(await owner.startGroup(organizer: true, room: '07'), isTrue);
+          final promotion = Completer<bool>();
+          bridge.promotion = promotion;
+          final enabling = owner.setPositionSharing(true);
+          await _until(
+            () => bridge.enableCalls == 2,
+            'enable is pending in Android',
+          );
+          final disabling = owner.setPositionSharing(false);
+          promotion.complete(true);
+          await Future.wait([enabling, disabling]);
+          expect(owner.sharesPosition, isFalse);
+          expect(
+            gps.starts,
+            2,
+            reason: 'Obsolete permission completion cannot start GPS',
+          );
+          expect(owner.isBackgroundLab, isTrue);
+        }
+      },
+    );
+  }
+
   test(
     'two authenticated clients share the Android owner and recover independently',
     () async {
@@ -328,6 +513,39 @@ void main() {
       await _until(
         () => first.isSocketOpen && rounds(first) >= 2,
         'an AEAD failure requires fresh peer proof',
+      );
+
+      final heldOpen = Completer<void>();
+      ownerBridge.openPositionHold = heldOpen;
+      final openCount = ownerBridge.positionOpensStarted;
+      try {
+        for (var i = 0; i < 12 && first.isSocketOpen; i++) {
+          firstPositions.add(
+            latitude: i / 10000,
+            longitude: 0,
+            accuracyM: 4,
+            ageMs: 0,
+          );
+          await Future<void>.delayed(const Duration(milliseconds: 75));
+        }
+        await _until(
+          () => owner.logs.any(
+            (e) => e.data['reason'] == 'position_frame_rejected',
+          ),
+          'encrypted read backlog is bounded',
+        );
+        expect(
+          ownerBridge.positionOpensStarted,
+          openCount + 1,
+          reason: 'One open runs at a time, even at the queue limit',
+        );
+      } finally {
+        ownerBridge.openPositionHold = null;
+        heldOpen.complete();
+      }
+      await _until(
+        () => first.isSocketOpen && rounds(first) >= 3,
+        'peer recovers after queue overflow',
       );
 
       await join(second, secondBridge);
@@ -546,7 +764,10 @@ void main() {
       final rejoined = owner.groupMembers.firstWhere(
         (member) => member.authorized && member.number != secondNumber,
       );
+      final ownerPositions = positionArchives[ownerBridge.identity]!;
+      ownerPositions.sharing = true;
       await owner.removeGroupMember(rejoined.number);
+      expect(ownerPositions.sharing, isTrue);
       await _until(
         () =>
             !first.isBackgroundLab &&

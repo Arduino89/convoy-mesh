@@ -64,7 +64,7 @@ jobs:
           flutter pub get --enforce-lockfile
           flutter build apk --no-pub --debug --dart-define=BUILD_COMMIT="$SOURCE_COMMIT" \
             --dart-define=CONVOY_APP_VERSION=0.7.7-outdoor+35 --dart-define=CONVOY_DEFAULT_OUTDOOR=true \
-            --dart-define=CONVOY_WIFI_DIRECT_LAB_INTEGRATED=true --dart-define=CONVOY_POSTHOG_TEMPORARILY_DISABLED=true
+            --dart-define=CONVOY_WIFI_DIRECT_LAB_INTEGRATED=true --dart-define=CONVOY_WIFI_DIRECT_POSITIONS=true --dart-define=CONVOY_POSTHOG_TEMPORARILY_DISABLED=true
       - name: Authorize private Sites transfer and recover the verified +34 baseline
         env:
           GH_TOKEN: ${{ github.token }}
@@ -122,7 +122,7 @@ jobs:
           emulator-boot-timeout: 600
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
           disable-animations: true
-          script: bash tools/android_wifi23_signed_upgrade.sh "$RUNNER_TEMP/convoy-wifi35-private/Convoy-Outdoor-Beta-34.apk" Convoy-Outdoor-Beta-35.apk 34 35
+          script: EXPECTED_WIFI_POSITION_FLAG=true bash tools/android_wifi23_signed_upgrade.sh "$RUNNER_TEMP/convoy-wifi35-private/Convoy-Outdoor-Beta-34.apk" Convoy-Outdoor-Beta-35.apk 34 35
       - name: Record verified final APK provenance
         env:
           SOURCE_COMMIT: ${{ steps.gate.outputs.source }}
@@ -130,11 +130,12 @@ jobs:
         run: |
           set -euo pipefail
           grep -q '^PASS:' evidence/result.txt
+          grep -Fxq 'GPS_POSITION_FLAG=true' evidence/wifi-position-flag.txt
           sha256sum --check signed-35.sha256
           jq -n --arg source "$SOURCE_COMMIT" --arg ci "$CI_RUN" --arg run "$GITHUB_RUN_ID" \
             --arg attempt "$GITHUB_RUN_ATTEMPT" --arg pkg "$PACKAGE" --arg cert "$EXPECTED_CERT" \
             --arg sha "$(cut -d' ' -f1 signed-35.sha256)" --argjson size "$(stat -c%s Convoy-Outdoor-Beta-35.apk)" \
-            '{source_sha:$source,ci_run:$ci,signing_run:$run,attempt:$attempt,package:$pkg,version_name:"0.7.7-outdoor",version_code:35,certificate_sha256:$cert,apk_sha256:$sha,apk_bytes:$size,upgrade_api:35}' \
+            '{source_sha:$source,ci_run:$ci,signing_run:$run,attempt:$attempt,package:$pkg,version_name:"0.7.7-outdoor",version_code:35,certificate_sha256:$cert,apk_sha256:$sha,apk_bytes:$size,upgrade_api:35,wifi_positions_enabled:true}' \
             | tee signed-35-receipt.json
       - name: Upload provenance only
         uses: actions/upload-artifact@v7
