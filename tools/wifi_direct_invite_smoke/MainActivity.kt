@@ -15,7 +15,11 @@ class MainActivity : FlutterActivity() {
                 val id = call.argument<String>("sessionId")
                 try {
                     val session = checkNotNull(id?.let { keys[it] })
-                    session.reply(call, result, id)
+                    if (call.method == "sealLabAead" || call.method == "openLabAead") {
+                        WifiDirectLabAead.reply(call, result, id)
+                    } else {
+                        session.reply(call, result, id)
+                    }
                 } catch (_: Exception) {
                     result.error("WIFI_DIRECT_LAB_NATIVE", null, null)
                 }

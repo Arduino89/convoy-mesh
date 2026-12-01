@@ -28,6 +28,11 @@ Cama requested normal Android in-place updates for every subsequent delivered be
 
 ## Current work
 
+### Roadmap Convoy offline
+
+Dopo la verifica dello scambio posizioni Wi-Fi Direct, il prodotto dovrà supportare messaggi offline al gruppo, a un destinatario o a più partecipanti selezionati. Un messaggio potrà restare in attesa quando il destinatario è irraggiungibile e riprendere su un percorso autorizzato. Gli stati di attesa, invio e consegna saranno distinti per destinatario. Identità, autorizzazioni, deduplicazione e recupero esistenti sono candidati al riuso. La riservatezza dei destinatari selezionati e l’eventuale inoltro tra partecipanti richiedono un progetto successivo. La topologia Wi-Fi Direct del LAB oggi collega ciascun client al capogruppo.
+
+
 **Outgoing GPS warm handoff candidate +20 (2026-11-21).** Consent-based +19 PostHog log (21 retained/21 sent, 0 exclusions and drops, 21 seconds) confirms an Outing stop at elapsed 14.141 s, runtime FGS stopped 14.308 s and a fresh preview provider request at 16.083 s; the later fix remained acquiring before Test log stop. This is expected in previous code: `ConvoyMeshService.stopOuting` unconditionally disposes GPS. The separate Test log stop only stops diagnostics and has no GPS disposal code. Choice: reuse current GPS service/map page, minimal state ownership change. When Termina uscita is pressed while Map is visible and app resumed, demote Outing to foreground-only GPS preview without new provider, track points, or FGS; preserve original measurement time and frozen trail. When off Map or background, stop GPS as before. 3 regression cases and a signed-beta version +20; emulator verifies actual new GPS callback after stop, no request/FGS/trail. Initial acquisition speed remains unproven by this ~21 s partial-outing log; no changes to GPS filter thresholds/cadence or BLE. CI and review pending. +19 signed remains recommended until +20 signed by same owner key and verified with in-place update; no public release or auto-upload.
 
 

@@ -1,3 +1,4 @@
+import 'package:convoy_mesh/wifi_direct_lab/wifi_direct_lab_pairing.dart';
 import 'package:convoy_mesh/wifi_direct_lab/wifi_direct_group_onboarding.dart';
 import 'package:convoy_mesh/wifi_direct_lab/wifi_direct_lab_transport.dart';
 import 'package:flutter/services.dart';
@@ -48,6 +49,47 @@ Future<void> main() async {
       throw StateError('Inactive session accepted');
     } on PlatformException catch (error) {
       if (error.code != 'WIFI_DIRECT_LAB_NATIVE') rethrow;
+    }
+    final hostProof = WifiDirectLabPairing(
+      organizer.approvedSecret!,
+      owner: true,
+      localNode: 'node-00000001',
+    );
+    final clientProof = WifiDirectLabPairing(
+      joiner.approvedSecret!,
+      owner: false,
+      localNode: 'node-00000002',
+    );
+    final hostReply = hostProof.receive(clientProof.hello).reply!;
+    final clientReply = clientProof.receive(hostProof.hello).reply!;
+    hostProof.receive(clientReply);
+    clientProof.receive(hostReply);
+    final envelope = await bridge.labAead(
+      'joiner',
+      clientProof.deriveAeadKey(outgoing: true),
+      Uint8List.fromList([0x34, 1]),
+      encrypt: true,
+    );
+    final clear = await bridge.labAead(
+      'organizer',
+      hostProof.deriveAeadKey(outgoing: false),
+      envelope,
+      encrypt: false,
+    );
+    if (clear.length != 2 || clear[0] != 0x34 || clear[1] != 1) {
+      throw StateError('AEAD roundtrip failed');
+    }
+    envelope[envelope.length - 1] ^= 1;
+    try {
+      await bridge.labAead(
+        'organizer',
+        hostProof.deriveAeadKey(outgoing: false),
+        envelope,
+        encrypt: false,
+      );
+      throw StateError('Altered ciphertext accepted');
+    } on PlatformException catch (error) {
+      if (error.code != 'LAB_AEAD_REJECTED') rethrow;
     }
     debugPrint('CONVOY_INVITE_ANDROID_PASS');
   } catch (error) {

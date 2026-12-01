@@ -1,5 +1,24 @@
 # Wi-Fi Direct offline LAB — Convoy Mesh
 
+## Candidata +34 — Protezione del canale con prova sintetica
+
+Gate A usa AES-256-GCM JCA di Android e HKDF-SHA256. La chiave già approvata con confronto visivo alimenta una derivazione distinta dall’HMAC esistente. Le chiavi AES sono specifiche per direzione e trascritto del socket con sfide fresche. Il provider JCA genera un nonce da 96 bit e aggiunge un tag da 128 bit. L’involucro HMAC già sequenziato del LAB continua a respingere replay e alterazioni prima della decifratura. Il bridge accetta prove solo per la sessione LAB Android attiva e limita la dimensione del messaggio. Revoca e Stop chiudono il socket e gli esiti asincroni di una connessione precedente sono scartati. La prova applicativa emette una sola richiesta sintetica dal client e una risposta dal capogruppo per socket autorizzato. Il JSONL contiene solo stati della prova. Entrambi i telefoni usano la +34.
+
+La trasmissione GPS resta disabilitata fino all’esito della revisione indipendente di Gemini/Argon. Il revisore deve esaminare derivazione, nonce, ordine di verifica, limiti, cambio socket, revoca e assenza di dati sensibili nei log. La prova crittografica autentica il partecipante e il messaggio. L’accuratezza delle coordinate in una fase futura dipenderà dalla misura del dispositivo.
+
+### Prova fisica della protezione su due telefoni
+
+1. Crea un gruppo e autorizza il secondo telefono con la verifica a sei cifre. Nella diagnostica verifica `synthetic_opened` sul capogruppo e `synthetic_roundtrip` sul client.
+2. Spegni e riattiva il Wi-Fi del client senza uscire. Dopo la riconnessione verifica un nuovo esito per il nuovo socket. Prova revoca e Stop e verifica che non compaiano altri esiti di scambio. Conserva gli eventuali JSONL in privato.
+
+### Passo GPS dopo il gate
+
+Riutilizzare `LocationFusionService.stream` e la navigazione della mappa esistente. Lo shell oggi rilascia Nearby e la pipeline GPS quando entra nel LAB. L’eventuale condivisione Wi-Fi consenziente dovrà far possedere allo shell l’unica acquisizione durante la sessione, senza avviare BLE, Uscita o un secondo provider. Usare `FusedLocation.measurementAt` e `hasFreshFixAt` alla sorgente. Al ricevente usare l’ordine per autore e il proprio tempo monotono per la freschezza, con l’età dichiarata della misura. Tenere separati presenza, link, live e storico e riusare idee e identità del ledger della PR #3. Il recupero storico non dovrà sostituire un punto live più recente. Il primo collaudo GPS può limitarsi al gruppo esplicito e alla sessione in memoria. Durabilità e persistenza Outdoor restano da valutare senza un secondo archivio permanente.
+
+### Evidenza fisica +33 del 1° dicembre 2026
+
+Il rapporto di gestione documenta Wi-Fi del client disattivato per circa 55 s, rientro automatico circa 31 s dopo la riattivazione, conservazione delle 27 osservazioni già ricevute e recupero di 18/18 mancanti in 2.869 ms dall’aggancio. Nel client risultano zero duplicati e conflitti. Il log del capogruppo è incompleto, quindi questa prova copre il recupero sul client. Restano aperti il recupero massivo di almeno 120 record, l’ingresso simultaneo sul campo e la perdita radio del Group Owner. Il proprietario ha autorizzato lo sviluppo prima della disponibilità del terzo telefono.
+
 ## Candidata +33 — Ingresso seriale e diagnostica multiutente
 
 Il capogruppo gestisce al massimo due client. Durante un confronto in corso può tenere in attesa una seconda richiesta sul suo socket, senza richiedere un altro tocco sul telefono in attesa. La coda conserva un solo messaggio di impegno crittografico e ha un limite di 50 secondi. Il nuovo turno richiede lo stesso confronto visivo e la conferma da entrambi i telefoni. Il rientro di un client già autorizzato mantiene il suo posto e richiede di nuovo la prova del socket. Il LAB distingue attesa, gruppo pieno, rifiuto volontario, timeout e perdita del collegamento. I messaggi di attesa e di esito precedono l’autenticazione, hanno effetto solo sull’ingresso in corso e non concedono accesso. Usare la +33 su tutti i telefoni durante questa prova.

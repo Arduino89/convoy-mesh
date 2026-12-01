@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
 import 'dart:math';
 
 import 'package:flutter/widgets.dart';
@@ -1373,6 +1375,62 @@ class WifiDirectLabController extends ChangeNotifier {
         _markSocketOpen(role);
       }
     }
+    // One fixed synthetic exchange per verified socket. There is deliberately
+    // no position input or application-data API in this candidate.
+    const aeadPrefix = 'LAB34:';
+    // 12-byte nonce, 2-byte proof and 16-byte tag, in base64url.
+    const aeadEnvelopeChars = 40;
+    final cipher = _platform;
+    var aeadReceived = false;
+    var aeadRequested = false;
+    Future<void> sendSyntheticAead(WifiDirectLabPairing proof, int kind) async {
+      if (cipher is! WifiDirectLabCipherBridge || !current() || !proof.verified) return;
+      final key = proof.deriveAeadKey(outgoing: true);
+      try {
+        final envelope = await (cipher as WifiDirectLabCipherBridge).labAead(
+          sessionId, key, Uint8List.fromList([0x34, kind]), encrypt: true,
+        );
+        if (current()) {
+          await _socket.sendJsonLine(proof.seal('$aeadPrefix${base64Url.encode(envelope)}'));
+        }
+      } catch (_) {
+        if (current()) {
+          _record(WifiDirectLabEventKind.channelProtection,
+              data: {'state': 'synthetic_seal_failed'});
+        }
+      } finally {
+        key.fillRange(0, key.length, 0);
+      }
+    }
+
+    Future<void> receiveSyntheticAead(WifiDirectLabPairing proof, String payload) async {
+      if (!_modernGroup || cipher is! WifiDirectLabCipherBridge ||
+          aeadReceived || (!_organizer && !aeadRequested) ||
+          payload.length != aeadPrefix.length + aeadEnvelopeChars) {
+        return;
+      }
+      aeadReceived = true;
+      final key = proof.deriveAeadKey(outgoing: false);
+      try {
+        final clear = await (cipher as WifiDirectLabCipherBridge).labAead(
+          sessionId, key, base64Url.decode(payload.substring(aeadPrefix.length)), encrypt: false,
+        );
+        if (!current()) return;
+        if (clear.length != 2 || clear[0] != 0x34 || clear[1] != (_organizer ? 1 : 2)) {
+          throw const FormatException('Prova sintetica non valida');
+        }
+        _record(WifiDirectLabEventKind.channelProtection,
+            data: {'state': _organizer ? 'synthetic_opened' : 'synthetic_roundtrip'});
+        if (_organizer) await sendSyntheticAead(proof, 2);
+      } catch (_) {
+        if (current()) {
+          _record(WifiDirectLabEventKind.channelProtection,
+              data: {'state': 'synthetic_open_rejected'});
+        }
+      } finally {
+        key.fillRange(0, key.length, 0);
+      }
+    }
     void receiveProtected(String line) {
       if (!current()) return;
       final proof = _pairing;
@@ -1403,6 +1461,10 @@ class WifiDirectLabController extends ChangeNotifier {
           _recoveryStep = 0;
           _markSocketOpen(role);
           _attachLedger(proof, generation);
+          if (_modernGroup && !_organizer && cipher is WifiDirectLabCipherBridge) {
+            aeadRequested = true;
+            unawaited(sendSyntheticAead(proof, 1));
+          }
           final lostAt = _lossStarted;
           _lossStarted = null;
           _record(WifiDirectLabEventKind.lifecycle, data: {
@@ -1420,7 +1482,9 @@ class WifiDirectLabController extends ChangeNotifier {
           return;
         } else if (message.payload != null) {
           final payload = message.payload!;
-          if (payload.startsWith(LabHistorySync.prefix)) {
+          if (payload.startsWith(aeadPrefix)) {
+            if (proof.verified) unawaited(receiveSyntheticAead(proof, payload));
+          } else if (payload.startsWith(LabHistorySync.prefix)) {
             if (proof.verified) _receiveLedgerFrame(payload);
           } else {
             _handleIncomingJsonLine(payload);

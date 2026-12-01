@@ -183,6 +183,10 @@ class ConvoyWifiDirectLabAdapter(
                     val activeId = backgroundSessionId?.takeIf { p2pSession?.id == it }
                     inviteKeys.reply(call, result, activeId)
                 }
+                "sealLabAead", "openLabAead" -> {
+                    val activeId = backgroundSessionId?.takeIf { p2pSession?.id == it }
+                    WifiDirectLabAead.reply(call, result, activeId)
+                }
                 "stopAll" -> {
                     val sessionId = call.argument<String>("sessionId")
                     if (sessionId != null && backgroundSessionId == sessionId) stopBackgroundLab()

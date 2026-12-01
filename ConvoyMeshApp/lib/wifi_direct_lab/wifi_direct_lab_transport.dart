@@ -40,9 +40,18 @@ abstract interface class WifiDirectGroupOwnerBridge {
   Future<void> createOwnerGroup(String sessionId, String room, String? declaredName);
 }
 
+abstract interface class WifiDirectLabCipherBridge {
+  Future<Uint8List> labAead(
+    String sessionId,
+    Uint8List key,
+    Uint8List payload, {
+    required bool encrypt,
+  });
+}
+
 /// Production [MethodChannel] + [EventChannel] bridge to
 /// `ConvoyWifiDirectLabAdapter.kt`.
-class MethodChannelWifiDirectPlatformBridge implements WifiDirectPlatformBridge, WifiDirectBackgroundBridge, WifiDirectGroupBridge, WifiDirectGroupOwnerBridge {
+class MethodChannelWifiDirectPlatformBridge implements WifiDirectPlatformBridge, WifiDirectBackgroundBridge, WifiDirectGroupBridge, WifiDirectGroupOwnerBridge, WifiDirectLabCipherBridge {
   MethodChannelWifiDirectPlatformBridge({
     MethodChannel? methodChannel,
     EventChannel? eventChannel,
@@ -129,6 +138,17 @@ class MethodChannelWifiDirectPlatformBridge implements WifiDirectPlatformBridge,
   Future<Uint8List> deriveInviteKey(String sessionId, String attempt, Uint8List remoteKey) async =>
       (await _method.invokeMethod<Uint8List>('deriveInviteKey',
           {'sessionId': sessionId, 'attempt': attempt, 'remoteKey': remoteKey}))!;
+
+  @override
+  Future<Uint8List> labAead(
+    String sessionId,
+    Uint8List key,
+    Uint8List payload, {
+    required bool encrypt,
+  }) async => (await _method.invokeMethod<Uint8List>(
+    encrypt ? 'sealLabAead' : 'openLabAead',
+    {'sessionId': sessionId, 'key': key, 'payload': payload},
+  ))!;
 
   @override
   Future<void> advertiseConvoyName({required String sessionId, required String? declaredName}) async {

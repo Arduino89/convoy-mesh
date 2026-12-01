@@ -536,11 +536,24 @@ void main() {
       );
       final group = owner();
       final peer = client();
+      expect(() => group.deriveAeadKey(outgoing: true), throwsStateError);
       final groupProof = group.receive(peer.hello).reply!;
       final peerProof = peer.receive(group.hello).reply!;
       expect(() => group.receive(groupProof), throwsFormatException);
       group.receive(peerProof);
       peer.receive(groupProof);
+      expect(
+        group.deriveAeadKey(outgoing: true),
+        peer.deriveAeadKey(outgoing: false),
+      );
+      expect(
+        group.deriveAeadKey(outgoing: false),
+        peer.deriveAeadKey(outgoing: true),
+      );
+      expect(
+        group.deriveAeadKey(outgoing: true),
+        isNot(group.deriveAeadKey(outgoing: false)),
+      );
 
       final message = group.seal('synthetic probe');
       expect(() => peer.receive('${message}changed'), throwsFormatException);
@@ -554,6 +567,10 @@ void main() {
       expect(() => nextGroup.receive(peerProof), throwsFormatException);
       nextGroup.receive(nextPeerProof);
       nextPeer.receive(nextGroupProof);
+      expect(
+        nextGroup.deriveAeadKey(outgoing: true),
+        isNot(group.deriveAeadKey(outgoing: true)),
+      );
       expect(() => nextPeer.receive(message), throwsFormatException);
 
       final stranger = client(WifiDirectLabPairing.newCode());

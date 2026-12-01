@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 
@@ -14,6 +15,10 @@ class WifiDirectLabPairing {
     required this.localNode,
     this.initiated = false,
   }) : _mac = Hmac(sha256, ascii.encode(code)),
+       _aeadPrk = Hmac(
+         sha256,
+         utf8.encode('Convoy LAB34 HKDF-SHA256'),
+       ).convert(ascii.encode(code)).bytes,
        _local = newCode();
 
   static final _hex128 = RegExp(r'^[0-9a-f]{32}$');
@@ -32,6 +37,7 @@ class WifiDirectLabPairing {
   String? remoteNode;
   bool remoteInitiated = false;
   final Hmac _mac;
+  final List<int> _aeadPrk;
   final String _local;
   String? _remote;
   bool verified = false;
@@ -46,6 +52,17 @@ class WifiDirectLabPairing {
       '${outgoing ? _local : _remote}:${outgoing ? _remote : _local}:'
       '${outgoing ? localNode : remoteNode}:${outgoing ? remoteNode : localNode}:'
       '${outgoing ? initiated : remoteInitiated}:${outgoing ? remoteInitiated : initiated}';
+
+  /// HKDF-SHA256 expand for one 32-byte key. Fresh authenticated nonces
+  /// bind this key to one socket, and the transcript puts each direction
+  /// in a distinct context.
+  Uint8List deriveAeadKey({required bool outgoing}) {
+    if (!verified) throw StateError('Peer LAB non autorizzato');
+    final info = utf8.encode('Convoy LAB34 AES-GCM:${_transcript(outgoing)}');
+    return Uint8List.fromList(
+      Hmac(sha256, _aeadPrk).convert([...info, 1]).bytes,
+    );
+  }
 
   bool _matches(String supplied, String expected) {
     if (supplied.length != expected.length) return false;

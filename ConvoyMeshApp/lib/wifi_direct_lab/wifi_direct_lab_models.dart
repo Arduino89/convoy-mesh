@@ -13,6 +13,7 @@ enum WifiDirectLabEventKind {
   probeReceived('probe_received', WifiDirectEvidenceLayer.application),
   ackReceived('ack_received', WifiDirectEvidenceLayer.application),
   linkQuality('link_quality', WifiDirectEvidenceLayer.application),
+  channelProtection('channel_protection', WifiDirectEvidenceLayer.application),
   ledgerSync('ledger_sync', WifiDirectEvidenceLayer.application),
   lifecycle('lifecycle', WifiDirectEvidenceLayer.system),
   dnsSdStatus('dns_sd_status', WifiDirectEvidenceLayer.system),
