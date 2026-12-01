@@ -334,7 +334,7 @@ if [[ "$PACKAGE" == "com.example.convoy_mesh.outdoor" && "${EXPECTED_OUTDOOR_VER
   fi
   launch_app_process wifi-lab-resumed
   assert_no_runtime wifi-lab-resumed
-  wait_and_tap_text 'Chiudi LAB e torna a Convoy' return-integrated-outdoor
+  wait_and_tap_text 'Torna a Convoy' return-integrated-outdoor
   sleep 3
   assert_no_runtime wifi-lab-return
   timeout 15 adb shell uiautomator dump /sdcard/convoy-return-outdoor.xml >/dev/null 2>&1 || true
