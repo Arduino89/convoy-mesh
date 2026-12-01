@@ -548,7 +548,14 @@ for attempt in {1..5}; do
     exit 1
   fi
   tail -n +$((STOP_BASE_LINES + 1)) "$OUT/diag-after-outing-stop.jsonl" > "$OUT/diag-after-stop-tail.jsonl"
-  if grep -q '"outing_active":false' "$OUT/diag-after-stop-tail.jsonl"; then break; fi
+  if grep -q '"outing_active":false' "$OUT/diag-after-stop-tail.jsonl"; then
+    if [[ "$PACKAGE" != 'com.example.convoy_mesh.outdoor' ]] ||
+      awk '/"reason":"outing_to_preview"/ {handoff=1}
+           handoff && /"category":"gps","event":"fix"/ && /"fresh":true/ {seen=1}
+           END {exit !seen}' "$OUT/diag-after-stop-tail.jsonl"; then
+      break
+    fi
+  fi
   sleep 2
 done
 grep -q '"outing_active":false' "$OUT/diag-after-stop-tail.jsonl"
