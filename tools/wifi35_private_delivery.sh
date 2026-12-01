@@ -4,7 +4,7 @@
 set -euo pipefail
 set +x
 umask 077
-site_id=appgprj_6b0475c8e9358191bd3b3a0715880f9c
+site_id=appgprj_6b0475c8e9348191bd3b3a0715880f9c
 remote=https://git.chatgpt-team.site/58a70ba3-41f5-47ae-afae-59a6e052ab91/$site_id.git
 private="${RUNNER_TEMP:?}/convoy-wifi35-private"
 : "${SOURCE_COMMIT:?}"
