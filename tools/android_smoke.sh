@@ -524,9 +524,19 @@ sleep 4
 capture_diag before-outing-stop
 STOP_BASE_LINES=$(wc -l < "$OUT/diag-before-outing-stop.jsonl")
 wait_and_tap_text 'Uscita attiva • Termina uscita' stop-outing
-# The foreground map must stay on the SAME GPS stream; request one new real
-# emulator callback after the boundary, not a made-up software freshness tick.
-timeout 10 adb emu geo fix 10.0 45.0012 >> "$OUT/gps-injection.txt" 2>&1
+# Wait for the real handoff before injecting a new provider observation.
+# An injection immediately after the tap can arrive while Outing still owns
+# the stream; the identical coordinate can also be coalesced by Android.
+if [[ "$PACKAGE" == 'com.example.convoy_mesh.outdoor' ]]; then
+  for attempt in {1..5}; do
+    capture_diag awaiting-outing-stop
+    tail -n +$((STOP_BASE_LINES + 1)) "$OUT/diag-awaiting-outing-stop.jsonl" > "$OUT/diag-awaiting-stop-tail.jsonl"
+    if grep -q '"reason":"outing_to_preview"' "$OUT/diag-awaiting-stop-tail.jsonl"; then break; fi
+    sleep 1
+  done
+  grep -q '"reason":"outing_to_preview"' "$OUT/diag-awaiting-stop-tail.jsonl"
+fi
+timeout 10 adb emu geo fix 10.0 45.00126 >> "$OUT/gps-injection.txt" 2>&1
 sleep 5
 assert_no_runtime after-outing-stop
 # The runtime snapshot runs on its own five-second timer. Wait for the
