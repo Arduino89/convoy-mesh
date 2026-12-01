@@ -529,12 +529,18 @@ wait_and_tap_text 'Uscita attiva • Termina uscita' stop-outing
 timeout 10 adb emu geo fix 10.0 45.0012 >> "$OUT/gps-injection.txt" 2>&1
 sleep 5
 assert_no_runtime after-outing-stop
-capture_diag after-outing-stop
-if grep -q '"category":"session","event":"stop"' "$OUT/diag-after-outing-stop.jsonl"; then
-  echo 'Diagnostic session was coupled to Termina uscita' >&2
-  exit 1
-fi
-tail -n +$((STOP_BASE_LINES + 1)) "$OUT/diag-after-outing-stop.jsonl" > "$OUT/diag-after-stop-tail.jsonl"
+# The runtime snapshot runs on its own five-second timer. Wait for the
+# post-stop snapshot instead of assuming it has already been persisted.
+for attempt in {1..5}; do
+  capture_diag after-outing-stop
+  if grep -q '"category":"session","event":"stop"' "$OUT/diag-after-outing-stop.jsonl"; then
+    echo 'Diagnostic session was coupled to Termina uscita' >&2
+    exit 1
+  fi
+  tail -n +$((STOP_BASE_LINES + 1)) "$OUT/diag-after-outing-stop.jsonl" > "$OUT/diag-after-stop-tail.jsonl"
+  if grep -q '"outing_active":false' "$OUT/diag-after-stop-tail.jsonl"; then break; fi
+  sleep 2
+done
 grep -q '"outing_active":false' "$OUT/diag-after-stop-tail.jsonl"
 if [[ "$PACKAGE" == 'com.example.convoy_mesh.outdoor' ]]; then
   python3 - "$OUT/diag-before-outing-stop.jsonl" "$OUT/diag-after-outing-stop.jsonl" <<'PY'

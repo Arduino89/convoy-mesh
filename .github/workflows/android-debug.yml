@@ -456,6 +456,7 @@ jobs:
           sha256sum --check build-evidence/apk-sha256.txt
 
       - name: Build isolated Android invite harness
+        id: invite_harness
         if: github.ref_name == 'experiment/wifi-direct-offline-lab-20261121'
         run: |
           set -euo pipefail
@@ -483,7 +484,8 @@ jobs:
           script: EXPECTED_OUTDOOR_VERSION=0.7.7-outdoor+35 EXPECTED_BUILD_COMMIT=${{ github.sha }} bash tools/android_smoke.sh ConvoyMeshApp/build/app/outputs/flutter-apk/app-debug.apk com.example.convoy_mesh.outdoor
 
       - name: Exercise Android MethodChannel invite on API 35
-        if: github.ref_name == 'experiment/wifi-direct-offline-lab-20261121'
+        if: (success() || failure()) && steps.invite_harness.outcome == 'success'
+        # The harness exists only on the integrated Wi-Fi branch.
         uses: ReactiveCircus/android-emulator-runner@v2
         with:
           api-level: 35
