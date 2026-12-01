@@ -72,11 +72,19 @@ if [[ "${EXPECTED_WIFI_POSITION_FLAG:-}" == true ]]; then
 import re
 import sys
 import xml.etree.ElementTree as ET
-for node in ET.parse(sys.argv[1]).iter('node'):
-    if 'Test log' in (node.get('text'), node.get('content-desc')):
-        left, top, right, bottom = map(int, re.findall(r'\d+', node.get('bounds', '')))
-        print((left + right) // 2, (top + bottom) // 2)
-        break
+try:
+    root = ET.parse(sys.argv[1])
+except ET.ParseError:
+    raise SystemExit(0)
+for node in root.iter('node'):
+    text = node.get('text', '')
+    desc = node.get('content-desc', '')
+    if text == 'Test log' or desc.splitlines()[:1] == ['Test log']:
+        bounds = re.fullmatch(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]', node.get('bounds', ''))
+        if bounds:
+            left, top, right, bottom = map(int, bounds.groups())
+            print((left + right) // 2, (top + bottom) // 2)
+            break
 PYTHON
 )
       if [[ -n "$point" ]]; then
