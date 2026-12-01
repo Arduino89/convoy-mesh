@@ -79,12 +79,13 @@ Future<void> main() async {
     if (clear.length != 2 || clear[0] != 0x34 || clear[1] != 1) {
       throw StateError('AEAD roundtrip failed');
     }
-    envelope[envelope.length - 1] ^= 1;
+    final altered = Uint8List.fromList(envelope);
+    altered[altered.length - 1] ^= 1;
     try {
       await bridge.labAead(
         'organizer',
         hostProof.deriveAeadKey(outgoing: false),
-        envelope,
+        altered,
         encrypt: false,
       );
       throw StateError('Altered ciphertext accepted');
