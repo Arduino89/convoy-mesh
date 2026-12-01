@@ -22,14 +22,74 @@ class LabSyntheticHistory {
 
   int get count => _points.length;
 
+  void _append(LedgerPoint point) {
+    final offset = point.key.pointId - 1;
+    _points.insert(point);
+    _inventory[offset ~/ 8] |= 1 << (offset % 8);
+  }
+
   int generate(int quantity) {
     final previous = count;
     final end = min(previous + quantity, capacity);
     for (var id = previous + 1; id <= end; id++) {
-      _points.insert(_point(stream, id, id % 4));
-      _inventory[(id - 1) ~/ 8] |= 1 << ((id - 1) % 8);
+      _append(_point(stream, id, id % 4));
     }
     return count - previous;
+  }
+}
+
+/// Uses the same bounded archive and inventory as the synthetic LAB.
+class LabPositionHistory extends LabSyntheticHistory {
+  LabPositionHistory({
+    required super.origin,
+    required super.random,
+    required this.nowMs,
+  });
+
+  final int Function() nowMs;
+  bool sharing = false;
+  int consentEpoch = 0;
+  LedgerPoint? _latest;
+  int? _latestMeasuredMs;
+
+  bool add({
+    required double latitude,
+    required double longitude,
+    required double accuracyM,
+    required int ageMs,
+  }) {
+    if (!latitude.isFinite ||
+        latitude.abs() > 90 ||
+        !longitude.isFinite ||
+        longitude.abs() > 180 ||
+        !accuracyM.isFinite ||
+        accuracyM <= 0 ||
+        accuracyM > 1000 ||
+        ageMs < 0 ||
+        ageMs > 15000) {
+      return false;
+    }
+    final measured = nowMs() - ageMs;
+    if (_latestMeasuredMs != null && measured <= _latestMeasuredMs!) {
+      return false;
+    }
+    final retained = count < LabSyntheticHistory.capacity;
+    final point = LedgerPoint(
+      key: LedgerPointKey(
+        stream: stream,
+        pointId: retained ? count + 1 : _latest!.key.pointId + 1,
+      ),
+      segmentId: 0,
+      timeOffsetMs: measured,
+      latE7: (latitude * 10000000).round(),
+      lonE7: (longitude * 10000000).round(),
+      accuracyDm: max(1, (accuracyM * 10).round()),
+      state: 0,
+    );
+    _latest = point;
+    _latestMeasuredMs = measured;
+    if (retained) _append(point);
+    return true;
   }
 }
 
@@ -61,6 +121,19 @@ class LabHistorySync {
   LabHistorySync(this.local, {required this.author, required this.nowMs});
 
   static const prefix = 'LH32:';
+  static const positionPrefix = 'LP35:';
+  String get _prefix => local is LabPositionHistory ? positionPrefix : prefix;
+  int _lastLiveSent = 0;
+  ({LedgerPoint point, int ageAtReceiptMs, int receivedAtMs})? _live;
+
+  LedgerPoint? get livePoint => _live?.point;
+  int? get liveAgeMs {
+    final value = _live;
+    return value == null
+        ? null
+        : value.ageAtReceiptMs + nowMs() - value.receivedAtMs;
+  }
+
   static const batchSize = 8;
   static const frameLimit = 128;
   static const _retryMs = 2000;
@@ -105,6 +178,7 @@ class LabHistorySync {
     _online = true;
     _hasInventory = false;
     _lastAdvertised = -1;
+    _lastLiveSent = 0;
     _startedAt = nowMs();
     _elapsed = 0;
   }
@@ -123,20 +197,36 @@ class LabHistorySync {
         : _remote.pointFor(LedgerPointKey(stream: stream, pointId: id));
   }
 
-  String? nextFrame() {
+  String? nextFrame({bool offerLocal = true}) {
     if (!_online) return null;
     final incarnation = local.stream.incarnationId;
-    if (_lastAdvertised == -1 ||
-        (_hasInventory && _lastAdvertised != local.count)) {
-      _lastAdvertised = local.count;
-      return '${prefix}I:$incarnation:${base64Encode(local._inventory)}';
+    final positions = local;
+    if (offerLocal && positions is LabPositionHistory) {
+      final latest = positions._latest;
+      if (latest != null) {
+        final age = positions.nowMs() - latest.timeOffsetMs;
+        if (latest.key.pointId > _lastLiveSent && age <= 15000) {
+          _lastLiveSent = latest.key.pointId;
+          return '${_prefix}L:$incarnation:${latest.key.pointId}:${_positionBody(latest)}:$age';
+        }
+      }
     }
-    if (_replies.isNotEmpty) {
+    if (offerLocal &&
+        (_lastAdvertised == -1 ||
+            ((_hasInventory || positions is LabPositionHistory) &&
+                _lastAdvertised != local.count))) {
+      _lastAdvertised = local.count;
+      return '${_prefix}I:$incarnation:${base64Encode(local._inventory)}';
+    }
+    if (offerLocal && _replies.isNotEmpty) {
       final id = _replies.removeAt(0);
       final point = local._points.pointFor(
         LedgerPointKey(stream: local.stream, pointId: id),
       )!;
-      return '${prefix}R:$incarnation:$id:${point.state}';
+      final body = positions is LabPositionHistory
+          ? _positionBody(point)
+          : point.state;
+      return '${_prefix}R:$incarnation:$id:$body';
     }
     if (!_hasInventory || _missing.isEmpty) return null;
     if (_requests.isNotEmpty && nowMs() - _requestedAt < _retryMs) return null;
@@ -144,17 +234,98 @@ class LabHistorySync {
       ..clear()
       ..addAll(_missing.take(batchSize));
     _requestedAt = nowMs();
-    return '${prefix}Q:${_remoteStream!.incarnationId}:${_requests.join(',')}';
+    return '${_prefix}Q:${_remoteStream!.incarnationId}:${_requests.join(',')}';
+  }
+
+  String _positionBody(LedgerPoint point) =>
+      '${point.timeOffsetMs}:${point.latE7}:${point.lonE7}:${point.accuracyDm}';
+
+  bool _receivePosition(String kind, String incarnation, List<String> fields) {
+    final live = kind == 'L';
+    if (fields.length != (live ? 8 : 7)) {
+      throw const FormatException('Position fields');
+    }
+    final values = fields.skip(2).map(int.tryParse).toList();
+    if (values.contains(null)) throw const FormatException('Position values');
+    final [id, time, lat, lon, accuracy, ...tail] = values.cast<int>();
+    if (id < 1 ||
+        id > (live ? 2048 : LabSyntheticHistory.capacity) ||
+        time < -15000 ||
+        time > 1800000 ||
+        lat.abs() > 900000000 ||
+        lon.abs() > 1800000000 ||
+        accuracy < 1 ||
+        accuracy > 10000 ||
+        (live && (tail.single < 0 || tail.single > 15000))) {
+      throw const FormatException('Position bounds');
+    }
+    if (_remoteStream != null && _remoteStream!.incarnationId != incarnation) {
+      throw const FormatException('Position incarnation');
+    }
+    if (!live && !_available.contains(id) && record(id) == null) return false;
+    _remoteStream ??= LedgerStreamId(
+      originId: author,
+      incarnationId: incarnation,
+    );
+    final point = LedgerPoint(
+      key: LedgerPointKey(stream: _remoteStream!, pointId: id),
+      segmentId: 0,
+      timeOffsetMs: time,
+      latE7: lat,
+      lonE7: lon,
+      accuracyDm: accuracy,
+      state: 0,
+    );
+    if (!live) {
+      if (_live?.point.key == point.key && _live!.point != point) {
+        throw const FormatException('Position conflict');
+      }
+      return _insertRemote(point);
+    }
+    final existing = record(id);
+    if ((existing != null && existing != point) ||
+        (_live?.point.key == point.key && _live!.point != point)) {
+      throw const FormatException('Position conflict');
+    }
+    // A replay of the latest ID, including on a fresh socket, cannot reset age.
+    if (_live != null && id <= _live!.point.key.pointId) return false;
+    _live = (point: point, ageAtReceiptMs: tail.single, receivedAtMs: nowMs());
+    return true;
   }
 
   /// Returns whether the accepted frame changed diagnostic counters.
   bool receive(String frame) {
-    if (!_online || frame.length > frameLimit || !frame.startsWith(prefix)) {
+    if (!_online || frame.length > frameLimit || !frame.startsWith(_prefix)) {
       return false;
     }
-    final fields = frame.substring(prefix.length).split(':');
-    if (fields.length < 3 || !_incarnation.hasMatch(fields[1])) return false;
+    final fields = frame.substring(_prefix.length).split(':');
+    final gps = local is LabPositionHistory;
+    if (fields.length < 3 || !_incarnation.hasMatch(fields[1])) {
+      if (gps) throw const FormatException('Position header');
+      return false;
+    }
     final incarnation = fields[1];
+    if (gps) {
+      switch (fields[0]) {
+        case 'L':
+        case 'R':
+          return _receivePosition(fields[0], incarnation, fields);
+        case 'I':
+          if (fields.length == 3 && _receiveInventory(incarnation, fields[2])) {
+            return true;
+          }
+          throw const FormatException('Position inventory');
+        case 'Q':
+          if (fields.length != 3 ||
+              incarnation != local.stream.incarnationId ||
+              !_receiveRequest(fields[2])) {
+            throw const FormatException('Position request');
+          }
+          return false;
+        default:
+          throw const FormatException('Position kind');
+      }
+    }
     switch (fields[0]) {
       case 'I' when fields.length == 3:
         return _receiveInventory(incarnation, fields[2]);
@@ -201,12 +372,15 @@ class LabHistorySync {
     return true;
   }
 
-  void _receiveRequest(String body) {
+  bool _receiveRequest(String body) {
     final ids = body.split(',');
-    if (ids.length > batchSize || _replies.isNotEmpty) return;
+    if (ids.length > batchSize) return false;
     final parsed = ids.map(_parseId).toSet();
-    if (parsed.contains(null) || parsed.length != ids.length) return;
-    _replies.addAll(parsed.cast<int>().where((id) => id <= local.count));
+    if (parsed.contains(null) || parsed.length != ids.length) return false;
+    if (_replies.isEmpty) {
+      _replies.addAll(parsed.cast<int>().where((id) => id <= local.count));
+    }
+    return true;
   }
 
   bool _receiveRecord(String rawId, String rawState) {
@@ -221,7 +395,12 @@ class LabHistorySync {
     }
     final existing = record(id);
     if (existing == null && !_available.contains(id)) return false;
-    final incoming = _point(_remoteStream!, id, state);
+    return _insertRemote(_point(_remoteStream!, id, state));
+  }
+
+  bool _insertRemote(LedgerPoint incoming) {
+    final id = incoming.key.pointId;
+    final existing = record(id);
     if (existing == incoming) {
       _duplicates = min(_duplicates + 1, 0x7fffffff);
     } else if (existing != null) {

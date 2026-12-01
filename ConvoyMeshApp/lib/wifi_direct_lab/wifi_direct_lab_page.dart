@@ -72,7 +72,8 @@ class _WifiDirectLabPageState extends State<WifiDirectLabPage>
         await _controller.stopAll(reason: 'return_to_outdoor');
       }
       if (mounted && Navigator.of(context).canPop()) {
-        Navigator.of(context).pop();
+        Navigator.of(context).pop(widget.shellOwnsSession &&
+            (_controller.isBackgroundLab || _controller.isGroupFormed));
       }
     } finally {
       _exitInProgress = false;
@@ -190,7 +191,7 @@ class _WifiDirectLabPageState extends State<WifiDirectLabPage>
         leading: widget.integratedMode
             ? IconButton(
                 key: const Key('wfd_return_to_outdoor'),
-                tooltip: 'Chiudi LAB e torna a Convoy',
+                tooltip: widget.shellOwnsSession ? 'Torna a Convoy' : 'Chiudi LAB e torna a Convoy',
                 onPressed: _exitInProgress ? null : _returnToOutdoor,
                 icon: const Icon(Icons.arrow_back),
               )

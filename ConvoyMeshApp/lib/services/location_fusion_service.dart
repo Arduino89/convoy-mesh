@@ -49,7 +49,12 @@ class LocationFusionService extends ChangeNotifier {
   bool get _motionReliable => _motion.isReliableAt(_clock.elapsed);
   bool get isRecordingTrack => _running && _recordTrack;
 
-  Future<void> startPreview() => _start(recordTrack: false, resetTrack: false);
+  Future<void> startPreview({bool privateLab = false}) {
+    _privateLab = privateLab;
+    return _start(recordTrack: false, resetTrack: false);
+  }
+
+  bool _privateLab = false;
 
   Future<void> startOuting({bool resetTrack = true}) =>
       _start(recordTrack: true, resetTrack: resetTrack);
@@ -237,29 +242,31 @@ class LocationFusionService extends ChangeNotifier {
     }
     _track.removeWhere((p) =>
         received.difference(p.ts) > const Duration(minutes: trackRetentionMinutes));
-    DiagnosticRecorder.instance.record('gps', 'fix', data: {
-      'source_ts_utc': observation.at.toIso8601String(),
-      'received_ts_utc': received.toIso8601String(),
-      'coordinate_ts_utc': result.coordinateAt?.toUtc().toIso8601String(),
-      'supported_ts_utc': result.supportedAt?.toUtc().toIso8601String(),
-      'raw_lat': observation.lat,
-      'raw_lon': observation.lon,
-      'raw_accuracy_m': observation.accuracyM,
-      'display_lat': result.lat,
-      'display_lon': result.lon,
-      'accuracy_m': result.accuracyM,
-      'decision': result.decision,
-      'fresh': result.isFreshAt(received),
-      'gps_ready': _running && _hasPerm && _serviceEnabled &&
-          result.isFreshAt(received) &&
-          PedestrianGpsFilter.barsForAccuracy(result.accuracyM) >= 2,
-      'track_added': added,
-      'track_points_total': _track.length,
-      'record_track': _recordTrack,
-      'moving': _motion.moving,
-      'motion_reliable': _motionReliable,
-      'motion_score': _motion.score,
-    });
+    if (!_privateLab) {
+      DiagnosticRecorder.instance.record('gps', 'fix', data: {
+        'source_ts_utc': observation.at.toIso8601String(),
+        'received_ts_utc': received.toIso8601String(),
+        'coordinate_ts_utc': result.coordinateAt?.toUtc().toIso8601String(),
+        'supported_ts_utc': result.supportedAt?.toUtc().toIso8601String(),
+        'raw_lat': observation.lat,
+        'raw_lon': observation.lon,
+        'raw_accuracy_m': observation.accuracyM,
+        'display_lat': result.lat,
+        'display_lon': result.lon,
+        'accuracy_m': result.accuracyM,
+        'decision': result.decision,
+        'fresh': result.isFreshAt(received),
+        'gps_ready': _running && _hasPerm && _serviceEnabled &&
+            result.isFreshAt(received) &&
+            PedestrianGpsFilter.barsForAccuracy(result.accuracyM) >= 2,
+        'track_added': added,
+        'track_points_total': _track.length,
+        'record_track': _recordTrack,
+        'moving': _motion.moving,
+        'motion_reliable': _motionReliable,
+        'motion_score': _motion.score,
+      });
+    }
     _emit(result);
   }
 
@@ -351,6 +358,11 @@ class LocationFusionService extends ChangeNotifier {
     _recordTrack = false;
     _outingStartedAt = null;
     _startFuture = null;
+    if (_privateLab) {
+      _estimator = PedestrianPositionEstimator();
+      _raw = null;
+    }
+    _privateLab = false;
     _emit(_estimator.snapshot('stopped'));
   }
 

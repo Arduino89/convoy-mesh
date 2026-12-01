@@ -183,6 +183,12 @@ class ConvoyWifiDirectLabAdapter(
                     val activeId = backgroundSessionId?.takeIf { p2pSession?.id == it }
                     inviteKeys.reply(call, result, activeId)
                 }
+                "enableLabLocation" -> {
+                    val id = call.argument<String>("sessionId")
+                    result.success(id != null && id == backgroundSessionId &&
+                        hasPermission(Manifest.permission.ACCESS_FINE_LOCATION) &&
+                        WifiDirectLabService.enableLocation(id))
+                }
                 "sealLabAead", "openLabAead" -> {
                     val activeId = backgroundSessionId?.takeIf { p2pSession?.id == it }
                     WifiDirectLabAead.reply(call, result, activeId)

@@ -19,6 +19,7 @@ class DiagnosticPage extends StatefulWidget {
     this.deviceNameOverride,
     this.captureNowOverride,
     this.onOpenWifiDirectLab,
+    this.allowRecording = true,
   });
 
   final int? deviceIdOverride;
@@ -26,6 +27,7 @@ class DiagnosticPage extends StatefulWidget {
   final VoidCallback? captureNowOverride;
   /// Optional entry into the isolated Wi-Fi Direct LAB; absent in normal builds.
   final VoidCallback? onOpenWifiDirectLab;
+  final bool allowRecording;
 
   @override
   State<DiagnosticPage> createState() => _DiagnosticPageState();
@@ -272,7 +274,7 @@ class _DiagnosticPageState extends State<DiagnosticPage> {
                   ),
                 ] else ...[
                   FilledButton.icon(
-                    onPressed: ready
+                    onPressed: ready && widget.allowRecording
                         ? () async {
                             recorder.start(deviceId: id, deviceName: name);
                             recorder.record(

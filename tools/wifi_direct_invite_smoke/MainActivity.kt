@@ -9,15 +9,18 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        val keys = mapOf("organizer" to WifiDirectInviteKeys(), "joiner" to WifiDirectInviteKeys())
+        val keys = mutableMapOf("organizer" to WifiDirectInviteKeys(), "joiner" to WifiDirectInviteKeys())
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, ConvoyWifiDirectLabAdapter.METHOD_CHANNEL)
             .setMethodCallHandler { call, result ->
                 val id = call.argument<String>("sessionId")
                 try {
-                    val session = checkNotNull(id?.let { keys[it] })
-                    if (call.method == "sealLabAead" || call.method == "openLabAead") {
-                        WifiDirectLabAead.reply(call, result, id)
+                    if (call.method == "stopAll") {
+                        id?.let { keys.remove(it) }
+                        result.success(true)
+                    } else if (call.method == "sealLabAead" || call.method == "openLabAead") {
+                        WifiDirectLabAead.reply(call, result, id?.takeIf { keys.containsKey(it) })
                     } else {
+                        val session = checkNotNull(id?.let { keys[it] })
                         session.reply(call, result, id)
                     }
                 } catch (_: Exception) {

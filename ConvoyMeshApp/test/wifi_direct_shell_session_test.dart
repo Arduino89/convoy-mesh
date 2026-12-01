@@ -53,7 +53,7 @@ void main() {
       bridge.emit({'type': 'group_formed', 'role': 'group_owner'});
       await tester.pumpAndSettle();
       expect(controller.isSocketOpen, isTrue);
-      await tester.tap(find.byKey(const Key('wfd_keep_group')));
+      await tester.tap(find.byKey(const Key('wfd_return_to_outdoor')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('wfd_retained_stop')), findsOneWidget);
       expect(bridge.stopCalls, 0);
@@ -73,7 +73,7 @@ void main() {
       await tester.tap(find.byKey(const Key('diag-open-wifi-lab-btn')));
       await tester.pumpAndSettle();
       expect(controller.isSocketOpen, isTrue);
-      await tester.tap(find.byKey(const Key('wfd_keep_group')));
+      await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
       await tester.pumpAndSettle();

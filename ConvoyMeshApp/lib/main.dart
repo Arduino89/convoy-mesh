@@ -233,14 +233,17 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         ),
         settings: const RouteSettings(name: '/wifi-direct-lab'),
       );
-      retain = await Navigator.of(context).push(route) == true;
+      await Navigator.of(context).push(route);
+      retain = controller.isBackgroundLab || controller.isGroupFormed;
       // Release the controller only after the popped route has unmounted.
       await route.completed;
     } finally {
       _wifiLabRouteOpen = false;
       if (mounted && identical(_wifiLab, controller)) {
         if (retain && (controller.isGroupFormed || controller.isBackgroundLab)) {
-          setState(() {});
+          setState(() {
+            if (controller.canSharePosition) _index = 1;
+          });
         } else {
           await _endWifiLab('return_to_outdoor');
         }
@@ -251,6 +254,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   void _wifiLabChanged() {
     if (!_wifiLabRouteOpen && !_wifiLabSwitching && _wifiLab?.isGroupFormed == false && _wifiLab?.isBackgroundLab == false) {
       unawaited(_endWifiLab('retained_group_ended'));
+    } else if (!_wifiLabRouteOpen && mounted) {
+      setState(() {});
     }
   }
 
@@ -410,7 +415,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                 color: Theme.of(context).colorScheme.secondaryContainer,
                 child: ListTile(
                   title: const Text('Wi-Fi Direct LAB attivo'),
-                  subtitle: const Text('BLE e GPS sospesi'),
+                  subtitle: Text(_wifiLab?.canSharePosition == true
+                      ? _wifiLab!.backgroundStatus : 'BLE e GPS sospesi'),
                   onTap: _openWifiLab,
                   trailing: TextButton(
                     key: const Key('wfd_retained_stop'),
@@ -435,12 +441,15 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                 TickerMode(
                   enabled: _index == 1,
                   child: _wifiLabActive || _wifiLabSwitching
-                      ? _pausedLiveTab('Mappa')
+                      ? _wifiLab?.canSharePosition == true
+                          ? MapPage(key: const Key('wifi_position_map'), wifiLab: _wifiLab)
+                          : _pausedLiveTab('Mappa')
                       : const MapPage(),
                 ),
                 TickerMode(
                   enabled: _index == 2,
                   child: DiagnosticPage(
+                    allowRecording: !_wifiLabActive && !_wifiLabSwitching,
                     onOpenWifiDirectLab:
                         widget.wifiDirectIntegrated ? _openWifiLab : null,
                   ),

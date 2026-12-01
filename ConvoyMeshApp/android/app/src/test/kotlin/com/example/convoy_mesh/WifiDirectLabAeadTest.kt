@@ -30,7 +30,7 @@ class WifiDirectLabAeadTest {
 
     @Test
     fun invalidBoundsAreRejected() {
-        assertThrows(IllegalArgumentException::class.java) { WifiDirectLabAead.seal(key, ByteArray(97)) }
+        assertThrows(IllegalArgumentException::class.java) { WifiDirectLabAead.seal(key, ByteArray(129)) }
         assertThrows(IllegalArgumentException::class.java) { WifiDirectLabAead.open(key, ByteArray(28)) }
         assertThrows(IllegalArgumentException::class.java) { WifiDirectLabAead.seal(ByteArray(31), message) }
     }

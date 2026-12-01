@@ -1,12 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:convoy_mesh/ledger/lab_history.dart';
 import 'package:convoy_mesh/wifi_direct_lab/wifi_direct_lab_controller.dart';
 import 'package:convoy_mesh/wifi_direct_lab/wifi_direct_lab_pairing.dart';
 import 'package:convoy_mesh/wifi_direct_lab/wifi_direct_lab_transport.dart';
 import 'package:flutter/services.dart';
+import 'package:crypto/crypto.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -62,9 +64,49 @@ class _GroupBridge extends _BackgroundBridge implements WifiDirectGroupBridge {
 }
 
 class _MultiGroupBridge extends _GroupBridge
-    implements WifiDirectGroupOwnerBridge {
+    implements WifiDirectGroupOwnerBridge, WifiDirectLabCipherBridge {
   _MultiGroupBridge(super.identity);
   int createCalls = 0;
+  int openedProofs = 0;
+  Completer<void>? sealHold;
+  int sealsStarted = 0;
+  bool alterNextPosition = false;
+
+  // Controller test double. Android's actual AES-GCM is exercised separately
+  // by Kotlin and by the MethodChannel smoke harness.
+  @override
+  Future<Uint8List> labAead(
+    String id,
+    Uint8List key,
+    Uint8List payload, {
+    required bool encrypt,
+  }) async {
+    if (id != sessionId) throw StateError('Inactive session');
+    final mac = Hmac(sha256, key);
+    if (encrypt) {
+      sealsStarted++;
+      await sealHold?.future;
+      final sealed = Uint8List.fromList([
+        ...List.filled(12, 0),
+        ...payload,
+        ...mac.convert(payload).bytes.take(16),
+      ]);
+      if (alterNextPosition && payload.length > 2) {
+        alterNextPosition = false;
+        sealed[sealed.length - 1] ^= 1;
+      }
+      return sealed;
+    }
+    final clear = payload.sublist(12, payload.length - 16);
+    final tag = mac.convert(clear).bytes.take(16).toList();
+    for (var i = 0; i < tag.length; i++) {
+      if (tag[i] != payload[payload.length - 16 + i]) {
+        throw const FormatException('Test envelope modified');
+      }
+    }
+    openedProofs++;
+    return clear;
+  }
 
   @override
   Future<void> createOwnerGroup(
@@ -96,11 +138,22 @@ void main() {
         bridges[1],
         bridges[2],
       );
+      final positionArchives = <int, LabPositionHistory>{};
       final peers = bridges
           .map(
             (bridge) => WifiDirectLabController(
               platform: bridge,
               groupJoinQueueTimeout: const Duration(seconds: 3),
+              positionTransportEnabled: true,
+              positionHistoryFactory: (origin, nowMs) {
+                final history = LabPositionHistory(
+                  origin: origin,
+                  random: Random(bridge.identity),
+                  nowMs: nowMs,
+                );
+                positionArchives[bridge.identity] = history;
+                return history;
+              },
             ),
           )
           .toList();
@@ -202,6 +255,31 @@ void main() {
       );
       expect(second.lastError, isNull);
       await approveJoin(first);
+      int rounds(WifiDirectLabController peer) => peer.logs
+          .where((entry) => entry.data['state'] == 'synthetic_roundtrip')
+          .length;
+      await _until(() => rounds(first) == 1, 'AEAD through the controller');
+      expect(ownerBridge.openedProofs, 1);
+      final firstPositions = positionArchives[firstBridge.identity]!;
+      firstPositions.sharing = true;
+      expect(
+        firstPositions.add(
+          latitude: 1.2345678,
+          longitude: 2.3456789,
+          accuracyM: 4,
+          ageMs: 0,
+        ),
+        isTrue,
+      );
+      await _until(
+        () =>
+            owner.groupPositions.single.lat == 1.2345678 &&
+            owner.remoteHistoryCount == 1,
+        'encrypted live and history through the controller',
+      );
+      expect(owner.exportJsonl(), isNot(contains('1.2345678')));
+      expect(owner.exportJsonl(), isNot(contains('12345678')));
+
       expect(firstBridge.connectCalls, 1);
       expect(owner.hasWaitingJoin, isFalse);
       await _until(() => first.groupCounts == (2, 2), 'authenticated roster');
@@ -231,6 +309,26 @@ void main() {
       expect(first.isSocketOpen, isTrue);
       expect(owner.groupCounts, (2, 2));
       expect(owner.ledgerLinkStats.length, 1);
+      firstBridge.alterNextPosition = true;
+      expect(
+        firstPositions.add(
+          latitude: 1.2345679,
+          longitude: 2.3456789,
+          accuracyM: 4,
+          ageMs: 0,
+        ),
+        isTrue,
+      );
+      await _until(
+        () => owner.logs.any(
+          (event) => event.data['reason'] == 'position_open_rejected',
+        ),
+        'valid outer HMAC but altered AEAD closes socket',
+      );
+      await _until(
+        () => first.isSocketOpen && rounds(first) >= 2,
+        'an AEAD failure requires fresh peer proof',
+      );
 
       await join(second, secondBridge);
       await _until(
@@ -313,6 +411,11 @@ void main() {
         'individual socket restored',
       );
       expect(firstBridge.agreements, 1);
+      await _until(
+        () => rounds(first) >= 2,
+        'AEAD is re-established after reconnect',
+      );
+
       expect(secondBridge.agreements, secondAgreements);
       await _until(
         () => historyOf(firstNumber)?.phase == LabHistoryPhase.syncing,
@@ -427,7 +530,15 @@ void main() {
         'voluntary exit leaves the other member online',
       );
       expect(second.isSocketOpen, isTrue);
+      final heldSeal = Completer<void>();
+      firstBridge.sealHold = heldSeal;
+      final sealsBefore = firstBridge.sealsStarted;
+      final roundsBefore = rounds(first);
       await join(first, firstBridge);
+      await _until(
+        () => firstBridge.sealsStarted > sealsBefore,
+        'seal is pending at revocation',
+      );
       await _until(
         () => owner.groupCounts == (3, 3),
         'new approval after leaving',
@@ -442,6 +553,10 @@ void main() {
             first.groupEndMessage!.contains('revocato'),
         'authenticated revocation reaches the selected client',
       );
+      heldSeal.complete();
+      firstBridge.sealHold = null;
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(rounds(first), roundsBefore);
       expect(owner.groupCounts, (2, 2));
       expect(second.isSocketOpen, isTrue);
       expect(owner.addSyntheticObservations(512), greaterThan(0));
@@ -495,9 +610,21 @@ void main() {
         'authorized peer bypasses pending approval',
       );
       expect(firstBridge.agreements, agreements);
+      final heldAtStop = Completer<void>();
+      final beforeStopRoundtrips = rounds(second);
+      final beforeStopSeals = secondBridge.sealsStarted;
+      secondBridge.sealHold = heldAtStop;
       await approveJoin(second);
       expect(owner.groupCounts, (3, 3));
+      await _until(
+        () => secondBridge.sealsStarted > beforeStopSeals,
+        'seal is pending at Stop',
+      );
       await owner.stopAll();
+      heldAtStop.complete();
+      secondBridge.sealHold = null;
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(rounds(second), beforeStopRoundtrips);
       await _until(
         () => !first.isBackgroundLab && !second.isBackgroundLab,
         'end group',

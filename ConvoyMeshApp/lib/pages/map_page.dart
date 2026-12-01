@@ -11,9 +11,12 @@ import '../design/map/designed_map_chrome.dart';
 import '../location/gps_visual_state.dart';
 import '../services/convoy_mesh_service.dart';
 import '../services/location_fusion_service.dart';
+import '../wifi_direct_lab/wifi_direct_lab_controller.dart';
 
 class MapPage extends StatefulWidget {
-  const MapPage({super.key});
+  const MapPage({super.key, this.wifiLab});
+
+  final WifiDirectLabController? wifiLab;
 
   @override
   State<MapPage> createState() => _MapPageState();
@@ -30,7 +33,9 @@ class _MapPageState extends State<MapPage> {
   @override
   void initState() {
     super.initState();
+    _onlineBasemap = widget.wifiLab == null;
     _mergedListenable = Listenable.merge([
+      widget.wifiLab,
       ConvoyMeshService.instance,
       LocationFusionService.instance,
     ]);
@@ -38,7 +43,7 @@ class _MapPageState extends State<MapPage> {
 
   Future<void> _locate(ConvoyMeshService mesh, LocationFusionService loc) async {
     _centerOnNextFresh = true;
-    if (!mesh.isOutingActive) {
+    if (widget.wifiLab == null && !mesh.isOutingActive) {
       final permission = await ph.Permission.locationWhenInUse.request();
       if (!permission.isGranted) {
         _centerOnNextFresh = false;
@@ -75,7 +80,8 @@ class _MapPageState extends State<MapPage> {
     return AnimatedBuilder(
       animation: _mergedListenable,
       builder: (context, _) {
-        final me = mesh.myLast;
+        final lab = widget.wifiLab;
+        final me = lab == null ? mesh.myLast : lab.sharesPosition ? loc.last : null;
         final now = DateTime.now();
         final mePos = me?.lat != null && me?.lon != null ? LatLng(me!.lat!, me.lon!) : null;
         final myFresh = me?.hasFreshFixAt(now) ?? false;
@@ -173,7 +179,7 @@ class _MapPageState extends State<MapPage> {
 
         final tokens = ConvoyDesignTokens.maybeOf(context);
         final selfColor = tokens != null ? tokens.accent : Colors.blue;
-        addOwnTrail(mesh.myTrail, selfColor);
+        if (lab == null) addOwnTrail(mesh.myTrail, selfColor);
         if (mePos != null) {
           circle(mePos, me!.accuracyM, selfColor, myFresh);
           markers.add(Marker(
@@ -191,7 +197,7 @@ class _MapPageState extends State<MapPage> {
         }
 
         var peerWithFixCount = 0;
-        for (final p in mesh.peers.values) {
+        for (final p in lab == null ? mesh.peers.values : const <Never>[]) {
           final colour = Color(ConvoyMeshService.colorForUser(p.userId));
           addPeerTrail(p.trail, colour);
           if (!p.hasFix) continue;
@@ -214,6 +220,23 @@ class _MapPageState extends State<MapPage> {
               fresh,
             ),
           ));
+        }
+
+        if (lab != null) {
+          for (final peer in lab.groupPositions) {
+            if (peer.lat == null || peer.lon == null) continue;
+            final fresh = peer.connected && (peer.ageMs ?? 16000) <= 15000;
+            final name = peer.number == 0 ? 'Capogruppo' : 'Partecipante ${peer.number}';
+            final label = !peer.connected ? '$name · scollegato'
+                : fresh ? name : '$name · ultima posizione';
+            final position = LatLng(peer.lat!, peer.lon!);
+            final color = Color(ConvoyMeshService.colorForUser(peer.number + 1));
+            circle(position, peer.accuracy, color, fresh);
+            markers.add(Marker(
+              point: position, width: 164, height: 60,
+              child: _marker(tokens, color, label, fresh),
+            ));
+          }
         }
 
         final gpsText = switch (gpsVisual.mode) {
@@ -275,6 +298,42 @@ class _MapPageState extends State<MapPage> {
               ),
           ],
         );
+
+        if (lab != null) {
+          return Scaffold(
+            appBar: AppBar(
+              title: const Text('Mappa gruppo Wi-Fi'),
+              actions: [
+                IconButton(
+                  tooltip: 'Centra sulla mia posizione',
+                  onPressed: myFresh ? () => _locate(mesh, loc) : null,
+                  icon: const Icon(Icons.my_location),
+                ),
+              ],
+            ),
+            body: Column(children: [
+              SwitchListTile(
+                title: const Text('Condividi la posizione con il gruppo'),
+                subtitle: Text(lab.positionShareError ?? (lab.sharesPosition
+                    ? myFresh ? 'Posizione disponibile'
+                        : mePos != null ? 'Posizione non aggiornata'
+                        : loc.last?.serviceEnabled == false ? 'Posizione Android non disponibile'
+                        : 'Ricerca GPS'
+                    : 'Condivisione disattivata')),
+                value: lab.sharesPosition,
+                onChanged: lab.positionShareBusy ? null : lab.setPositionSharing,
+              ),
+              Text(lab.backgroundStatus),
+              Text('${lab.groupPositions.where((peer) => peer.connected).length} collegamenti attivi · Sessione fino a 30 min'),
+              Text('Storico in memoria · ${lab.positionHistoryCount} locali · ${lab.remoteHistoryCount} ricevute'),
+              if (lab.positionHistoryFull)
+                const Text('Storico locale pieno · la posizione live continua ad aggiornarsi.'),
+              if (lab.sharesPosition && loc.last?.serviceEnabled == false)
+                TextButton(onPressed: lab.openLocationSettings, child: const Text('Impostazioni Posizione')),
+              Expanded(child: flutterMap),
+            ]),
+          );
+        }
 
         if (tokens != null) {
           return DesignedMapScaffold(

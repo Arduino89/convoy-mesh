@@ -1,5 +1,20 @@
 # Wi-Fi Direct offline LAB — Convoy Mesh
 
+## Integrazione GPS +35 — Revisione mirata prima dell’attivazione
+
+La revisione Gemini/Argon riferita da Jarvis sulla +34 ha esito **PASS CON RISERVE**. Il nuovo percorso conserva autenticazione, HKDF direzionale e ordinata per socket, AES-GCM e involucro L1D sequenziato. La +35 aggiunge un flusso ripetuto per inventario, richieste, live e storico. Per questa estensione resta da acquisire una revisione mirata prima di abilitare la condivisione reale. Il build di verifica mantiene `CONVOY_WIFI_DIRECT_POSITIONS` disabilitato. I test possono esercitare il percorso con dati sintetici.
+
+Lo shell conserva il controller durante la navigazione fra gruppo, mappa e diagnostica. Per interrompere il gruppo si usa Stop, uscita volontaria, revoca o scadenza. La mappa Wi-Fi usa lo stesso renderer Convoy con sfondo online disabilitato. Su Android il consenso esplicito, il permesso preciso e il passaggio del servizio LAB a `connectedDevice|location` precedono l’avvio di `LocationFusionService` in anteprima privata. Si usa il provider già esistente. Durante il LAB restano esclusi BLE, Uscita, traccia Outdoor e registrazione GPS grezza.
+
+Per il primo collaudo il ledger trattiene 512 posizioni per autore, fino a Stop o scadenza della sessione di 30 minuti. A capacità esaurita il live continua. Ogni osservazione è identificata dall’autore autenticato, dall’incarnazione e dall’indice. Lo storico usa l’inventario e le richieste da otto record del LAB. Il live ha precedenza ed è distinto dal recupero storico. L’età usa il tempo monotono del ricevente e l’età dichiarata alla spedizione. Un ID già visto non ringiovanisce un punto. I frame di posizione validi occupano al massimo 128 byte decifrati, con una scrittura e fino a otto aperture in coda per socket. Un errore d’apertura chiude il solo collegamento e richiede una nuova prova. La mappa non traccia segmenti fra osservazioni mancanti.
+
+### Collaudo integrato dopo l’attivazione
+
+1. Crea un gruppo e autorizza il secondo telefono. Attiva la condivisione su entrambi e attendi posizione disponibile. Verifica propria posizione, quella del peer, accuratezza e stato della connessione.
+2. Passa più volte fra mappa, gruppo e diagnostica. Cammina a passo normale e lento, con curve, e ripeti a schermi spenti. Verifica che il GPS non avvii una seconda sessione Outdoor.
+3. Disattiva temporaneamente il Wi-Fi del client. Controlla l’ultima posizione e lo stato scollegato. Riattiva il Wi-Fi, osserva riconnessione, ripresa del live e contatori dello storico. Usa i soli contatori e gli eventi della protezione nel resoconto.
+4. Disattiva la condivisione, poi prova revoca, uscita e Stop. Verifica lo spegnimento dell’acquisizione e della notifica LAB quando finisce la sessione. Restano aperti il recupero massivo sintetico, l’ingresso simultaneo sul campo e la perdita radio del Group Owner.
+
 ## Candidata +34 — Protezione del canale con prova sintetica
 
 Gate A usa AES-256-GCM JCA di Android e HKDF-SHA256. La chiave già approvata con confronto visivo alimenta una derivazione distinta dall’HMAC esistente. Le chiavi AES sono specifiche per direzione e trascritto del socket con sfide fresche. Il provider JCA genera un nonce da 96 bit e aggiunge un tag da 128 bit. L’involucro HMAC già sequenziato del LAB continua a respingere replay e alterazioni prima della decifratura. Il bridge accetta prove solo per la sessione LAB Android attiva e limita la dimensione del messaggio. Revoca e Stop chiudono il socket e gli esiti asincroni di una connessione precedente sono scartati. La prova applicativa emette una sola richiesta sintetica dal client e una risposta dal capogruppo per socket autorizzato. Il JSONL contiene solo stati della prova. Entrambi i telefoni usano la +34.

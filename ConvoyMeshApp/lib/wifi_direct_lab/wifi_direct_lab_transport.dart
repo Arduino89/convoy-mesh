@@ -49,9 +49,13 @@ abstract interface class WifiDirectLabCipherBridge {
   });
 }
 
+abstract interface class WifiDirectLabLocationBridge {
+  Future<bool> enableLabLocation(String sessionId);
+}
+
 /// Production [MethodChannel] + [EventChannel] bridge to
 /// `ConvoyWifiDirectLabAdapter.kt`.
-class MethodChannelWifiDirectPlatformBridge implements WifiDirectPlatformBridge, WifiDirectBackgroundBridge, WifiDirectGroupBridge, WifiDirectGroupOwnerBridge, WifiDirectLabCipherBridge {
+class MethodChannelWifiDirectPlatformBridge implements WifiDirectPlatformBridge, WifiDirectBackgroundBridge, WifiDirectGroupBridge, WifiDirectGroupOwnerBridge, WifiDirectLabCipherBridge, WifiDirectLabLocationBridge {
   MethodChannelWifiDirectPlatformBridge({
     MethodChannel? methodChannel,
     EventChannel? eventChannel,
@@ -138,6 +142,10 @@ class MethodChannelWifiDirectPlatformBridge implements WifiDirectPlatformBridge,
   Future<Uint8List> deriveInviteKey(String sessionId, String attempt, Uint8List remoteKey) async =>
       (await _method.invokeMethod<Uint8List>('deriveInviteKey',
           {'sessionId': sessionId, 'attempt': attempt, 'remoteKey': remoteKey}))!;
+
+  @override
+  Future<bool> enableLabLocation(String sessionId) async =>
+      await _method.invokeMethod<bool>('enableLabLocation', {'sessionId': sessionId}) ?? false;
 
   @override
   Future<Uint8List> labAead(

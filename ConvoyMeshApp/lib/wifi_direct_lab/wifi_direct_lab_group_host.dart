@@ -246,6 +246,7 @@ class _WifiDirectLabGroupHost {
             .._inviteRoom = owner._inviteRoom
             .._radioSessionId = id
             .._ledgerLocal = owner._ledgerLocal
+            .._positionLocal = owner._positionLocal
             .._localNodeId = owner._localNodeId
             .._environment = owner._environment;
       controller._backgroundStarted = controller._elapsedMs();

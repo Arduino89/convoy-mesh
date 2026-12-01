@@ -1,5 +1,6 @@
 package com.example.convoy_mesh
 
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -46,6 +47,14 @@ class WifiDirectLabService : Service() {
             }
         }
 
+        private var running: WifiDirectLabService? = null
+
+        fun enableLocation(id: String): Boolean {
+            val service = running ?: return false
+            if (lease?.id != id || service.serviceOwner?.id != id) return false
+            return service.promoteLocation()
+        }
+
         fun stop(context: Context, id: String) {
             val owner = lease ?: return
             if (owner.id != id) return
@@ -60,6 +69,21 @@ class WifiDirectLabService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private var wakeLock: PowerManager.WakeLock? = null
     private var promoted = false
+    private var activeNotification: Notification? = null
+
+    private fun promoteLocation(): Boolean {
+        val notification = activeNotification ?: return false
+        return try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                startForeground(NOTIFICATION, notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
+            }
+            true
+        } catch (_: RuntimeException) {
+            false
+        }
+    }
     private var serviceOwner: Lease? = null
     private var stopReason = "background_service_lost"
 
@@ -96,7 +120,7 @@ class WifiDirectLabService : Service() {
                 .setSmallIcon(R.mipmap.ic_launcher).setOngoing(true).setOnlyAlertOnce(true)
                 .setCategory(NotificationCompat.CATEGORY_SERVICE)
                 .setContentTitle("Wi-Fi Direct LAB attivo")
-                .setContentText("Probe sintetici • termina dalla notifica")
+                .setContentText("Gruppo Wi-Fi Direct • termina dalla notifica")
                 .setContentIntent(open).addAction(android.R.drawable.ic_media_pause, "Stop LAB", stop)
                 .build()
             if (Build.VERSION.SDK_INT >= 29) {
@@ -112,6 +136,8 @@ class WifiDirectLabService : Service() {
                 stopReason = "background_session_expired"
                 stopSelf()
             }, LIMIT_MS)
+            activeNotification = notification
+            running = this
             promoted = true
             owner.started(true)
         } catch (_: RuntimeException) {
@@ -121,6 +147,8 @@ class WifiDirectLabService : Service() {
     }
 
     override fun onDestroy() {
+        if (running === this) running = null
+        activeNotification = null
         handler.removeCallbacksAndMessages(null)
         wakeLock?.let { if (it.isHeld) it.release() }
         wakeLock = null

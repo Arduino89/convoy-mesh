@@ -4,6 +4,10 @@ import 'dart:typed_data';
 import 'dart:math';
 
 import 'package:flutter/widgets.dart';
+import 'package:permission_handler/permission_handler.dart' as ph;
+
+import '../location/fused_location.dart';
+import '../services/location_fusion_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../ledger/lab_history.dart';
@@ -37,6 +41,8 @@ class WifiDirectLabController extends ChangeNotifier {
     Random? random,
     bool observePlatform = true,
     Duration groupJoinQueueTimeout = _WifiDirectLabGroupHost.queueTimeout,
+    this.positionHistoryFactory,
+    this.positionTransportEnabled = const bool.fromEnvironment('CONVOY_WIFI_DIRECT_POSITIONS'),
     this.labPort = TcpWifiDirectSocketTransport.defaultLabPort,
   })  : _platform = platform ?? MethodChannelWifiDirectPlatformBridge(),
         _socket = socketTransport ?? TcpWifiDirectSocketTransport(),
@@ -74,6 +80,127 @@ class WifiDirectLabController extends ChangeNotifier {
   late final int Function() _elapsedMs;
   final Random _random;
   final int labPort;
+  final bool positionTransportEnabled;
+  @visibleForTesting
+  final LabPositionHistory Function(String origin, int Function() nowMs)?
+      positionHistoryFactory;
+  LabPositionHistory? _positionLocal;
+  LabHistorySync? _positionSync;
+  StreamSubscription<FusedLocation>? _positionSubscription;
+  Future<void> _positionOperation = Future.value();
+
+  bool get canSharePosition => _positionLocal != null && _platform is WifiDirectLabLocationBridge;
+  bool get sharesPosition => _positionLocal?.sharing ?? false;
+  int get positionHistoryCount => _positionLocal?.count ?? 0;
+  bool get positionHistoryFull => positionHistoryCount >= LabSyntheticHistory.capacity;
+  int get remoteHistoryCount {
+    final host = _groupHost;
+    if (host == null) return _positionSync?.stats.recovered ?? 0;
+    return host._peers.values.fold(0, (total, peer) =>
+        total + (peer.controller._positionSync?.stats.recovered ?? 0));
+  }
+  String? positionShareError;
+  bool positionShareBusy = false;
+  List<({int number, bool connected, double? lat, double? lon, double? accuracy, int? ageMs})>
+  get groupPositions {
+    final host = _groupHost;
+    if (host == null) return [if (hasTrustedPeer) _positionFor(0)];
+    return [
+      for (final peer in host._peers.values)
+        if (peer.controller.hasTrustedPeer) peer.controller._positionFor(peer.number),
+    ];
+  }
+
+  ({int number, bool connected, double? lat, double? lon, double? accuracy, int? ageMs})
+  _positionFor(int number) {
+    final point = _positionSync?.livePoint;
+    return (
+      number: number, connected: isSocketOpen,
+      lat: point == null ? null : point.latE7 / 10000000,
+      lon: point == null ? null : point.lonE7 / 10000000,
+      accuracy: point == null ? null : point.accuracyDm / 10,
+      ageMs: _positionSync?.liveAgeMs,
+    );
+  }
+
+  Future<void> setPositionSharing(bool enabled) {
+    if (!enabled) return _haltPositionSharing();
+    final local = _positionLocal;
+    final id = _radioSessionId;
+    final bridge = _platform;
+    if (local == null || id == null || bridge is! WifiDirectLabLocationBridge ||
+        positionShareBusy || sharesPosition) {
+      return Future.value();
+    }
+    final epoch = ++local.consentEpoch;
+    bool current() => _isRadioSessionCurrent(id) && identical(local, _positionLocal) &&
+        local.consentEpoch == epoch;
+    positionShareBusy = true;
+    positionShareError = null;
+    _notify();
+    _positionOperation = _positionOperation.then((_) async {
+      try {
+        if (!current()) return;
+        final permission = await ph.Permission.locationWhenInUse.request();
+        if (!current()) return;
+        if (!permission.isGranted ||
+            WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed ||
+            !await (bridge as WifiDirectLabLocationBridge).enableLabLocation(id)) {
+          if (current()) positionShareError = 'Consenti Posizione precisa e riprova con l’app aperta.';
+          return;
+        }
+        if (!current()) return;
+        final location = LocationFusionService.instance;
+        local.sharing = true;
+        DateTime? lastMeasured;
+        _positionSubscription = location.stream.listen((fix) {
+          if (!current() || !local.sharing) return;
+          final now = DateTime.now();
+          final measured = fix.measurementAt;
+          if (measured != null && fix.hasFreshFixAt(now) &&
+              (lastMeasured == null || measured.isAfter(lastMeasured!))) {
+            if (local.add(latitude: fix.lat!, longitude: fix.lon!,
+                accuracyM: fix.accuracyM!, ageMs: now.difference(measured).inMilliseconds)) {
+              lastMeasured = measured;
+            }
+          }
+        });
+        await location.startPreview(privateLab: true);
+      } catch (_) {
+        if (current()) {
+          local.sharing = false;
+          await _positionSubscription?.cancel();
+          _positionSubscription = null;
+          await LocationFusionService.instance.disposeService();
+          positionShareError = 'Acquisizione GPS LAB non disponibile.';
+        }
+      } finally {
+        if (current()) {
+          positionShareBusy = false;
+          _notify();
+        }
+      }
+    });
+    return _positionOperation;
+  }
+
+  Future<void> _haltPositionSharing() {
+    final local = _positionLocal;
+    if (local == null || _inboundPeerNode != null) return _positionOperation;
+    ++local.consentEpoch;
+    final usedGps = local.sharing || positionShareBusy;
+    local.sharing = false;
+    positionShareBusy = false;
+    if (!usedGps) return _positionOperation;
+    final subscription = _positionSubscription;
+    _positionSubscription = null;
+    _positionOperation = _positionOperation.then((_) async {
+      await subscription?.cancel();
+      await LocationFusionService.instance.disposeService();
+    });
+    _notify();
+    return _positionOperation;
+  }
   final Duration _groupJoinQueueTimeout;
 
   StreamSubscription<Map<String, Object?>>? _platformEventSub;
@@ -303,6 +430,12 @@ class WifiDirectLabController extends ChangeNotifier {
       _localNodeId = WifiDirectSyntheticFrame.generateSyntheticNodeId(_random);
       if (_modernGroup) {
         _ledgerLocal = LabSyntheticHistory(origin: _localNodeId, random: Random.secure());
+        if (positionTransportEnabled) {
+          final startedAt = _elapsedMs();
+          int nowMs() => _elapsedMs() - startedAt;
+          _positionLocal = positionHistoryFactory?.call(_localNodeId, nowMs) ??
+              LabPositionHistory(origin: _localNodeId, random: Random.secure(), nowMs: nowMs);
+        }
       }
       _backgroundStarted = _elapsedMs();
       _peerLeftGroup = false;
@@ -1032,6 +1165,7 @@ class WifiDirectLabController extends ChangeNotifier {
     final group = _groupHost;
     final stateBeforeStop = _radioLogState;
     _groupHost = null;
+    final gpsCleanup = _haltPositionSharing();
     final sessionId = _invalidateRadioSession();
     _stopsInProgress++;
     _batchEpoch++;
@@ -1050,7 +1184,7 @@ class WifiDirectLabController extends ChangeNotifier {
     _notify();
 
     try {
-      await cleanup;
+      await Future.wait([cleanup, gpsCleanup]);
     } finally {
       _stopsInProgress--;
     }
@@ -1126,6 +1260,9 @@ class WifiDirectLabController extends ChangeNotifier {
     _detachLedger();
     _ledgerSync = null;
     _ledgerLocal = null;
+    _positionSync?.detach();
+    _positionSync = null;
+    _positionLocal = null;
     _labTick?.cancel();
     _proofDeadline?.cancel();
     _waitingForJoin = false;
@@ -1382,6 +1519,7 @@ class WifiDirectLabController extends ChangeNotifier {
     const aeadEnvelopeChars = 40;
     final cipher = _platform;
     var aeadReceived = false;
+    var aeadVerified = false;
     var aeadRequested = false;
     Future<void> sendSyntheticAead(WifiDirectLabPairing proof, int kind) async {
       if (cipher is! WifiDirectLabCipherBridge || !current() || !proof.verified) return;
@@ -1419,9 +1557,13 @@ class WifiDirectLabController extends ChangeNotifier {
         if (clear.length != 2 || clear[0] != 0x34 || clear[1] != (_organizer ? 1 : 2)) {
           throw const FormatException('Prova sintetica non valida');
         }
+        aeadVerified = true;
         _record(WifiDirectLabEventKind.channelProtection,
             data: {'state': _organizer ? 'synthetic_opened' : 'synthetic_roundtrip'});
         if (_organizer) await sendSyntheticAead(proof, 2);
+        if (current() && _positionSync != null) {
+          _sendProof(proof.seal('LAB35_READY'), generation);
+        }
       } catch (_) {
         if (current()) {
           _record(WifiDirectLabEventKind.channelProtection,
@@ -1431,6 +1573,74 @@ class WifiDirectLabController extends ChangeNotifier {
         key.fillRange(0, key.length, 0);
       }
     }
+    const positionPrefix = 'LAB35:';
+    var remotePositionReady = false;
+    var positionWritePending = false;
+    var pendingPositionReads = 0;
+    Future<void> positionReads = Future.value();
+
+    void pumpPosition(WifiDirectLabPairing proof) {
+      final local = _positionLocal;
+      if (!current() || local == null || !remotePositionReady ||
+          !aeadVerified || positionWritePending || cipher is! WifiDirectLabCipherBridge) {
+        return;
+      }
+      final offer = local.sharing;
+      final clear = _positionSync?.nextFrame(offerLocal: offer);
+      if (clear == null) return;
+      final epoch = local.consentEpoch;
+      positionWritePending = true;
+      unawaited(() async {
+        final key = proof.deriveAeadKey(outgoing: true);
+        final bytes = Uint8List.fromList(utf8.encode(clear));
+        try {
+          final encrypted = await (cipher as WifiDirectLabCipherBridge).labAead(
+            sessionId, key, bytes, encrypt: true,
+          );
+          if (current() && local.consentEpoch == epoch) {
+            await _socket.sendJsonLine(proof.seal('$positionPrefix${base64Url.encode(encrypted)}'));
+          }
+        } catch (_) {
+          if (current()) await _dropBackgroundSocket('position_seal_failed');
+        } finally {
+          bytes.fillRange(0, bytes.length, 0);
+          key.fillRange(0, key.length, 0);
+          positionWritePending = false;
+        }
+      }());
+    }
+
+    void queuePosition(WifiDirectLabPairing proof, String payload) {
+      if (_positionSync == null || cipher is! WifiDirectLabCipherBridge) return;
+      if (!remotePositionReady || !aeadVerified || pendingPositionReads >= 8 ||
+          payload.length > positionPrefix.length + 208 ||
+          payload.length < positionPrefix.length + 40) {
+        unawaited(_dropBackgroundSocket('position_frame_rejected'));
+        return;
+      }
+      pendingPositionReads++;
+      positionReads = positionReads.then((_) async {
+        if (!current()) return;
+        final key = proof.deriveAeadKey(outgoing: false);
+        try {
+          final clear = await (cipher as WifiDirectLabCipherBridge).labAead(
+            sessionId, key, base64Url.decode(payload.substring(positionPrefix.length)),
+            encrypt: false,
+          );
+          if (!current()) return;
+          final frame = utf8.decode(clear);
+          if (!frame.startsWith(LabHistorySync.positionPrefix)) {
+            throw const FormatException('Position payload');
+          }
+          if (_positionSync?.receive(frame) == true) _notify();
+        } catch (_) {
+          if (current()) await _dropBackgroundSocket('position_open_rejected');
+        } finally {
+          key.fillRange(0, key.length, 0);
+        }
+      }).whenComplete(() => pendingPositionReads--);
+    }
+
     void receiveProtected(String line) {
       if (!current()) return;
       final proof = _pairing;
@@ -1460,7 +1670,13 @@ class WifiDirectLabController extends ChangeNotifier {
           _proofDeadline?.cancel();
           _recoveryStep = 0;
           _markSocketOpen(role);
-          _attachLedger(proof, generation);
+          if (_positionLocal case final local?) {
+            final positions = _positionSync ??= LabHistorySync(
+              local, author: _trustedNode!, nowMs: _elapsedMs,
+            );
+            positions.attach();
+          }
+          _attachLedger(proof, generation, onTick: () => pumpPosition(proof));
           if (_modernGroup && !_organizer && cipher is WifiDirectLabCipherBridge) {
             aeadRequested = true;
             unawaited(sendSyntheticAead(proof, 1));
@@ -1482,7 +1698,11 @@ class WifiDirectLabController extends ChangeNotifier {
           return;
         } else if (message.payload != null) {
           final payload = message.payload!;
-          if (payload.startsWith(aeadPrefix)) {
+          if (payload == 'LAB35_READY') {
+            remotePositionReady = true;
+          } else if (payload.startsWith(positionPrefix)) {
+            queuePosition(proof, payload);
+          } else if (payload.startsWith(aeadPrefix)) {
             if (proof.verified) unawaited(receiveSyntheticAead(proof, payload));
           } else if (payload.startsWith(LabHistorySync.prefix)) {
             if (proof.verified) _receiveLedgerFrame(payload);
@@ -1623,7 +1843,7 @@ class WifiDirectLabController extends ChangeNotifier {
     });
   }
 
-  void _attachLedger(WifiDirectLabPairing proof, int generation) {
+  void _attachLedger(WifiDirectLabPairing proof, int generation, {VoidCallback? onTick}) {
     final local = _ledgerLocal;
     final author = proof.remoteNode;
     if (!proof.verified || local == null || author == null) return;
@@ -1632,6 +1852,7 @@ class WifiDirectLabController extends ChangeNotifier {
     _ledgerFirstSync = true;
     _ledgerTick = Timer.periodic(const Duration(milliseconds: 50), (_) {
       if (generation != _socketGeneration || _ledgerWritePending || _isSendingBatch) return;
+      onTick?.call();
       final frame = sync.nextFrame();
       if (frame != null) unawaited(_sendLedgerFrame(proof, generation, frame));
     });
@@ -1711,6 +1932,7 @@ class WifiDirectLabController extends ChangeNotifier {
     _socketGeneration++;
     _pairing = null;
     _detachLedger();
+    _positionSync?.detach();
     _receivedGroupCounts = null;
     _proofDeadline?.cancel();
     if (_trustedNode != null && _lossStarted == null) {
@@ -2178,6 +2400,7 @@ class WifiDirectLabController extends ChangeNotifier {
     _platformEventSub = null;
     final group = _groupHost;
     _groupHost = null;
+    unawaited(_haltPositionSharing());
     final sessionId = _invalidateRadioSession();
     if (group != null) unawaited(group.close());
     unawaited(_closeSocket());

@@ -92,6 +92,18 @@ Future<void> main() async {
     } on PlatformException catch (error) {
       if (error.code != 'LAB_AEAD_REJECTED') rethrow;
     }
+    await bridge.stopAll(sessionId: 'joiner');
+    try {
+      await bridge.labAead(
+        'joiner',
+        clientProof.deriveAeadKey(outgoing: true),
+        Uint8List.fromList([0x34, 1]),
+        encrypt: true,
+      );
+      throw StateError('Inactive AEAD session accepted');
+    } on PlatformException catch (error) {
+      if (error.code != 'LAB_AEAD_REJECTED') rethrow;
+    }
     debugPrint('CONVOY_INVITE_ANDROID_PASS');
   } catch (error) {
     final category = error is WifiDirectInviteException

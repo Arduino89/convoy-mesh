@@ -9,7 +9,7 @@ import javax.crypto.spec.SecretKeySpec
 internal object WifiDirectLabAead {
     private const val nonceBytes = 12
     private const val tagBytes = 16
-    private const val maxPayloadBytes = 96
+    private const val maxPayloadBytes = 128
     private val context = "Convoy LAB34 AES-GCM".encodeToByteArray()
 
     fun seal(key: ByteArray, plaintext: ByteArray): ByteArray {
