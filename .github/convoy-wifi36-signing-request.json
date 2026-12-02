@@ -1,4 +1,5 @@
 {
   "run": "46865406898",
-  "source_sha": "db8a66546a64e0a67cac6331a5585e6cde7bd51d"
+  "source_sha": "db8a66546a64e0a67cac6331a5585e6cde7bd51d",
+  "retry_reason": "restore Gradle dependency cache before the protected build"
 }

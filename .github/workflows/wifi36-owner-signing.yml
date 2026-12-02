@@ -48,6 +48,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
+          cache-dependency-path: |
+            candidate-source/ConvoyMeshApp/android/*.gradle*
+            candidate-source/ConvoyMeshApp/android/gradle/wrapper/gradle-wrapper.properties
+            candidate-source/ConvoyMeshApp/android/app/*.gradle*
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
