@@ -6,6 +6,7 @@ import 'dart:math';
 import 'package:convoy_mesh/ledger/lab_history.dart';
 import 'package:convoy_mesh/services/location_fusion_service.dart';
 import 'package:convoy_mesh/wifi_direct_lab/wifi_direct_lab_controller.dart';
+import 'package:convoy_mesh/wifi_direct_lab/wifi_direct_lab_models.dart';
 import 'package:convoy_mesh/wifi_direct_lab/wifi_direct_lab_pairing.dart';
 import 'package:convoy_mesh/wifi_direct_lab/wifi_direct_lab_transport.dart';
 import 'package:flutter/services.dart';
@@ -163,20 +164,21 @@ class _LeaseGpsPlatform extends GeolocatorPlatform {
     return positions.stream;
   }
 
-  void fix() => positions.add(
-    Position(
-      latitude: 0,
-      longitude: 0,
-      timestamp: DateTime.now(),
-      accuracy: 3,
-      altitude: 0,
-      altitudeAccuracy: 0,
-      heading: 0,
-      headingAccuracy: 0,
-      speed: 0,
-      speedAccuracy: 0,
-    ),
-  );
+  void fix({DateTime? measuredAt, double latitude = 0, double longitude = 0}) =>
+      positions.add(
+        Position(
+          latitude: latitude,
+          longitude: longitude,
+          timestamp: measuredAt ?? DateTime.now(),
+          accuracy: 3,
+          altitude: 0,
+          altitudeAccuracy: 0,
+          heading: 0,
+          headingAccuracy: 0,
+          speed: 0,
+          speedAccuracy: 0,
+        ),
+      );
 }
 
 class _LeaseGpsSensors extends SensorsPlatform {
@@ -196,6 +198,112 @@ Future<void> _until(bool Function() ready, String description) async {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  for (final skewMs in [0, 500, 2000, 2500]) {
+    test(
+      'LAB archive and listeners with source clock ahead by ${skewMs}ms',
+      () async {
+        final binding = TestWidgetsFlutterBinding.ensureInitialized();
+        binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        final messenger =
+            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+        const permissions = MethodChannel(
+          'flutter.baseflow.com/permissions/methods',
+        );
+        messenger.setMockMethodCallHandler(permissions, (call) async {
+          if (call.method == 'requestPermissions') {
+            return {for (final value in call.arguments as List) value: 1};
+          }
+          expect(call.method, 'checkPermissionStatus');
+          return 1;
+        });
+        final previousPlatform = GeolocatorPlatform.instance;
+        final previousSensors = SensorsPlatform.instance;
+        final gps = _LeaseGpsPlatform();
+        GeolocatorPlatform.instance = gps;
+        SensorsPlatform.instance = _LeaseGpsSensors();
+        final bridge = _LocationOwnerBridge();
+        final location = LocationFusionService.instance;
+        var wall = DateTime.now().toUtc();
+        var elapsed = 0;
+        final owner = WifiDirectLabController(
+          platform: bridge,
+          positionTransportEnabled: true,
+          nowUtc: () => wall,
+          elapsedMsProvider: () => elapsed,
+        );
+        addTearDown(() async {
+          await owner.stopAll();
+          owner.dispose();
+          await location.disposeService();
+          await bridge.dispose();
+          await gps.positions.close();
+          GeolocatorPlatform.instance = previousPlatform;
+          SensorsPlatform.instance = previousSensors;
+          messenger.setMockMethodCallHandler(permissions, null);
+        });
+        expect(await owner.startGroup(organizer: true, room: '07'), isTrue);
+        await owner.setPositionSharing(true);
+        int? lastNotifiedCount;
+        owner.addListener(() => lastNotifiedCount = owner.positionHistoryCount);
+        elapsed = 10000;
+        final finalMeasure = DateTime.now().toUtc().add(
+          Duration(milliseconds: skewMs),
+        );
+        wall = finalMeasure.subtract(Duration(milliseconds: skewMs));
+        for (final seconds in [10, 5, 0]) {
+          gps.fix(
+            measuredAt: finalMeasure.subtract(Duration(seconds: seconds)),
+            latitude: 4.7654321,
+            longitude: 5.8765432,
+          );
+        }
+        await Future<void>.delayed(Duration.zero);
+
+        if (skewMs > 2000) {
+          expect(owner.positionHistoryCount, 0);
+          expect(owner.localPosition, isNull);
+          expect(
+            owner.logs.any((e) => e.data['reason'] == 'future_skew'),
+            isTrue,
+          );
+        } else {
+          expect(location.last!.measurementAt, finalMeasure);
+          expect(owner.positionHistoryCount, 1);
+          expect(
+            lastNotifiedCount,
+            1,
+            reason: 'publish the archive update without another event',
+          );
+          expect(owner.localPosition?.measurementAt, finalMeasure);
+          expect(owner.localPositionAgeMs, 0);
+          wall = wall.subtract(const Duration(hours: 1));
+          elapsed += 15001;
+          expect(owner.localPositionAgeMs, 15001);
+        }
+        final stages = owner.logs
+            .where((e) => e.kind == WifiDirectLabEventKind.positionTiming)
+            .map((e) => e.data['stage']);
+        expect(
+          stages,
+          containsAllInOrder([
+            'share_requested',
+            'provider_started',
+            'first_sample',
+            skewMs > 2000 ? 'fix_dropped' : 'first_valid_fix',
+          ]),
+        );
+        for (final sensitive in [
+          '4.7654321',
+          '5.8765432',
+          '47654321',
+          '58765432',
+        ]) {
+          expect(owner.exportJsonl(), isNot(contains(sensitive)));
+        }
+      },
+    );
+  }
 
   for (final reason in [
     'notification_stop',
@@ -446,7 +554,31 @@ void main() {
       await _until(() => rounds(first) == 1, 'AEAD through the controller');
       expect(ownerBridge.openedProofs, 1);
       final firstPositions = positionArchives[firstBridge.identity]!;
+      expect(
+        firstPositions.add(
+          latitude: 6.5432109,
+          longitude: 7.6543210,
+          accuracyM: 4,
+          ageMs: 15000,
+        ),
+        isTrue,
+      );
+      // Wait until it is strictly too old to offer as live, then enable offers.
+      await Future<void>.delayed(const Duration(milliseconds: 5));
       firstPositions.sharing = true;
+      await _until(
+        () => owner.groupPositions.single.historyCount == 1,
+        'encrypted history with no live fix',
+      );
+      expect(owner.groupPositions.single.lat, isNull);
+      expect(
+        owner.logs.any(
+          (e) =>
+              e.data['stage'] == 'first_history_received' &&
+              e.data['has_live'] == false,
+        ),
+        isTrue,
+      );
       expect(
         firstPositions.add(
           latitude: 1.2345678,
@@ -459,11 +591,41 @@ void main() {
       await _until(
         () =>
             owner.groupPositions.single.lat == 1.2345678 &&
-            owner.remoteHistoryCount == 1,
+            owner.remoteHistoryCount == 2,
         'encrypted live and history through the controller',
       );
-      expect(owner.exportJsonl(), isNot(contains('1.2345678')));
-      expect(owner.exportJsonl(), isNot(contains('12345678')));
+      final timings = owner.logs.where(
+        (e) => e.kind == WifiDirectLabEventKind.positionTiming,
+      );
+      expect(
+        timings.map((e) => e.data['stage']),
+        containsAllInOrder(['first_history_received', 'first_live_received']),
+      );
+      expect(
+        first.logs.any((e) => e.data['stage'] == 'first_live_sent'),
+        isTrue,
+      );
+      for (final sensitive in [
+        '1.2345678',
+        '2.3456789',
+        '12345678',
+        '23456789',
+        '6.5432109',
+        '7.654321',
+        '65432109',
+        '76543210',
+      ]) {
+        expect(owner.exportJsonl(), isNot(contains(sensitive)));
+        expect(first.exportJsonl(), isNot(contains(sensitive)));
+      }
+      for (final row in timings) {
+        expect(
+          row.data.keys,
+          everyElement(
+            isIn(['stage', 'has_live', 'live_age_ms', 'participant']),
+          ),
+        );
+      }
 
       expect(firstBridge.connectCalls, 1);
       expect(owner.hasWaitingJoin, isFalse);

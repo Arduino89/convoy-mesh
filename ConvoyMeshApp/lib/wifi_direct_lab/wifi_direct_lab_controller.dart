@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 import 'package:permission_handler/permission_handler.dart' as ph;
 
 import '../location/fused_location.dart';
+import '../location/pedestrian_position_estimator.dart';
 import '../services/location_fusion_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -17,6 +18,46 @@ import 'wifi_direct_lab_pairing.dart';
 import 'wifi_direct_lab_transport.dart';
 
 part 'wifi_direct_lab_group_host.dart';
+
+typedef WifiDirectGroupPosition = ({
+  int number,
+  bool connected,
+  double? lat,
+  double? lon,
+  double? accuracy,
+  int? ageMs,
+  int historyCount,
+});
+
+enum _PositionStage {
+  mapOpened('map_opened'),
+  shareRequested('share_requested'),
+  providerStarted('provider_started'),
+  firstSample('first_sample'),
+  firstValidFix('first_valid_fix'),
+  fixDropped('fix_dropped'),
+  firstLiveSent('first_live_sent'),
+  firstLiveReceived('first_live_received'),
+  firstHistoryReceived('first_history_received'),
+  markerSubmitted('marker_submitted'),
+  markerVisible('marker_visible');
+
+  const _PositionStage(this.wireName);
+  final String wireName;
+}
+
+enum _PositionDrop {
+  futureSkew('future_skew'),
+  stale('stale'),
+  invalidFix('invalid_fix'),
+  outOfOrder('out_of_order'),
+  poorAccuracy('poor_accuracy'),
+  motionFilter('motion_filter'),
+  historyRejected('history_rejected');
+
+  const _PositionDrop(this.wireName);
+  final String wireName;
+}
 
 /// State and protocol controller for the isolated Wi-Fi Direct Offline Lab
 /// (First Gate).
@@ -88,6 +129,19 @@ class WifiDirectLabController extends ChangeNotifier {
   LabHistorySync? _positionSync;
   StreamSubscription<FusedLocation>? _positionSubscription;
   Future<void> _positionOperation = Future.value();
+  ({FusedLocation fix, int observedMs, int ageMs})? _localPosition;
+  bool? _positionServiceAvailable;
+  int _positionTimingCount = 0;
+  bool _positionMapOpened = false;
+  final _positionMarkerMilestones = <(int, _PositionStage)>{};
+
+  FusedLocation? get localPosition => _localPosition?.fix;
+  int? get localPositionAgeMs {
+    final point = _localPosition;
+    return point == null ? null : point.ageMs + _elapsedMs() - point.observedMs;
+  }
+
+  bool? get positionServiceAvailable => _positionServiceAvailable;
 
   bool get canSharePosition => _positionLocal != null && _platform is WifiDirectLabLocationBridge;
   bool get sharesPosition => _positionLocal?.sharing ?? false;
@@ -101,8 +155,7 @@ class WifiDirectLabController extends ChangeNotifier {
   }
   String? positionShareError;
   bool positionShareBusy = false;
-  List<({int number, bool connected, double? lat, double? lon, double? accuracy, int? ageMs})>
-  get groupPositions {
+  List<WifiDirectGroupPosition> get groupPositions {
     final host = _groupHost;
     if (host == null) return [if (hasTrustedPeer) _positionFor(0)];
     return [
@@ -111,8 +164,7 @@ class WifiDirectLabController extends ChangeNotifier {
     ];
   }
 
-  ({int number, bool connected, double? lat, double? lon, double? accuracy, int? ageMs})
-  _positionFor(int number) {
+  WifiDirectGroupPosition _positionFor(int number) {
     final point = _positionSync?.livePoint;
     return (
       number: number, connected: isSocketOpen,
@@ -120,7 +172,55 @@ class WifiDirectLabController extends ChangeNotifier {
       lon: point == null ? null : point.lonE7 / 10000000,
       accuracy: point == null ? null : point.accuracyDm / 10,
       ageMs: _positionSync?.liveAgeMs,
+      historyCount: _positionSync?.stats.recovered ?? 0,
     );
+  }
+
+  void recordPositionMapOpened() {
+    if (!canSharePosition || _positionMapOpened) return;
+    _positionMapOpened = true;
+    _recordPositionTiming(_PositionStage.mapOpened);
+  }
+
+  void recordPositionMarker(int? peerNumber, {required bool visible, required bool grouped}) {
+    if (!canSharePosition || _positionTimingCount >= 64) return;
+    final target = peerNumber ?? -1;
+    if (_positionMarkerMilestones.add((target, _PositionStage.markerSubmitted))) {
+      _recordPositionTiming(_PositionStage.markerSubmitted, self: peerNumber == null, participant: peerNumber);
+    }
+    if (visible && _positionMarkerMilestones.add((target, _PositionStage.markerVisible))) {
+      _recordPositionTiming(_PositionStage.markerVisible, self: peerNumber == null,
+          participant: peerNumber, grouped: grouped);
+    }
+  }
+
+  void _recordPositionTiming(
+    _PositionStage stage, {
+    _PositionDrop? reason,
+    Duration? sampleAge,
+    double? accuracyM,
+    int? samples,
+    bool? self,
+    int? participant,
+    bool? grouped,
+    bool? hasLive,
+    int? liveAgeMs,
+    bool notify = false,
+  }) {
+    _record(WifiDirectLabEventKind.positionTiming, notify: notify, data: {
+      'stage': stage.wireName,
+      if (reason != null) 'reason': reason.wireName,
+      if (sampleAge != null) 'sample_age_ms': sampleAge.inMilliseconds.clamp(-60000, 60000),
+      if (accuracyM != null && accuracyM.isFinite && accuracyM > 0)
+        'accuracy_bucket': accuracyM <= 15 ? 'up_to_15' : accuracyM <= 35 ? 'up_to_35' :
+            accuracyM <= 120 ? 'up_to_120' : 'over_120',
+      if (samples != null) 'samples': samples,
+      if (self != null) 'target': self ? 'self' : 'peer',
+      if (participant != null) 'participant': participant,
+      if (grouped != null) 'grouped': grouped,
+      if (hasLive != null) 'has_live': hasLive,
+      if (liveAgeMs != null) 'live_age_ms': liveAgeMs,
+    });
   }
 
   Future<void> setPositionSharing(bool enabled) {
@@ -137,6 +237,7 @@ class WifiDirectLabController extends ChangeNotifier {
         local.consentEpoch == epoch;
     positionShareBusy = true;
     positionShareError = null;
+    _recordPositionTiming(_PositionStage.shareRequested);
     _notify();
     _positionOperation = _positionOperation.then((_) async {
       try {
@@ -152,23 +253,79 @@ class WifiDirectLabController extends ChangeNotifier {
         if (!current()) return;
         final location = LocationFusionService.instance;
         local.sharing = true;
-        DateTime? lastMeasured;
+        DateTime? lastConsidered;
+        var samples = 0;
+        var providerStarted = false;
+        final reportedDrops = <_PositionDrop>{};
+        void recordDrop(_PositionDrop reason, [Duration? age]) {
+          if (reportedDrops.add(reason)) {
+            _recordPositionTiming(_PositionStage.fixDropped, reason: reason, sampleAge: age);
+          }
+        }
+
         _positionSubscription = location.stream.listen((fix) {
           if (!current() || !local.sharing) return;
-          final now = DateTime.now();
+          final available = fix.hasPermission && fix.serviceEnabled;
+          var changed = _positionServiceAvailable != available;
+          _positionServiceAvailable = available;
           final measured = fix.measurementAt;
-          if (measured != null && fix.hasFreshFixAt(now) &&
-              (lastMeasured == null || measured.isAfter(lastMeasured!))) {
-            if (local.add(latitude: fix.lat!, longitude: fix.lon!,
-                accuracyM: fix.accuracyM!, ageMs: now.difference(measured).inMilliseconds)) {
-              lastMeasured = measured;
+          if (available && measured != null && fix.lat != null && fix.lon != null &&
+              fix.accuracyM != null && (lastConsidered == null || measured.isAfter(lastConsidered!))) {
+            lastConsidered = measured;
+            final age = _nowUtc().difference(measured);
+            if (age < -PedestrianPositionEstimator.maxFutureSkew) {
+              recordDrop(_PositionDrop.futureSkew, age);
+            } else if (age > PedestrianPositionEstimator.maxAge) {
+              recordDrop(_PositionDrop.stale, age);
+            } else {
+              // Age is nonnegative on the wire. An in-tolerance fast fix gets
+              // at most 15 s from receipt, expiring earlier than its raw time
+              // would imply. Keep the original timestamp for ordering.
+              final ageMs = max(0, age.inMilliseconds);
+              final observedMs = _elapsedMs();
+              if (local.add(latitude: fix.lat!, longitude: fix.lon!,
+                  accuracyM: fix.accuracyM!, ageMs: ageMs)) {
+                if (_localPosition == null) {
+                  _recordPositionTiming(_PositionStage.firstValidFix,
+                      sampleAge: age, accuracyM: fix.accuracyM, samples: samples);
+                }
+                _localPosition = (fix: fix, observedMs: observedMs, ageMs: ageMs);
+                changed = true;
+              } else {
+                recordDrop(_PositionDrop.historyRejected, age);
+              }
             }
           }
+          if (changed) _notify();
         });
-        await location.startPreview(privateLab: true);
+        await location.startPreview(
+          privateLab: true,
+          onLabProviderStarted: () {
+            if (!current() || providerStarted) return;
+            providerStarted = true;
+            _recordPositionTiming(_PositionStage.providerStarted);
+          },
+          onLabSample: (age, accuracyM, decision) {
+            if (!current()) return;
+            if (++samples == 1) {
+              _recordPositionTiming(_PositionStage.firstSample, sampleAge: age, accuracyM: accuracyM);
+            }
+            final drop = switch (decision) {
+              'invalid_fix' => _PositionDrop.invalidFix,
+              'stale_or_future_fix' => age.isNegative ? _PositionDrop.futureSkew : _PositionDrop.stale,
+              'out_of_order_fix' => _PositionDrop.outOfOrder,
+              'poor_accuracy' => _PositionDrop.poorAccuracy,
+              'rejected_jump' || 'stationary_outlier' => _PositionDrop.motionFilter,
+              _ => null,
+            };
+            if (drop != null) recordDrop(drop, age);
+          },
+        );
       } catch (_) {
         if (current()) {
           local.sharing = false;
+          _localPosition = null;
+          _positionServiceAvailable = null;
           await _positionSubscription?.cancel();
           _positionSubscription = null;
           await LocationFusionService.instance.disposeService();
@@ -195,6 +352,8 @@ class WifiDirectLabController extends ChangeNotifier {
       local.sharing = false;
     }
     positionShareBusy = false;
+    _localPosition = null;
+    _positionServiceAvailable = null;
     _positionSubscription = null;
     if (!usedGps) return _positionOperation;
     _positionOperation = _positionOperation.then((_) async {
@@ -437,6 +596,9 @@ class WifiDirectLabController extends ChangeNotifier {
       if (_modernGroup) {
         _ledgerLocal = LabSyntheticHistory(origin: _localNodeId, random: Random.secure());
         if (positionTransportEnabled) {
+          _positionTimingCount = 0;
+          _positionMapOpened = false;
+          _positionMarkerMilestones.clear();
           final startedAt = _elapsedMs();
           int nowMs() => _elapsedMs() - startedAt;
           _positionLocal = positionHistoryFactory?.call(_localNodeId, nowMs) ??
@@ -1583,6 +1745,9 @@ class WifiDirectLabController extends ChangeNotifier {
     var remotePositionReady = false;
     var positionWritePending = false;
     var pendingPositionReads = 0;
+    int? lastTimedLiveEpoch;
+    var timedLiveReceive = false;
+    var timedHistoryReceive = false;
     Future<void> positionReads = Future.value();
 
     void pumpPosition(WifiDirectLabPairing proof) {
@@ -1605,6 +1770,13 @@ class WifiDirectLabController extends ChangeNotifier {
           );
           if (current() && local.consentEpoch == epoch) {
             await _socket.sendJsonLine(proof.seal('$positionPrefix${base64Url.encode(encrypted)}'));
+            if (current() && local.consentEpoch == epoch && lastTimedLiveEpoch != epoch &&
+                clear.startsWith('${LabHistorySync.positionPrefix}L:')) {
+              lastTimedLiveEpoch = epoch;
+              _recordPositionTiming(_PositionStage.firstLiveSent,
+                  liveAgeMs: int.parse(clear.substring(clear.lastIndexOf(':') + 1)),
+                  notify: _inboundPeerNode != null);
+            }
           }
         } catch (_) {
           if (current()) await _dropBackgroundSocket('position_seal_failed');
@@ -1638,7 +1810,16 @@ class WifiDirectLabController extends ChangeNotifier {
           if (!frame.startsWith(LabHistorySync.positionPrefix)) {
             throw const FormatException('Position payload');
           }
-          if (_positionSync?.receive(frame) == true) _notify();
+          final sync = _positionSync;
+          if (sync == null || !sync.receive(frame)) return;
+          if (!timedLiveReceive && frame.startsWith('${LabHistorySync.positionPrefix}L:')) {
+            timedLiveReceive = true;
+            _recordPositionTiming(_PositionStage.firstLiveReceived, liveAgeMs: sync.liveAgeMs);
+          } else if (!timedHistoryReceive && frame.startsWith('${LabHistorySync.positionPrefix}R:')) {
+            timedHistoryReceive = true;
+            _recordPositionTiming(_PositionStage.firstHistoryReceived, hasLive: sync.livePoint != null);
+          }
+          _notify();
         } catch (_) {
           if (current()) await _dropBackgroundSocket('position_open_rejected');
         } finally {
@@ -2377,8 +2558,13 @@ class WifiDirectLabController extends ChangeNotifier {
     WifiDirectLabEventKind kind, {
     WifiDirectEvidenceLayer? layer,
     Map<String, Object?> data = const {},
+    bool notify = true,
   }) {
     if (_disposed) return;
+    if (kind == WifiDirectLabEventKind.positionTiming) {
+      if (_positionTimingCount >= 64) return;
+      _positionTimingCount++;
+    }
     final entry = WifiDirectLabLogEntry(
       index: _logs.length,
       sessionId: _sessionId,
@@ -2390,7 +2576,7 @@ class WifiDirectLabController extends ChangeNotifier {
       data: data,
     );
     _logs.add(entry);
-    _notify();
+    if (notify) _notify();
   }
 
   void _notify() {

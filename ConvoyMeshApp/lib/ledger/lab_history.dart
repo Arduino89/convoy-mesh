@@ -46,7 +46,7 @@ class LabPositionHistory extends LabSyntheticHistory {
     required this.nowMs,
   });
 
-  static const _maxAgeMs = 15000;
+  static const maxAgeMs = 15000;
   static const _maxOffsetMs = 30 * 60 * 1000;
   static const _maxLiveId = 2048;
 
@@ -70,12 +70,12 @@ class LabPositionHistory extends LabSyntheticHistory {
         accuracyM <= 0 ||
         accuracyM > 1000 ||
         ageMs < 0 ||
-        ageMs > _maxAgeMs) {
+        ageMs > maxAgeMs) {
       return false;
     }
     final measured = nowMs() - ageMs;
     final id = (_latest?.key.pointId ?? 0) + 1;
-    if (measured < -_maxAgeMs ||
+    if (measured < -maxAgeMs ||
         measured > _maxOffsetMs ||
         id > _maxLiveId ||
         (_latestMeasuredMs != null && measured <= _latestMeasuredMs!)) {
@@ -211,7 +211,7 @@ class LabHistorySync {
       if (latest != null) {
         final age = positions.nowMs() - latest.timeOffsetMs;
         if (latest.key.pointId > _lastLiveSent &&
-            age <= LabPositionHistory._maxAgeMs) {
+            age <= LabPositionHistory.maxAgeMs) {
           _lastLiveSent = latest.key.pointId;
           return '${_prefix}L:$incarnation:${latest.key.pointId}:${_positionBody(latest)}:$age';
         }
@@ -259,14 +259,14 @@ class LabHistorySync {
             (live
                 ? LabPositionHistory._maxLiveId
                 : LabSyntheticHistory.capacity) ||
-        time < -LabPositionHistory._maxAgeMs ||
+        time < -LabPositionHistory.maxAgeMs ||
         time > LabPositionHistory._maxOffsetMs ||
         lat.abs() > 900000000 ||
         lon.abs() > 1800000000 ||
         accuracy < 1 ||
         accuracy > 10000 ||
         (live &&
-            (tail.single < 0 || tail.single > LabPositionHistory._maxAgeMs))) {
+            (tail.single < 0 || tail.single > LabPositionHistory.maxAgeMs))) {
       throw const FormatException('Position bounds');
     }
     if (_remoteStream != null && _remoteStream!.incarnationId != incarnation) {

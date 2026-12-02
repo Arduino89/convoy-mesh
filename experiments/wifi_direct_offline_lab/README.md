@@ -1,5 +1,13 @@
 # Wi-Fi Direct offline LAB — Convoy Mesh
 
+## Outdoor +36 — mappa e freschezza GPS
+
+La mappa LAB si apre senza fix e offre lo stato dei partecipanti autorizzati. Lo storico ricevuto resta separato dalla posizione live. La camera inquadra i punti disponibili quando compare un nuovo partecipante e lascia il controllo all’utente dopo una gesture o una scelta esplicita. I marker vicini possono condividere un indicatore sulla posizione effettiva di uno dei partecipanti rappresentati. Toccando un partecipante si centra la sua posizione esatta.
+
+Il LAB ammette l’anticipo fino a due secondi già tollerato in ingresso dall’estimatore pedonale. Mantiene il timestamp sorgente per l’ordine e usa età zero al ricevimento solo quando l’età è negativa e ammessa. L’età locale avanza poi monotonicamente e scade oltre 15 secondi. Il ricevente conserva l’invecchiamento monotono e il rifiuto dei replay esistenti. Cadenza GPS, soglie pedonali, formato del protocollo, scheduling del trasporto e gestione radio restano quelli della +35.
+
+Il JSONL LAB registra `position_timing` con tempo monotono per mappa aperta, richiesta di condivisione, avvio provider, primo campione, primo fix valido, scarti, primo invio live completato, prima ricezione live o storica, marker consegnato al layer e marker rappresentato nel viewport in una mappa visibile. Il cap è 64 eventi per sessione e gli scarti riportano la prima occorrenza per motivo e consenso. I campi sono stati fissi, età relative, fascia di accuratezza, conteggi, flag e numeri locali di partecipante. Nessuna coordinata, nome, identificativo radio, chiave o payload. La misura di visibilità riguarda il viewport Android/Flutter e non certifica il GPS o la ricezione su telefoni reali.
+
 ## Integrazione GPS +35 — Revisione mirata prima dell’attivazione
 
 Jarvis riporta che la revisione indipendente di Gemini/Argon sulla +35 ha confermato il percorso crittografico, la separazione live/storico e la privacy. L’unico blocco riguardava il rilascio del GPS alla fine della sessione Android. La correzione avvia il cleanup GPS prima di invalidare l’archivio della sessione e attende il rilascio insieme al cleanup radio. Una rilevazione di fine sessione arresta il provider. Una perdita temporanea della radio conserva l’acquisizione e la revoca di un peer non arresta il provider del capogruppo.

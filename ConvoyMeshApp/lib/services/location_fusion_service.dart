@@ -49,12 +49,20 @@ class LocationFusionService extends ChangeNotifier {
   bool get _motionReliable => _motion.isReliableAt(_clock.elapsed);
   bool get isRecordingTrack => _running && _recordTrack;
 
-  Future<void> startPreview({bool privateLab = false}) {
+  Future<void> startPreview({
+    bool privateLab = false,
+    VoidCallback? onLabProviderStarted,
+    void Function(Duration age, double accuracyM, String decision)? onLabSample,
+  }) {
     _privateLab = privateLab;
+    _onLabProviderStarted = privateLab ? onLabProviderStarted : null;
+    _onLabSample = privateLab ? onLabSample : null;
     return _start(recordTrack: false, resetTrack: false);
   }
 
   bool _privateLab = false;
+  VoidCallback? _onLabProviderStarted;
+  void Function(Duration age, double accuracyM, String decision)? _onLabSample;
 
   Future<void> startOuting({bool resetTrack = true}) =>
       _start(recordTrack: true, resetTrack: resetTrack);
@@ -186,6 +194,7 @@ class LocationFusionService extends ChangeNotifier {
         DiagnosticRecorder.instance.record('gps', 'stream_error', data: {'error': e.toString()});
         _emit(_estimator.snapshot('gps_error'));
       });
+      _onLabProviderStarted?.call();
       _emit(_estimator.snapshot('acquiring'));
     }).catchError((Object e) {
       DiagnosticRecorder.instance.record('gps', 'stream_start_error', data: {'error': e.toString()});
@@ -209,6 +218,7 @@ class LocationFusionService extends ChangeNotifier {
       moving: _motion.moving,
       motionReliable: _motionReliable,
     );
+    _onLabSample?.call(received.difference(observation.at), observation.accuracyM, result.decision);
     if (result.decision == 'reacquired') _segment++;
     var added = false;
     final boundary = _outingStartedAt;
@@ -343,6 +353,8 @@ class LocationFusionService extends ChangeNotifier {
 
   Future<void> disposeService() async {
     _running = false;
+    _onLabProviderStarted = null;
+    _onLabSample = null;
     _generation++;
     _positionGeneration++;
     _ageTimer?.cancel();

@@ -36,6 +36,7 @@ class PositionEstimate {
 /// Reuses the existing geodesic helper; no GNSS/IMU double integration.
 class PedestrianPositionEstimator {
   static const maxAge = Duration(seconds: 15);
+  static const maxFutureSkew = Duration(seconds: 2);
   static const windowAge = Duration(seconds: 25);
   // Original five fixes at the requested 5 s cadence covered 20 s. Preserve
   // that motion horizon, while allowing faster/uneven delivery within it.
@@ -77,7 +78,7 @@ class PedestrianPositionEstimator {
     }
 
     final age = receivedAt.difference(sample.at);
-    if (age > maxAge || age < const Duration(seconds: -2)) {
+    if (age > maxAge || age < -maxFutureSkew) {
       return snapshot('stale_or_future_fix');
     }
     if (_lastInputAt != null && !sample.at.isAfter(_lastInputAt!)) {

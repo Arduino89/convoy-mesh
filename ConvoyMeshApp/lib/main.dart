@@ -90,6 +90,12 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   bool _wifiLabSwitching = false;
   bool _wifiLabRouteOpen = false;
   WifiDirectLabController? _wifiLab;
+  ({bool canSharePosition, String status})? _retainedLabView;
+
+  ({bool canSharePosition, String status}) _labView(WifiDirectLabController controller) => (
+    canSharePosition: controller.canSharePosition,
+    status: controller.canSharePosition ? controller.backgroundStatus : 'BLE e GPS sospesi',
+  );
   Future<void>? _nearbyStartup;
   String? _error;
 
@@ -222,7 +228,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     }
     final controller = _wifiLab;
     if (!mounted || controller == null) return;
-    _wifiLabRouteOpen = true;
+    setState(() => _wifiLabRouteOpen = true);
     var retain = false;
     try {
       final route = MaterialPageRoute<bool>(
@@ -235,14 +241,18 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       );
       await Navigator.of(context).push(route);
       retain = controller.isBackgroundLab || controller.isGroupFormed;
-      // Release the controller only after the popped route has unmounted.
+      if (retain && mounted && identical(_wifiLab, controller) && controller.canSharePosition) {
+        setState(() => _index = 1);
+      }
+      // Keep navigation and controller disposal guarded until the popped
+      // route unmounts. The retained map can render under the transition.
       await route.completed;
     } finally {
       _wifiLabRouteOpen = false;
       if (mounted && identical(_wifiLab, controller)) {
         if (retain && (controller.isGroupFormed || controller.isBackgroundLab)) {
           setState(() {
-            if (controller.canSharePosition) _index = 1;
+            _retainedLabView = _labView(controller);
           });
         } else {
           await _endWifiLab('return_to_outdoor');
@@ -252,11 +262,14 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   }
 
   void _wifiLabChanged() {
-    if (!_wifiLabRouteOpen && !_wifiLabSwitching && _wifiLab?.isGroupFormed == false && _wifiLab?.isBackgroundLab == false) {
+    final controller = _wifiLab;
+    if (!mounted || controller == null || _wifiLabRouteOpen || _wifiLabSwitching) return;
+    if (!controller.isGroupFormed && !controller.isBackgroundLab) {
       unawaited(_endWifiLab('retained_group_ended'));
-    } else if (!_wifiLabRouteOpen && mounted) {
-      setState(() {});
+      return;
     }
+    final view = _labView(controller);
+    if (view != _retainedLabView) setState(() => _retainedLabView = view);
   }
 
   Future<void> _endWifiLab(String reason) async {
@@ -271,6 +284,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         controller.dispose();
         setState(() {
           _wifiLab = null;
+          _retainedLabView = null;
           _wifiLabActive = false;
           _wifiLabSwitching = false;
         });
@@ -415,8 +429,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                 color: Theme.of(context).colorScheme.secondaryContainer,
                 child: ListTile(
                   title: const Text('Wi-Fi Direct LAB attivo'),
-                  subtitle: Text(_wifiLab?.canSharePosition == true
-                      ? _wifiLab!.backgroundStatus : 'BLE e GPS sospesi'),
+                  subtitle: Text(_retainedLabView?.status ?? 'BLE e GPS sospesi'),
                   onTap: _openWifiLab,
                   trailing: TextButton(
                     key: const Key('wfd_retained_stop'),
@@ -442,7 +455,11 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                   enabled: _index == 1,
                   child: _wifiLabActive || _wifiLabSwitching
                       ? _wifiLab?.canSharePosition == true
-                          ? MapPage(key: const Key('wifi_position_map'), wifiLab: _wifiLab)
+                          ? MapPage(
+                              key: const Key('wifi_position_map'),
+                              wifiLab: _wifiLab,
+                              wifiMapVisible: _index == 1 && !_wifiLabRouteOpen,
+                            )
                           : _pausedLiveTab('Mappa')
                       : const MapPage(),
                 ),
