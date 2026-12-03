@@ -11,6 +11,7 @@ typedef _MapParticipant = ({
 
 typedef _MapStatus = ({
   bool sharing,
+  bool preview,
   bool busy,
   bool locationOff,
   String? error,
@@ -49,6 +50,7 @@ class _WifiPositionMapState extends State<_WifiPositionMap>
       WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
   late _MapStatus _status;
   List<_MapParticipant> _participants = const [];
+  Map<int?, List<LedgerPoint>> _tracks = const {};
   Timer? _expiry;
 
   bool get _presenting => widget.visible && _foreground;
@@ -64,7 +66,16 @@ class _WifiPositionMapState extends State<_WifiPositionMap>
   @override
   void didUpdateWidget(covariant _WifiPositionMap oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.visible != oldWidget.visible) _readModel();
+    if (widget.visible != oldWidget.visible) {
+      if (!widget.visible) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && !widget.visible) {
+            unawaited(widget.lab.setPersonalPositionPreview(false));
+          }
+        });
+      }
+      _readModel();
+    }
   }
 
   @override
@@ -90,8 +101,14 @@ class _WifiPositionMapState extends State<_WifiPositionMap>
     if (!_presenting) return;
     final previous = _participants;
     final status = _status;
+    final tracks = _tracks;
     _readModel();
-    if (!listEquals(previous, _participants) || status != _status) {
+    if (!listEquals(previous, _participants) ||
+        status != _status ||
+        tracks.length != _tracks.length ||
+        _tracks.entries.any(
+          (entry) => !listEquals(tracks[entry.key], entry.value),
+        )) {
       setState(() {});
     }
   }
@@ -115,7 +132,7 @@ class _WifiPositionMapState extends State<_WifiPositionMap>
     final localFresh =
         localPoint != null && !locationOff && freshAt(lab.localPositionAgeMs);
     _participants = [
-      if (lab.sharesPosition)
+      if (lab.sharesPosition || lab.previewsPersonalPosition)
         (
           number: null,
           name: 'Io',
@@ -133,8 +150,13 @@ class _WifiPositionMapState extends State<_WifiPositionMap>
       for (final peer in peers)
         _peerView(peer, peer.connected && freshAt(peer.ageMs)),
     ];
+    _tracks = {
+      null: lab.personalPositionTrack,
+      for (final peer in peers) peer.number: lab.peerPositionTrack(peer.number),
+    };
     _status = (
       sharing: lab.sharesPosition,
+      preview: lab.previewsPersonalPosition,
       busy: lab.positionShareBusy,
       locationOff: locationOff,
       error: lab.positionShareError,
@@ -173,8 +195,11 @@ class _WifiPositionMapState extends State<_WifiPositionMap>
     );
   }
 
-  void _frameGroup(List<_MapParticipant> points) {
-    final positions = points.map((participant) => participant.point!).toSet();
+  LatLng _trackCoordinate(LedgerPoint point) =>
+      LatLng(point.latE7 / 10000000, point.lonE7 / 10000000);
+
+  void _frameGroup(Iterable<LatLng> points) {
+    final positions = points.toSet();
     if (positions.length == 1) {
       _map.move(positions.single, 16);
     } else if (positions.isNotEmpty) {
@@ -190,15 +215,18 @@ class _WifiPositionMapState extends State<_WifiPositionMap>
     }
   }
 
+  Map<int?, LatLng> _frameAnchors() => {
+    for (final entry in _tracks.entries)
+      if (entry.value.isNotEmpty) entry.key: _trackCoordinate(entry.value.last),
+    for (final participant in _participants)
+      if (participant.point != null) participant.number: participant.point!,
+  };
+
   void _scheduleInitialFrame() {
     if (_manualCamera ||
         _framePending ||
         !_presenting ||
-        !_participants.any(
-          (participant) =>
-              participant.point != null &&
-              !_framedParticipants.contains(participant.number),
-        )) {
+        _frameAnchors().keys.every(_framedParticipants.contains)) {
       return;
     }
     _framePending = true;
@@ -210,19 +238,55 @@ class _WifiPositionMapState extends State<_WifiPositionMap>
           ModalRoute.isCurrentOf(context) == false) {
         return;
       }
-      final positions = _participants
-          .where((participant) => participant.point != null)
-          .toList();
-      _framedParticipants.addAll(
-        positions.map((participant) => participant.number),
-      );
-      _frameGroup(positions);
+      final positions = _frameAnchors();
+      _framedParticipants.addAll(positions.keys);
+      _frameGroup(positions.values);
     });
   }
 
   Color _colour(ConvoyDesignTokens? tokens, int? number) => number == null
       ? tokens?.accent ?? Colors.blue
       : Color(ConvoyMeshService.colorForUser(number + 1));
+
+  List<Polyline> _trackLines(ConvoyDesignTokens? tokens) {
+    final lines = <Polyline>[];
+    for (final entry in _tracks.entries) {
+      final colour = _colour(tokens, entry.key);
+      var segment = <LatLng>[];
+      void finishSegment() {
+        if (segment.length >= 2) {
+          lines.add(
+            Polyline(
+              points: segment,
+              strokeWidth: 3,
+              color: colour.withValues(alpha: 0.65),
+            ),
+          );
+        }
+        segment = [];
+      }
+
+      LedgerPoint? previous;
+      for (final point in entry.value) {
+        if (previous != null) {
+          final gap = point.timeOffsetMs - previous.timeOffsetMs;
+          // A normal request is every 5 s. A missing ID, reversed clock or
+          // missed cadence must never draw across unobserved ground.
+          if (point.stream != previous.stream ||
+              point.segmentId != previous.segmentId ||
+              point.key.pointId != previous.key.pointId + 1 ||
+              gap <= 0 ||
+              gap > 7500) {
+            finishSegment();
+          }
+        }
+        segment.add(_trackCoordinate(point));
+        previous = point;
+      }
+      finishSegment();
+    }
+    return lines;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -232,17 +296,23 @@ class _WifiPositionMapState extends State<_WifiPositionMap>
     final points = _participants
         .where((participant) => participant.point != null)
         .toList();
+    final lines = _trackLines(tokens);
+    final hasHistory = _tracks.values.any((track) => track.isNotEmpty);
     return Scaffold(
       appBar: AppBar(
         title: const Text('Mappa gruppo Wi-Fi'),
         actions: [
           IconButton(
             tooltip: 'Inquadra gruppo',
-            onPressed: points.isEmpty
+            onPressed: points.isEmpty && !hasHistory
                 ? null
                 : () {
                     _manualCamera = true;
-                    _frameGroup(points);
+                    _frameGroup([
+                      for (final participant in points) participant.point!,
+                      for (final track in _tracks.values)
+                        ...track.map(_trackCoordinate),
+                    ]);
                   },
             icon: const Icon(Icons.fit_screen),
           ),
@@ -257,7 +327,7 @@ class _WifiPositionMapState extends State<_WifiPositionMap>
               _status.error ??
                   (_status.busy
                       ? 'Avvio GPS…'
-                      : _status.sharing
+                      : _status.sharing || _status.preview
                       ? _participants.first.status
                       : 'Condivisione disattivata'),
             ),
@@ -270,6 +340,18 @@ class _WifiPositionMapState extends State<_WifiPositionMap>
             value: _status.sharing,
             onChanged: _status.busy ? null : widget.lab.setPositionSharing,
           ),
+          if (!_status.sharing)
+            TextButton(
+              onPressed: _status.busy
+                  ? null
+                  : () =>
+                        widget.lab.setPersonalPositionPreview(!_status.preview),
+              child: Text(
+                _status.preview
+                    ? 'Ferma GPS personale'
+                    : 'Mostra la mia posizione',
+              ),
+            ),
           Text(
             '${_status.connection} · ${_status.connections} collegamenti attivi',
             textAlign: TextAlign.center,
@@ -281,7 +363,7 @@ class _WifiPositionMapState extends State<_WifiPositionMap>
             const Text(
               'Storico locale pieno · la posizione live continua ad aggiornarsi.',
             ),
-          if (_status.sharing && _status.locationOff)
+          if ((_status.sharing || _status.preview) && _status.locationOff)
             TextButton(
               onPressed: widget.lab.openLocationSettings,
               child: const Text('Impostazioni Posizione'),
@@ -320,8 +402,15 @@ class _WifiPositionMapState extends State<_WifiPositionMap>
               mapController: _map,
               options: _options,
               children: [
-                if (points.isEmpty)
-                  const Center(child: Text('In attesa di una posizione live')),
+                if (points.isEmpty && lines.isEmpty)
+                  Center(
+                    child: Text(
+                      hasHistory
+                          ? 'Storico disponibile · percorso ancora incompleto'
+                          : 'In attesa di una posizione live',
+                    ),
+                  ),
+                if (lines.isNotEmpty) PolylineLayer(polylines: lines),
                 CircleLayer(
                   circles: [
                     for (final participant in points)

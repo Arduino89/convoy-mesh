@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:convoy_mesh/ledger/ledger_foundation.dart';
 import 'package:convoy_mesh/location/fused_location.dart';
 import 'package:convoy_mesh/pages/map_page.dart';
 import 'package:convoy_mesh/wifi_direct_lab/wifi_direct_lab_controller.dart';
@@ -23,6 +24,12 @@ class _MapSession extends WifiDirectLabController {
 
   int elapsed = 0;
   List<WifiDirectGroupPosition> positions = [];
+  final tracks = <int?, List<LedgerPoint>>{};
+
+  @override
+  List<LedgerPoint> get personalPositionTrack => tracks[null] ?? const [];
+  @override
+  List<LedgerPoint> peerPositionTrack(int number) => tracks[number] ?? const [];
 
   @override
   List<WifiDirectGroupPosition> get groupPositions => [
@@ -99,6 +106,59 @@ Iterable<Map<String, dynamic>> _timing(_MapSession session) => session
     .where((row) => row['event'] == 'position_timing');
 
 void main() {
+  testWidgets(
+    'renders per-author trails, joins backfill, and leaves measurement gaps',
+    (tester) async {
+      LedgerPoint fix(int author, int id, int time) => LedgerPoint(
+        key: LedgerPointKey(
+          stream: LedgerStreamId(
+            originId: 'owner-$author',
+            incarnationId: 'lease',
+          ),
+          pointId: id,
+        ),
+        segmentId: 0,
+        timeOffsetMs: time,
+        latE7: 450000000 + author * 1000,
+        lonE7: 105000000 + id * 100,
+        accuracyDm: 30,
+        state: 0,
+      );
+      final remote = [
+        fix(1, 1, 0),
+        fix(1, 3, 10000),
+        fix(1, 4, 15000),
+        fix(1, 5, 40000),
+        fix(1, 6, 45000),
+      ];
+      final session = _MapSession()
+        ..positions = [_peer(1, history: 5, online: false)];
+      session.tracks[null] = [fix(0, 1, 0), fix(0, 2, 5000)];
+      session.tracks[1] = remote;
+      addTearDown(session.dispose);
+      await _show(tester, session);
+      List<Polyline> lines() =>
+          tester.widget<PolylineLayer>(find.byType(PolylineLayer)).polylines;
+      expect(lines().map((line) => line.points.length), [2, 2, 2]);
+      expect(lines().first.color, isNot(lines()[1].color));
+      expect(
+        tester.widget<MarkerLayer>(find.byType(MarkerLayer)).markers,
+        isEmpty,
+      );
+      final recovered = [...remote]..insert(1, fix(1, 2, 5000));
+      session.tracks[1] = recovered;
+      session.publish();
+      await tester.pump();
+      expect(lines().map((line) => line.points.length), [2, 4, 2]);
+      // Hide the peer as on revocation, with the local track still available.
+      session.positions = [];
+      session.publish();
+      await tester.pump();
+      expect(lines(), hasLength(1));
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
   testWidgets('map opens before GPS and distinguishes history from live', (
     tester,
   ) async {

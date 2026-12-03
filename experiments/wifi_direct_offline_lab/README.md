@@ -1,5 +1,15 @@
 # Wi-Fi Direct offline LAB — Convoy Mesh
 
+## Outdoor +38 — percorsi Wi-Fi Direct
+
+La mappa disegna il percorso di ciascun autore del collegamento autorizzato con il colore del suo marker, usando le osservazioni live già ricevute e i record recuperati. Uno storico senza fix live resta visibile come percorso, senza generare un marker live. Alla riconnessione un record con lo stesso autore, incarnazione e indice occupa un solo posto. Il recupero può ricongiungere il percorso solo quando sono disponibili indici consecutivi, con tempi crescenti e distanza temporale al massimo di 7,5 secondi per la cadenza nominale di 5 secondi. Una perdita GPS o un rallentamento nella consegna dei fix può quindi spezzare la traccia. La posizione live mantiene la scadenza separata di 15 secondi.
+
+Il limite è di 512 osservazioni per autore, in memoria nella sessione LAB di massimo 30 minuti. A capacità esaurita il marker live continua, mentre il percorso resta fermo all’ultima osservazione archiviabile. In caso di calo radio l’archivio può ancora crescere con la condivisione attiva e i fix disponibili. Stop e scadenza cancellano la sessione. Revoca e uscita eliminano il percorso relativo al collegamento autorizzato. La topologia resta a stella, con scambio nei due sensi fra il capogruppo e ciascun client. Il capogruppo non inoltra i percorsi tra client e il formato sul filo resta quello della +37.
+
+**Mostra la mia posizione** avvia, con permesso Android, un’anteprima GPS privata che vive solo nella mappa in primo piano. Non aggiunge punti all’archivio destinato allo scambio. La condivisione resta un comando distinto e richiede il consenso e il servizio LAB Android già previsti. Disattivare la condivisione interrompe gli invii e l’acquisizione relativa. Le posizioni già inviate restano nella sessione del destinatario fino a rimozione dell’autorizzazione o fine della sessione.
+
+Nel collaudo a due telefoni, camminare con condivisione prima spenta e poi accesa su entrambi, interrompere il collegamento mentre entrambi continuano a camminare, verificare ritorno del live e recupero dei soli punti registrati. Ripetere con Posizione Android spenta durante l’interruzione, così la traccia deve conservare il buco anche dopo il recupero. Provare revoca, Stop, schermo spento e scadenza senza esportare coordinate.
+
 ## Outdoor +37 — provider GPS e terminazione LAB
 
 Il provider Android usa `geolocator_android 5.2.1` con `geolocator_platform_interface 4.4.1`. Il FlutterEngine conserva il ciclo di vita esistente. Alla ripresa, una nuova generazione dell’Activity fa riconciliare il provider già posseduto dalla sessione, senza reimpostare l’estimatore. La diagnostica distingue la richiesta `provider_started`, il primo campione e la categoria chiusa `provider_issue` per errore o fine imprevista dello stream. La mappa mostra lo stato di errore e permette di riprovare tramite il consenso esistente.

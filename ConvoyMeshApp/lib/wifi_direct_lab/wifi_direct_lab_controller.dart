@@ -13,6 +13,7 @@ import '../services/location_fusion_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../ledger/lab_history.dart';
+import '../ledger/ledger_foundation.dart';
 import 'wifi_direct_lab_models.dart';
 import 'wifi_direct_group_onboarding.dart';
 import 'wifi_direct_lab_pairing.dart';
@@ -133,6 +134,7 @@ class WifiDirectLabController extends ChangeNotifier {
   Future<void> _positionOperation = Future.value();
   ({FusedLocation fix, int observedMs, int ageMs})? _localPosition;
   bool? _positionServiceAvailable;
+  bool _personalPositionPreview = false;
   int _positionTimingCount = 0;
   bool _positionMapOpened = false;
   final _positionMarkerMilestones = <(int, _PositionStage)>{};
@@ -147,6 +149,22 @@ class WifiDirectLabController extends ChangeNotifier {
 
   bool get canSharePosition => _positionLocal != null && _platform is WifiDirectLabLocationBridge;
   bool get sharesPosition => _positionLocal?.sharing ?? false;
+  bool get previewsPersonalPosition => _personalPositionPreview;
+  List<LedgerPoint> get personalPositionTrack => _positionLocal?.trackPoints ?? const [];
+  List<LedgerPoint> peerPositionTrack(int number) {
+    final host = _groupHost;
+    if (host == null) {
+      return number == 0 && hasTrustedPeer
+          ? _positionSync?.positionTrackPoints ?? const []
+          : const [];
+    }
+    for (final peer in host._peers.values) {
+      if (peer.number == number && peer.controller.hasTrustedPeer) {
+        return peer.controller._positionSync?.positionTrackPoints ?? const [];
+      }
+    }
+    return const [];
+  }
   int get positionHistoryCount => _positionLocal?.count ?? 0;
   bool get positionHistoryFull => positionHistoryCount >= LabSyntheticHistory.capacity;
   int get remoteHistoryCount {
@@ -229,19 +247,32 @@ class WifiDirectLabController extends ChangeNotifier {
 
   Future<void> setPositionSharing(bool enabled) {
     if (!enabled) return _haltPositionSharing();
+    if (_personalPositionPreview && !positionShareBusy) _haltPositionSharing();
+    return _startPosition(share: true);
+  }
+
+  Future<void> setPersonalPositionPreview(bool enabled) {
+    if (!enabled) {
+      return _personalPositionPreview ? _haltPositionSharing() : Future.value();
+    }
+    return _startPosition(share: false);
+  }
+
+  Future<void> _startPosition({required bool share}) {
     final local = _positionLocal;
     final id = _radioSessionId;
     final bridge = _platform;
     if (local == null || id == null || bridge is! WifiDirectLabLocationBridge ||
-        positionShareBusy || sharesPosition) {
+        positionShareBusy || sharesPosition || _personalPositionPreview) {
       return Future.value();
     }
     final epoch = ++local.consentEpoch;
     bool current() => _isRadioSessionCurrent(id) && identical(local, _positionLocal) &&
         local.consentEpoch == epoch;
     positionShareBusy = true;
+    _personalPositionPreview = !share;
     positionShareError = null;
-    _recordPositionTiming(_PositionStage.shareRequested);
+    if (share) _recordPositionTiming(_PositionStage.shareRequested);
     _notify();
     _positionOperation = _positionOperation.then((_) async {
       try {
@@ -250,13 +281,16 @@ class WifiDirectLabController extends ChangeNotifier {
         if (!current()) return;
         if (!permission.isGranted ||
             WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed ||
-            !await (bridge as WifiDirectLabLocationBridge).enableLabLocation(id)) {
-          if (current()) positionShareError = 'Consenti Posizione precisa e riprova con l’app aperta.';
+            (share && !await (bridge as WifiDirectLabLocationBridge).enableLabLocation(id))) {
+          if (current()) {
+            _personalPositionPreview = false;
+            positionShareError = 'Consenti Posizione precisa e riprova con l’app aperta.';
+          }
           return;
         }
         if (!current()) return;
         final location = LocationFusionService.instance;
-        local.sharing = true;
+        local.sharing = share;
         DateTime? lastConsidered;
         var samples = 0;
         var providerStarted = false;
@@ -269,7 +303,7 @@ class WifiDirectLabController extends ChangeNotifier {
         }
 
         _positionSubscription = location.stream.listen((fix) {
-          if (!current() || !local.sharing) return;
+          if (!current()) return;
           final available = fix.hasPermission && fix.serviceEnabled;
           var changed = _positionServiceAvailable != available;
           _positionServiceAvailable = available;
@@ -288,9 +322,9 @@ class WifiDirectLabController extends ChangeNotifier {
               // would imply. Keep the original timestamp for ordering.
               final ageMs = max(0, age.inMilliseconds);
               final observedMs = _elapsedMs();
-              if (local.add(latitude: fix.lat!, longitude: fix.lon!,
+              if (!share || local.add(latitude: fix.lat!, longitude: fix.lon!,
                   accuracyM: fix.accuracyM!, ageMs: ageMs)) {
-                if (_localPosition == null) {
+                if (share && _localPosition == null) {
                   _recordPositionTiming(_PositionStage.firstValidFix,
                       sampleAge: age, accuracyM: fix.accuracyM, samples: samples);
                 }
@@ -305,22 +339,22 @@ class WifiDirectLabController extends ChangeNotifier {
         });
         await location.startPreview(
           privateLab: true,
-          onLabProviderStarted: () {
+          onLabProviderStarted: share ? () {
             if (!current() || providerStarted) return;
             providerStarted = true;
             _recordPositionTiming(_PositionStage.providerStarted);
-          },
+          } : null,
           onLabProviderIssue: (issue) {
             if (!current()) return;
             positionShareError = issue == null
                 ? null
-                : 'Flusso GPS interrotto. Disattiva e riattiva la condivisione per riprovare.';
-            if (issue != null && reportedIssues.add(issue)) {
+                : 'Flusso GPS interrotto. Disattiva e riattiva il GPS per riprovare.';
+            if (share && issue != null && reportedIssues.add(issue)) {
               _recordPositionTiming(_PositionStage.providerIssue, providerIssue: issue);
             }
             _notify();
           },
-          onLabSample: (age, accuracyM, decision) {
+          onLabSample: share ? (age, accuracyM, decision) {
             if (!current()) return;
             if (++samples == 1) {
               _recordPositionTiming(_PositionStage.firstSample, sampleAge: age, accuracyM: accuracyM);
@@ -334,11 +368,12 @@ class WifiDirectLabController extends ChangeNotifier {
               _ => null,
             };
             if (drop != null) recordDrop(drop, age);
-          },
+          } : null,
         );
       } catch (_) {
         if (current()) {
           local.sharing = false;
+          _personalPositionPreview = false;
           _localPosition = null;
           _positionServiceAvailable = null;
           await _positionSubscription?.cancel();
@@ -361,12 +396,14 @@ class WifiDirectLabController extends ChangeNotifier {
     if (_inboundPeerNode != null) return _positionOperation;
     final local = _positionLocal;
     final subscription = _positionSubscription;
-    final usedGps = local?.sharing == true || positionShareBusy || subscription != null;
+    final usedGps = local?.sharing == true || _personalPositionPreview ||
+        positionShareBusy || subscription != null;
     if (local != null) {
       ++local.consentEpoch;
       local.sharing = false;
     }
     positionShareBusy = false;
+    _personalPositionPreview = false;
     _localPosition = null;
     _positionServiceAvailable = null;
     _positionSubscription = null;
@@ -1446,6 +1483,7 @@ class WifiDirectLabController extends ChangeNotifier {
   Future<void> onAppLifecycleStateChanged(AppLifecycleState state) async {
     if (isBackgroundLab &&
         (state == AppLifecycleState.hidden || state == AppLifecycleState.paused)) {
+      await setPersonalPositionPreview(false);
       _record(WifiDirectLabEventKind.lifecycle, data: {
         'state': state.name, 'background_lab': true, ..._radioLogState,
       });

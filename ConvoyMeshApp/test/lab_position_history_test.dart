@@ -47,6 +47,9 @@ void main() {
       expect(incoming.receive(live), isTrue);
       expect(incoming.livePoint?.key.pointId, 121);
       expect(incoming.liveAgeMs, 200);
+      expect(incoming.positionTrackPoints.map((point) => point.key.pointId), [
+        121,
+      ]);
       receiverMs += 1000;
       expect(incoming.receive(live), isFalse);
       expect(incoming.liveAgeMs, 1200);
@@ -59,6 +62,10 @@ void main() {
       }
       expect(incoming.stats.missing, 0);
       expect(incoming.stats.recovered, 121);
+      expect(
+        incoming.positionTrackPoints.map((point) => point.key.pointId),
+        List.generate(121, (index) => index + 1),
+      );
       expect(incoming.record(1)?.latE7, 0);
       expect(incoming.livePoint?.key.pointId, 121);
       expect(incoming.liveAgeMs, 1200);
@@ -100,6 +107,13 @@ void main() {
       expect(local.count, LabSyntheticHistory.capacity);
       expect(receiver.receive(sender.nextFrame()!), isTrue);
       expect(receiver.livePoint?.key.pointId, 2048);
+      expect(local.trackPoints, hasLength(LabSyntheticHistory.capacity));
+      expect(
+        receiver.positionTrackPoints,
+        isEmpty,
+        reason:
+            'Beyond-capacity live fixes cannot extend the recoverable trail.',
+      );
       now++;
       expect(
         add(),

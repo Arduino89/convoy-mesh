@@ -56,6 +56,8 @@ class LabPositionHistory extends LabSyntheticHistory {
   LedgerPoint? _latest;
   int? _latestMeasuredMs;
 
+  List<LedgerPoint> get trackPoints => _points.points;
+
   bool add({
     required double latitude,
     required double longitude,
@@ -148,6 +150,9 @@ class LabHistorySync {
   final String author;
   final int Function() nowMs;
   final _remote = ReferenceLedger();
+  // Show live observations immediately, until the same IDs arrive as history.
+  // This and the archive together have at most one point per inventory slot.
+  final _liveTrackPoints = <int, LedgerPoint>{};
   final _requests = <int>{};
   final _replies = <int>[];
   final _available = <int>{};
@@ -201,6 +206,12 @@ class LabHistorySync {
         ? null
         : _remote.pointFor(LedgerPointKey(stream: stream, pointId: id));
   }
+
+  List<LedgerPoint> get positionTrackPoints => [
+    for (final point in _remote.points)
+      if (!_conflictedIds.contains(point.key.pointId)) point,
+    ..._liveTrackPoints.values,
+  ]..sort((a, b) => a.key.compareTo(b.key));
 
   String? nextFrame({bool offerLocal = true}) {
     if (!_online) return null;
@@ -286,19 +297,25 @@ class LabHistorySync {
       accuracyDm: accuracy,
       state: 0,
     );
+    final seenLive =
+        _liveTrackPoints[id] ??
+        (_live?.point.key == point.key ? _live!.point : null);
+    if (seenLive != null && seenLive != point) {
+      throw const FormatException('Position conflict');
+    }
     if (!live) {
-      if (_live?.point.key == point.key && _live!.point != point) {
-        throw const FormatException('Position conflict');
-      }
+      _liveTrackPoints.remove(id);
       return _insertRemote(point);
     }
     final existing = record(id);
-    if ((existing != null && existing != point) ||
-        (_live?.point.key == point.key && _live!.point != point)) {
+    if (existing != null && existing != point) {
       throw const FormatException('Position conflict');
     }
     // A replay of the latest ID, including on a fresh socket, cannot reset age.
     if (_live != null && id <= _live!.point.key.pointId) return false;
+    if (existing == null && id <= LabSyntheticHistory.capacity) {
+      _liveTrackPoints[id] = point;
+    }
     _live = (point: point, ageAtReceiptMs: tail.single, receivedAtMs: nowMs());
     return true;
   }

@@ -251,6 +251,33 @@ void main() {
           messenger.setMockMethodCallHandler(permissions, null);
         });
         expect(await owner.startGroup(organizer: true, room: '07'), isTrue);
+        if (skewMs == 0) {
+          await owner.setPersonalPositionPreview(true);
+          for (final seconds in [10, 5, 0]) {
+            gps.fix(
+              measuredAt: wall.subtract(Duration(seconds: seconds)),
+              latitude: 3.7654321,
+              longitude: 4.8765432,
+            );
+          }
+          await Future<void>.delayed(Duration.zero);
+          expect(owner.localPosition?.lat, 3.7654321);
+          expect(owner.sharesPosition, isFalse);
+          expect(owner.personalPositionTrack, isEmpty);
+          expect(owner.positionHistoryCount, 0);
+          expect(
+            bridge.enableCalls,
+            0,
+            reason: 'Privacy preview stays foreground-only',
+          );
+          await owner.onAppLifecycleStateChanged(AppLifecycleState.inactive);
+          expect(owner.previewsPersonalPosition, isTrue);
+          await owner.onAppLifecycleStateChanged(AppLifecycleState.paused);
+          expect(gps.positions.hasListener, isFalse);
+          expect(owner.localPosition, isNull);
+          expect(owner.isBackgroundLab, isTrue);
+          expect(owner.exportJsonl(), isNot(contains('3.7654321')));
+        }
         await owner.setPositionSharing(true);
         int? lastNotifiedCount;
         owner.addListener(() => lastNotifiedCount = owner.positionHistoryCount);
@@ -716,6 +743,26 @@ void main() {
       final firstNumber = owner.groupMembers
           .singleWhere((peer) => peer.authorized)
           .number;
+      expect(owner.peerPositionTrack(firstNumber), hasLength(2));
+      final ownerPositions = positionArchives[ownerBridge.identity]!;
+      for (final age in [5000, 0]) {
+        expect(
+          ownerPositions.add(
+            latitude: 8.1234567,
+            longitude: 9.7654321 + age / 1000000,
+            accuracyM: 4,
+            ageMs: age,
+          ),
+          isTrue,
+        );
+      }
+      expect(first.peerPositionTrack(0), isEmpty);
+      ownerPositions.sharing = true;
+      await _until(
+        () => first.peerPositionTrack(0).length == 2,
+        'owner track is delivered on the reverse authorized link',
+      );
+      expect(first.peerPositionTrack(firstNumber), isEmpty);
       LabHistoryStats? historyOf(int number) => owner.ledgerLinkStats
           .where((link) => link.$1 == number)
           .firstOrNull
@@ -837,6 +884,23 @@ void main() {
         'wifi_enabled': false,
       });
       await _until(() => owner.groupCounts == (3, 2), 'one client offline');
+      final beforeOutage = owner.peerPositionTrack(firstNumber).length;
+      expect(beforeOutage, greaterThan(1));
+      expect(
+        firstPositions.add(
+          latitude: 7.1122334,
+          longitude: 6.1122334,
+          accuracyM: 4,
+          ageMs: 0,
+        ),
+        isTrue,
+      );
+      expect(
+        owner
+            .peerPositionTrack(firstNumber)
+            .any((point) => point.latE7 == 71122334),
+        isFalse,
+      );
       expect(first.addSyntheticObservations(), 120);
       expect(owner.addSyntheticObservations(), 120);
       expect(first.ledgerLocalCount, greaterThanOrEqualTo(120));
@@ -874,6 +938,19 @@ void main() {
         'individual socket restored',
       );
       expect(firstBridge.agreements, 1);
+      await _until(
+        () =>
+            owner
+                .peerPositionTrack(firstNumber)
+                .where((point) => point.latE7 == 71122334)
+                .length ==
+            1,
+        'retrieve the fix recorded while disconnected without a duplicate',
+      );
+      expect(
+        second.peerPositionTrack(0).every((point) => point.latE7 != 71122334),
+        isTrue,
+      );
       await _until(
         () => rounds(first) >= 2,
         'AEAD is re-established after reconnect',
@@ -997,6 +1074,7 @@ void main() {
         'voluntary exit leaves the other member online',
       );
       expect(second.isSocketOpen, isTrue);
+      expect(owner.peerPositionTrack(firstNumber), isEmpty);
       final heldSeal = Completer<void>();
       firstBridge.sealHold = heldSeal;
       final sealsBefore = firstBridge.sealsStarted;
@@ -1013,10 +1091,10 @@ void main() {
       final rejoined = owner.groupMembers.firstWhere(
         (member) => member.authorized && member.number != secondNumber,
       );
-      final ownerPositions = positionArchives[ownerBridge.identity]!;
       ownerPositions.sharing = true;
       await owner.removeGroupMember(rejoined.number);
       expect(ownerPositions.sharing, isTrue);
+      expect(owner.peerPositionTrack(rejoined.number), isEmpty);
       await _until(
         () =>
             !first.isBackgroundLab &&
@@ -1049,6 +1127,8 @@ void main() {
       for (final peer in peers) {
         expect(peer.ledgerLocalCount, isNull);
         expect(peer.ledgerLinkStats, isEmpty);
+        expect(peer.personalPositionTrack, isEmpty);
+        expect(peer.peerPositionTrack(0), isEmpty);
       }
 
       expect(await owner.startGroup(organizer: true, room: '07'), isTrue);
