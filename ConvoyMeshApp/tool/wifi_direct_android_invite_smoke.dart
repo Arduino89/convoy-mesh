@@ -10,7 +10,9 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(const SizedBox.shrink());
   try {
-    final bridge = MethodChannelWifiDirectPlatformBridge();
+    final bridge = MethodChannelWifiDirectPlatformBridge(
+      methodChannel: const MethodChannel('convoy_mesh/smoke_invite'),
+    );
     Future<WifiDirectGroupOnboarding> peer(
       String session,
       bool organizer,
@@ -107,14 +109,6 @@ Future<void> main() async {
     }
     debugPrint('CONVOY_GPS_ANDROID_START');
     await _checkGpsReattach();
-    const activity = MethodChannel('convoy_mesh/system');
-    if (await activity
-            .invokeMethod<bool>('exerciseLabLease')
-            .timeout(const Duration(seconds: 15)) !=
-        true) {
-      throw StateError('LAB lease fallback or restart failed');
-    }
-    debugPrint('CONVOY_LAB_ANDROID_LEASE_PASS');
     debugPrint('CONVOY_INVITE_ANDROID_PASS');
   } catch (error) {
     final category = error is WifiDirectInviteException
@@ -127,8 +121,12 @@ Future<void> main() async {
 Future<void> _checkGpsReattach() async {
   final location = LocationFusionService.instance;
   const activity = MethodChannel('convoy_mesh/system');
+  const smoke = MethodChannel('convoy_mesh/smoke');
+  const beforeDetach = 'smoke-before-detach';
+  const afterAttach = 'smoke-after-attach';
   var requests = 0;
   var samples = 0;
+  int? samplesAtReattach;
   var providerFailed = false;
   Future<void> waitFor(Future<bool> Function() ready, String message) async {
     final clock = Stopwatch()..start();
@@ -140,18 +138,33 @@ Future<void> _checkGpsReattach() async {
     throw StateError(message);
   }
 
-  final labEvents = MethodChannelWifiDirectPlatformBridge().events.listen(
-    (_) {},
+  final bridge = MethodChannelWifiDirectPlatformBridge();
+  final events = <Map<String, Object?>>[];
+  final labEvents = bridge.events.listen(events.add);
+  bool ended(String session, String reason) => events.any(
+    (event) =>
+        event['session_id'] == session &&
+        event['type'] == 'p2p_disconnected' &&
+        event['reason'] == reason &&
+        event['session_ended'] == true,
   );
+  Future<bool> leaseActive() async =>
+      await smoke.invokeMethod<bool>('labLeaseActive') == true;
   try {
     await waitFor(
       () async =>
-          await activity.invokeMethod<bool>('hasLabEventSubscriber') == true,
-      'LAB platform listener did not register',
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
+      'Initial Activity did not resume',
     );
+    if (!await bridge.startBackgroundLab(beforeDetach) ||
+        !await leaseActive()) {
+      throw StateError('Initial LAB lease did not start');
+    }
     await location.startPreview(
       privateLab: true,
-      onLabProviderStarted: () => requests++,
+      onLabProviderStarted: () {
+        if (++requests == 2) samplesAtReattach = samples;
+      },
       onLabProviderIssue: (issue) => providerFailed |= issue != null,
       onLabSample: (_, _, _) => samples++,
     );
@@ -159,8 +172,7 @@ Future<void> _checkGpsReattach() async {
     final before = await activity.invokeMethod<int>(
       'locationActivityGeneration',
     );
-    final previous = samples;
-    await activity.invokeMethod<bool>('recreateForGpsSmoke');
+    await smoke.invokeMethod<bool>('recreate');
     await waitFor(
       () async =>
           (await activity.invokeMethod<int>('locationActivityGeneration')) !=
@@ -168,15 +180,40 @@ Future<void> _checkGpsReattach() async {
           WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
       'Cached-engine Activity did not reattach',
     );
-    if (await activity.invokeMethod<bool>('hasLabEventSubscriber') != true) {
-      throw StateError('Cached-engine LAB subscriber was lost');
-    }
-    debugPrint('CONVOY_LAB_ANDROID_EVENT_REATTACH_PASS');
     await waitFor(
-      () async => requests == 2 && samples > previous,
+      () async =>
+          requests == 2 &&
+          samplesAtReattach != null &&
+          samples > samplesAtReattach!,
       'GPS samples did not resume after Activity recreation',
     );
     debugPrint('CONVOY_GPS_ANDROID_REATTACH_PASS');
+    await location.disposeService();
+    await waitFor(
+      () async =>
+          ended(beforeDetach, 'activity_detached') && !await leaseActive(),
+      'The original LAB did not report detach and release its lease',
+    );
+    await bridge.stopAll(sessionId: beforeDetach);
+    if (!await bridge.startBackgroundLab(afterAttach) || !await leaseActive()) {
+      throw StateError('LAB lease did not restart on the attached Activity');
+    }
+    await smoke.invokeMethod<bool>('stopFromNotification', {
+      'sessionId': afterAttach,
+    });
+    await waitFor(
+      () async =>
+          events.any(
+            (event) =>
+                event['type'] == 'notification_stop_requested' &&
+                event['session_id'] == afterAttach,
+          ) &&
+          ended(afterAttach, 'notification_stop') &&
+          !await leaseActive(),
+      'The original listener did not receive Stop and fallback for the new LAB',
+    );
+    debugPrint('CONVOY_LAB_ANDROID_EVENT_REATTACH_PASS');
+    debugPrint('CONVOY_LAB_ANDROID_LEASE_PASS');
   } finally {
     await labEvents.cancel();
     await location.disposeService();

@@ -137,8 +137,6 @@ class ConvoyWifiDirectLabAdapter(
             "session_ended" to true, "session_id" to id))
     }
 
-    internal val hasEventSubscriber get() = eventSink != null
-
     override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
         eventSink = events
     }

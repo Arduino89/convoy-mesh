@@ -14,9 +14,12 @@ class _LocationPlatform extends GeolocatorPlatform {
   final positions = StreamController<Position>.broadcast(sync: true);
   final statuses = StreamController<ServiceStatus>.broadcast(sync: true);
   final requestedSettings = <LocationSettings>[];
+  bool serviceEnabled = true;
+  Future<bool> Function()? readServiceEnabled;
 
   @override
-  Future<bool> isLocationServiceEnabled() async => true;
+  Future<bool> isLocationServiceEnabled() async =>
+      readServiceEnabled?.call() ?? serviceEnabled;
 
   @override
   Stream<ServiceStatus> getServiceStatusStream() => statuses.stream;
@@ -161,6 +164,101 @@ void main() {
     expect(h.platform.requestedSettings, hasLength(2));
     h.receive(1, 0);
     expect(h.service.last?.rawLat, 0);
+  });
+
+  contractTest('a second stop cancels a start queued during provider release', (
+    h,
+  ) async {
+    await h.service.startPreview();
+    final firstStop = h.service.disposeService();
+    final queuedStart = h.service.startPreview();
+    final queuedOuting = h.service.startOuting();
+    await Future.wait([
+      firstStop,
+      queuedStart,
+      queuedOuting,
+      h.service.disposeService(),
+    ]);
+    expect(h.platform.requestedSettings, hasLength(1));
+    expect(h.service.last?.gpsDecision, 'stopped');
+    await h.service.startPreview();
+    expect(h.platform.requestedSettings, hasLength(2));
+  });
+
+  contractTest('a running private preview cannot be reused by Outdoor', (
+    h,
+  ) async {
+    final samples = <Duration>[];
+    await h.service.startPreview(
+      privateLab: true,
+      onLabSample: (age, _, _) => samples.add(age),
+    );
+    await expectLater(h.service.startPreview(), throwsStateError);
+    await expectLater(h.service.startOuting(), throwsStateError);
+    h.receive(1, 0);
+    expect(samples, [Duration.zero]);
+    expect(h.service.trackPoints, isEmpty);
+    expect(h.platform.requestedSettings, hasLength(1));
+  });
+
+  contractTest('a rejected LAB start leaves the Outdoor outing intact', (
+    h,
+  ) async {
+    final recorder = DiagnosticRecorder.instance;
+    recorder.start(deviceId: 123, deviceName: 'Synthetic service test');
+    await h.service.startOuting();
+    await expectLater(
+      h.service.startPreview(
+        privateLab: true,
+        onLabSample: (_, _, _) => fail('LAB received an Outdoor sample'),
+      ),
+      throwsStateError,
+    );
+    h.walk(from: 5, until: 60);
+    expect(h.service.trackPoints, isNotEmpty);
+    expect(h.platform.requestedSettings, hasLength(1));
+    recorder.stop(reason: 'synthetic_complete');
+    expect(recorder.lastContent, contains('"raw_lat":0.0'));
+  });
+
+  contractTest(
+    'resume recovers a re-enabled location service without a broadcast',
+    (h) async {
+      await h.service.startOuting();
+      h.platform.serviceEnabled = false;
+      h.platform.positions.addError(const LocationServiceDisabledException());
+      await h.service.onActivityResumed();
+      expect(h.service.last?.serviceEnabled, isFalse);
+      expect(h.platform.requestedSettings, hasLength(1));
+      h.platform.serviceEnabled = true;
+      await h.service.onActivityResumed();
+      expect(h.platform.requestedSettings, hasLength(2));
+      h.receive(1, 0);
+      expect(h.service.last?.rawLat, 0);
+      expect(h.service.last?.serviceEnabled, isTrue);
+      expect(h.service.isRecordingTrack, isTrue);
+    },
+  );
+
+  contractTest('a resume query cannot override a newer location off event', (
+    h,
+  ) async {
+    await h.service.startPreview();
+    h.platform.positions.addError(const LocationServiceDisabledException());
+    final queried = Completer<void>();
+    final result = Completer<bool>();
+    h.platform.readServiceEnabled = () {
+      queried.complete();
+      return result.future;
+    };
+    final resume = h.service.onActivityResumed();
+    await queried.future;
+    h.platform.statuses.add(ServiceStatus.disabled);
+    result.complete(true);
+    await resume;
+    expect(h.platform.requestedSettings, hasLength(1));
+    expect(h.service.last?.serviceEnabled, isFalse);
+    expect(h.service.last?.gpsDecision, 'location_off');
   });
 
   contractTest('location disabled on the GPS stream is an off state', (

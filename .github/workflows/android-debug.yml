@@ -463,8 +463,7 @@ jobs:
           scratch=$(mktemp -d "$RUNNER_TEMP/convoy-invite.XXXXXX")
           trap 'rm -rf "$scratch"' EXIT
           git archive HEAD | tar -x -C "$scratch"
-          cp tools/wifi_direct_invite_smoke/MainActivity.kt \
-            "$scratch/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/MainActivity.kt"
+          python3 tools/wifi_direct_invite_smoke/prepare.py "$scratch"
           cd "$scratch/ConvoyMeshApp"
           flutter pub get --enforce-lockfile
           ORG_GRADLE_PROJECT_convoyWifiDirectLab=true flutter build apk --no-pub --debug \

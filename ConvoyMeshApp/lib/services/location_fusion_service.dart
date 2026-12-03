@@ -51,6 +51,8 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
   bool _recordTrack = false;
   DateTime? _outingStartedAt;
   int _generation = 0, _positionGeneration = 0, _segment = 0;
+  int _stopGeneration = 0;
+  int _serviceStatusRevision = 0;
   final Stopwatch _clock = Stopwatch()..start();
   static const int updateSeconds = 5;
   static const int trackRetentionMinutes = 90;
@@ -63,11 +65,20 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
     ValueChanged<LocationProviderIssue?>? onLabProviderIssue,
     void Function(Duration age, double accuracyM, String decision)? onLabSample,
   }) async {
-    if (_disposeOperation case final stopping?) await stopping;
-    _privateLab = privateLab;
-    _onLabProviderStarted = privateLab ? onLabProviderStarted : null;
-    _onLabProviderIssue = privateLab ? onLabProviderIssue : null;
-    _onLabSample = privateLab ? onLabSample : null;
+    if (_disposeOperation case final stopping?) {
+      final stop = _stopGeneration;
+      await stopping;
+      if (stop != _stopGeneration) return;
+    }
+    if (_running && _privateLab != privateLab) {
+      throw StateError('Arresta la localizzazione corrente prima di cambiare modalità.');
+    }
+    if (!_running && privateLab) {
+      _privateLab = true;
+      _onLabProviderStarted = onLabProviderStarted;
+      _onLabProviderIssue = onLabProviderIssue;
+      _onLabSample = onLabSample;
+    }
     return _start(recordTrack: false, resetTrack: false);
   }
 
@@ -77,7 +88,14 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
   void Function(Duration age, double accuracyM, String decision)? _onLabSample;
 
   Future<void> startOuting({bool resetTrack = true}) async {
-    if (_disposeOperation case final stopping?) await stopping;
+    if (_disposeOperation case final stopping?) {
+      final stop = _stopGeneration;
+      await stopping;
+      if (stop != _stopGeneration) return;
+    }
+    if (_privateLab) {
+      throw StateError('Arresta la localizzazione corrente prima di cambiare modalità.');
+    }
     return _start(recordTrack: true, resetTrack: resetTrack);
   }
 
@@ -168,11 +186,32 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
     if (!_running || epoch != _generation) return;
     final reattached = generation != null && generation != _activityGeneration;
     _activityGeneration = generation ?? _activityGeneration;
-    if (reattached || _providerIssue != null) await _reconcilePositionStream();
+    var reenabled = false;
+    if (!_serviceEnabled) {
+      final revision = _serviceStatusRevision;
+      try {
+        final enabled = await Geolocator.isLocationServiceEnabled();
+        if (!_running || epoch != _generation) return;
+        // A service event received during the query is newer than its snapshot.
+        if (revision == _serviceStatusRevision && enabled) {
+          _serviceEnabled = true;
+          reenabled = true;
+        }
+      } catch (error) {
+        if (_running && epoch == _generation && revision == _serviceStatusRevision) {
+          _onPositionError(error);
+        }
+        return;
+      }
+    }
+    if (reattached || reenabled || _providerIssue != null) {
+      await _reconcilePositionStream();
+    }
   }
 
   void _onPositionError(Object error, {bool duringStartup = false}) {
     if (error is LocationServiceDisabledException) {
+      _serviceStatusRevision++;
       _serviceEnabled = false;
       _reportProviderIssue(null);
       _emit(_estimator.snapshot('location_off'));
@@ -211,6 +250,7 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
     _startMotion();
     _serviceSub = Geolocator.getServiceStatusStream().listen((status) {
       if (!_running || epoch != _generation) return;
+      _serviceStatusRevision++;
       _serviceEnabled = status == ServiceStatus.enabled;
       DiagnosticRecorder.instance.record('gps', 'service_status',
           data: {'enabled': _serviceEnabled, 'permission': _hasPerm});
@@ -441,6 +481,8 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<void> disposeService() {
+    // Even a coalesced stop supersedes starts waiting for this release.
+    _stopGeneration++;
     if (_disposeOperation case final existing?) return existing;
     final operation = _releaseProvider();
     _disposeOperation = operation;
