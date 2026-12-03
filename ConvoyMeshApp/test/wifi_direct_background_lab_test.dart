@@ -330,6 +330,43 @@ void main() {
     );
   }
 
+  test(
+    'Stop holds the session ID through native timeout and retries before a new group',
+    () async {
+      final bridge = _GroupBridge(37);
+      final owner = WifiDirectLabController(platform: bridge);
+      addTearDown(() async {
+        await owner.stopAll();
+        owner.dispose();
+        await bridge.dispose();
+      });
+      expect(await owner.startGroup(organizer: true, room: '07'), isTrue);
+      final oldId = bridge.sessionId;
+      final release = Completer<void>();
+      bridge.stopReply = release;
+      final stopping = owner.stopAll();
+      expect(owner.stopAll(), same(stopping));
+      expect(await owner.startGroup(organizer: true, room: '07'), isFalse);
+      await _until(
+        () => bridge.stopCalls == 1,
+        'native stop is awaiting release',
+      );
+      release.completeError(StateError('simulated native BUSY/timeout'));
+      await stopping;
+      expect(owner.stopIncomplete, isTrue);
+      expect(await owner.startGroup(organizer: true, room: '07'), isFalse);
+      bridge.stopReply = null;
+      await owner.stopAll();
+      expect(owner.stopIncomplete, isFalse);
+      expect(bridge.stopCalls, 2);
+      expect(await owner.startGroup(organizer: true, room: '07'), isTrue);
+      expect(bridge.sessionId, isNot(oldId));
+      bridge.emit({'type': 'notification_stop_requested', 'session_id': oldId});
+      await Future<void>.delayed(Duration.zero);
+      expect(owner.isBackgroundLab, isTrue);
+    },
+  );
+
   for (final reason in [
     'notification_stop',
     'background_session_expired',
@@ -927,7 +964,11 @@ void main() {
         'both members reauthenticate',
       );
 
-      await first.stopAll();
+      firstBridge.emit({'type': 'notification_stop_requested'});
+      await _until(
+        () => !first.isBackgroundLab && !first.radioOperationPending,
+        'notification requests voluntary leave',
+      );
       await _until(
         () =>
             owner.groupCounts == (2, 2) &&
@@ -974,12 +1015,15 @@ void main() {
         owner.logs.where((entry) => entry.data['state'] == 'archive_saturated'),
         hasLength(1),
       );
-      await owner.stopAll();
+      ownerBridge.emit({'type': 'notification_stop_requested'});
       await _until(
         () => second.groupEndMessage != null && !second.isBackgroundLab,
         'explicit group termination',
       );
-      expect(ownerBridge.stopCalls, 1);
+      await _until(
+        () => ownerBridge.stopCalls == 1 && !owner.radioOperationPending,
+        'organizer finishes notification cleanup',
+      );
       expect(owner.groupListeningPort, isNull);
       for (final peer in peers) {
         expect(peer.ledgerLocalCount, isNull);

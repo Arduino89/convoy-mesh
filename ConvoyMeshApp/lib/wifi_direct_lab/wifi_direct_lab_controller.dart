@@ -408,7 +408,9 @@ class WifiDirectLabController extends ChangeNotifier {
   bool _discoveryPending = false;
   String? _advertisedName;
   bool _nameSettingPending = false;
-  Future<void>? _radioCleanup;
+  Future<void>? _stopOperation;
+  String? _pendingNativeStop;
+  bool get stopIncomplete => _pendingNativeStop != null;
 
   String? _backgroundCode;
   String? _inviteRoom;
@@ -704,7 +706,7 @@ class WifiDirectLabController extends ChangeNotifier {
 
   bool get sharesConvoyName => _advertisedName != null;
   bool get radioOperationPending =>
-      _startingBackground || _discoveryPending || _nameSettingPending || _stopsInProgress > 0;
+      _startingBackground || _discoveryPending || _nameSettingPending || _stopsInProgress > 0 || _stopOperation != null || stopIncomplete;
 
   bool _isRadioEpochCurrent(int epoch) => !_disposed && _radioEpoch == epoch;
 
@@ -1324,7 +1326,26 @@ class WifiDirectLabController extends ChangeNotifier {
 
   /// Step 5: Stop discovery, close TCP sockets, tear down Wi-Fi Direct group,
   /// and unregister native receivers.
-  Future<void> stopAll({String reason = 'manual_stop'}) async {
+  Future<void> stopAll({String reason = 'manual_stop'}) => _requestStop(reason);
+
+  Future<void> _requestStop(String reason, {bool fromAndroid = false}) {
+    if (_disposed) return Future.value();
+    if (_stopOperation case final stopping?) return stopping;
+    final completion = Completer<void>();
+    _stopOperation = completion.future;
+    completion.complete(_terminate(reason, fromAndroid: fromAndroid).whenComplete(() {
+      _stopOperation = null;
+      _notify();
+    }));
+    return completion.future;
+  }
+
+  Future<void> _terminate(String reason, {required bool fromAndroid}) async {
+    final retry = _pendingNativeStop;
+    if (retry != null) {
+      await _stopNative(retry, reason);
+      return;
+    }
     _peerLeftGroup = reason == 'peer_ended_group';
     _groupEndMessage = switch (reason) {
       'group_ended_by_organizer' => 'L’organizzatore ha terminato il gruppo.',
@@ -1336,7 +1357,7 @@ class WifiDirectLabController extends ChangeNotifier {
     };
     final proof = _pairing;
     final departure = switch (reason) {
-      'manual_stop' => 'LAB28_LEAVE',
+      'manual_stop' || 'notification_stop' => 'LAB28_LEAVE',
       'group_ended_by_organizer' when _inboundPeerNode != null => 'LAB31_GROUP_ENDED',
       'authorization_revoked' when _inboundPeerNode != null => 'LAB31_REVOKED',
       _ => null,
@@ -1347,9 +1368,9 @@ class WifiDirectLabController extends ChangeNotifier {
     final group = _groupHost;
     final stateBeforeStop = _radioLogState;
     _groupHost = null;
+    _stopsInProgress++;
     final gpsCleanup = _haltPositionSharing();
     final sessionId = _invalidateRadioSession();
-    _stopsInProgress++;
     _batchEpoch++;
     _isSendingBatch = false;
     final hadActiveResources =
@@ -1362,8 +1383,28 @@ class WifiDirectLabController extends ChangeNotifier {
     _groupRole = WifiDirectGroupRole.none;
     _selectedPeerId = null;
     _peers.clear();
+    void recordDisconnect() {
+      _record(
+        WifiDirectLabEventKind.disconnect,
+        layer: fromAndroid ? WifiDirectEvidenceLayer.system : WifiDirectEvidenceLayer.transport,
+        data: <String, Object?>{
+          'reason': reason,
+          'source': fromAndroid ? 'android_p2p' : reason == 'peer_ended_group' ? 'peer_stop' : 'local_stop',
+          if (fromAndroid) 'cleanup_pending': true,
+          if (stopIncomplete) 'cleanup_confirmed': false,
+          ...stateBeforeStop,
+          'probes_sent': probesSentCount,
+          'acks_confirmed': acksConfirmedCount,
+          'unconfirmed_probes': unconfirmedProbesCount,
+        },
+      );
+    }
     final cleanup = _releaseRadio(sessionId, reason, leave: leave, group: group);
-    _notify();
+    if (fromAndroid && hadActiveResources) {
+      recordDisconnect();
+    } else {
+      _notify();
+    }
 
     try {
       await Future.wait([cleanup, gpsCleanup]);
@@ -1371,22 +1412,7 @@ class WifiDirectLabController extends ChangeNotifier {
       _stopsInProgress--;
     }
 
-    if (hadActiveResources) {
-      _record(
-        WifiDirectLabEventKind.disconnect,
-        layer: WifiDirectEvidenceLayer.transport,
-        data: <String, Object?>{
-          'reason': reason,
-          'source': reason == 'peer_ended_group' ? 'peer_stop' : 'local_stop',
-          ...stateBeforeStop,
-          'probes_sent': probesSentCount,
-          'acks_confirmed': acksConfirmedCount,
-          'unconfirmed_probes': unconfirmedProbesCount,
-        },
-      );
-    } else {
-      _notify();
-    }
+    if (!fromAndroid && hadActiveResources) recordDisconnect();
   }
 
   Map<String, Object?> get _radioLogState => {
@@ -1574,6 +1600,10 @@ class WifiDirectLabController extends ChangeNotifier {
           },
         );
         unawaited(_openSocketForGroup(sessionId: sessionId, role: role, ownerHost: ownerHost, port: port));
+        break;
+
+      case 'notification_stop_requested':
+        unawaited(_requestStop('notification_stop'));
         break;
 
       case 'p2p_disconnected':
@@ -2433,69 +2463,44 @@ class WifiDirectLabController extends ChangeNotifier {
     }
   }
 
-  Future<void> _closeTransportOnDisconnect(String reason) async {
-    if (_disposed) return;
-    _batchEpoch++;
-    _isSendingBatch = false;
-    final group = _groupHost;
-    _groupHost = null;
-    final stateBeforeClose = _radioLogState;
-    final gpsCleanup = _haltPositionSharing();
-    final sessionId = _invalidateRadioSession();
-    _stopsInProgress++;
-    _isDiscovering = false;
-    _peers.clear();
-    _selectedPeerId = null;
-    _isConnecting = false;
-    _isGroupFormed = false;
-    _isSocketOpen = false;
-    _groupRole = WifiDirectGroupRole.none;
-    final cleanup = _releaseRadio(sessionId, reason, group: group);
-    try {
-      _record(
-        WifiDirectLabEventKind.disconnect,
-        layer: WifiDirectEvidenceLayer.system,
-        data: <String, Object?>{
-          'reason': reason,
-          'source': 'android_p2p',
-          ...stateBeforeClose,
-          'probes_sent': probesSentCount,
-          'acks_confirmed': acksConfirmedCount,
-          'unconfirmed_probes': unconfirmedProbesCount,
-        },
-      );
-      await Future.wait([cleanup, gpsCleanup]);
-    } finally {
-      _stopsInProgress--;
-      _notify();
-    }
-  }
+  Future<void> _closeTransportOnDisconnect(String reason) =>
+      _requestStop(reason, fromAndroid: true);
 
   Future<void> _releaseRadio(String? sessionId, String reason, {String? leave, _WifiDirectLabGroupHost? group}) async {
-    final cleanup = _radioCleanup ??= () async {
-      if (group != null) await group.close(notifyPeers: reason == 'manual_stop');
+    try {
+      if (group != null) {
+        await group.close(notifyPeers: reason == 'manual_stop' || reason == 'notification_stop');
+      }
       if (leave != null) {
         try {
           await _socket.sendJsonLine(leave).timeout(const Duration(milliseconds: 250));
         } catch (_) {
-          // The radio may already be gone. Local cleanup always proceeds.
+          // A terminal message is best effort. Always release the session.
         }
       }
-      await Future.wait([
-        _closeSocket(),
-        if (_inboundPeerNode == null)
-          _platform.stopAll(sessionId: sessionId, reason: reason).catchError((Object _) {}),
-      ]);
-    }();
-    try {
-      await cleanup;
     } finally {
-      if (identical(_radioCleanup, cleanup)) _radioCleanup = null;
+      try {
+        await _closeSocket(graceful: leave != null);
+      } finally {
+        if (_inboundPeerNode == null) await _stopNative(sessionId, reason);
+      }
     }
   }
 
-  Future<void> _closeSocket() async {
-    final closing = _socketCleanup ??= _socket.close();
+  Future<void> _stopNative(String? sessionId, String reason) async {
+    try {
+      await _platform.stopAll(sessionId: sessionId, reason: reason);
+      _pendingNativeStop = null;
+      if (_lastError?.startsWith('[P2P_CLEANUP_INCOMPLETE]') == true) _lastError = null;
+    } catch (_) {
+      _pendingNativeStop = sessionId;
+      _recordError(stage: 'stop', code: 'P2P_CLEANUP_INCOMPLETE',
+          message: 'Chiusura Wi-Fi Direct non confermata da Android. Premi Stop per riprovare.');
+    }
+  }
+
+  Future<void> _closeSocket({bool graceful = false}) async {
+    final closing = _socketCleanup ??= _socket.close(graceful: graceful);
     try {
       await closing;
     } finally {
@@ -2608,11 +2613,11 @@ class WifiDirectLabController extends ChangeNotifier {
     final group = _groupHost;
     _groupHost = null;
     unawaited(_haltPositionSharing());
-    final sessionId = _invalidateRadioSession();
+    final sessionId = _invalidateRadioSession() ?? _pendingNativeStop;
     if (group != null) unawaited(group.close());
     unawaited(_closeSocket());
     if (sessionId != null && _inboundPeerNode == null) {
-      unawaited(_platform.stopAll(sessionId: sessionId, reason: 'controller_disposed'));
+      unawaited(_platform.stopAll(sessionId: sessionId, reason: 'controller_disposed').catchError((Object _) {}));
     }
     super.dispose();
   }

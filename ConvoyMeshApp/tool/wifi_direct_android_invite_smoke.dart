@@ -107,6 +107,14 @@ Future<void> main() async {
     }
     debugPrint('CONVOY_GPS_ANDROID_START');
     await _checkGpsReattach();
+    const activity = MethodChannel('convoy_mesh/system');
+    if (await activity
+            .invokeMethod<bool>('exerciseLabLease')
+            .timeout(const Duration(seconds: 15)) !=
+        true) {
+      throw StateError('LAB lease fallback or restart failed');
+    }
+    debugPrint('CONVOY_LAB_ANDROID_LEASE_PASS');
     debugPrint('CONVOY_INVITE_ANDROID_PASS');
   } catch (error) {
     final category = error is WifiDirectInviteException

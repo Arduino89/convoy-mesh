@@ -218,6 +218,9 @@ class _WifiDirectLabPageState extends State<WifiDirectLabPage>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (_controller.stopIncomplete)
+              Text('Chiusura Wi-Fi Direct da confermare. Premi Stop per riprovare.',
+                  style: TextStyle(color: scheme.error)),
             _buildGroupCard(scheme),
             const SizedBox(height: 10),
             if (!env.locationServiceEnabled)

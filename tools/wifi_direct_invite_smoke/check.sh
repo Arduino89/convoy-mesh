@@ -5,10 +5,11 @@ apk=${1:?emulator-only APK required}
 timeout 90 adb install "$apk"
 timeout 15 adb shell pm grant "$package" android.permission.ACCESS_COARSE_LOCATION
 timeout 15 adb shell pm grant "$package" android.permission.ACCESS_FINE_LOCATION
+timeout 15 adb shell pm grant "$package" android.permission.POST_NOTIFICATIONS
 timeout 15 adb shell cmd location set-location-enabled true
 timeout 15 adb logcat -c
 timeout 20 adb shell am start -W -n "$package/com.example.convoy_mesh.MainActivity"
-for _ in {1..34}; do
+for _ in {1..40}; do
   timeout 10 adb emu geo fix 10.7500 45.2500 >/dev/null
   outcome=$(timeout 15 adb logcat -d -s flutter | grep -E 'CONVOY_INVITE_ANDROID_(PASS|FAIL)' || true)
   if [[ "$outcome" == *CONVOY_INVITE_ANDROID_FAIL* ]]; then
@@ -16,7 +17,7 @@ for _ in {1..34}; do
     exit 1
   fi
   if [[ "$outcome" == *CONVOY_INVITE_ANDROID_PASS* ]]; then
-    timeout 15 adb logcat -d -s flutter | grep 'CONVOY_GPS_ANDROID_REATTACH_PASS'
+    timeout 15 adb logcat -d -s flutter | grep -E 'CONVOY_GPS_ANDROID_REATTACH_PASS|CONVOY_LAB_ANDROID_LEASE_PASS'
     printf '%s\n' "$outcome"
     timeout 20 adb uninstall "$package"
     exit 0

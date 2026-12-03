@@ -25,18 +25,24 @@ class WifiDirectLabService : Service() {
         private const val SESSION = "session"
         private const val LIMIT_MS = 30 * 60 * 1000L
 
-        private data class Lease(val id: String, val started: (Boolean) -> Unit,
-                                 val stopped: (String, String) -> Unit, var launched: Boolean = false)
+        private data class Lease(
+            val id: String,
+            val started: (Boolean) -> Unit,
+            val stopRequested: (String) -> Unit,
+            val stopped: (String, String) -> Unit,
+            var launched: Boolean = false,
+            val releaseCallbacks: MutableList<() -> Unit> = mutableListOf(),
+        )
         private var lease: Lease? = null
         val isActive get() = lease != null
 
         fun start(context: Context, id: String, started: (Boolean) -> Unit,
-                  stopped: (String, String) -> Unit) {
+                  stopRequested: (String) -> Unit, stopped: (String, String) -> Unit) {
             if (lease != null || ConvoyForegroundService.isRunning) {
                 started(false)
                 return
             }
-            lease = Lease(id, started, stopped)
+            lease = Lease(id, started, stopRequested, stopped)
             val intent = Intent(context, WifiDirectLabService::class.java).putExtra(SESSION, id)
             try {
                 if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent)
@@ -55,14 +61,23 @@ class WifiDirectLabService : Service() {
             return service.promoteLocation()
         }
 
-        fun stop(context: Context, id: String) {
-            val owner = lease ?: return
-            if (owner.id != id) return
+        fun stop(context: Context, id: String, onReleased: () -> Unit) {
+            val owner = lease
+            if (owner?.id != id) {
+                onReleased()
+                return
+            }
             if (!owner.launched) {
+                context.stopService(Intent(context, WifiDirectLabService::class.java))
                 lease = null
                 owner.started(false)
+                onReleased()
+            } else {
+                // Add only after requesting stop. onDestroy runs on this same
+                // looper and cannot race the registration.
+                context.stopService(Intent(context, WifiDirectLabService::class.java))
+                owner.releaseCallbacks.add(onReleased)
             }
-            context.stopService(Intent(context, WifiDirectLabService::class.java))
         }
     }
 
@@ -86,6 +101,7 @@ class WifiDirectLabService : Service() {
     }
     private var serviceOwner: Lease? = null
     private var stopReason = "background_service_lost"
+    private var notificationStopPending = false
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val owner = lease
@@ -96,8 +112,12 @@ class WifiDirectLabService : Service() {
         owner.launched = true
         serviceOwner = owner
         if (intent?.action == STOP) {
-            stopReason = "notification_stop"
-            stopSelf()
+            if (!notificationStopPending) {
+                notificationStopPending = true
+                stopReason = "notification_stop"
+                handler.postDelayed({ stopSelf() }, 1_200L)
+                owner.stopRequested(owner.id)
+            }
             return START_NOT_STICKY
         }
         if (promoted) return START_NOT_STICKY
@@ -152,12 +172,14 @@ class WifiDirectLabService : Service() {
         handler.removeCallbacksAndMessages(null)
         wakeLock?.let { if (it.isHeld) it.release() }
         wakeLock = null
+        super.onDestroy()
         serviceOwner?.let { owner ->
             if (lease === owner) lease = null
             if (promoted) owner.stopped(owner.id, stopReason)
             else owner.started(false)
+            owner.releaseCallbacks.forEach { it() }
+            owner.releaseCallbacks.clear()
         }
-        super.onDestroy()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null

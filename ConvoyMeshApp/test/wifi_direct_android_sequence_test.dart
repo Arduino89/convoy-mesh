@@ -45,14 +45,27 @@ void main() {
       stringContainsInOrder([
         'p2pSession?.invalidate()',
         'cancelPendingP2pActions()',
-        'manager.stopPeerDiscovery(channel, null)',
-        'manager.cancelConnect(channel, null)',
-        'manager.removeGroup(channel, it)',
+        'app.unregisterReceiver(receiver)',
+        'WifiDirectLabService.stop(app, sessionId)',
+        'releaseP2p(manager, channel',
+        'pendingCleanup = cleanup',
+        'cleanup.run(::reply)',
       ]),
     );
-    expect(stop, contains('app.unregisterReceiver(receiver)'));
-    expect(stop, contains('channel?.close()'));
-    expect(stop, contains(') { _, _ -> finish() }'));
+    expect(stop, contains('radioReleased && leaseReleased'));
+    expect(stop, contains('P2P_CLEANUP_INCOMPLETE'));
+    final release = _method(adapter, 'releaseP2p');
+    expect(
+      release,
+      stringContainsInOrder([
+        'manager.stopPeerDiscovery(channel, null)',
+        'manager.cancelConnect(channel, null)',
+        'onBusyRetry = {}',
+        'manager.removeGroup(channel, it)',
+        'manager.requestGroupInfo(channel)',
+      ]),
+    );
+    expect(release, contains('if (group == null) "absent"'));
     expect(
       _method(adapter, 'cancelPendingP2pActions'),
       stringContainsInOrder([

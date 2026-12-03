@@ -560,9 +560,9 @@ class _HostedLabTransport implements WifiDirectSocketTransport {
   }
 
   @override
-  Future<void> close() async {
+  Future<void> close({bool graceful = false}) async {
     final socket = incoming;
     incoming = null;
-    await socket?.close();
+    await socket?.close(graceful: graceful);
   }
 }

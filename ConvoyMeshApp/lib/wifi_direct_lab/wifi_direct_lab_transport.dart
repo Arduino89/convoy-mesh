@@ -188,10 +188,11 @@ class MethodChannelWifiDirectPlatformBridge implements WifiDirectPlatformBridge,
 
   @override
   Future<void> stopAll({required String? sessionId, String reason = 'manual_stop'}) async {
-    await _method.invokeMethod<bool>(
+    final released = await _method.invokeMethod<bool>(
       'stopAll',
       <String, Object?>{'sessionId': sessionId, 'reason': reason},
     );
+    if (released != true) throw PlatformException(code: 'P2P_CLEANUP_INCOMPLETE');
   }
 }
 
@@ -218,7 +219,7 @@ abstract class WifiDirectSocketTransport {
   });
 
   Future<void> sendJsonLine(String jsonLine);
-  Future<void> close();
+  Future<void> close({bool graceful = false});
 }
 
 /// Real `dart:io` TCP [ServerSocket] / [Socket] transport over the Wi-Fi Direct
@@ -477,7 +478,7 @@ class TcpWifiDirectSocketTransport implements WifiDirectSocketTransport {
   }
 
   @override
-  Future<void> close() async {
+  Future<void> close({bool graceful = false}) async {
     _epoch++;
     _writeTail = Future<void>.value();
     final sub = _socketSub;
@@ -490,8 +491,16 @@ class TcpWifiDirectSocketTransport implements WifiDirectSocketTransport {
     _serverSocket = null;
     _boundPort = null;
     try {
+      if (graceful && sock != null) {
+        // Send FIN and leave a brief receive window before destroying the read side.
+        await sock.close().timeout(const Duration(milliseconds: 150));
+        await Future<void>.delayed(const Duration(milliseconds: 150));
+      }
+    } catch (_) {
+      // A broken stream still needs to release the descriptor.
+    } finally {
       sock?.destroy();
-    } catch (_) {}
+    }
     await sub?.cancel();
     await srvSub?.cancel();
     try {

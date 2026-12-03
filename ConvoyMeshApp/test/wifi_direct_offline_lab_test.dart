@@ -232,7 +232,7 @@ class PairedInMemorySocketTransport implements WifiDirectSocketTransport {
   }
 
   @override
-  Future<void> close() async {
+  Future<void> close({bool graceful = false}) async {
     _open = false;
   }
 }

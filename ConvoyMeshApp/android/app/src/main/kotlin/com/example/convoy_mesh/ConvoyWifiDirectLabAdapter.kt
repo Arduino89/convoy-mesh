@@ -54,6 +54,8 @@ class ConvoyWifiDirectLabAdapter(
         private const val CONVOY_NAME_SERVICE = "_convoy-lab._tcp"
         private const val CONVOY_NAME_DOMAIN = "$CONVOY_NAME_INSTANCE.$CONVOY_NAME_SERVICE.local"
         private const val CONVOY_NAME_FIELD = "label"
+        // Android can replace the adapter before asynchronous release finishes.
+        private var pendingCleanup: WifiDirectCleanup? = null
         private const val PERMISSION_NEARBY_WIFI_DEVICES = "android.permission.NEARBY_WIFI_DEVICES"
     }
 
@@ -70,8 +72,7 @@ class ConvoyWifiDirectLabAdapter(
     private var pendingDiscoverResult: MethodChannel.Result? = null
     private var pendingNameResult: MethodChannel.Result? = null
     private var advertisedService: WifiP2pDnsSdServiceInfo? = null
-    private var cleaningSessionId: String? = null
-    private val cleanupReplies = mutableListOf<MethodChannel.Result>()
+    private val cleaningSessionId get() = pendingCleanup?.sessionId
     private var pendingConnectResult: MethodChannel.Result? = null
 
     private val inviteKeys = WifiDirectInviteKeys()
@@ -157,8 +158,14 @@ class ConvoyWifiDirectLabAdapter(
                 "advertiseConvoyName" -> handleAdvertiseConvoyName(call, result)
                 "startBackgroundLab" -> {
                     val id = call.argument<String>("sessionId")
+                    pendingCleanup?.let {
+                        it.run()
+                        result.error("P2P_CLEANUP_IN_PROGRESS", null, null)
+                        return
+                    }
                     if (id.isNullOrBlank() || !canStartBackground() ||
                         checkP2pPreflight() != null || p2pSession != null ||
+                        backgroundSessionId != null || WifiDirectLabService.isActive ||
                         (Build.VERSION.SDK_INT >= 33 && !hasPermission(Manifest.permission.POST_NOTIFICATIONS))
                     ) {
                         result.success(false)
@@ -168,14 +175,20 @@ class ConvoyWifiDirectLabAdapter(
                     WifiDirectLabService.start(app, id, { started ->
                         if (!started && backgroundSessionId == id) backgroundSessionId = null
                         result.success(started)
+                    }, { stoppingId ->
+                        if (backgroundSessionId == stoppingId) {
+                            eventSink?.success(mapOf("type" to "notification_stop_requested",
+                                "session_id" to stoppingId))
+                        }
                     }) { stoppedId, reason ->
                         if (backgroundSessionId == stoppedId) {
-                            inviteKeys.clear()
-                            backgroundSessionId = null
                             val session = p2pSession
                             if (session?.id == stoppedId) endSession(session, reason)
-                            else eventSink?.success(mapOf("type" to "p2p_disconnected",
-                                "reason" to reason, "session_ended" to true, "session_id" to stoppedId))
+                            else {
+                                stopAllInternal(stoppedId)
+                                eventSink?.success(mapOf("type" to "p2p_disconnected",
+                                    "reason" to reason, "session_ended" to true, "session_id" to stoppedId))
+                            }
                         }
                     }
                 }
@@ -195,15 +208,7 @@ class ConvoyWifiDirectLabAdapter(
                 }
                 "stopAll" -> {
                     val sessionId = call.argument<String>("sessionId")
-                    if (sessionId != null && backgroundSessionId == sessionId) stopBackgroundLab()
-                    when {
-                        sessionId != null && p2pSession?.id == sessionId -> {
-                            cleanupReplies.add(result)
-                            stopAllInternal()
-                        }
-                        sessionId != null && cleaningSessionId == sessionId -> cleanupReplies.add(result)
-                        else -> result.success(true)
-                    }
+                    stopAllInternal(sessionId, result)
                 }
                 else -> result.notImplemented()
             }
@@ -224,15 +229,7 @@ class ConvoyWifiDirectLabAdapter(
         return true
     }
 
-    private fun stopBackgroundLab() {
-        inviteKeys.clear()
-        val id = backgroundSessionId ?: return
-        backgroundSessionId = null
-        WifiDirectLabService.stop(app, id)
-    }
-
     fun dispose() {
-        stopBackgroundLab()
         pendingPermissionResult = null
         stopAllInternal()
         eventSink = null
@@ -932,20 +929,38 @@ class ConvoyWifiDirectLabAdapter(
 
     private fun endSession(session: WifiDirectSession, reason: String) {
         if (!session.isActive) return
-        if (backgroundSessionId == session.id) stopBackgroundLab()
+        stopAllInternal(session.id)
         eventSink?.success(mapOf("type" to "p2p_disconnected", "reason" to reason,
             "session_ended" to true, "session_id" to session.id))
-        stopAllInternal()
     }
 
-    private fun stopAllInternal() {
-        val sessionId = p2pSession?.id
+    private fun stopAllInternal(
+        sessionId: String? = p2pSession?.id ?: backgroundSessionId,
+        result: MethodChannel.Result? = null,
+    ) {
+        fun reply(released: Boolean) {
+            if (released) result?.success(true)
+            else result?.error("P2P_CLEANUP_INCOMPLETE", null, null)
+        }
+        val pending = pendingCleanup
+        if (pending != null && sessionId == pending.sessionId) {
+            pending.run(::reply)
+            return
+        }
+        if (sessionId == null || (p2pSession?.id != sessionId && backgroundSessionId != sessionId)) {
+            reply(true)
+            return
+        }
+
+        inviteKeys.clear()
+        backgroundSessionId = null
         p2pSession?.invalidate()
         p2pSession = null
         cancelPendingP2pActions()
         advertisedService = null
         val manager = p2pManager
-        val channel = p2pChannel
+        var firstChannel = p2pChannel
+        val hadChannel = firstChannel != null
         p2pChannel = null
         p2pChannelGeneration++
         p2pBroadcastEnabled = null
@@ -956,40 +971,105 @@ class ConvoyWifiDirectLabAdapter(
             }
         }
         p2pReceiver = null
-        if (sessionId == null) return
-        cleaningSessionId = sessionId
-        fun finish() {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-                try {
-                    channel?.close()
-                } catch (_: RuntimeException) {
+
+        val cleanup = WifiDirectCleanup(sessionId, release = { complete ->
+            var radioReleased = false
+            var leaseReleased = false
+            var settled = false
+            fun finish(released: Boolean) {
+                if (settled) return
+                settled = true
+                complete(released)
+            }
+            val deadline = Runnable { finish(false) }
+            handler.postDelayed(deadline, 5_000L)
+            fun resolve() {
+                if (radioReleased && leaseReleased) {
+                    handler.removeCallbacks(deadline)
+                    finish(true)
                 }
             }
-            cleaningSessionId = null
-            val replies = cleanupReplies.toList()
-            cleanupReplies.clear()
-            replies.forEach { it.success(true) }
-        }
-        if (manager == null || channel == null) {
-            finish()
-            return
-        }
-        // Requests are sent over the same channel in order. Wait for the last
-        // reply (or its deadline) before closing it and admitting a new scan.
-        for (cleanup in listOf<() -> Unit>(
+
+            try {
+                WifiDirectLabService.stop(app, sessionId) {
+                    leaseReleased = true
+                    resolve()
+                }
+            } catch (_: RuntimeException) {
+                // The deadline reports that release could not be confirmed.
+            }
+            if (!hadChannel || manager == null) {
+                radioReleased = true
+                resolve()
+            } else {
+                val channel = firstChannel ?: try {
+                    manager.initialize(app, Looper.getMainLooper(), null)
+                } catch (_: RuntimeException) {
+                    null
+                }
+                firstChannel = null
+                if (channel != null) {
+                    releaseP2p(manager, channel, { !settled }) { cleared ->
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+                            try {
+                                channel.close()
+                            } catch (_: RuntimeException) {
+                            }
+                        }
+                        radioReleased = cleared
+                        resolve()
+                    }
+                }
+            }
+        }, finished = { pendingCleanup = null })
+        pendingCleanup = cleanup
+        cleanup.run(::reply)
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun releaseP2p(
+        manager: WifiP2pManager,
+        channel: WifiP2pManager.Channel,
+        current: () -> Boolean,
+        complete: (Boolean) -> Unit,
+    ) {
+        for (request in listOf<() -> Unit>(
             { manager.clearLocalServices(channel, null) },
             { manager.clearServiceRequests(channel, null) },
             { manager.stopPeerDiscovery(channel, null) },
             { manager.cancelConnect(channel, null) },
         )) {
             try {
-                cleanup()
+                request()
             } catch (_: RuntimeException) {
             }
         }
-        runP2pAction({ cleaningSessionId == sessionId },
+        runP2pAction(current, onBusyRetry = {},
             start = { manager.removeGroup(channel, it) },
-        ) { _, _ -> finish() }
+        ) { _, _ ->
+            // Android can reject removeGroup when there was no group to remove.
+            // Verify the actual state before acknowledging either outcome.
+            fun checkAbsent(remaining: Int) {
+                if (!current()) {
+                    complete(false)
+                    return
+                }
+                val reply = WifiDirectActionReply { outcome, _ ->
+                    if (outcome == "absent") complete(true)
+                    else if (remaining > 0) handler.postDelayed({ checkAbsent(remaining - 1) }, 200L)
+                    else complete(false)
+                }
+                handler.postDelayed({ reply.finish("timed_out") }, 350L)
+                try {
+                    manager.requestGroupInfo(channel) { group ->
+                        reply.finish(if (group == null) "absent" else "present")
+                    }
+                } catch (_: RuntimeException) {
+                    reply.finish("unavailable")
+                }
+            }
+            checkAbsent(3)
+        }
     }
 
     private fun resetP2pTransport(session: WifiDirectSession) {

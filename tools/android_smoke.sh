@@ -286,7 +286,7 @@ timeout 15 adb exec-out screencap -p > "$OUT/nearby-screen.png"
 wait_and_tap_text 'Test log' open-test-log
 # The integrated branch uses the same Outdoor package; the Wi-Fi LAB is a
 # separate route, not a second installed app or an always-running transport.
-if [[ "$PACKAGE" == "com.example.convoy_mesh.outdoor" && "${EXPECTED_OUTDOOR_VERSION:-}" == "0.7.7-outdoor+36" ]]; then
+if [[ "$PACKAGE" == "com.example.convoy_mesh.outdoor" && "${EXPECTED_OUTDOOR_VERSION:-}" == "0.7.7-outdoor+37" ]]; then
   timeout 15 adb shell cmd location set-location-enabled false
   if [[ "${EXPECTED_WIFI_POSITION_FLAG:-}" == true ]]; then
     wait_and_tap_text 'Apri gruppo Wi-Fi Direct con GPS' open-integrated-wifi

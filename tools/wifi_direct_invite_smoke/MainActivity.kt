@@ -1,6 +1,7 @@
 package com.example.convoy_mesh
 
 import android.content.Context
+import android.content.Intent
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.FlutterEngineCache
@@ -32,6 +33,7 @@ class MainActivity : FlutterActivity() {
                         result.success(true)
                         recreate()
                     }
+                    "exerciseLabLease" -> exerciseLabLease(result)
                     else -> result.notImplemented()
                 }
             }
@@ -53,5 +55,30 @@ class MainActivity : FlutterActivity() {
                     result.error("WIFI_DIRECT_LAB_NATIVE", null, null)
                 }
             }
+    }
+
+    private fun exerciseLabLease(result: MethodChannel.Result) {
+        val app = applicationContext
+        val first = "smoke-lease-first"
+        var requested = false
+        WifiDirectLabService.start(app, first, { started ->
+            if (!started) result.error("LAB_LEASE_START", null, null)
+            else {
+                app.startService(Intent(app, WifiDirectLabService::class.java)
+                    .setAction("convoy_mesh.WIFI_LAB_STOP").putExtra("session", first))
+            }
+        }, { requested = it == first }) { _, reason ->
+            if (!requested || reason != "notification_stop" || WifiDirectLabService.isActive) {
+                result.error("LAB_LEASE_FALLBACK", null, null)
+            } else {
+                val second = "smoke-lease-second"
+                WifiDirectLabService.start(app, second, { started ->
+                    if (!started) result.error("LAB_LEASE_RESTART", null, null)
+                    else WifiDirectLabService.stop(app, second) {
+                        result.success(!WifiDirectLabService.isActive)
+                    }
+                }, {}, { _, _ -> })
+            }
+        }
     }
 }

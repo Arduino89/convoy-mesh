@@ -1,5 +1,13 @@
 # Wi-Fi Direct offline LAB — Convoy Mesh
 
+## Outdoor +37 — provider GPS e terminazione LAB
+
+Il provider Android usa `geolocator_android 5.2.1` con `geolocator_platform_interface 4.4.1`. Il FlutterEngine conserva il ciclo di vita esistente. Alla ripresa, una nuova generazione dell’Activity fa riconciliare il provider già posseduto dalla sessione, senza reimpostare l’estimatore. La diagnostica distingue la richiesta `provider_started`, il primo campione e la categoria chiusa `provider_issue` per errore o fine imprevista dello stream. La mappa mostra lo stato di errore e permette di riprovare tramite il consenso esistente.
+
+Lo Stop da notifica offre a Dart 1,2 s per avviare la terminazione, poi Android interviene se necessario. Capogruppo e partecipante mantengono i distinti messaggi autenticati di fine gruppo e uscita. La consegna è best effort, con chiusura TCP ordinata a tempo limitato prima del rilascio del gruppo. Una nuova sessione può partire solo dopo il riscontro dell’assenza del gruppo Android e il rilascio della lease FGS. Il cleanup riprova una volta su BUSY e indica quando il rilascio non è confermato. In tal caso Stop permette di riprovare sullo stesso identificativo e la shell conserva la guardia durante il ritorno a Nearby.
+
+Nel collaudo a due telefoni, ricreare l’Activity a processo vivo e provare Stop da notifica, banner e AppBar con entrambi i ruoli. Ripetere creazione, autorizzazione, Stop e nuova creazione. Verificare che l’uscita di un client lasci attivo il gruppo del capogruppo e che la chiusura del capogruppo termini entrambe le sessioni raggiungibili. Le prove automatizzate usano un provider e un collegamento simulati per gli scenari radio.
+
 ## Outdoor +36 — mappa e freschezza GPS
 
 La mappa LAB si apre senza fix e offre lo stato dei partecipanti autorizzati. Lo storico ricevuto resta separato dalla posizione live. La camera inquadra i punti disponibili quando compare un nuovo partecipante e lascia il controllo all’utente dopo una gesture o una scelta esplicita. I marker vicini possono condividere un indicatore sulla posizione effettiva di uno dei partecipanti rappresentati. Toccando un partecipante si centra la sua posizione esatta.

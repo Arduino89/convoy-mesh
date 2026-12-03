@@ -134,9 +134,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
 
   /// Foreground lobby: nearby people are visible as soon as both apps are open.
   /// It advertises identity/presence only; GPS/background begin with an outing.
-  Future<void> _ensureNearby() async {
+  Future<void> _ensureNearby({bool afterLab = false}) async {
     // Resume/permission callbacks must never restart BLE during a Wi-Fi LAB.
-    if (_wifiLabActive || _wifiLabSwitching) return;
+    if (_wifiLabActive || (_wifiLabSwitching && !afterLab)) return;
     try {
       await _runtime.refreshCapabilities();
       final sdk = _runtime.sdkInt ?? 31;
@@ -164,7 +164,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         );
       }
 
-      if (!mounted || _wifiLabActive || _wifiLabSwitching ||
+      if (!mounted || _wifiLabActive || (_wifiLabSwitching && !afterLab) ||
           WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
         return;
       }
@@ -176,7 +176,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
           if (identical(_nearbyStartup, startup)) _nearbyStartup = null;
         }
       }
-      if (!mounted || _wifiLabActive || _wifiLabSwitching) return;
+      if (!mounted || _wifiLabActive || (_wifiLabSwitching && !afterLab)) return;
       await _mesh.refreshNow(reason: 'app_open_nearby');
       if (mounted) setState(() => _error = null);
     } catch (e) {
@@ -264,6 +264,11 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   void _wifiLabChanged() {
     final controller = _wifiLab;
     if (!mounted || controller == null || _wifiLabRouteOpen || _wifiLabSwitching) return;
+    if (controller.stopIncomplete) {
+      setState(() {});
+      return;
+    }
+    if (controller.radioOperationPending) return;
     if (!controller.isGroupFormed && !controller.isBackgroundLab) {
       unawaited(_endWifiLab('retained_group_ended'));
       return;
@@ -278,20 +283,19 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     setState(() => _wifiLabSwitching = true);
     try {
       await controller.stopAll(reason: reason);
-    } finally {
-      if (mounted) {
-        controller.removeListener(_wifiLabChanged);
-        controller.dispose();
-        setState(() {
-          _wifiLab = null;
-          _retainedLabView = null;
-          _wifiLabActive = false;
-          _wifiLabSwitching = false;
-        });
-        if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
-          await _ensureNearby();
-        }
+      if (!mounted || controller.stopIncomplete) return;
+      controller.removeListener(_wifiLabChanged);
+      controller.dispose();
+      setState(() {
+        _wifiLab = null;
+        _retainedLabView = null;
+        _wifiLabActive = false;
+      });
+      if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+        await _ensureNearby(afterLab: true);
       }
+    } finally {
+      if (mounted) setState(() => _wifiLabSwitching = false);
     }
   }
 
@@ -432,12 +436,15 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                 color: Theme.of(context).colorScheme.secondaryContainer,
                 child: ListTile(
                   title: const Text('Wi-Fi Direct LAB attivo'),
-                  subtitle: Text(_retainedLabView?.status ?? 'BLE e GPS sospesi'),
+                  subtitle: Text(_wifiLab?.stopIncomplete == true
+                      ? 'Chiusura Wi-Fi Direct da confermare · premi Stop per riprovare'
+                      : _retainedLabView?.status ?? 'BLE e GPS sospesi'),
                   onTap: _openWifiLab,
                   trailing: TextButton(
                     key: const Key('wfd_retained_stop'),
                     onPressed: _wifiLabSwitching ? null : () => _endWifiLab('manual_stop'),
-                    child: const Text('Stop LAB'),
+                    child: Text(_wifiLab?.isBackgroundLab == true && _wifiLab?.isOrganizer == false
+                        ? 'Lascia il gruppo' : 'Stop LAB'),
                   ),
                 ),
               ),

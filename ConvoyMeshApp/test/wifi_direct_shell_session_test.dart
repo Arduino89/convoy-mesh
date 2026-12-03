@@ -9,6 +9,7 @@ import 'package:convoy_mesh/services/location_fusion_service.dart';
 import 'package:convoy_mesh/wifi_direct_lab/wifi_direct_lab_controller.dart';
 import 'package:convoy_mesh/wifi_direct_lab/wifi_direct_lab_page.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -34,6 +35,23 @@ void main() {
     (tester) async {
       SharedPreferences.setMockInitialValues({});
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      const permissions = MethodChannel(
+        'flutter.baseflow.com/permissions/methods',
+      );
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      const system = MethodChannel('convoy_mesh/system');
+      messenger.setMockMethodCallHandler(
+        system,
+        (call) async =>
+            call.method == 'getDeviceCapabilities' ? {'sdkInt': 35} : null,
+      );
+      Completer<void>? nearbyHandoff;
+      messenger.setMockMethodCallHandler(permissions, (call) async {
+        if (call.method != 'requestPermissions') return 0;
+        await nearbyHandoff?.future;
+        return {for (final value in call.arguments as List) value: 0};
+      });
       Timer? bridgeTimer;
       runZoned(
         () => DiagnosticCaptureBridge.instance.attach(),
@@ -47,18 +65,22 @@ void main() {
       try {
         for (final withGps in [false, true]) {
           final bridge = FakeWifiDirectPlatformBridge();
-          final (socket, _) = PairedInMemorySocketTransport.createPair();
-          final controller = _ShellLab(
+          _ShellLab newController() => _ShellLab(
             platform: bridge,
-            socketTransport: socket,
+            socketTransport: PairedInMemorySocketTransport.createPair().$1,
             positionTransportEnabled: withGps,
           );
+          var controller = newController();
+          var opens = 0;
           try {
             await tester.pumpWidget(
               MaterialApp(
                 home: AppShell(
                   wifiDirectIntegrated: true,
-                  wifiLabControllerFactory: () => controller,
+                  wifiLabControllerFactory: () {
+                    if (opens++ > 0) controller = newController();
+                    return controller;
+                  },
                 ),
               ),
             );
@@ -146,6 +168,75 @@ void main() {
             await tester.pumpAndSettle();
             expect(bridge.stopCalls, 0);
 
+            if (withGps) {
+              tester.binding.handleAppLifecycleStateChanged(
+                AppLifecycleState.resumed,
+              );
+              await tester.pumpAndSettle();
+              tester
+                  .widget<NavigationBar>(find.byType(NavigationBar))
+                  .onDestinationSelected!(2);
+              await tester.pumpAndSettle();
+              final stop = find.byKey(const Key('wfd_retained_stop'));
+              final release = Completer<void>();
+              bridge.stopReply = release;
+              await tester.tap(stop);
+              await tester.pump();
+              expect(controller.radioOperationPending, isTrue);
+              await tester.tap(find.byKey(const Key('diag-open-wifi-lab-btn')));
+              await tester.pumpAndSettle();
+              expect(find.byType(WifiDirectLabPage), findsNothing);
+              release.completeError(
+                StateError('simulated native cleanup timeout'),
+              );
+              await tester.pumpAndSettle();
+              expect(
+                find.textContaining('Chiusura Wi-Fi Direct da confermare'),
+                findsOneWidget,
+              );
+              expect(controller.canStartGroup, isFalse);
+              bridge.stopReply = null;
+              nearbyHandoff = Completer<void>();
+              await tester.tap(stop);
+              await tester.pumpAndSettle();
+              expect(stop, findsNothing);
+              expect(bridge.stopCalls, 2);
+              final open = find.byKey(const Key('diag-open-wifi-lab-btn'));
+              await tester.tap(open);
+              await tester.pumpAndSettle();
+              expect(
+                find.byType(WifiDirectLabPage),
+                findsNothing,
+                reason: 'nearby handoff still owns the shell transition',
+              );
+              nearbyHandoff!.complete();
+              await tester.pump(const Duration(milliseconds: 100));
+              nearbyHandoff = null;
+              await tester.pumpAndSettle();
+              tester.widget<IconButton>(open).onPressed!();
+              for (
+                var i = 0;
+                i < 20 && find.byType(WifiDirectLabPage).evaluate().isEmpty;
+                i++
+              ) {
+                await tester.pump(const Duration(milliseconds: 50));
+              }
+              await tester.pumpAndSettle();
+              expect(find.byType(WifiDirectLabPage), findsOneWidget);
+              expect(await controller.requestDiscovery(), isTrue);
+              bridge.emit({'type': 'group_formed', 'role': 'group_owner'});
+              await tester.pumpAndSettle();
+              await tester.tap(find.byKey(const Key('wfd_appbar_stop_button')));
+              await tester.pumpAndSettle();
+              expect(find.byType(WifiDirectLabPage), findsOneWidget);
+              expect(controller.isSocketOpen, isFalse);
+              expect(await controller.requestDiscovery(), isTrue);
+              bridge.emit({'type': 'group_formed', 'role': 'group_owner'});
+              await tester.pumpAndSettle();
+              expect(controller.isSocketOpen, isTrue);
+              continue;
+            }
+
             tester.binding.handleAppLifecycleStateChanged(
               AppLifecycleState.paused,
             );
@@ -168,6 +259,8 @@ void main() {
         }
       } finally {
         bridgeTimer?.cancel();
+        messenger.setMockMethodCallHandler(permissions, null);
+        messenger.setMockMethodCallHandler(system, null);
       }
     },
   );
