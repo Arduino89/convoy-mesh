@@ -1,3 +1,4 @@
+import 'package:convoy_mesh/services/location_fusion_service.dart';
 import 'package:convoy_mesh/wifi_direct_lab/wifi_direct_lab_pairing.dart';
 import 'package:convoy_mesh/wifi_direct_lab/wifi_direct_group_onboarding.dart';
 import 'package:convoy_mesh/wifi_direct_lab/wifi_direct_lab_transport.dart';
@@ -104,11 +105,60 @@ Future<void> main() async {
     } on PlatformException catch (error) {
       if (error.code != 'LAB_AEAD_REJECTED') rethrow;
     }
+    debugPrint('CONVOY_GPS_ANDROID_START');
+    await _checkGpsReattach();
     debugPrint('CONVOY_INVITE_ANDROID_PASS');
   } catch (error) {
     final category = error is WifiDirectInviteException
         ? error.failure.name
         : error.runtimeType;
     debugPrint('CONVOY_INVITE_ANDROID_FAIL $category');
+  }
+}
+
+Future<void> _checkGpsReattach() async {
+  final location = LocationFusionService.instance;
+  const activity = MethodChannel('convoy_mesh/system');
+  var requests = 0;
+  var samples = 0;
+  var providerFailed = false;
+  Future<void> waitFor(Future<bool> Function() ready, String message) async {
+    final clock = Stopwatch()..start();
+    while (clock.elapsed < const Duration(seconds: 25)) {
+      if (providerFailed) throw StateError('GPS provider failed');
+      if (await ready()) return;
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+    }
+    throw StateError(message);
+  }
+
+  try {
+    await location.startPreview(
+      privateLab: true,
+      onLabProviderStarted: () => requests++,
+      onLabProviderIssue: (issue) => providerFailed |= issue != null,
+      onLabSample: (_, _, _) => samples++,
+    );
+    await waitFor(() async => samples > 0, 'Initial GPS sample missing');
+    final before = await activity.invokeMethod<int>(
+      'locationActivityGeneration',
+    );
+    await activity.invokeMethod<bool>('recreateForGpsSmoke');
+    await waitFor(
+      () async =>
+          (await activity.invokeMethod<int>('locationActivityGeneration')) !=
+              before &&
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
+      'Cached-engine Activity did not reattach',
+    );
+    final previous = samples;
+    await location.onActivityResumed();
+    await waitFor(
+      () async => requests == 2 && samples > previous,
+      'GPS samples did not resume after Activity recreation',
+    );
+    debugPrint('CONVOY_GPS_ANDROID_REATTACH_PASS');
+  } finally {
+    await location.disposeService();
   }
 }

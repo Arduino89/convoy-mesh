@@ -33,6 +33,7 @@ enum _PositionStage {
   mapOpened('map_opened'),
   shareRequested('share_requested'),
   providerStarted('provider_started'),
+  providerIssue('provider_issue'),
   firstSample('first_sample'),
   firstValidFix('first_valid_fix'),
   fixDropped('fix_dropped'),
@@ -197,6 +198,7 @@ class WifiDirectLabController extends ChangeNotifier {
   void _recordPositionTiming(
     _PositionStage stage, {
     _PositionDrop? reason,
+    LocationProviderIssue? providerIssue,
     Duration? sampleAge,
     double? accuracyM,
     int? samples,
@@ -210,6 +212,7 @@ class WifiDirectLabController extends ChangeNotifier {
     _record(WifiDirectLabEventKind.positionTiming, notify: notify, data: {
       'stage': stage.wireName,
       if (reason != null) 'reason': reason.wireName,
+      if (providerIssue != null) 'reason': providerIssue.name,
       if (sampleAge != null) 'sample_age_ms': sampleAge.inMilliseconds.clamp(-60000, 60000),
       if (accuracyM != null && accuracyM.isFinite && accuracyM > 0)
         'accuracy_bucket': accuracyM <= 15 ? 'up_to_15' : accuracyM <= 35 ? 'up_to_35' :
@@ -257,6 +260,7 @@ class WifiDirectLabController extends ChangeNotifier {
         var samples = 0;
         var providerStarted = false;
         final reportedDrops = <_PositionDrop>{};
+        final reportedIssues = <LocationProviderIssue>{};
         void recordDrop(_PositionDrop reason, [Duration? age]) {
           if (reportedDrops.add(reason)) {
             _recordPositionTiming(_PositionStage.fixDropped, reason: reason, sampleAge: age);
@@ -304,6 +308,16 @@ class WifiDirectLabController extends ChangeNotifier {
             if (!current() || providerStarted) return;
             providerStarted = true;
             _recordPositionTiming(_PositionStage.providerStarted);
+          },
+          onLabProviderIssue: (issue) {
+            if (!current()) return;
+            positionShareError = issue == null
+                ? null
+                : 'Flusso GPS interrotto. Disattiva e riattiva la condivisione per riprovare.';
+            if (issue != null && reportedIssues.add(issue)) {
+              _recordPositionTiming(_PositionStage.providerIssue, providerIssue: issue);
+            }
+            _notify();
           },
           onLabSample: (age, accuracyM, decision) {
             if (!current()) return;

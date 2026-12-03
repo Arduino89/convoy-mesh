@@ -363,6 +363,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     unawaited(AppLifecycleCoordinator.instance.onStateChanged(state));
+    if (state == AppLifecycleState.resumed) {
+      unawaited(LocationFusionService.instance.onActivityResumed());
+    }
     if (_wifiLabActive || _wifiLabSwitching) {
       final controller = _wifiLab;
       final background = state == AppLifecycleState.hidden ||

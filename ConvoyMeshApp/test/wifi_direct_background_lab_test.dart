@@ -301,6 +301,31 @@ void main() {
         ]) {
           expect(owner.exportJsonl(), isNot(contains(sensitive)));
         }
+        if (skewMs == 0 || skewMs == 500) {
+          if (skewMs == 0) {
+            gps.positions.addError(
+              MissingPluginException('private exception detail'),
+            );
+          } else {
+            // Complete the test driver while the consent lease is still active.
+            await gps.positions.close();
+          }
+          await Future<void>.delayed(Duration.zero);
+          expect(owner.positionShareError, isNotNull);
+          expect(
+            owner.logs.any(
+              (e) =>
+                  e.data['stage'] == 'provider_issue' &&
+                  e.data['reason'] ==
+                      (skewMs == 0 ? 'channelMissing' : 'streamClosed'),
+            ),
+            isTrue,
+          );
+          expect(
+            owner.exportJsonl(),
+            isNot(contains('private exception detail')),
+          );
+        }
       },
     );
   }

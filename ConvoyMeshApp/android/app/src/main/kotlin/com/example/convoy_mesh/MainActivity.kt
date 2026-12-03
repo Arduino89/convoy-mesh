@@ -15,6 +15,7 @@ class MainActivity : FlutterActivity() {
     companion object {
         private var registeredEngine: FlutterEngine? = null
         private var uiResumed = false
+        private var locationActivityGeneration = 0
     }
     private var wifiDirectLabAdapter: ConvoyWifiDirectLabAdapter? = null
 
@@ -40,6 +41,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        locationActivityGeneration++
         val wifiAdapter = wifiDirectLabAdapter ?: ConvoyWifiDirectLabAdapter(this) { uiResumed }.also {
             wifiDirectLabAdapter = it
         }
@@ -95,6 +97,7 @@ class MainActivity : FlutterActivity() {
                             nativeAdvertiser.stop()
                             result.success(true)
                         }
+                        "locationActivityGeneration" -> result.success(locationActivityGeneration)
                         "getDiagnosticDirectory" -> {
                             val directory = java.io.File(app.filesDir, "convoy-diagnostics")
                             check(directory.isDirectory || directory.mkdirs()) { "Archivio diagnostico non disponibile" }

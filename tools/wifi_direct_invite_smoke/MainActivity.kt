@@ -1,14 +1,40 @@
 package com.example.convoy_mesh
 
+import android.content.Context
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.embedding.engine.FlutterEngineCache
 import io.flutter.plugin.common.MethodChannel
 
 // Copied over MainActivity only in the isolated test checkout. Synthetic
 // session IDs stand in for two P2P groups on separate physical devices.
 class MainActivity : FlutterActivity() {
+    companion object {
+        private const val ENGINE = "convoy-smoke"
+        private var generation = 0
+    }
+
+    override fun provideFlutterEngine(context: Context): FlutterEngine? =
+        FlutterEngineCache.getInstance().get(ENGINE)
+    override fun shouldDestroyEngineWithHost() = false
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
-        super.configureFlutterEngine(flutterEngine)
+        if (generation == 0) {
+            super.configureFlutterEngine(flutterEngine)
+            FlutterEngineCache.getInstance().put(ENGINE, flutterEngine)
+        }
+        generation++
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "convoy_mesh/system")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "locationActivityGeneration" -> result.success(generation)
+                    "recreateForGpsSmoke" -> {
+                        result.success(true)
+                        recreate()
+                    }
+                    else -> result.notImplemented()
+                }
+            }
         val keys = mutableMapOf("organizer" to WifiDirectInviteKeys(), "joiner" to WifiDirectInviteKeys())
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, ConvoyWifiDirectLabAdapter.METHOD_CHANNEL)
             .setMethodCallHandler { call, result ->
