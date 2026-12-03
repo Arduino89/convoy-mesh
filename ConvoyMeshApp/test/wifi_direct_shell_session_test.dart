@@ -209,7 +209,7 @@ void main() {
                 findsNothing,
                 reason: 'nearby handoff still owns the shell transition',
               );
-              nearbyHandoff!.complete();
+              nearbyHandoff.complete();
               await tester.pump(const Duration(milliseconds: 100));
               nearbyHandoff = null;
               await tester.pumpAndSettle();
