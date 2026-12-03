@@ -13,6 +13,7 @@ class MainActivity : FlutterActivity() {
     companion object {
         private const val ENGINE = "convoy-smoke"
         private var generation = 0
+        private var labAdapter: ConvoyWifiDirectLabAdapter? = null
     }
 
     override fun provideFlutterEngine(context: Context): FlutterEngine? =
@@ -23,7 +24,11 @@ class MainActivity : FlutterActivity() {
         if (generation == 0) {
             super.configureFlutterEngine(flutterEngine)
             FlutterEngineCache.getInstance().put(ENGINE, flutterEngine)
+            labAdapter = ConvoyWifiDirectLabAdapter(applicationContext) { false }.also {
+                it.registerChannels(flutterEngine.dartExecutor.binaryMessenger)
+            }
         }
+        checkNotNull(labAdapter).attachHost(this)
         generation++
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "convoy_mesh/system")
             .setMethodCallHandler { call, result ->
@@ -33,6 +38,7 @@ class MainActivity : FlutterActivity() {
                         result.success(true)
                         recreate()
                     }
+                    "hasLabEventSubscriber" -> result.success(labAdapter?.hasEventSubscriber == true)
                     "exerciseLabLease" -> exerciseLabLease(result)
                     else -> result.notImplemented()
                 }
@@ -55,6 +61,11 @@ class MainActivity : FlutterActivity() {
                     result.error("WIFI_DIRECT_LAB_NATIVE", null, null)
                 }
             }
+    }
+
+    override fun onDestroy() {
+        labAdapter?.detachHost(this)
+        super.onDestroy()
     }
 
     private fun exerciseLabLease(result: MethodChannel.Result) {

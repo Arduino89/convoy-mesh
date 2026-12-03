@@ -14,6 +14,7 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     companion object {
         private var registeredEngine: FlutterEngine? = null
+        private var engineWifiAdapter: ConvoyWifiDirectLabAdapter? = null
         private var uiResumed = false
         private var locationActivityGeneration = 0
     }
@@ -25,7 +26,7 @@ class MainActivity : FlutterActivity() {
     override fun onResume() { super.onResume(); uiResumed = true }
     override fun onPause() { uiResumed = false; super.onPause() }
     override fun onDestroy() {
-        wifiDirectLabAdapter?.dispose()
+        wifiDirectLabAdapter?.detachHost(this)
         wifiDirectLabAdapter = null
         super.onDestroy()
     }
@@ -42,19 +43,17 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         locationActivityGeneration++
-        val wifiAdapter = wifiDirectLabAdapter ?: ConvoyWifiDirectLabAdapter(this) { uiResumed }.also {
-            wifiDirectLabAdapter = it
-        }
-        MethodChannel(
-            flutterEngine.dartExecutor.binaryMessenger,
-            ConvoyWifiDirectLabAdapter.METHOD_CHANNEL,
-        ).setMethodCallHandler(wifiAdapter)
-        EventChannel(
-            flutterEngine.dartExecutor.binaryMessenger,
-            ConvoyWifiDirectLabAdapter.EVENT_CHANNEL,
-        ).setStreamHandler(wifiAdapter)
+        val newEngine = registeredEngine !== flutterEngine
+        val wifiAdapter = if (newEngine) {
+            ConvoyWifiDirectLabAdapter(applicationContext) { uiResumed }.also {
+                engineWifiAdapter = it
+                it.registerChannels(flutterEngine.dartExecutor.binaryMessenger)
+            }
+        } else checkNotNull(engineWifiAdapter)
+        wifiAdapter.attachHost(this)
+        wifiDirectLabAdapter = wifiAdapter
 
-        if (registeredEngine === flutterEngine) return
+        if (!newEngine) return
         super.configureFlutterEngine(flutterEngine)
         registeredEngine = flutterEngine
         FlutterEngineCache.getInstance().put(ConvoyForegroundService.ENGINE_ID, flutterEngine)

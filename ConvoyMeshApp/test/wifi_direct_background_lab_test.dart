@@ -28,6 +28,14 @@ class _BackgroundBridge extends FakeWifiDirectPlatformBridge
   }
 }
 
+class _CleanupBlockingBridge extends _GroupBridge {
+  _CleanupBlockingBridge() : super(73);
+
+  @override
+  Future<bool> startBackgroundLab(String id) async =>
+      throw PlatformException(code: 'P2P_CLEANUP_IN_PROGRESS');
+}
+
 class _GroupBridge extends _BackgroundBridge implements WifiDirectGroupBridge {
   _GroupBridge(this.identity, {this.keyReady});
   final int identity;
@@ -366,6 +374,19 @@ void main() {
       expect(owner.isBackgroundLab, isTrue);
     },
   );
+
+  test('native cleanup in progress has a dedicated start error', () async {
+    final bridge = _CleanupBlockingBridge();
+    final owner = WifiDirectLabController(platform: bridge);
+    addTearDown(() async {
+      owner.dispose();
+      await bridge.dispose();
+    });
+    expect(await owner.startGroup(organizer: true, room: '07'), isFalse);
+    expect(owner.lastError, contains('P2P_CLEANUP_IN_PROGRESS'));
+    expect(owner.lastError, isNot(contains('Notifiche')));
+    expect(owner.canStartGroup, isTrue);
+  });
 
   for (final reason in [
     'notification_stop',

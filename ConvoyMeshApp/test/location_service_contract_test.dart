@@ -153,6 +153,51 @@ void main() {
     }
   });
 
+  contractTest('GPS can reopen while the previous provider is being released', (
+    h,
+  ) async {
+    await h.service.startPreview();
+    await Future.wait([h.service.disposeService(), h.service.startPreview()]);
+    expect(h.platform.requestedSettings, hasLength(2));
+    h.receive(1, 0);
+    expect(h.service.last?.rawLat, 0);
+  });
+
+  contractTest('location disabled on the GPS stream is an off state', (
+    h,
+  ) async {
+    final issues = <LocationProviderIssue?>[];
+    await h.service.startPreview(
+      privateLab: true,
+      onLabProviderIssue: issues.add,
+    );
+    h.platform.positions.addError(const LocationServiceDisabledException());
+    expect(h.service.last?.serviceEnabled, isFalse);
+    expect(h.service.last?.gpsDecision, 'location_off');
+    expect(issues, isEmpty);
+    h.platform.statuses.add(ServiceStatus.enabled);
+    await Future<void>.delayed(Duration.zero);
+    expect(h.platform.requestedSettings, hasLength(2));
+    h.receive(1, 0);
+    expect(h.service.last?.rawLat, 0);
+    expect(h.service.last?.serviceEnabled, isTrue);
+  });
+
+  contractTest(
+    'a failing provider has only one repair for concurrent resumes',
+    (h) async {
+      await h.service.startPreview();
+      h.platform.positions.addError(StateError('provider reset'));
+      await Future.wait([
+        h.service.onActivityResumed(),
+        h.service.onActivityResumed(),
+      ]);
+      expect(h.platform.requestedSettings, hasLength(2));
+      h.receive(1, 0);
+      expect(h.service.last?.rawLat, 0);
+    },
+  );
+
   contractTest(
     'preview uses unchanged Android request and never writes a trail',
     (h) async {

@@ -37,6 +37,37 @@ void main() {
     },
   );
 
+  test('cached-engine Activity keeps one LAB channel registration', () {
+    final main = File(
+      'android/app/src/main/kotlin/com/example/convoy_mesh/MainActivity.kt',
+    ).readAsStringSync();
+    expect(
+      main,
+      stringContainsInOrder([
+        'val newEngine = registeredEngine !== flutterEngine',
+        'val wifiAdapter = if (newEngine)',
+        'it.registerChannels(flutterEngine.dartExecutor.binaryMessenger)',
+        'else checkNotNull(engineWifiAdapter)',
+        'wifiAdapter.attachHost(this)',
+      ]),
+    );
+    expect(main, contains('wifiDirectLabAdapter?.detachHost(this)'));
+    final detach = adapter.substring(
+      adapter.indexOf('    fun detachHost('),
+      adapter.indexOf('    override fun onListen('),
+    );
+    expect(
+      detach,
+      stringContainsInOrder([
+        'if (activity !== host) return',
+        'activity = null',
+        'stopAllInternal(id)',
+        '"session_ended" to true',
+      ]),
+    );
+    expect(detach, isNot(contains('eventSink = null')));
+  });
+
   test('native Stop cancels the pending reply and requests P2P cleanup', () {
     final stop = _method(adapter, 'stopAllInternal');
 
@@ -54,6 +85,11 @@ void main() {
     );
     expect(stop, contains('radioReleased && leaseReleased'));
     expect(stop, contains('P2P_CLEANUP_INCOMPLETE'));
+    expect(stop, contains('if (!cleared) finish(false)'));
+    expect(
+      stop,
+      contains('val hadP2pSession = p2pSession != null || p2pChannel != null'),
+    );
     final release = _method(adapter, 'releaseP2p');
     expect(
       release,

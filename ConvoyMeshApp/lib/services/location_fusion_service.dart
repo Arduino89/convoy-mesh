@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleState, WidgetsBinding, WidgetsBindingObserver;
 import 'package:geolocator/geolocator.dart';
 import 'package:permission_handler/permission_handler.dart' as ph;
 import 'package:sensors_plus/sensors_plus.dart';
@@ -21,7 +22,7 @@ class TrackPoint {
 
 enum LocationProviderIssue { channelMissing, streamError, streamClosed }
 
-class LocationFusionService extends ChangeNotifier {
+class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
   LocationFusionService._() : _now = DateTime.now;
   @visibleForTesting
   LocationFusionService.forTest({required DateTime Function() now}) : _now = now;
@@ -37,6 +38,8 @@ class LocationFusionService extends ChangeNotifier {
   final PedestrianMotionClassifier _motion = PedestrianMotionClassifier();
   GpsObservation? _raw;
   Future<void>? _startFuture;
+  Future<void>? _resumeOperation;
+  Future<void>? _disposeOperation;
   Future<void> _positionOp = Future.value();
   StreamSubscription<ServiceStatus>? _serviceSub;
   StreamSubscription<Position>? _posSub;
@@ -59,7 +62,8 @@ class LocationFusionService extends ChangeNotifier {
     VoidCallback? onLabProviderStarted,
     ValueChanged<LocationProviderIssue?>? onLabProviderIssue,
     void Function(Duration age, double accuracyM, String decision)? onLabSample,
-  }) {
+  }) async {
+    if (_disposeOperation case final stopping?) await stopping;
     _privateLab = privateLab;
     _onLabProviderStarted = privateLab ? onLabProviderStarted : null;
     _onLabProviderIssue = privateLab ? onLabProviderIssue : null;
@@ -72,8 +76,10 @@ class LocationFusionService extends ChangeNotifier {
   ValueChanged<LocationProviderIssue?>? _onLabProviderIssue;
   void Function(Duration age, double accuracyM, String decision)? _onLabSample;
 
-  Future<void> startOuting({bool resetTrack = true}) =>
-      _start(recordTrack: true, resetTrack: resetTrack);
+  Future<void> startOuting({bool resetTrack = true}) async {
+    if (_disposeOperation case final stopping?) await stopping;
+    return _start(recordTrack: true, resetTrack: resetTrack);
+  }
 
   /// Compatibility alias for older callers: a generic start means an outing.
   Future<void> start() => startOuting();
@@ -137,15 +143,47 @@ class LocationFusionService extends ChangeNotifier {
     }
   }
 
-  Future<void> onActivityResumed() async {
-    if (!_running) return;
-    final epoch = _generation;
-    await _startFuture;
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) unawaited(onActivityResumed());
+  }
+
+  Future<void> onActivityResumed() {
+    if (!_running) return Future.value();
+    if (_resumeOperation case final existing?) return existing;
+    final operation = _resumeProvider(_generation);
+    _resumeOperation = operation;
+    return operation.whenComplete(() {
+      if (identical(_resumeOperation, operation)) _resumeOperation = null;
+    });
+  }
+
+  Future<void> _resumeProvider(int epoch) async {
+    try {
+      await _startFuture;
+    } catch (_) {
+      return; // A failed startup is reported by the caller that owns it.
+    }
     final generation = await _readActivityGeneration();
     if (!_running || epoch != _generation) return;
     final reattached = generation != null && generation != _activityGeneration;
     _activityGeneration = generation ?? _activityGeneration;
     if (reattached || _providerIssue != null) await _reconcilePositionStream();
+  }
+
+  void _onPositionError(Object error, {bool duringStartup = false}) {
+    if (error is LocationServiceDisabledException) {
+      _serviceEnabled = false;
+      _reportProviderIssue(null);
+      _emit(_estimator.snapshot('location_off'));
+      return;
+    }
+    if (!_privateLab) {
+      DiagnosticRecorder.instance.record('gps', duringStartup ? 'stream_start_error' : 'stream_error',
+          data: {'error': error.toString()});
+    }
+    _reportProviderIssue(error is MissingPluginException
+        ? LocationProviderIssue.channelMissing : LocationProviderIssue.streamError);
   }
 
   void _reportProviderIssue(LocationProviderIssue? issue) {
@@ -157,6 +195,7 @@ class LocationFusionService extends ChangeNotifier {
 
   Future<void> _startInternal() async {
     _running = true;
+    WidgetsBinding.instance.addObserver(this);
     final epoch = ++_generation;
     _segment++;
     _estimator = PedestrianPositionEstimator();
@@ -164,11 +203,12 @@ class LocationFusionService extends ChangeNotifier {
     final generation = await _readActivityGeneration();
     if (!_running || epoch != _generation) return;
     _activityGeneration = generation;
-    _hasPerm = (await ph.Permission.locationWhenInUse.status).isGranted;
-    _serviceEnabled = await Geolocator.isLocationServiceEnabled();
+    final hasPermission = (await ph.Permission.locationWhenInUse.status).isGranted;
+    final serviceEnabled = await Geolocator.isLocationServiceEnabled();
     if (!_running || epoch != _generation) return;
+    _hasPerm = hasPermission;
+    _serviceEnabled = serviceEnabled;
     _startMotion();
-    await _serviceSub?.cancel();
     _serviceSub = Geolocator.getServiceStatusStream().listen((status) {
       if (!_running || epoch != _generation) return;
       _serviceEnabled = status == ServiceStatus.enabled;
@@ -217,6 +257,7 @@ class LocationFusionService extends ChangeNotifier {
       _posSub = null;
       if (!_running || epoch != _generation) return;
       if (!_hasPerm || !_serviceEnabled) {
+        _reportProviderIssue(null);
         _emit(_estimator.snapshot(!_hasPerm ? 'permission_denied' : 'location_off'));
         return;
       }
@@ -238,12 +279,7 @@ class LocationFusionService extends ChangeNotifier {
           _onPosition(position);
         },
         onError: (Object error) {
-          if (!current()) return;
-          if (!_privateLab) {
-            DiagnosticRecorder.instance.record('gps', 'stream_error', data: {'error': error.toString()});
-          }
-          _reportProviderIssue(error is MissingPluginException
-              ? LocationProviderIssue.channelMissing : LocationProviderIssue.streamError);
+          if (current()) _onPositionError(error);
         },
         onDone: () {
           if (current()) _reportProviderIssue(LocationProviderIssue.streamClosed);
@@ -251,12 +287,7 @@ class LocationFusionService extends ChangeNotifier {
         cancelOnError: true,
       );
     }).catchError((Object error) {
-      if (!_running || epoch != _generation) return;
-      if (!_privateLab) {
-        DiagnosticRecorder.instance.record('gps', 'stream_start_error', data: {'error': error.toString()});
-      }
-      _reportProviderIssue(error is MissingPluginException
-          ? LocationProviderIssue.channelMissing : LocationProviderIssue.streamError);
+      if (_running && epoch == _generation) _onPositionError(error, duringStartup: true);
     });
     return _positionOp;
   }
@@ -409,8 +440,17 @@ class LocationFusionService extends ChangeNotifier {
     return Future.value();
   }
 
-  Future<void> disposeService() async {
+  Future<void> disposeService() {
+    if (_disposeOperation case final existing?) return existing;
+    final operation = _releaseProvider();
+    _disposeOperation = operation;
+    return operation.whenComplete(() => _disposeOperation = null);
+  }
+
+  Future<void> _releaseProvider() async {
     _running = false;
+    WidgetsBinding.instance.removeObserver(this);
+    _resumeOperation = null;
     _onLabProviderStarted = null;
     _onLabProviderIssue = null;
     _activityGeneration = null;

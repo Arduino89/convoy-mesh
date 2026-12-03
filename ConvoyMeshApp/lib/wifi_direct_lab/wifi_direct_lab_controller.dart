@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:math';
 
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter/widgets.dart';
 import 'package:permission_handler/permission_handler.dart' as ph;
 
@@ -634,19 +635,33 @@ class WifiDirectLabController extends ChangeNotifier {
       });
       _record(WifiDirectLabEventKind.lifecycle, data: {'state': 'background_lab_started'});
       return true;
-    } catch (_) {
-      if (_isRadioSessionCurrent(id)) {
-        await stopAll(reason: 'background_start_failed');
-        _recordError(stage: 'background_lab', code: 'LAB_START_FAILED',
-            message: 'Riapri il LAB in primo piano e verifica il permesso Notifiche.');
+    } on PlatformException catch (error) {
+      if (_isRadioSessionCurrent(id) && error.code == 'P2P_CLEANUP_IN_PROGRESS') {
+        _radioSessionId = null;
+        _recordError(stage: 'background_lab', code: error.code,
+            message: 'Android sta ancora chiudendo la sessione Wi-Fi Direct precedente. Riprova tra poco.');
+        return false;
       }
-      return false;
+      return await _reportBackgroundStartFailure(id);
+    } catch (_) {
+      return await _reportBackgroundStartFailure(id);
     } finally {
       if (_isRadioSessionCurrent(id) || _radioSessionId == null) {
         _startingBackground = false;
         _notify();
       }
     }
+  }
+
+  Future<bool> _reportBackgroundStartFailure(String id) async {
+    if (_isRadioSessionCurrent(id)) {
+      await stopAll(reason: 'background_start_failed');
+      if (!stopIncomplete) {
+        _recordError(stage: 'background_lab', code: 'LAB_START_FAILED',
+            message: 'Riapri il LAB in primo piano e verifica il permesso Notifiche.');
+      }
+    }
+    return false;
   }
 
   String _newRadioSession() =>

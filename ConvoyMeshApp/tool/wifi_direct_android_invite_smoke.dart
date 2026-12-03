@@ -140,7 +140,15 @@ Future<void> _checkGpsReattach() async {
     throw StateError(message);
   }
 
+  final labEvents = MethodChannelWifiDirectPlatformBridge().events.listen(
+    (_) {},
+  );
   try {
+    await waitFor(
+      () async =>
+          await activity.invokeMethod<bool>('hasLabEventSubscriber') == true,
+      'LAB platform listener did not register',
+    );
     await location.startPreview(
       privateLab: true,
       onLabProviderStarted: () => requests++,
@@ -151,6 +159,7 @@ Future<void> _checkGpsReattach() async {
     final before = await activity.invokeMethod<int>(
       'locationActivityGeneration',
     );
+    final previous = samples;
     await activity.invokeMethod<bool>('recreateForGpsSmoke');
     await waitFor(
       () async =>
@@ -159,14 +168,17 @@ Future<void> _checkGpsReattach() async {
           WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
       'Cached-engine Activity did not reattach',
     );
-    final previous = samples;
-    await location.onActivityResumed();
+    if (await activity.invokeMethod<bool>('hasLabEventSubscriber') != true) {
+      throw StateError('Cached-engine LAB subscriber was lost');
+    }
+    debugPrint('CONVOY_LAB_ANDROID_EVENT_REATTACH_PASS');
     await waitFor(
       () async => requests == 2 && samples > previous,
       'GPS samples did not resume after Activity recreation',
     );
     debugPrint('CONVOY_GPS_ANDROID_REATTACH_PASS');
   } finally {
+    await labEvents.cancel();
     await location.disposeService();
   }
 }

@@ -17,7 +17,10 @@ for _ in {1..40}; do
     exit 1
   fi
   if [[ "$outcome" == *CONVOY_INVITE_ANDROID_PASS* ]]; then
-    timeout 15 adb logcat -d -s flutter | grep -E 'CONVOY_GPS_ANDROID_REATTACH_PASS|CONVOY_LAB_ANDROID_LEASE_PASS'
+    log=$(timeout 15 adb logcat -d -s flutter)
+    for check in CONVOY_GPS_ANDROID_REATTACH_PASS CONVOY_LAB_ANDROID_EVENT_REATTACH_PASS CONVOY_LAB_ANDROID_LEASE_PASS; do
+      grep -F "$check" <<< "$log"
+    done
     printf '%s\n' "$outcome"
     timeout 20 adb uninstall "$package"
     exit 0

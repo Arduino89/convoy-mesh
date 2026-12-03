@@ -27,6 +27,7 @@ import android.provider.Settings
 import java.util.Locale
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -42,7 +43,7 @@ import io.flutter.plugin.common.MethodChannel
  *   synthetic slot IDs (`peer-01`, `peer-02`, ...) and cleared on [stopAll].
  */
 class ConvoyWifiDirectLabAdapter(
-    private val activity: Activity,
+    context: Context,
     private val canStartBackground: () -> Boolean,
 ) : MethodChannel.MethodCallHandler, EventChannel.StreamHandler {
 
@@ -59,7 +60,8 @@ class ConvoyWifiDirectLabAdapter(
         private const val PERMISSION_NEARBY_WIFI_DEVICES = "android.permission.NEARBY_WIFI_DEVICES"
     }
 
-    private val app: Context = activity.applicationContext
+    private val app: Context = context.applicationContext
+    private var activity: Activity? = null
     private val handler = Handler(Looper.getMainLooper())
     private var eventSink: EventChannel.EventSink? = null
 
@@ -113,6 +115,30 @@ class ConvoyWifiDirectLabAdapter(
         }
     }
 
+    fun registerChannels(messenger: BinaryMessenger) {
+        MethodChannel(messenger, METHOD_CHANNEL).setMethodCallHandler(this)
+        EventChannel(messenger, EVENT_CHANNEL).setStreamHandler(this)
+    }
+
+    fun attachHost(host: Activity) {
+        activity = host
+    }
+
+    fun detachHost(host: Activity) {
+        if (activity !== host) return
+        activity = null
+        pendingPermissionResult?.error("PERMISSION_REQUEST_CANCELLED", null, null)
+        pendingPermissionResult = null
+        val id = p2pSession?.id ?: backgroundSessionId ?: return
+        stopAllInternal(id)
+        // The EventChannel belongs to the cached engine. Keep its sink for
+        // the route that is still listening across Activity recreation.
+        eventSink?.success(mapOf("type" to "p2p_disconnected", "reason" to "activity_detached",
+            "session_ended" to true, "session_id" to id))
+    }
+
+    internal val hasEventSubscriber get() = eventSink != null
+
     override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
         eventSink = events
     }
@@ -163,7 +189,7 @@ class ConvoyWifiDirectLabAdapter(
                         result.error("P2P_CLEANUP_IN_PROGRESS", null, null)
                         return
                     }
-                    if (id.isNullOrBlank() || !canStartBackground() ||
+                    if (id.isNullOrBlank() || activity == null || !canStartBackground() ||
                         checkP2pPreflight() != null || p2pSession != null ||
                         backgroundSessionId != null || WifiDirectLabService.isActive ||
                         (Build.VERSION.SDK_INT >= 33 && !hasPermission(Manifest.permission.POST_NOTIFICATIONS))
@@ -227,12 +253,6 @@ class ConvoyWifiDirectLabAdapter(
         pendingPermissionResult = null
         callback?.success(buildEnvironmentStatus())
         return true
-    }
-
-    fun dispose() {
-        pendingPermissionResult = null
-        stopAllInternal()
-        eventSink = null
     }
 
     private fun isWifiEnabled(): Boolean = try {
@@ -300,9 +320,14 @@ class ConvoyWifiDirectLabAdapter(
             result.error("PERMISSION_REQUEST_IN_PROGRESS", "Richiesta permesso già in corso", null)
             return
         }
+        val host = activity
+        if (host == null) {
+            result.error("PERMISSION_REQUEST_NO_ACTIVITY", null, null)
+            return
+        }
         pendingPermissionResult = result
         ActivityCompat.requestPermissions(
-            activity,
+            host,
             arrayOf(permissionToRequest),
             REQUEST_CODE_WIFI_P2P_PERMISSION,
         )
@@ -954,13 +979,12 @@ class ConvoyWifiDirectLabAdapter(
 
         inviteKeys.clear()
         backgroundSessionId = null
+        val hadP2pSession = p2pSession != null || p2pChannel != null
         p2pSession?.invalidate()
         p2pSession = null
         cancelPendingP2pActions()
         advertisedService = null
-        val manager = p2pManager
         var firstChannel = p2pChannel
-        val hadChannel = firstChannel != null
         p2pChannel = null
         p2pChannelGeneration++
         p2pBroadcastEnabled = null
@@ -976,18 +1000,19 @@ class ConvoyWifiDirectLabAdapter(
             var radioReleased = false
             var leaseReleased = false
             var settled = false
+            val deadline = Runnable {
+                settled = true
+                complete(false)
+            }
+            handler.postDelayed(deadline, 5_000L)
             fun finish(released: Boolean) {
                 if (settled) return
                 settled = true
+                handler.removeCallbacks(deadline)
                 complete(released)
             }
-            val deadline = Runnable { finish(false) }
-            handler.postDelayed(deadline, 5_000L)
             fun resolve() {
-                if (radioReleased && leaseReleased) {
-                    handler.removeCallbacks(deadline)
-                    finish(true)
-                }
+                if (radioReleased && leaseReleased) finish(true)
             }
 
             try {
@@ -998,17 +1023,20 @@ class ConvoyWifiDirectLabAdapter(
             } catch (_: RuntimeException) {
                 // The deadline reports that release could not be confirmed.
             }
-            if (!hadChannel || manager == null) {
+            if (!hadP2pSession) {
                 radioReleased = true
                 resolve()
             } else {
+                val manager = p2pManager ?: app.getSystemService(Context.WIFI_P2P_SERVICE) as? WifiP2pManager
                 val channel = firstChannel ?: try {
-                    manager.initialize(app, Looper.getMainLooper(), null)
+                    manager?.initialize(app, Looper.getMainLooper(), null)
                 } catch (_: RuntimeException) {
                     null
                 }
                 firstChannel = null
-                if (channel != null) {
+                if (manager == null || channel == null) {
+                    finish(false)
+                } else {
                     releaseP2p(manager, channel, { !settled }) { cleared ->
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
                             try {
@@ -1016,8 +1044,11 @@ class ConvoyWifiDirectLabAdapter(
                             } catch (_: RuntimeException) {
                             }
                         }
-                        radioReleased = cleared
-                        resolve()
+                        if (!cleared) finish(false)
+                        else {
+                            radioReleased = true
+                            resolve()
+                        }
                     }
                 }
             }
