@@ -120,11 +120,12 @@ void main() {
       ]) {
         ms = time;
         expect(history.isSampleDue(0), admitted, reason: 'time $time');
-        if (admitted)
+      if (admitted) {
           expect(
             history.add(latitude: 45, longitude: 10, accuracyM: 4, ageMs: 0),
             isTrue,
           );
+      }
       }
       // Sample just below, on and above the steady period for a full lease.
       final dense = LabPositionHistory(

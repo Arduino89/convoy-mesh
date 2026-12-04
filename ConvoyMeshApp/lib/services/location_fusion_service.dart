@@ -305,7 +305,9 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
     final epoch = _generation;
     _positionOp = _positionOp.then((_) async {
       if (!_running || epoch != _generation ||
-          (onlyIfMissing && hasActivePositionStream)) return;
+          (onlyIfMissing && hasActivePositionStream)) {
+        return;
+      }
       final streamEpoch = ++_positionGeneration;
       await _posSub?.cancel();
       _posSub = null;
