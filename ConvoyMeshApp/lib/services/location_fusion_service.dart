@@ -22,6 +22,13 @@ class TrackPoint {
 
 enum LocationProviderIssue { channelMissing, streamError, streamClosed }
 
+typedef LabGpsSample = ({
+  GpsObservation observation,
+  Duration age,
+  bool moving,
+  bool motionReliable,
+});
+
 class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
   LocationFusionService._() : _now = DateTime.now;
   @visibleForTesting
@@ -63,7 +70,7 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
     bool privateLab = false,
     VoidCallback? onLabProviderStarted,
     ValueChanged<LocationProviderIssue?>? onLabProviderIssue,
-    void Function(Duration age, double accuracyM, String decision)? onLabSample,
+    ValueChanged<LabGpsSample>? onLabSample,
   }) async {
     if (_disposeOperation case final stopping?) {
       final stop = _stopGeneration;
@@ -85,7 +92,7 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
   bool _privateLab = false;
   VoidCallback? _onLabProviderStarted;
   ValueChanged<LocationProviderIssue?>? _onLabProviderIssue;
-  void Function(Duration age, double accuracyM, String decision)? _onLabSample;
+  ValueChanged<LabGpsSample>? _onLabSample;
 
   Future<void> startOuting({bool resetTrack = true}) async {
     if (_disposeOperation case final stopping?) {
@@ -347,7 +354,11 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
       moving: _motion.moving,
       motionReliable: _motionReliable,
     );
-    _onLabSample?.call(received.difference(observation.at), observation.accuracyM, result.decision);
+    _onLabSample?.call((
+      observation: observation, age: received.difference(observation.at),
+      moving: _motion.moving,
+      motionReliable: _motionReliable,
+    ));
     if (result.decision == 'reacquired') _segment++;
     var added = false;
     final boundary = _outingStartedAt;

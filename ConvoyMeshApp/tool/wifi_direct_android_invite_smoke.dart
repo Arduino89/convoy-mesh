@@ -166,7 +166,7 @@ Future<void> _checkGpsReattach() async {
         if (++requests == 2) samplesAtReattach = samples;
       },
       onLabProviderIssue: (issue) => providerFailed |= issue != null,
-      onLabSample: (_, _, _) => samples++,
+      onLabSample: (_) => samples++,
     );
     await waitFor(() async => samples > 0, 'Initial GPS sample missing');
     final before = await activity.invokeMethod<int>(

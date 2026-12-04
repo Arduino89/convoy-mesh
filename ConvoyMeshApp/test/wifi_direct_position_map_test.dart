@@ -21,6 +21,26 @@ class _MapSession extends WifiDirectLabController {
   FusedLocation? localPosition;
   @override
   int? get localPositionAgeMs => localPosition == null ? null : elapsed;
+  @override
+  ({LedgerPoint point, int ageMs})? get sharedPosition {
+    final fix = localPosition;
+    if (fix == null) return null;
+    return (
+      point: LedgerPoint(
+        key: const LedgerPointKey(
+          stream: LedgerStreamId(originId: 'local', incarnationId: 'lease'),
+          pointId: 1,
+        ),
+        segmentId: 0,
+        timeOffsetMs: 0,
+        latE7: (fix.lat! * 10000000).round(),
+        lonE7: (fix.lon! * 10000000).round(),
+        accuracyDm: (fix.accuracyM! * 10).round(),
+        state: 0,
+      ),
+      ageMs: elapsed,
+    );
+  }
 
   int elapsed = 0;
   List<WifiDirectGroupPosition> positions = [];
@@ -126,10 +146,10 @@ void main() {
       );
       final remote = [
         fix(1, 1, 0),
-        fix(1, 3, 10000),
-        fix(1, 4, 15000),
-        fix(1, 5, 40000),
-        fix(1, 6, 45000),
+        fix(1, 3, 20000),
+        fix(1, 4, 29200),
+        fix(1, 5, 65000),
+        fix(1, 6, 76000),
       ];
       final session = _MapSession()
         ..positions = [_peer(1, history: 5, online: false)];
@@ -145,7 +165,17 @@ void main() {
         tester.widget<MarkerLayer>(find.byType(MarkerLayer)).markers,
         isEmpty,
       );
-      final recovered = [...remote]..insert(1, fix(1, 2, 5000));
+      await tester.tap(find.text('Partecipante 1 · Scollegato'));
+      await tester.pump();
+      expect(
+        tester
+            .widget<FlutterMap>(find.byType(FlutterMap))
+            .mapController!
+            .camera
+            .center,
+        const LatLng(45.0001, 10.50006),
+      );
+      final recovered = [...remote]..insert(1, fix(1, 2, 8700));
       session.tracks[1] = recovered;
       session.publish();
       await tester.pump();

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:convoy_mesh/ledger/lab_history.dart';
+import 'package:convoy_mesh/pages/map_page.dart';
 import 'package:convoy_mesh/services/location_fusion_service.dart';
 import 'package:convoy_mesh/wifi_direct_lab/wifi_direct_lab_controller.dart';
 import 'package:convoy_mesh/wifi_direct_lab/wifi_direct_lab_models.dart';
@@ -11,7 +12,8 @@ import 'package:convoy_mesh/wifi_direct_lab/wifi_direct_lab_pairing.dart';
 import 'package:convoy_mesh/wifi_direct_lab/wifi_direct_lab_transport.dart';
 import 'package:flutter/services.dart';
 import 'package:crypto/crypto.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:sensors_plus/sensors_plus.dart';
@@ -143,6 +145,10 @@ class _LocationOwnerBridge extends _MultiGroupBridge
   _LocationOwnerBridge() : super(12);
   Completer<bool>? promotion;
   int enableCalls = 0;
+  int locationSettingsOpens = 0;
+
+  @override
+  Future<void> openLocationSettings() async => locationSettingsOpens++;
 
   @override
   Future<bool> enableLabLocation(String id) async {
@@ -153,18 +159,25 @@ class _LocationOwnerBridge extends _MultiGroupBridge
 }
 
 class _LeaseGpsPlatform extends GeolocatorPlatform {
+  _LeaseGpsPlatform({this.statusEvents = const Stream.empty()});
+
+  final Stream<ServiceStatus> statusEvents;
   int starts = 0;
   int cancels = 0;
+  VoidCallback? onPositionCancel;
   late final positions = StreamController<Position>.broadcast(
     sync: true,
-    onCancel: () => cancels++,
+    onCancel: () {
+      cancels++;
+      onPositionCancel?.call();
+    },
   );
 
   @override
   Future<bool> isLocationServiceEnabled() async => true;
 
   @override
-  Stream<ServiceStatus> getServiceStatusStream() => const Stream.empty();
+  Stream<ServiceStatus> getServiceStatusStream() => statusEvents;
 
   @override
   Stream<Position> getPositionStream({LocationSettings? locationSettings}) {
@@ -172,28 +185,36 @@ class _LeaseGpsPlatform extends GeolocatorPlatform {
     return positions.stream;
   }
 
-  void fix({DateTime? measuredAt, double latitude = 0, double longitude = 0}) =>
-      positions.add(
-        Position(
-          latitude: latitude,
-          longitude: longitude,
-          timestamp: measuredAt ?? DateTime.now(),
-          accuracy: 3,
-          altitude: 0,
-          altitudeAccuracy: 0,
-          heading: 0,
-          headingAccuracy: 0,
-          speed: 0,
-          speedAccuracy: 0,
-        ),
-      );
+  void fix({
+    DateTime? measuredAt,
+    double latitude = 0,
+    double longitude = 0,
+    double accuracy = 3,
+  }) => positions.add(
+    Position(
+      latitude: latitude,
+      longitude: longitude,
+      timestamp: measuredAt ?? DateTime.now(),
+      accuracy: accuracy,
+      altitude: 0,
+      altitudeAccuracy: 0,
+      heading: 0,
+      headingAccuracy: 0,
+      speed: 0,
+      speedAccuracy: 0,
+    ),
+  );
 }
 
 class _LeaseGpsSensors extends SensorsPlatform {
+  _LeaseGpsSensors({this.events = const Stream.empty()});
+
+  final Stream<UserAccelerometerEvent> events;
+
   @override
   Stream<UserAccelerometerEvent> userAccelerometerEventStream({
     Duration samplingPeriod = SensorInterval.normalInterval,
-  }) => const Stream.empty();
+  }) => events;
 }
 
 Future<void> _until(bool Function() ready, String description) async {
@@ -206,6 +227,231 @@ Future<void> _until(bool Function() ready, String description) async {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('personal map retains GPS and publishes only post-consent fixes', (
+    tester,
+  ) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    const permissions = MethodChannel(
+      'flutter.baseflow.com/permissions/methods',
+    );
+    const system = MethodChannel('convoy_mesh/system');
+    messenger.setMockMethodCallHandler(system, (_) async => 1);
+    messenger.setMockMethodCallHandler(permissions, (call) async {
+      if (call.method == 'requestPermissions') {
+        return {for (final value in call.arguments as List) value: 1};
+      }
+      expect(call.method, 'checkPermissionStatus');
+      return 1;
+    });
+    final oldGps = GeolocatorPlatform.instance;
+    final oldSensors = SensorsPlatform.instance;
+    final statuses = StreamController<ServiceStatus>.broadcast(sync: true);
+    final acceleration = StreamController<UserAccelerometerEvent>.broadcast(
+      sync: true,
+    );
+    final gps = _LeaseGpsPlatform(statusEvents: statuses.stream);
+    GeolocatorPlatform.instance = gps;
+    SensorsPlatform.instance = _LeaseGpsSensors(events: acceleration.stream);
+    final bridge = _LocationOwnerBridge();
+    final epoch = DateTime.utc(2026, 12, 4);
+    var ms = 0;
+    DateTime now() => epoch.add(Duration(milliseconds: ms));
+    final service = LocationFusionService.forTest(now: now);
+    final owner = WifiDirectLabController(
+      platform: bridge,
+      locationService: service,
+      positionTransportEnabled: true,
+      nowUtc: now,
+      elapsedMsProvider: () => ms,
+    );
+    // Platform cancellation may complete outside the widget test's fake clock.
+    Future<void> settleIo(Future<void> operation) async {
+      var complete = false;
+      final settled = operation.whenComplete(() => complete = true);
+      for (var turn = 0; turn < 8 && !complete; turn++) {
+        await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+        await tester.pump();
+      }
+      expect(
+        complete,
+        isTrue,
+        reason: 'Location lifecycle operation completed',
+      );
+      await settled;
+    }
+
+    try {
+      await owner.startGroup(organizer: true, room: '07');
+      await tester.pumpWidget(MaterialApp(home: MapPage(wifiLab: owner)));
+      await tester.tap(find.text('Mostra la mia posizione'));
+      await tester.pump();
+      expect(
+        owner.previewsPersonalPosition,
+        isTrue,
+        reason: owner.positionPreviewError,
+      );
+      expect(gps.starts, 1, reason: owner.positionPreviewError);
+      void sample(
+        int time, {
+        double lat = 45,
+        double lon = 10,
+        double accuracy = 3,
+      }) {
+        ms = time;
+        gps.fix(
+          measuredAt: now(),
+          latitude: lat,
+          longitude: lon,
+          accuracy: accuracy,
+        );
+      }
+
+      for (final time in [0, 5100, 10500]) {
+        sample(time);
+      }
+      await tester.pump();
+      final privateFix = owner.localPosition;
+      expect(privateFix?.lat, 45);
+      expect(
+        find.text('Condivisione disattivata · GPS solo su questo telefono'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Io (solo locale) · Posizione disponibile'),
+        findsOneWidget,
+      );
+      expect(owner.positionHistoryCount, 0);
+      expect(owner.exportJsonl(), isNot(contains('marker_submitted')));
+
+      final consentSwitch = find.byType(SwitchListTile);
+      bridge.promotion = Completer<bool>()..complete(false);
+      await tester.tap(consentSwitch);
+      await tester.pump();
+      expect(owner.localPosition, same(privateFix));
+      expect(owner.previewsPersonalPosition, isTrue);
+      expect(owner.positionShareError, isNotNull);
+      expect(gps.starts, 1);
+      expect(gps.cancels, 0);
+
+      final promotion = bridge.promotion = Completer<bool>();
+      await tester.tap(consentSwitch);
+      await tester.pump();
+      sample(15900);
+      await tester.pump();
+      final duringPromotion = owner.localPosition;
+      promotion.complete(true);
+      await tester.pump();
+      expect(owner.localPosition, same(duringPromotion));
+      expect(
+        find.text('Condivisione attiva · in attesa di un nuovo fix'),
+        findsOneWidget,
+      );
+      expect(owner.sharedPosition, isNull);
+      // Delayed data still belongs to the old, private side of the grant.
+      gps.fix(
+        measuredAt: now().subtract(const Duration(milliseconds: 100)),
+        latitude: 45,
+        longitude: 10,
+      );
+      gps.fix(
+        measuredAt: now().add(const Duration(milliseconds: 1000)),
+        latitude: 45,
+        longitude: 10,
+      );
+      expect(owner.positionHistoryCount, 0);
+
+      for (final time in [18000, 22200, 27700]) {
+        sample(time, lat: 45.00002);
+      }
+      await tester.pump();
+      expect(owner.personalPositionTrack.single.latE7, 450000200);
+      await tester.pump();
+      final stages = owner.logs
+          .where((event) => event.kind == WifiDirectLabEventKind.positionTiming)
+          .map((event) => event.data['stage']);
+      expect(
+        stages,
+        containsAllInOrder([
+          'share_requested',
+            'provider_reused',
+          'first_sample',
+          'first_valid_fix',
+          'marker_submitted',
+          'marker_visible',
+        ]),
+      );
+      expect(gps.starts, 1);
+      expect(gps.cancels, 0);
+
+      sample(32800, lat: 45.00006, accuracy: 140);
+      for (final time in [37900, 43000, 48300, 53900, 59200, 64900]) {
+        sample(time, lat: 45.00002, lon: 10 + (time - 27700) / 70000000);
+      }
+      await tester.pump();
+      expect(
+        owner.personalPositionTrack[1].timeOffsetMs -
+            owner.personalPositionTrack.first.timeOffsetMs,
+        10200,
+      );
+      expect(find.byType(PolylineLayer), findsOneWidget);
+
+      await tester.tap(consentSwitch);
+      await tester.pump();
+      expect(owner.sharesPosition, isFalse);
+      expect(owner.previewsPersonalPosition, isTrue);
+      expect(gps.cancels, 0);
+      expect(owner.positionShareError, isNull);
+      final retained = owner.personalPositionTrack;
+      sample(70000, lat: 45.00003, lon: 10.0006);
+      await tester.pump();
+      expect(owner.personalPositionTrack, retained);
+
+      gps.positions.addError(const LocationServiceDisabledException());
+      await tester.pump();
+      await tester.tap(find.text('Impostazioni Posizione'));
+      await tester.pump();
+      expect(bridge.locationSettingsOpens, 1);
+      await settleIo(
+        owner.onAppLifecycleStateChanged(AppLifecycleState.paused),
+      );
+      expect(gps.cancels, 1);
+      await settleIo(
+        owner.onAppLifecycleStateChanged(AppLifecycleState.resumed),
+      );
+      expect(owner.previewsPersonalPosition, isTrue);
+      expect(gps.starts, 2);
+      final hiddenRelease = Completer<void>();
+      gps.onPositionCancel = hiddenRelease.complete;
+      await tester.pumpWidget(
+        MaterialApp(home: MapPage(wifiLab: owner, wifiMapVisible: false)),
+      );
+      await tester.pump();
+      expect(owner.previewsPersonalPosition, isFalse);
+      await settleIo(hiddenRelease.future);
+      gps.onPositionCancel = null;
+      expect(gps.cancels, 2);
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await settleIo(owner.stopAll());
+      owner.dispose();
+      service.dispose();
+      await settleIo(
+        Future.wait<void>([
+          bridge.dispose(),
+          gps.positions.close(),
+          statuses.close(),
+          acceleration.close(),
+        ]),
+      );
+      GeolocatorPlatform.instance = oldGps;
+      SensorsPlatform.instance = oldSensors;
+      messenger.setMockMethodCallHandler(permissions, null);
+      messenger.setMockMethodCallHandler(system, null);
+    }
+  });
 
   for (final skewMs in [0, 500, 2000, 2500]) {
     test(
@@ -278,6 +524,7 @@ void main() {
           expect(owner.isBackgroundLab, isTrue);
           expect(owner.exportJsonl(), isNot(contains('3.7654321')));
         }
+        wall = DateTime.now().toUtc().subtract(const Duration(seconds: 14));
         await owner.setPositionSharing(true);
         int? lastNotifiedCount;
         owner.addListener(() => lastNotifiedCount = owner.positionHistoryCount);

@@ -47,6 +47,9 @@ class LabPositionHistory extends LabSyntheticHistory {
   });
 
   static const maxAgeMs = 15000;
+  static const minSampleIntervalMs = 5000;
+  static const maxTrackGapMs = 30000;
+  static const maxTrackAccuracyDm = 500;
   static const _maxOffsetMs = 30 * 60 * 1000;
   static const _maxLiveId = 2048;
 
@@ -54,9 +57,22 @@ class LabPositionHistory extends LabSyntheticHistory {
   bool sharing = false;
   int consentEpoch = 0;
   LedgerPoint? _latest;
-  int? _latestMeasuredMs;
+  bool _breakBeforeNext = false;
 
   List<LedgerPoint> get trackPoints => _points.points;
+  LedgerPoint? get latest => _latest;
+  bool get historyFull =>
+      (_latest?.key.pointId ?? 0) >= LabSyntheticHistory.capacity;
+
+  bool isSampleDue(int ageMs) {
+    final previous = _latest;
+    return previous == null ||
+        nowMs() - ageMs - previous.timeOffsetMs >= minSampleIntervalMs;
+  }
+
+  // An unadvertised ID breaks a track even for LP35 peers. It never becomes a
+  // requested record, so reconnect and inventory handling stay compatible.
+  void markDiscontinuity() => _breakBeforeNext = _latest != null;
 
   bool add({
     required double latitude,
@@ -76,14 +92,14 @@ class LabPositionHistory extends LabSyntheticHistory {
       return false;
     }
     final measured = nowMs() - ageMs;
-    final id = (_latest?.key.pointId ?? 0) + 1;
+    final previous = _latest;
+    final id = (previous?.key.pointId ?? 0) + (_breakBeforeNext ? 2 : 1);
     if (measured < -maxAgeMs ||
         measured > _maxOffsetMs ||
         id > _maxLiveId ||
-        (_latestMeasuredMs != null && measured <= _latestMeasuredMs!)) {
+        (previous != null && measured <= previous.timeOffsetMs)) {
       return false;
     }
-    final retained = count < LabSyntheticHistory.capacity;
     final point = LedgerPoint(
       key: LedgerPointKey(stream: stream, pointId: id),
       segmentId: 0,
@@ -94,8 +110,8 @@ class LabPositionHistory extends LabSyntheticHistory {
       state: 0,
     );
     _latest = point;
-    _latestMeasuredMs = measured;
-    if (retained) _append(point);
+    _breakBeforeNext = false;
+    if (id <= LabSyntheticHistory.capacity) _append(point);
     return true;
   }
 }
@@ -217,7 +233,9 @@ class LabHistorySync {
     if (!_online) return null;
     final incarnation = local.stream.incarnationId;
     final positions = local;
-    if (offerLocal && positions is LabPositionHistory) {
+    if (offerLocal &&
+        positions is LabPositionHistory &&
+        !positions._breakBeforeNext) {
       final latest = positions._latest;
       if (latest != null) {
         final age = positions.nowMs() - latest.timeOffsetMs;
@@ -405,7 +423,13 @@ class LabHistorySync {
     final parsed = ids.map(_parseId).toSet();
     if (parsed.contains(null) || parsed.length != ids.length) return false;
     if (_replies.isEmpty) {
-      _replies.addAll(parsed.cast<int>().where((id) => id <= local.count));
+      _replies.addAll(
+        parsed.cast<int>().where(
+          (id) => local._points.containsKey(
+            LedgerPointKey(stream: local.stream, pointId: id),
+          ),
+        ),
+      );
     }
     return true;
   }

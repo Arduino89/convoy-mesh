@@ -15,6 +15,8 @@ typedef _MapStatus = ({
   bool busy,
   bool locationOff,
   String? error,
+  String? previewError,
+  bool sharedFix,
   String connection,
   int connections,
   int localHistory,
@@ -117,8 +119,11 @@ class _WifiPositionMapState extends State<_WifiPositionMap>
     final lab = widget.lab;
     final peers = lab.groupPositions;
     final local = lab.localPosition;
+    final shared = lab.sharedPosition;
     final locationOff = lab.positionServiceAvailable == false;
-    final localPoint = local?.lat == null || local?.lon == null
+    final localPoint = shared != null
+        ? _trackCoordinate(shared.point)
+        : local?.lat == null || local?.lon == null
         ? null
         : LatLng(local!.lat!, local.lon!);
     int? nextExpiry;
@@ -130,14 +135,20 @@ class _WifiPositionMapState extends State<_WifiPositionMap>
     }
 
     final localFresh =
-        localPoint != null && !locationOff && freshAt(lab.localPositionAgeMs);
+        localPoint != null &&
+        !locationOff &&
+        freshAt(shared?.ageMs ?? lab.localPositionAgeMs);
     _participants = [
       if (lab.sharesPosition || lab.previewsPersonalPosition)
         (
           number: null,
-          name: 'Io',
+          name: shared != null || localPoint == null && lab.sharesPosition
+              ? 'Io'
+              : 'Io (solo locale)',
           point: localPoint,
-          accuracy: local?.accuracyM,
+          accuracy: shared == null
+              ? local?.accuracyM
+              : shared.point.accuracyDm / 10,
           fresh: localFresh,
           status: locationOff
               ? 'Posizione Android non disponibile'
@@ -160,6 +171,8 @@ class _WifiPositionMapState extends State<_WifiPositionMap>
       busy: lab.positionShareBusy,
       locationOff: locationOff,
       error: lab.positionShareError,
+      previewError: lab.positionPreviewError,
+      sharedFix: shared != null,
       connection: lab.backgroundStatus,
       connections: peers.where((peer) => peer.connected).length,
       localHistory: lab.positionHistoryCount,
@@ -268,19 +281,27 @@ class _WifiPositionMapState extends State<_WifiPositionMap>
 
       LedgerPoint? previous;
       for (final point in entry.value) {
+        if (point.accuracyDm > LabPositionHistory.maxTrackAccuracyDm) {
+          finishSegment();
+          previous = null;
+          continue;
+        }
         if (previous != null) {
           final gap = point.timeOffsetMs - previous.timeOffsetMs;
-          // A normal request is every 5 s. A missing ID, reversed clock or
-          // missed cadence must never draw across unobserved ground.
+          // Known acquisition breaks reserve an ID. A short cadence slip is
+          // allowed, as in Outdoor, while missing observations remain gaps.
           if (point.stream != previous.stream ||
-              point.segmentId != previous.segmentId ||
               point.key.pointId != previous.key.pointId + 1 ||
               gap <= 0 ||
-              gap > 7500) {
+              gap > LabPositionHistory.maxTrackGapMs ||
+              (point.lonE7 - previous.lonE7).abs() > 1800000000) {
             finishSegment();
           }
         }
-        segment.add(_trackCoordinate(point));
+        final coordinate = _trackCoordinate(point);
+        if (segment.isEmpty || segment.last != coordinate) {
+          segment.add(coordinate);
+        }
         previous = point;
       }
       finishSegment();
@@ -326,9 +347,13 @@ class _WifiPositionMapState extends State<_WifiPositionMap>
             subtitle: Text(
               _status.error ??
                   (_status.busy
-                      ? 'Avvio GPS…'
-                      : _status.sharing || _status.preview
-                      ? _participants.first.status
+                      ? 'Verifica autorizzazioni…'
+                      : _status.sharing
+                      ? _status.sharedFix
+                            ? 'Condivisione attiva · ${_participants.first.status}'
+                            : 'Condivisione attiva · in attesa di un nuovo fix'
+                      : _status.preview
+                      ? 'Condivisione disattivata · GPS solo su questo telefono'
                       : 'Condivisione disattivata'),
             ),
             secondary: _status.busy
@@ -352,6 +377,8 @@ class _WifiPositionMapState extends State<_WifiPositionMap>
                     : 'Mostra la mia posizione',
               ),
             ),
+          if (_status.previewError case final error? when !_status.sharing)
+            Text(error),
           Text(
             '${_status.connection} · ${_status.connections} collegamenti attivi',
             textAlign: TextAlign.center,
@@ -365,7 +392,9 @@ class _WifiPositionMapState extends State<_WifiPositionMap>
             ),
           if ((_status.sharing || _status.preview) && _status.locationOff)
             TextButton(
-              onPressed: widget.lab.openLocationSettings,
+              onPressed: () => widget.lab.openLocationSettings(
+                resumePersonalPreview: _status.preview,
+              ),
               child: const Text('Impostazioni Posizione'),
             ),
           if (_participants.isNotEmpty)
@@ -386,11 +415,13 @@ class _WifiPositionMapState extends State<_WifiPositionMap>
                         label: Text(
                           '${participant.name} · ${participant.status}',
                         ),
-                        onPressed: participant.point == null
+                        onPressed: _participantAnchor(participant) == null
                             ? null
                             : () {
+                                final anchor = _participantAnchor(participant);
+                                if (anchor == null) return;
                                 _manualCamera = true;
-                                _map.move(participant.point!, _map.camera.zoom);
+                                _map.move(anchor, _map.camera.zoom);
                               },
                       ),
                     ),
@@ -446,6 +477,11 @@ class _WifiPositionMapState extends State<_WifiPositionMap>
         ],
       ),
     );
+  }
+
+  LatLng? _participantAnchor(_MapParticipant participant) {
+    final last = _tracks[participant.number]?.lastOrNull;
+    return participant.point ?? (last == null ? null : _trackCoordinate(last));
   }
 
   Widget _markers(
@@ -511,11 +547,13 @@ class _WifiPositionMapState extends State<_WifiPositionMap>
       ],
     );
     if (_presenting && currentRoute) {
+      final sharedSelf = _status.sharedFix;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || !_presenting) return;
         widget.lab.recordPositionMapOpened();
         for (final group in groups) {
           for (final participant in group.members) {
+            if (participant.number == null && !sharedSelf) continue;
             widget.lab.recordPositionMarker(
               participant.number,
               visible: group.visible,

@@ -4,6 +4,74 @@ import 'package:convoy_mesh/ledger/lab_history.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('LP35 recovers sparse IDs and preserves a deliberate break', () {
+    var ms = 0;
+    final outgoing = LabPositionHistory(
+      origin: 'sender',
+      random: Random(11),
+      nowMs: () => ms,
+    );
+    final incoming = LabPositionHistory(
+      origin: 'receiver',
+      random: Random(12),
+      nowMs: () => ms,
+    );
+    final sender = LabHistorySync(outgoing, author: 'receiver', nowMs: () => ms)
+      ..attach();
+    final receiver = LabHistorySync(incoming, author: 'sender', nowMs: () => ms)
+      ..attach();
+    void add() => expect(
+      outgoing.add(latitude: 45, longitude: 10, accuracyM: 4, ageMs: 0),
+      isTrue,
+    );
+    add();
+    outgoing.markDiscontinuity();
+    // The old consent's last fix is not offered as live while waiting for
+    // the first fix in the new segment. History can still be recovered.
+    expect(sender.nextFrame(), startsWith('LP35:I:'));
+    ms = 5000;
+    add();
+    ms = 10000;
+    add();
+    expect(outgoing.trackPoints.map((point) => point.key.pointId), [1, 3, 4]);
+    for (var i = 0; i < 10; i++) {
+      if (sender.nextFrame() case final frame?) receiver.receive(frame);
+      if (receiver.nextFrame(offerLocal: false) case final frame?) {
+        sender.receive(frame);
+      }
+    }
+    expect(receiver.stats.recovered, 3);
+    expect(receiver.stats.missing, 0);
+    expect(receiver.positionTrackPoints, outgoing.trackPoints);
+    final id = outgoing.stream.incarnationId;
+    final conflict = 'LP35:R:$id:3:5000:450000000:100000001:40';
+    expect(receiver.receive(conflict), isTrue);
+    expect(receiver.positionTrackPoints.map((point) => point.key.pointId), [
+      1,
+      4,
+    ]);
+  });
+
+  test('a 1 Hz input stream fits the full 30-minute lease', () {
+    var ms = 0;
+    final history = LabPositionHistory(
+      origin: 'sender',
+      random: Random(13),
+      nowMs: () => ms,
+    );
+    for (; ms <= 1800000; ms += 1000) {
+      if (history.isSampleDue(0)) {
+        expect(
+          history.add(latitude: 45, longitude: 10, accuracyM: 4, ageMs: 0),
+          isTrue,
+        );
+      }
+    }
+    expect(history.count, 361);
+    expect(history.historyFull, isFalse);
+    expect(history.latest?.timeOffsetMs, 1800000);
+  });
+
   test(
     'recovers positions after separation with independent clocks and keeps live separate',
     () {

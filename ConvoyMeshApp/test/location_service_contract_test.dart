@@ -191,7 +191,7 @@ void main() {
     final samples = <Duration>[];
     await h.service.startPreview(
       privateLab: true,
-      onLabSample: (age, _, _) => samples.add(age),
+      onLabSample: (sample) => samples.add(sample.age),
     );
     await expectLater(h.service.startPreview(), throwsStateError);
     await expectLater(h.service.startOuting(), throwsStateError);
@@ -210,7 +210,7 @@ void main() {
     await expectLater(
       h.service.startPreview(
         privateLab: true,
-        onLabSample: (_, _, _) => fail('LAB received an Outdoor sample'),
+        onLabSample: (_) => fail('LAB received an Outdoor sample'),
       ),
       throwsStateError,
     );
