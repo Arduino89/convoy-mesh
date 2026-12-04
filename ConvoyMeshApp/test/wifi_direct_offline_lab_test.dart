@@ -165,7 +165,7 @@ class PairedInMemorySocketTransport implements WifiDirectSocketTransport {
   Future<void> startGroupOwnerServer({
     required int port,
     required void Function(int port) onSocketOpen,
-    required void Function(String line) onLineReceived,
+    required FutureOr<void> Function(String line) onLineReceived,
     required void Function(String reason) onSocketDisconnected,
     required void Function(String code, String message) onSocketError,
   }) async {
@@ -182,7 +182,7 @@ class PairedInMemorySocketTransport implements WifiDirectSocketTransport {
     required String host,
     required int port,
     required void Function(int port) onSocketOpen,
-    required void Function(String line) onLineReceived,
+    required FutureOr<void> Function(String line) onLineReceived,
     required void Function(String reason) onSocketDisconnected,
     required void Function(String code, String message) onSocketError,
   }) async {

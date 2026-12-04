@@ -204,7 +204,7 @@ abstract class WifiDirectSocketTransport {
   Future<void> startGroupOwnerServer({
     required int port,
     required void Function(int port) onSocketOpen,
-    required void Function(String line) onLineReceived,
+    required FutureOr<void> Function(String line) onLineReceived,
     required void Function(String reason) onSocketDisconnected,
     required void Function(String code, String message) onSocketError,
   });
@@ -213,7 +213,7 @@ abstract class WifiDirectSocketTransport {
     required String host,
     required int port,
     required void Function(int port) onSocketOpen,
-    required void Function(String line) onLineReceived,
+    required FutureOr<void> Function(String line) onLineReceived,
     required void Function(String reason) onSocketDisconnected,
     required void Function(String code, String message) onSocketError,
   });
@@ -261,7 +261,7 @@ class TcpWifiDirectSocketTransport implements WifiDirectSocketTransport {
   Future<void> startGroupOwnerServer({
     required int port,
     required void Function(int port) onSocketOpen,
-    required void Function(String line) onLineReceived,
+    required FutureOr<void> Function(String line) onLineReceived,
     required void Function(String reason) onSocketDisconnected,
     required void Function(String code, String message) onSocketError,
   }) async {
@@ -315,7 +315,7 @@ class TcpWifiDirectSocketTransport implements WifiDirectSocketTransport {
     required String host,
     required int port,
     required void Function(int port) onSocketOpen,
-    required void Function(String line) onLineReceived,
+    required FutureOr<void> Function(String line) onLineReceived,
     required void Function(String reason) onSocketDisconnected,
     required void Function(String code, String message) onSocketError,
   }) async {
@@ -373,7 +373,7 @@ class TcpWifiDirectSocketTransport implements WifiDirectSocketTransport {
     required int epoch,
     required int port,
     required void Function(int port) onSocketOpen,
-    required void Function(String line) onLineReceived,
+    required FutureOr<void> Function(String line) onLineReceived,
     required void Function(String reason) onSocketDisconnected,
     required void Function(String code, String message) onSocketError,
   }) {
@@ -395,46 +395,61 @@ class TcpWifiDirectSocketTransport implements WifiDirectSocketTransport {
       onSocketDisconnected(reason);
     }
 
-    _socketSub = socket.listen(
-      (List<int> chunk) {
-        if (epoch != _epoch || !identical(_activeSocket, socket)) return;
-        String decoded;
+    bool currentSocket() => epoch == _epoch && identical(_activeSocket, socket);
+    late final StreamSubscription<List<int>> subscription;
+    subscription = socket.listen(
+      (List<int> chunk) async {
+        if (!currentSocket()) return;
+        // Hold one TCP delivery while the consumer makes progress. Pausing
+        // alone cannot defer the remaining complete lines in this delivery.
+        subscription.pause();
         try {
-          decoded = utf8.decode(chunk, allowMalformed: false);
+          String decoded;
+          try {
+            decoded = utf8.decode(chunk, allowMalformed: false);
+          } catch (_) {
+            onSocketError('SOCKET_UTF8_INVALID', 'Dati non UTF-8 ricevuti sul socket');
+            return;
+          }
+          if (discardUntilNewline) {
+            final delimiter = decoded.indexOf('\n');
+            if (delimiter == -1) return;
+            decoded = decoded.substring(delimiter + 1);
+            discardUntilNewline = false;
+          }
+          buffer.write(decoded);
+          final current = buffer.toString();
+          buffer.clear();
+          void reportOversizedFrame() => onSocketError(
+            'SOCKET_FRAME_TOO_LARGE',
+            'Riga ricevuta oltre il limite massimo consentito',
+          );
+          var offset = 0;
+          while (currentSocket()) {
+            final delimiter = current.indexOf('\n', offset);
+            final end = delimiter == -1 ? current.length : delimiter;
+            if (end - offset > _wireLimit) {
+              discardUntilNewline = delimiter == -1;
+              reportOversizedFrame();
+            } else if (delimiter == -1) {
+              buffer.write(current.substring(offset));
+            } else {
+              final trimmed = current.substring(offset, delimiter).trim();
+              if (trimmed.isNotEmpty) {
+                final handled = onLineReceived(trimmed);
+                if (handled is Future<void>) await handled;
+              }
+            }
+            if (delimiter == -1) break;
+            offset = delimiter + 1;
+          }
         } catch (_) {
-          onSocketError('SOCKET_UTF8_INVALID', 'Dati non UTF-8 ricevuti sul socket');
-          return;
-        }
-        if (discardUntilNewline) {
-          final delimiter = decoded.indexOf('\n');
-          if (delimiter == -1) return;
-          decoded = decoded.substring(delimiter + 1);
-          discardUntilNewline = false;
-        }
-        buffer.write(decoded);
-        final current = buffer.toString();
-        final lines = current.split('\n');
-        buffer.clear();
-        final partial = lines.removeLast();
-        void reportOversizedFrame() => onSocketError(
-          'SOCKET_FRAME_TOO_LARGE',
-          'Riga ricevuta oltre il limite massimo consentito',
-        );
-        if (partial.length <= _wireLimit) {
-          buffer.write(partial);
-        } else {
-          discardUntilNewline = true;
-          reportOversizedFrame();
-        }
-        for (final line in lines) {
-          if (line.length > _wireLimit) {
-            reportOversizedFrame();
-            continue;
+          if (currentSocket()) {
+            onSocketError('SOCKET_LINE_HANDLER_FAILED', 'Elaborazione della riga fallita');
+            reportDisconnect('socket_line_handler_failed');
           }
-          final trimmed = line.trim();
-          if (trimmed.isNotEmpty) {
-            onLineReceived(trimmed);
-          }
+        } finally {
+          if (currentSocket()) subscription.resume();
         }
       },
       onError: (Object error) {
@@ -448,6 +463,7 @@ class TcpWifiDirectSocketTransport implements WifiDirectSocketTransport {
       cancelOnError: false,
     );
 
+    _socketSub = subscription;
     onSocketOpen(port);
   }
 
@@ -526,11 +542,11 @@ class WifiDirectIncomingSocket extends TcpWifiDirectSocketTransport {
   }
 
   final int port;
-  late void Function(String) _line;
+  late FutureOr<void> Function(String) _line;
   late void Function(String) _disconnected;
   late void Function(String, String) _failed;
 
-  void bind({required void Function(String) line, required void Function(String) disconnected,
+  void bind({required FutureOr<void> Function(String) line, required void Function(String) disconnected,
     required void Function(String, String) failed}) {
     _line = line;
     _disconnected = disconnected;

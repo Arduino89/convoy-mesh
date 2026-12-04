@@ -517,7 +517,7 @@ class _HostedLabTransport implements WifiDirectSocketTransport {
   Future<void> startGroupOwnerServer({
     required int port,
     required void Function(int) onSocketOpen,
-    required void Function(String) onLineReceived,
+    required FutureOr<void> Function(String) onLineReceived,
     required void Function(String) onSocketDisconnected,
     required void Function(String, String) onSocketError,
   }) async {
@@ -537,7 +537,7 @@ class _HostedLabTransport implements WifiDirectSocketTransport {
     onSocketOpen(socket.port);
     final hello = firstInvite;
     firstInvite = null;
-    if (hello != null) onLineReceived(hello);
+    if (hello != null) await onLineReceived(hello);
   }
 
   @override
@@ -545,7 +545,7 @@ class _HostedLabTransport implements WifiDirectSocketTransport {
     required String host,
     required int port,
     required void Function(int) onSocketOpen,
-    required void Function(String) onLineReceived,
+    required FutureOr<void> Function(String) onLineReceived,
     required void Function(String) onSocketDisconnected,
     required void Function(String, String) onSocketError,
   }) => throw UnsupportedError(

@@ -87,6 +87,7 @@ class _MultiGroupBridge extends _GroupBridge
   bool alterNextPosition = false;
   Completer<void>? openPositionHold;
   int positionOpensStarted = 0;
+  Duration positionOpenDelay = Duration.zero;
 
   // Controller test double. Android's actual AES-GCM is exercised separately
   // by Kotlin and by the MethodChannel smoke harness.
@@ -117,6 +118,9 @@ class _MultiGroupBridge extends _GroupBridge
     if (clear.length > 2) {
       positionOpensStarted++;
       await openPositionHold?.future;
+      if (positionOpenDelay > Duration.zero) {
+        await Future<void>.delayed(positionOpenDelay);
+      }
     }
     final tag = mac.convert(clear).bytes.take(16).toList();
     for (var i = 0; i < tag.length; i++) {
@@ -1139,6 +1143,43 @@ void main() {
         'initial authorized inventory',
       );
 
+      // Both authorized archives advertise a legitimate burst while each
+      // platform decrypt is slow but continues to make progress.
+      ownerBridge.positionOpenDelay = const Duration(milliseconds: 350);
+      firstBridge.positionOpenDelay = const Duration(milliseconds: 350);
+      for (var index = 0; index < 16; index++) {
+        for (final (archive, latitude) in [
+          (firstPositions, 11.0), (ownerPositions, 12.0),
+        ]) {
+          expect(archive.add(
+            latitude: latitude,
+            longitude: index / 1000,
+            accuracyM: 4,
+            ageMs: 0,
+          ), isTrue);
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 2));
+      }
+      await _until(
+        () => owner.peerPositionTrack(firstNumber).length == 18 &&
+            first.peerPositionTrack(0).length == 18 ||
+            owner.logs.any((e) => e.data['reason'] == 'position_frame_rejected') ||
+            first.logs.any((e) => e.data['reason'] == 'position_frame_rejected'),
+        'valid bidirectional history burst must complete',
+      );
+      expect(
+        [...owner.logs, ...first.logs].where(
+          (entry) => entry.data['reason'] == 'position_frame_rejected',
+        ),
+        isEmpty,
+        reason: 'Slow but progressing AEAD must not disconnect authorized peers',
+      );
+      expect(owner.peerPositionTrack(firstNumber), hasLength(18));
+      expect(first.peerPositionTrack(0), hasLength(18));
+      expect(rounds(first), 1);
+      ownerBridge.positionOpenDelay = Duration.zero;
+      firstBridge.positionOpenDelay = Duration.zero;
+
       final badSocket = await Socket.connect(
         '127.0.0.1',
         owner.groupListeningPort!,
@@ -1189,14 +1230,14 @@ void main() {
         }
         await _until(
           () => owner.logs.any(
-            (e) => e.data['reason'] == 'position_frame_rejected',
+            (e) => e.data['reason'] == 'position_open_timeout',
           ),
-          'encrypted read backlog is bounded',
+          'stalled decrypt closes the authorized socket',
         );
         expect(
           ownerBridge.positionOpensStarted,
           openCount + 1,
-          reason: 'One open runs at a time, even at the queue limit',
+          reason: 'One open runs at a time, including during a permanent stall',
         );
       } finally {
         ownerBridge.openPositionHold = null;
@@ -1204,7 +1245,7 @@ void main() {
       }
       await _until(
         () => first.isSocketOpen && rounds(first) >= 3,
-        'peer recovers after queue overflow',
+        'peer recovers after a decrypt timeout',
       );
 
       await join(second, secondBridge);

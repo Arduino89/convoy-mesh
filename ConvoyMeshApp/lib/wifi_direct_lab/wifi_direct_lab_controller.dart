@@ -2057,13 +2057,13 @@ class WifiDirectLabController extends ChangeNotifier {
       }());
     }
 
-    void queuePosition(WifiDirectLabPairing proof, String payload) {
-      if (_positionSync == null || cipher is! WifiDirectLabCipherBridge) return;
+    FutureOr<void> queuePosition(WifiDirectLabPairing proof, String payload) {
+      if (_positionSync == null || cipher is! WifiDirectLabCipherBridge) return null;
       if (!remotePositionReady || !aeadVerified || pendingPositionReads >= 8 ||
           payload.length > positionPrefix.length + 208 ||
           payload.length < positionPrefix.length + 40) {
         unawaited(_dropBackgroundSocket('position_frame_rejected'));
-        return;
+        return null;
       }
       pendingPositionReads++;
       positionReads = positionReads.then((_) async {
@@ -2073,7 +2073,7 @@ class WifiDirectLabController extends ChangeNotifier {
           final clear = await (cipher as WifiDirectLabCipherBridge).labAead(
             sessionId, key, base64Url.decode(payload.substring(positionPrefix.length)),
             encrypt: false,
-          );
+          ).timeout(const Duration(seconds: 3));
           if (!current()) return;
           final frame = utf8.decode(clear);
           if (!frame.startsWith(LabHistorySync.positionPrefix)) {
@@ -2089,22 +2089,25 @@ class WifiDirectLabController extends ChangeNotifier {
             _recordPositionTiming(_PositionStage.firstHistoryReceived, hasLive: sync.livePoint != null);
           }
           _notify();
+        } on TimeoutException {
+          if (current()) await _dropBackgroundSocket('position_open_timeout');
         } catch (_) {
           if (current()) await _dropBackgroundSocket('position_open_rejected');
         } finally {
           key.fillRange(0, key.length, 0);
         }
       }).whenComplete(() => pendingPositionReads--);
+      return positionReads;
     }
 
-    void receiveProtected(String line) {
-      if (!current()) return;
+    FutureOr<void> receiveProtected(String line) {
+      if (!current()) return null;
       final proof = _pairing;
       if (!isBackgroundLab) {
         _handleIncomingJsonLine(line);
-        return;
+        return null;
       }
-      if (proof == null) return;
+      if (proof == null) return null;
       try {
         final wasVerified = proof.verified;
         final message = proof.receive(line);
@@ -2151,13 +2154,13 @@ class WifiDirectLabController extends ChangeNotifier {
         if (message.payload == 'LAB28_LEAVE' && _inviteRoom != null) {
           unawaited(stopAll(reason: 'peer_ended_group'));
         } else if (_modernGroup && !_organizer && _receiveGroupNotice(message.payload)) {
-          return;
+          return null;
         } else if (message.payload != null) {
           final payload = message.payload!;
           if (payload == 'LAB35_READY') {
             remotePositionReady = true;
           } else if (payload.startsWith(positionPrefix)) {
-            queuePosition(proof, payload);
+            return queuePosition(proof, payload);
           } else if (payload.startsWith(aeadPrefix)) {
             if (proof.verified) unawaited(receiveSyntheticAead(proof, payload));
           } else if (payload.startsWith(LabHistorySync.prefix)) {
@@ -2169,9 +2172,10 @@ class WifiDirectLabController extends ChangeNotifier {
       } on FormatException {
         unawaited(_dropBackgroundSocket('peer_proof_rejected'));
       }
+      return null;
     }
-    void receive(String line) {
-      if (!current()) return;
+    FutureOr<void> receive(String line) {
+      if (!current()) return null;
       if (_modernGroup && !_organizer && _backgroundCode == null) {
         switch (line) {
           case 'LAB33_WAIT':
@@ -2184,12 +2188,12 @@ class WifiDirectLabController extends ChangeNotifier {
                 'state': 'group_join_waiting',
               });
             }
-            return;
+            return null;
           case 'LAB33_FULL':
           case 'LAB33_REJECTED':
           case 'LAB33_TIMEOUT':
             unawaited(stopAll(reason: 'group_join_${line.substring(6).toLowerCase()}'));
-            return;
+            return null;
         }
         if (_waitingForJoin && line.startsWith('G1C:')) {
           _waitingForJoin = false;
@@ -2198,19 +2202,18 @@ class WifiDirectLabController extends ChangeNotifier {
         }
       }
       if (_inviteRoom == null || (_backgroundCode != null && queuedInviteLines == 0)) {
-        receiveProtected(line);
-        return;
+        return receiveProtected(line);
       }
       if (queuedInviteLines >= 8) {
         unawaited(_dropBackgroundSocket('group_invite_too_many_frames'));
-        return;
+        return null;
       }
       queuedInviteLines++;
       pendingInvite = pendingInvite.then((_) async {
         try {
           if (!current()) return;
           if (_backgroundCode != null) {
-            receiveProtected(line);
+            await receiveProtected(line);
             return;
           }
           final invite = _invite!;
@@ -2229,6 +2232,7 @@ class WifiDirectLabController extends ChangeNotifier {
           queuedInviteLines--;
         }
       });
+      return null;
     }
     void disconnected(String reason) {
       if (!current()) return;
