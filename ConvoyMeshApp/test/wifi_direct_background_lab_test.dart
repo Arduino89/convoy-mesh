@@ -6,6 +6,7 @@ import 'dart:math';
 import 'package:convoy_mesh/ledger/lab_history.dart';
 import 'package:convoy_mesh/pages/map_page.dart';
 import 'package:convoy_mesh/services/location_fusion_service.dart';
+import 'package:convoy_mesh/services/beta_diagnostics.dart';
 import 'package:convoy_mesh/wifi_direct_lab/wifi_direct_lab_controller.dart';
 import 'package:convoy_mesh/wifi_direct_lab/wifi_direct_lab_models.dart';
 import 'package:convoy_mesh/wifi_direct_lab/wifi_direct_lab_pairing.dart';
@@ -381,12 +382,25 @@ void main() {
     SensorsPlatform.instance = _LeaseGpsSensors(events: acceleration.stream);
     final bridge = _LocationOwnerBridge();
     final epoch = DateTime.utc(2026, 12, 4);
-    var ms = 0;
+    var ms = -3000;
     DateTime now() => epoch.add(Duration(milliseconds: ms));
+    final diagnosticDirectory = (await tester.runAsync(
+      () => Directory.systemTemp.createTemp('convoy-render-test-'),
+    ))!;
+    final diagnostics = BetaDiagnostics(
+      validatedInternet: () async => false,
+      now: now,
+    );
+    await tester.runAsync(() async {
+      await diagnostics.initialize(directory: diagnosticDirectory);
+      expect(diagnostics.enable('synthetic-a', upload: false), isTrue);
+    });
+    ms = 0;
     final service = LocationFusionService.forTest(now: now);
     final owner = WifiDirectLabController(
       platform: bridge,
       locationService: service,
+      diagnostics: diagnostics,
       positionTransportEnabled: true,
       nowUtc: now,
       elapsedMsProvider: () => ms,
@@ -521,7 +535,35 @@ void main() {
         10200,
       );
       expect(find.byType(PolylineLayer), findsOneWidget);
+      Future<Map<String, dynamic>> latestShape() async {
+        final export = (await tester.runAsync(diagnostics.exportJsonl))!;
+        final rows = export
+            .split('\n')
+            .skip(1)
+            .map((line) => jsonDecode(line) as Map);
+        return (rows.lastWhere(
+                  (row) => row['event'] == 'cm_diag_track_shape',
+                )['properties']
+                as Map)
+            .cast<String, dynamic>();
+      }
 
+      final visible = tester.widget<PolylineLayer>(find.byType(PolylineLayer));
+      final shape = await latestShape();
+      expect(shape['self_segments'], visible.polylines.length);
+      expect(
+        shape['self_vertices'],
+        visible.polylines.fold<int>(
+          0,
+          (total, line) => total + line.points.length,
+        ),
+      );
+      expect(shape['self_segments_omitted'], 0);
+
+      await tester.runAsync(() async {
+        expect(await diagnostics.revoke(), isTrue);
+        expect(diagnostics.enable('synthetic-b', upload: false), isTrue);
+      });
       await tester.tap(consentSwitch);
       await tester.pump();
       expect(owner.sharesPosition, isFalse);
@@ -532,6 +574,10 @@ void main() {
       sample(70000, lat: 45.00003, lon: 10.0006);
       await tester.pump();
       expect(owner.personalPositionTrack, retained);
+      final newTesterShape = await latestShape();
+      expect(newTesterShape['tester_id'], 'synthetic-b');
+      expect(newTesterShape['self_geometry'], isEmpty);
+      expect(newTesterShape['self_segments_omitted'], greaterThan(0));
 
       gps.positions.addError(const LocationServiceDisabledException());
       await tester.pump();
@@ -560,6 +606,12 @@ void main() {
     } finally {
       await tester.pumpWidget(const SizedBox.shrink());
       await settleIo(owner.stopAll());
+      await settleIo(diagnostics.flush());
+      await tester.runAsync(() async {
+        await diagnostics.revoke();
+        diagnostics.dispose();
+        await diagnosticDirectory.delete(recursive: true);
+      });
       owner.dispose();
       service.dispose();
       await settleIo(
@@ -912,11 +964,40 @@ void main() {
         bridges[1],
         bridges[2],
       );
+      final workspace = await Directory.systemTemp.createTemp(
+        'convoy-three-test-',
+      );
+      final diagnostics = <int, BetaDiagnostics>{};
+      for (final bridge in bridges) {
+        final directory = Directory('${workspace.path}/${bridge.identity}');
+        final collector = BetaDiagnostics(validatedInternet: () async => false);
+        await collector.initialize(directory: directory);
+        expect(collector.enable('synthetic-peer', upload: false), isTrue);
+        diagnostics[bridge.identity] = collector;
+      }
+      addTearDown(() async {
+        for (final collector in diagnostics.values) {
+          await collector.revoke();
+          collector.dispose();
+        }
+        await workspace.delete(recursive: true);
+      });
+      Future<Set<String>> groups(_MultiGroupBridge bridge) async {
+        final export = await diagnostics[bridge.identity]!.exportJsonl();
+        return {
+          for (final line in export.split('\n').skip(1))
+            if ((jsonDecode(line)['properties'] as Map)['group_corr_id']
+                case final String id)
+              id,
+        };
+      }
+
       final positionArchives = <int, LabPositionHistory>{};
       final peers = bridges
           .map(
             (bridge) => WifiDirectLabController(
               platform: bridge,
+              diagnostics: diagnostics[bridge.identity],
               groupJoinQueueTimeout: const Duration(seconds: 3),
               positionTransportEnabled: true,
               positionHistoryFactory: (origin, nowMs) {
@@ -1029,6 +1110,9 @@ void main() {
       );
       expect(second.lastError, isNull);
       await approveJoin(first);
+      // This is the proof checkpoint, with location sharing still off.
+      final groupId = (await groups(ownerBridge)).single;
+      expect(await groups(firstBridge), {groupId});
       int rounds(WifiDirectLabController peer) => peer.logs
           .where((entry) => entry.data['state'] == 'synthetic_roundtrip')
           .length;
@@ -1149,30 +1233,41 @@ void main() {
       firstBridge.positionOpenDelay = const Duration(milliseconds: 350);
       for (var index = 0; index < 16; index++) {
         for (final (archive, latitude) in [
-          (firstPositions, 11.0), (ownerPositions, 12.0),
+          (firstPositions, 11.0),
+          (ownerPositions, 12.0),
         ]) {
-          expect(archive.add(
-            latitude: latitude,
-            longitude: index / 1000,
-            accuracyM: 4,
-            ageMs: 0,
-          ), isTrue);
+          expect(
+            archive.add(
+              latitude: latitude,
+              longitude: index / 1000,
+              accuracyM: 4,
+              ageMs: 0,
+            ),
+            isTrue,
+          );
         }
         await Future<void>.delayed(const Duration(milliseconds: 2));
       }
       await _until(
-        () => owner.peerPositionTrack(firstNumber).length == 18 &&
-            first.peerPositionTrack(0).length == 18 ||
-            owner.logs.any((e) => e.data['reason'] == 'position_frame_rejected') ||
-            first.logs.any((e) => e.data['reason'] == 'position_frame_rejected'),
+        () =>
+            owner.peerPositionTrack(firstNumber).length == 18 &&
+                first.peerPositionTrack(0).length == 18 ||
+            owner.logs.any(
+              (e) => e.data['reason'] == 'position_frame_rejected',
+            ) ||
+            first.logs.any(
+              (e) => e.data['reason'] == 'position_frame_rejected',
+            ),
         'valid bidirectional history burst must complete',
       );
       expect(
-        [...owner.logs, ...first.logs].where(
-          (entry) => entry.data['reason'] == 'position_frame_rejected',
-        ),
+        [
+          ...owner.logs,
+          ...first.logs,
+        ].where((entry) => entry.data['reason'] == 'position_frame_rejected'),
         isEmpty,
-        reason: 'Slow but progressing AEAD must not disconnect authorized peers',
+        reason:
+            'Slow but progressing AEAD must not disconnect authorized peers',
       );
       expect(owner.peerPositionTrack(firstNumber), hasLength(18));
       expect(first.peerPositionTrack(0), hasLength(18));
@@ -1248,7 +1343,9 @@ void main() {
         'peer recovers after a decrypt timeout',
       );
 
+      expect(await groups(firstBridge), {groupId});
       await join(second, secondBridge);
+      expect(await groups(secondBridge), {groupId});
       await _until(
         () => first.groupCounts == (3, 3) && second.groupCounts == (3, 3),
         'two sockets online',

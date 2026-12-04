@@ -14,6 +14,7 @@ import 'services/app_lifecycle_coordinator.dart';
 import 'services/background_runtime_service.dart';
 import 'services/convoy_mesh_service.dart';
 import 'services/diagnostic_capture_bridge.dart';
+import 'services/beta_diagnostics.dart';
 import 'services/diagnostic_recorder.dart';
 import 'services/location_fusion_service.dart';
 import 'wifi_direct_lab/wifi_direct_lab_controller.dart';
@@ -128,6 +129,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
 
   Future<void> _boot() async {
     unawaited(DesignDirectionController.instance.load());
+    if (widget.wifiDirectIntegrated && const bool.fromEnvironment('CONVOY_WIFI_DIRECT_POSITIONS')) {
+      unawaited(BetaDiagnostics.instance.initialize());
+    }
     await DiagnosticRecorder.instance.initialize();
     if (mounted) await _ensureNearby();
   }
@@ -212,7 +216,10 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
             _runtime.isRunning || DiagnosticRecorder.instance.isActive) {
           return;
         }
-        _wifiLab = widget.wifiLabControllerFactory?.call() ?? WifiDirectLabController();
+        _wifiLab = widget.wifiLabControllerFactory?.call() ?? WifiDirectLabController(
+          diagnostics: const bool.fromEnvironment('CONVOY_WIFI_DIRECT_POSITIONS')
+              ? BetaDiagnostics.instance : null,
+        );
         _wifiLab!.addListener(_wifiLabChanged);
         _wifiLabActive = true;
       } catch (_) {
@@ -367,6 +374,14 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     unawaited(AppLifecycleCoordinator.instance.onStateChanged(state));
+    if (widget.wifiDirectIntegrated && const bool.fromEnvironment('CONVOY_WIFI_DIRECT_POSITIONS')) {
+      final diagnostics = BetaDiagnostics.instance;
+      unawaited(diagnostics.observeAndroidState(state.name));
+      if (state == AppLifecycleState.resumed) unawaited(diagnostics.sync());
+      if (state == AppLifecycleState.paused || state == AppLifecycleState.detached) {
+        unawaited(diagnostics.flush());
+      }
+    }
     if (_wifiLabActive || _wifiLabSwitching) {
       final controller = _wifiLab;
       final background = state == AppLifecycleState.hidden ||

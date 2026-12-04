@@ -8,7 +8,9 @@ import 'package:flutter/widgets.dart';
 import 'package:permission_handler/permission_handler.dart' as ph;
 
 import '../location/fused_location.dart';
+import '../location/gps_pedestrian_filter.dart';
 import '../location/pedestrian_position_estimator.dart';
+import '../services/beta_diagnostics.dart';
 import '../services/location_fusion_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -101,6 +103,7 @@ class WifiDirectLabController extends ChangeNotifier {
     bool observePlatform = true,
     Duration groupJoinQueueTimeout = _WifiDirectLabGroupHost.queueTimeout,
     this.positionHistoryFactory,
+    this.diagnostics,
     this.positionTransportEnabled = const bool.fromEnvironment('CONVOY_WIFI_DIRECT_POSITIONS'),
     this.labPort = TcpWifiDirectSocketTransport.defaultLabPort,
   })  : _platform = platform ?? MethodChannelWifiDirectPlatformBridge(),
@@ -142,6 +145,9 @@ class WifiDirectLabController extends ChangeNotifier {
   final Random _random;
   final int labPort;
   final bool positionTransportEnabled;
+  final BetaDiagnostics? diagnostics;
+  String? _diagnosticPointGeneration;
+  final _diagnosticPointIds = <int>{};
   @visibleForTesting
   final LabPositionHistory Function(String origin, int Function() nowMs)?
       positionHistoryFactory;
@@ -431,6 +437,7 @@ class WifiDirectLabController extends ChangeNotifier {
   Future<void> _startPositionProvider(LabPositionHistory local, String id) {
     final location = _location;
     final acquisition = ++_positionAcquisition;
+    final providerStartedAt = _nowUtc();
     bool current() => _isRadioSessionCurrent(id) && identical(local, _positionLocal) &&
         _positionAcquisition == acquisition;
     DateTime? lastDisplayed;
@@ -474,7 +481,10 @@ class WifiDirectLabController extends ChangeNotifier {
         _notify();
       },
       onLabSample: (sample) {
-        if (_positionPublication case final publication? when current() && local.sharing) {
+        if (!current()) return;
+        _observeDiagnosticGps(sample, sample.preview,
+            mode: 'preview', inputsAfter: providerStartedAt);
+        if (_positionPublication case final publication? when local.sharing) {
           _acceptSharedObservation(local, publication, sample);
         }
       },
@@ -496,7 +506,10 @@ class WifiDirectLabController extends ChangeNotifier {
     final observation = sample.observation;
     // Include the accepted source-clock skew in the consent boundary so that
     // a delayed pre-consent fix dated slightly ahead cannot seed this filter.
-    if (!observation.at.isAfter(publication.sourceCutoff)) return;
+    if (!observation.at.isAfter(publication.sourceCutoff)) {
+      _observeDiagnosticGps(sample, null, mode: 'shared', inputsAfter: publication.sourceCutoff, publication: 'source_cutoff');
+      return;
+    }
     final now = _nowUtc();
     final age = now.difference(observation.at);
     if (++publication.samples == 1) {
@@ -520,6 +533,7 @@ class WifiDirectLabController extends ChangeNotifier {
       _ => null,
     };
     if (drop != null) {
+      _observeDiagnosticGps(sample, estimate, mode: 'shared', inputsAfter: publication.sourceCutoff, publication: drop.wireName);
       recordDrop(drop);
       return;
     }
@@ -527,12 +541,25 @@ class WifiDirectLabController extends ChangeNotifier {
     final ageMs = max(0, age.inMilliseconds);
     if (estimate.supportedAt != observation.at || estimate.lat == null ||
         estimate.lon == null || estimate.accuracyM == null || !local.isSampleDue(ageMs)) {
+      _observeDiagnosticGps(sample, estimate, mode: 'shared', inputsAfter: publication.sourceCutoff, publication: 'not_due_or_unsupported');
       return;
     }
+    final previous = local.latest;
     if (!local.add(latitude: estimate.lat!, longitude: estimate.lon!,
         accuracyM: estimate.accuracyM!, ageMs: ageMs)) {
+      _observeDiagnosticGps(sample, estimate, mode: 'shared', inputsAfter: publication.sourceCutoff, publication: 'history_rejected');
       recordDrop(_PositionDrop.historyRejected);
       return;
+    }
+    if (diagnostics?.collecting == true) {
+      final passesOutdoorMinStep = previous == null ||
+          PedestrianGpsFilter.distanceMeters(
+            previous.latE7 / 1e7, previous.lonE7 / 1e7, estimate.lat!, estimate.lon!,
+          ) >= LocationFusionService.minStepForTrack(estimate.accuracyM!);
+      final latestId = local.latest!.key.pointId;
+      _observeDiagnosticGps(sample, estimate, mode: 'shared', inputsAfter: publication.sourceCutoff,
+          publication: latestId > LabSyntheticHistory.capacity ? 'archive_full' : 'stored',
+          pointId: latestId, passesOutdoorMinStep: passesOutdoorMinStep);
     }
     if (!publication.hasFix) {
       publication.hasFix = true;
@@ -540,6 +567,87 @@ class WifiDirectLabController extends ChangeNotifier {
           accuracyM: estimate.accuracyM, samples: publication.samples);
     }
     _notify();
+  }
+
+  void _observeDiagnosticGps(
+    LabGpsSample sample,
+    PositionEstimate? estimate, {
+    required String mode,
+    required DateTime inputsAfter,
+    String? publication,
+    int? pointId,
+    bool? passesOutdoorMinStep,
+  }) {
+    final sink = diagnostics;
+    if (sink == null || !sink.collecting) return;
+    final observation = sample.observation;
+    // Keep fixes queued before opt-in and estimates derived from earlier inputs
+    // out of a new tester's export. Allow a full estimator window to turn over.
+    final rawAllowed = sink.coversPositionAt(observation.at.subtract(
+        PedestrianPositionEstimator.maxFutureSkew));
+    final coordinateAt = estimate?.coordinateAt;
+    final displayAllowed = rawAllowed && coordinateAt != null &&
+        sink.coversPositionAt(coordinateAt.subtract(PedestrianPositionEstimator.maxFutureSkew)) &&
+        (sink.coversPositionAt(inputsAfter) ||
+            sink.coversPositionAt(observation.at.subtract(
+                PedestrianPositionEstimator.windowAge + PedestrianPositionEstimator.maxFutureSkew)));
+    if (!rawAllowed) return;
+    if (pointId != null && displayAllowed && pointId <= LabSyntheticHistory.capacity) {
+      if (_diagnosticPointGeneration != sink.captureGeneration) {
+        _diagnosticPointGeneration = sink.captureGeneration;
+        _diagnosticPointIds.clear();
+      }
+      _diagnosticPointIds.add(pointId);
+    }
+    sink.record(BetaDiagnosticEvent.gpsSample, {
+      'mode': mode,
+      'age_ms': sample.age.inMilliseconds,
+      'raw_lat': observation.lat,
+      'raw_lon': observation.lon,
+      'raw_accuracy': observation.accuracyM,
+      if (displayAllowed) ...{
+        'coordinate_age_ms': coordinateAt.difference(observation.at).inMilliseconds,
+        'display_lat': estimate?.lat,
+        'display_lon': estimate?.lon,
+        'display_accuracy': estimate?.accuracyM,
+      },
+      'decision': estimate?.decision,
+      'acquisition_branch': estimate?.acquisitionBranch,
+      'moving': sample.moving,
+      'motion_reliable': sample.motionReliable,
+      'add_to_track': estimate?.addToTrack,
+      if (displayAllowed) 'passes_outdoor_min_step': passesOutdoorMinStep,
+      'publication': publication,
+      if (displayAllowed) 'point_id': pointId,
+    });
+  }
+
+  bool capturedDiagnosticPoint(int id) =>
+      diagnostics?.collecting == true &&
+      diagnostics!.captureGeneration == _diagnosticPointGeneration &&
+      _diagnosticPointIds.contains(id);
+
+  /// Tracks actually offered to the visible map. Remote geometry is counted
+  /// locally without exporting any of its coordinates or observation IDs.
+  void recordVisibleDiagnosticTracks({
+    required List<List<int>> selfSegments,
+    required int selfVertices,
+    required int selfProcessed,
+    required int selfSegmentCount,
+    required int remoteProcessed,
+    required int remoteVertices,
+    required int remoteSegments,
+  }) {
+    diagnostics?.record(BetaDiagnosticEvent.trackShape, {
+      'self_geometry': selfSegments,
+      'self_vertices': selfVertices,
+      'self_processed': selfProcessed,
+      'remote_processed': remoteProcessed,
+      'self_segments': selfSegmentCount,
+      'self_segments_omitted': selfSegmentCount - selfSegments.length,
+      'remote_vertices': remoteVertices,
+      'remote_segments': remoteSegments,
+    });
   }
 
   Future<void> _haltPositionSharing() {
@@ -808,8 +916,13 @@ class WifiDirectLabController extends ChangeNotifier {
       _organizer = organizer;
       _localNodeId = WifiDirectSyntheticFrame.generateSyntheticNodeId(_random);
       if (_modernGroup) {
+        diagnostics?.startSession(
+          transport: 'wifi_direct', role: organizer ? 'group_owner' : 'client',
+        );
+        if (organizer) diagnostics?.associateGroup(_localNodeId);
         _ledgerLocal = LabSyntheticHistory(origin: _localNodeId, random: Random.secure());
         if (positionTransportEnabled) {
+          _diagnosticPointIds.clear();
           _positionTimingCount = 0;
           _positionMapOpened = false;
           _positionMarkerMilestones.clear();
@@ -911,6 +1024,29 @@ class WifiDirectLabController extends ChangeNotifier {
       if (!_isRadioEpochCurrent(epoch) || !isBackgroundLab) return;
       final sample = quality;
       _record(WifiDirectLabEventKind.linkQuality, data: sample.toLog());
+      final sink = diagnostics;
+      if (sink != null && sink.collecting) {
+        for (final (protocol, sync) in [('LP35', _positionSync), ('LH32', _ledgerSync)]) {
+          if (sync == null) continue;
+          final stats = sync.stats;
+          sink.record(BetaDiagnosticEvent.linkWindow, {
+            'protocol': protocol,
+            'online': true,
+            'rtt_ms': sample.medianRttMs,
+            'available': stats.available,
+            'missing': stats.missing,
+            'recovered': stats.recovered,
+            'duplicates': stats.duplicates,
+            'conflicts': stats.conflicts,
+            'sync_ms': stats.elapsedMs,
+            'local_count': sync.local.count,
+            if (protocol == 'LP35' && _positionLocal != null)
+              'local_gap_slots': min(_positionLocal!.latest?.key.pointId ?? 0,
+                  LabSyntheticHistory.capacity) - _positionLocal!.count,
+            'phase': stats.phase.name,
+          });
+        }
+      }
     } finally {
       if (_isRadioEpochCurrent(epoch)) _probeTickPending = false;
     }
@@ -1586,6 +1722,7 @@ class WifiDirectLabController extends ChangeNotifier {
         ? proof!.seal(departure)
         : null;
     final group = _groupHost;
+    final stopDiagnostics = _modernGroup && _inboundPeerNode == null;
     final stateBeforeStop = _radioLogState;
     _groupHost = null;
     _stopsInProgress++;
@@ -1634,6 +1771,7 @@ class WifiDirectLabController extends ChangeNotifier {
     }
 
     if (!fromAndroid && hadActiveResources) recordDisconnect();
+    if (stopDiagnostics) diagnostics?.endSession();
   }
 
   Map<String, Object?> get _radioLogState => {
@@ -1882,6 +2020,26 @@ class WifiDirectLabController extends ChangeNotifier {
       return;
     }
     final generation = ++_socketGeneration;
+    final tcp = switch (_socket) {
+      final TcpWifiDirectSocketTransport tcp => tcp,
+      final _HostedLabTransport hosted => hosted.incoming,
+      _ => null,
+    };
+    if (tcp != null) tcp.observeReadPressure = diagnostics != null;
+    void observePosition(String direction, {
+      String? reason, int? pending, int? serviceMs,
+    }) {
+      if (diagnostics?.collecting != true) return;
+      diagnostics!.record(BetaDiagnosticEvent.radioEvent, {
+        'protocol': 'LP35', 'direction': direction,
+        'reason': reason, 'pending_reads': pending, 'queue_limit': 8,
+        'service_ms': serviceMs,
+        if (direction == 'rx' && tcp != null) ...{
+          'chunk_bytes': tcp.receivedChunkBytes,
+          'chunk_lines': tcp.receivedChunkLines,
+        },
+      });
+    }
     bool current() => _isRadioSessionCurrent(sessionId) && _isGroupFormed &&
         generation == _socketGeneration;
     Future<void> pendingInvite = Future<void>.value();
@@ -2034,10 +2192,12 @@ class WifiDirectLabController extends ChangeNotifier {
         final key = proof.deriveAeadKey(outgoing: true);
         final bytes = Uint8List.fromList(utf8.encode(clear));
         try {
+          final started = _elapsedMs();
           final encrypted = await (cipher as WifiDirectLabCipherBridge).labAead(
             sessionId, key, bytes, encrypt: true,
           );
           if (current() && local.consentEpoch == epoch) {
+            observePosition('tx', serviceMs: _elapsedMs() - started);
             await _socket.sendJsonLine(proof.seal('$positionPrefix${base64Url.encode(encrypted)}'));
             if (current() && local.consentEpoch == epoch && lastTimedLiveEpoch != epoch &&
                 clear.startsWith('${LabHistorySync.positionPrefix}L:')) {
@@ -2048,7 +2208,10 @@ class WifiDirectLabController extends ChangeNotifier {
             }
           }
         } catch (_) {
-          if (current()) await _dropBackgroundSocket('position_seal_failed');
+          if (current()) {
+            observePosition('tx', reason: 'seal_or_write_failed');
+            await _dropBackgroundSocket('position_seal_failed');
+          }
         } finally {
           bytes.fillRange(0, bytes.length, 0);
           key.fillRange(0, key.length, 0);
@@ -2062,6 +2225,11 @@ class WifiDirectLabController extends ChangeNotifier {
       if (!remotePositionReady || !aeadVerified || pendingPositionReads >= 8 ||
           payload.length > positionPrefix.length + 208 ||
           payload.length < positionPrefix.length + 40) {
+        observePosition('rx', pending: pendingPositionReads, reason:
+            !remotePositionReady ? 'not_ready' :
+            !aeadVerified ? 'aead_unverified' :
+            pendingPositionReads >= 8 ? 'queue_overflow' :
+            payload.length > positionPrefix.length + 208 ? 'payload_too_long' : 'payload_too_short');
         unawaited(_dropBackgroundSocket('position_frame_rejected'));
         return null;
       }
@@ -2069,18 +2237,26 @@ class WifiDirectLabController extends ChangeNotifier {
       positionReads = positionReads.then((_) async {
         if (!current()) return;
         final key = proof.deriveAeadKey(outgoing: false);
+        final started = _elapsedMs();
+        var failure = 'aead_or_envelope_invalid';
         try {
           final clear = await (cipher as WifiDirectLabCipherBridge).labAead(
             sessionId, key, base64Url.decode(payload.substring(positionPrefix.length)),
             encrypt: false,
           ).timeout(const Duration(seconds: 3));
           if (!current()) return;
+          failure = 'position_payload_invalid';
           final frame = utf8.decode(clear);
           if (!frame.startsWith(LabHistorySync.positionPrefix)) {
             throw const FormatException('Position payload');
           }
           final sync = _positionSync;
-          if (sync == null || !sync.receive(frame)) return;
+          if (sync == null || !sync.receive(frame)) {
+            observePosition('rx', reason: 'lp35_rejected', pending: pendingPositionReads,
+                serviceMs: _elapsedMs() - started);
+            return;
+          }
+          observePosition('rx', pending: pendingPositionReads, serviceMs: _elapsedMs() - started);
           if (!timedLiveReceive && frame.startsWith('${LabHistorySync.positionPrefix}L:')) {
             timedLiveReceive = true;
             _recordPositionTiming(_PositionStage.firstLiveReceived, liveAgeMs: sync.liveAgeMs);
@@ -2090,9 +2266,17 @@ class WifiDirectLabController extends ChangeNotifier {
           }
           _notify();
         } on TimeoutException {
-          if (current()) await _dropBackgroundSocket('position_open_timeout');
+          if (current()) {
+            observePosition('rx', reason: 'open_timeout', pending: pendingPositionReads,
+                serviceMs: _elapsedMs() - started);
+            await _dropBackgroundSocket('position_open_timeout');
+          }
         } catch (_) {
-          if (current()) await _dropBackgroundSocket('position_open_rejected');
+          if (current()) {
+            observePosition('rx', reason: failure, pending: pendingPositionReads,
+                serviceMs: _elapsedMs() - started);
+            await _dropBackgroundSocket('position_open_rejected');
+          }
         } finally {
           key.fillRange(0, key.length, 0);
         }
@@ -2121,6 +2305,7 @@ class WifiDirectLabController extends ChangeNotifier {
           }
           final recovered = _trustedNode != null;
           _trustedNode = proof.remoteNode;
+          if (_modernGroup && !_organizer) diagnostics?.associateGroup(_trustedNode!);
           if (!recovered && (!proof.remoteInitiated ||
               _localNodeId.compareTo(proof.remoteNode!) < 0)) {
             _trustedPeerAlias = _selectedPeerId;
@@ -2170,6 +2355,9 @@ class WifiDirectLabController extends ChangeNotifier {
           }
         }
       } on FormatException {
+        diagnostics?.record(BetaDiagnosticEvent.radioEvent, {
+          'protocol': 'HMAC', 'reason': 'proof_rejected',
+        });
         unawaited(_dropBackgroundSocket('peer_proof_rejected'));
       }
       return null;
@@ -2809,6 +2997,32 @@ class WifiDirectLabController extends ChangeNotifier {
     bool notify = true,
   }) {
     if (_disposed) return;
+    if (diagnostics case final sink? when sink.collecting) {
+      final state = data['state'] ?? data['stage'];
+      if (kind == WifiDirectLabEventKind.lifecycle ||
+          kind == WifiDirectLabEventKind.positionTiming ||
+          kind == WifiDirectLabEventKind.disconnect) {
+        sink.record(BetaDiagnosticEvent.lifecycle, {
+          'state': kind == WifiDirectLabEventKind.disconnect ? 'disconnect' : state,
+          'outage_ms': data['outage_ms'],
+          'wifi_enabled': _environment.wifiEnabled,
+          'location_enabled': _environment.locationServiceEnabled,
+          'sdk': _environment.sdkInt,
+          'internet_validated': _environment.internetValidated,
+          if (kind == WifiDirectLabEventKind.disconnect) 'reason': switch (data['reason']) {
+            'position_open_timeout' => 'position_open_timeout',
+            'position_frame_rejected' => 'position_frame_rejected',
+            'position_open_rejected' => 'position_open_rejected',
+            'position_seal_failed' => 'position_seal_failed',
+            'probe_ack_deadline' => 'probe_ack_deadline',
+            'remote_socket_closed' => 'remote_socket_closed',
+            'manual_stop' => 'manual_stop',
+            'authorization_revoked' => 'authorization_revoked',
+            _ => 'other',
+          },
+        });
+      }
+    }
     if (kind == WifiDirectLabEventKind.positionTiming) {
       if (_positionTimingCount >= 64) return;
       _positionTimingCount++;

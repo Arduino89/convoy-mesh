@@ -1,10 +1,15 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../design/design_direction_picker.dart';
 import '../design/design_tokens.dart';
 import '../design/diagnostic/designed_diagnostic_header.dart';
 import '../design/outdoor_components.dart';
 import '../services/background_runtime_service.dart';
+import '../services/beta_diagnostics.dart';
 import '../services/convoy_mesh_service.dart';
 import '../services/diagnostic_capture_bridge.dart';
 import '../services/diagnostic_recorder.dart';
@@ -50,6 +55,11 @@ class _DiagnosticPageState extends State<DiagnosticPage> {
     'Dopo uno stop o un riavvio puoi condividere l’ultimo file senza rifare il test.',
   ];
 
+  final _betaCode = TextEditingController();
+  bool get _hasBetaDiagnostics =>
+      widget.onOpenWifiDirectLab != null &&
+      const bool.fromEnvironment('CONVOY_WIFI_DIRECT_POSITIONS');
+
   String _environment = 'unknown';
   String _selfMovement = 'unknown';
   String _peersMovement = 'unknown';
@@ -65,7 +75,12 @@ class _DiagnosticPageState extends State<DiagnosticPage> {
     final recorder = DiagnosticRecorder.instance;
     final runtime = BackgroundRuntimeService.instance;
     final mesh = _hasDeviceOverrides ? null : ConvoyMeshService.instance;
-    return Listenable.merge([recorder, runtime, if (mesh != null) mesh]);
+    return Listenable.merge([
+      recorder,
+      runtime,
+      if (mesh != null) mesh,
+      if (_hasBetaDiagnostics) BetaDiagnostics.instance,
+    ]);
   }
 
   @override
@@ -79,9 +94,103 @@ class _DiagnosticPageState extends State<DiagnosticPage> {
     super.didUpdateWidget(oldWidget);
     final hadOverrides = oldWidget.deviceIdOverride != null &&
         oldWidget.deviceNameOverride != null;
-    if (hadOverrides != _hasDeviceOverrides) {
+    if (hadOverrides != _hasDeviceOverrides ||
+        oldWidget.onOpenWifiDirectLab != widget.onOpenWifiDirectLab) {
       _mergedListenable = _buildListenable();
     }
+  }
+
+  @override
+  void dispose() {
+    _betaCode.dispose();
+    super.dispose();
+  }
+
+  Widget _betaCard(ConvoyDesignTokens? tokens) {
+    final beta = BetaDiagnostics.instance;
+    void message(String text) =>
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+    return _card(tokens, [
+      const Text('Diagnostica privata gruppo Wi-Fi',
+          style: TextStyle(fontWeight: FontWeight.bold)),
+      const Text(
+        'Registra il GPS di questo telefono, la traccia personale e misure '
+        'tecniche del gruppo durante l’uso. Le coordinate dei partecipanti '
+        'restano escluse. I dati locali restano fino a 7 giorni, entro il '
+        'limite della coda. La revoca elimina la coda locale.',
+      ),
+      if (beta.canUpload)
+        const Text('Con il tuo consenso i dati vengono inviati in automatico '
+            'a PostHog EU quando Android convalida Internet. La revoca '
+            'interrompe nuovi invii. La cancellazione da PostHog va richiesta al titolare.')
+      else
+        const Text('Questa build consente raccolta ed esportazione locale.'),
+      if (beta.storageError)
+        const Text('Archivio in errore. Raccolta e invio sospesi.'),
+      if (!beta.collecting) ...[
+        TextField(
+          controller: _betaCode,
+          decoration: const InputDecoration(labelText: 'Pseudonimo tester'),
+          textCapitalization: TextCapitalization.none,
+          autocorrect: false,
+          maxLength: 24,
+        ),
+        OutlinedButton(
+          onPressed: !beta.available || beta.storageError ? null : () {
+            if (beta.enable(_betaCode.text, upload: false)) {
+              _betaCode.clear();
+            } else {
+              message('Usa 2–24 lettere minuscole, numeri, trattini o underscore.');
+            }
+          },
+          child: const Text('Acconsento alla raccolta locale'),
+        ),
+        if (beta.canUpload)
+          FilledButton(
+            onPressed: !beta.available || beta.storageError ? null : () {
+              if (beta.enable(_betaCode.text, upload: true)) {
+                _betaCode.clear();
+              } else {
+                message('Usa un codice tester valido.');
+              }
+            },
+            child: const Text('Acconsento anche all’invio automatico a PostHog EU'),
+          ),
+      ] else ...[
+        Text('${beta.retained} eventi locali · ${beta.dropped} eventi non inviati rimossi'),
+        if (beta.uploadAllowed) Text('${beta.pending} eventi in coda'),
+        OutlinedButton(
+          onPressed: beta.retained == 0 ? null : () async {
+            final content = await beta.exportJsonl();
+            if (content.isEmpty || !mounted) return;
+            final file = XFile.fromData(Uint8List.fromList(utf8.encode(content)),
+                mimeType: 'application/x-ndjson');
+            await SharePlus.instance.share(ShareParams(
+              title: 'Diagnostica privata Convoy Mesh',
+              files: [file],
+              fileNameOverrides: ['convoy-diagnostica-privata-v2.jsonl'],
+            ));
+          },
+          child: const Text('Esporta diagnostica privata'),
+        ),
+      ],
+      if (beta.collecting || beta.storageError)
+        TextButton(
+          onPressed: () async {
+            final alreadyDispatched = beta.requestMayHaveBeenSent;
+            final revoked = await beta.revoke();
+            if (!mounted) return;
+            if (revoked) {
+              message(alreadyDispatched
+                  ? 'Consenso revocato. Alcuni eventi possono essere già arrivati a PostHog.'
+                  : 'Consenso revocato e archivio locale eliminato.');
+            } else {
+              message('Revoca locale da verificare. Invio sospeso.');
+            }
+          },
+          child: const Text('Revoca e cancella i dati locali'),
+        ),
+    ]);
   }
 
   Map<String, Object> _contextData() => DiagnosticTestContext.context(
@@ -609,6 +718,7 @@ class _DiagnosticPageState extends State<DiagnosticPage> {
                   key: ValueKey('upload-${recorder.lastFileName}'),
                   jsonl: recorder.lastContent!,
                 ),
+              if (_hasBetaDiagnostics) _betaCard(t),
               const ManualPingCard(),
               _card(t, [
                 if (t == null) ...[

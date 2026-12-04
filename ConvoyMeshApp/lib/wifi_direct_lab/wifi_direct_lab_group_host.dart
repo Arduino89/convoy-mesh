@@ -240,6 +240,7 @@ class _WifiDirectLabGroupHost {
               platform: owner._platform,
               socketTransport: transport,
               observePlatform: false,
+              diagnostics: owner.diagnostics,
             )
             .._inboundPeerNode = node
             .._organizer = true

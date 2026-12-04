@@ -17,11 +17,13 @@ class PositionEstimate {
     required this.supportedAt,
     required this.decision,
     required this.addToTrack,
+    this.acquisitionBranch,
   });
 
   final double? lat, lon, accuracyM;
   final DateTime? coordinateAt, supportedAt;
   final String decision;
+  final String? acquisitionBranch;
   final bool addToTrack;
 
   bool isFreshAt(DateTime now) {
@@ -124,7 +126,8 @@ class PedestrianPositionEstimator {
     if (anchor == null || reacquiring) {
       // A static spatial cluster is not a prerequisite for a walking start.
       // Prefer the current supported endpoint to a lagging cluster centroid.
-      final consensus = _movingAcquisition() ?? _consensus();
+      final moving = _movingAcquisition();
+      final consensus = moving ?? _consensus();
       if (consensus == null) {
         return snapshot(anchor == null ? 'acquiring' : 'reacquiring');
       }
@@ -133,6 +136,7 @@ class PedestrianPositionEstimator {
         sample.at,
         anchor == null ? 'acquired' : 'reacquired',
         false,
+        acquisitionBranch: moving == null ? 'static_consensus' : 'moving_acquisition',
       );
     }
 
@@ -337,8 +341,9 @@ class PedestrianPositionEstimator {
     GpsObservation point,
     DateTime support,
     String decision,
-    bool track,
-  ) {
+    bool track, {
+    String? acquisitionBranch,
+  }) {
     _anchor = point;
     _displayAccuracy = point.accuracyM;
     _supportedAt = support;
@@ -351,6 +356,7 @@ class PedestrianPositionEstimator {
       supportedAt: support,
       decision: decision,
       addToTrack: track && point.accuracyM <= 50,
+      acquisitionBranch: acquisitionBranch,
     );
   }
 

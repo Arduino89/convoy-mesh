@@ -1133,7 +1133,7 @@ class ConvoyWifiDirectLabAdapter(
         }
     }
 
-    private fun isInternetValidated(): Boolean {
+    internal fun isInternetValidated(): Boolean {
         val cm = app.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
         return try {
             val active = cm.activeNetwork ?: return false

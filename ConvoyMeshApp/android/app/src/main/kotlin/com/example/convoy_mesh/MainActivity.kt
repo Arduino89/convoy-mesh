@@ -3,6 +3,7 @@ package com.example.convoy_mesh
 import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.content.Intent
+import android.os.PowerManager
 import android.os.Build
 import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
@@ -97,6 +98,15 @@ class MainActivity : FlutterActivity() {
                             result.success(true)
                         }
                         "locationActivityGeneration" -> result.success(locationActivityGeneration)
+                        "diagnosticInternetValidated" -> result.success(wifiAdapter.isInternetValidated())
+                        "diagnosticPowerState" -> {
+                            val power = checkNotNull(app.getSystemService(PowerManager::class.java))
+                            result.success(mapOf(
+                                "screen_interactive" to power.isInteractive,
+                                "power_save" to power.isPowerSaveMode,
+                                "battery_exempt" to power.isIgnoringBatteryOptimizations(app.packageName),
+                            ))
+                        }
                         "getDiagnosticDirectory" -> {
                             val directory = java.io.File(app.filesDir, "convoy-diagnostics")
                             check(directory.isDirectory || directory.mkdirs()) { "Archivio diagnostico non disponibile" }

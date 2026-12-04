@@ -55,6 +55,7 @@ class _WifiPositionMapState extends State<_WifiPositionMap>
   List<_MapParticipant> _participants = const [];
   Map<int?, List<LedgerPoint>> _tracks = const {};
   Timer? _expiry;
+  int? _diagnosticShape;
 
   bool get _presenting => widget.visible && _foreground;
 
@@ -266,11 +267,36 @@ class _WifiPositionMapState extends State<_WifiPositionMap>
 
   List<Polyline> _trackLines(ConvoyDesignTokens? tokens) {
     final lines = <Polyline>[];
+    final observe = _presenting && widget.lab.diagnostics?.collecting == true;
+    final selfGeometry = <List<int>>[];
+    var selfVertices = 0;
+    var selfSegmentCount = 0;
+    var remoteVertices = 0;
+    var remoteSegments = 0;
+    var remoteProcessed = 0;
     for (final entry in _tracks.entries) {
+      if (observe && entry.key != null) remoteProcessed += entry.value.length;
       final colour = _colour(tokens, entry.key);
       var segment = <LatLng>[];
+      var fullyConsented = true;
       void finishSegment() {
         if (segment.length >= 2) {
+          if (observe) {
+            if (entry.key == null) {
+              selfVertices += segment.length;
+              selfSegmentCount++;
+              if (fullyConsented) {
+                selfGeometry.add([
+                  for (final point in segment) ...[
+                    (point.latitude * 1e7).round(), (point.longitude * 1e7).round(),
+                  ],
+                ]);
+              }
+            } else {
+              remoteVertices += segment.length;
+              remoteSegments++;
+            }
+          }
           lines.add(
             Polyline(
               points: segment,
@@ -280,6 +306,7 @@ class _WifiPositionMapState extends State<_WifiPositionMap>
           );
         }
         segment = [];
+        fullyConsented = true;
       }
 
       LedgerPoint? previous;
@@ -304,10 +331,37 @@ class _WifiPositionMapState extends State<_WifiPositionMap>
         final coordinate = _trackCoordinate(point);
         if (segment.isEmpty || segment.last != coordinate) {
           segment.add(coordinate);
+          if (observe && entry.key == null &&
+              !widget.lab.capturedDiagnosticPoint(point.key.pointId)) {
+            fullyConsented = false;
+          }
         }
         previous = point;
       }
       finishSegment();
+    }
+    if (observe) {
+      final selfProcessed = _tracks[null]?.length ?? 0;
+      final signature = Object.hash(
+        widget.lab.diagnostics!.captureGeneration,
+        selfProcessed, remoteProcessed,
+        selfVertices, selfSegmentCount, remoteVertices, remoteSegments,
+        Object.hashAll(selfGeometry.map(Object.hashAll)),
+      );
+      if (_diagnosticShape != signature) {
+        _diagnosticShape = signature;
+        widget.lab.recordVisibleDiagnosticTracks(
+          selfSegments: selfGeometry,
+          selfVertices: selfVertices,
+          selfProcessed: selfProcessed,
+          selfSegmentCount: selfSegmentCount,
+          remoteProcessed: remoteProcessed,
+          remoteVertices: remoteVertices,
+          remoteSegments: remoteSegments,
+        );
+      }
+    } else {
+      _diagnosticShape = null;
     }
     return lines;
   }

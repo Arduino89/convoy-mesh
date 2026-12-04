@@ -23,6 +23,7 @@ class TrackPoint {
 enum LocationProviderIssue { channelMissing, streamError, streamClosed }
 
 typedef LabGpsSample = ({
+  PositionEstimate preview,
   GpsObservation observation,
   Duration age,
   bool moving,
@@ -370,6 +371,7 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
       motionReliable: _motionReliable,
     );
     _onLabSample?.call((
+      preview: result,
       observation: observation, age: received.difference(observation.at),
       moving: _motion.moving,
       motionReliable: _motionReliable,

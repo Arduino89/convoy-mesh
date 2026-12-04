@@ -248,6 +248,9 @@ class TcpWifiDirectSocketTransport implements WifiDirectSocketTransport {
   StreamSubscription<Socket>? _serverSub;
   StreamSubscription<List<int>>? _socketSub;
   int? _boundPort;
+  int receivedChunkBytes = 0;
+  int receivedChunkLines = 0;
+  bool observeReadPressure = false;
   int _epoch = 0;
   Future<void> _writeTail = Future<void>.value();
 
@@ -403,6 +406,13 @@ class TcpWifiDirectSocketTransport implements WifiDirectSocketTransport {
         // Hold one TCP delivery while the consumer makes progress. Pausing
         // alone cannot defer the remaining complete lines in this delivery.
         subscription.pause();
+        if (observeReadPressure) {
+          receivedChunkBytes = chunk.length;
+          receivedChunkLines = 0;
+          for (final byte in chunk) {
+            if (byte == 10) receivedChunkLines++;
+          }
+        }
         try {
           String decoded;
           try {

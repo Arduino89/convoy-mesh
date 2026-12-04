@@ -563,6 +563,42 @@ void main() {
     });
   });
 
+  test('TCP parks the remainder of one delivery and drops it on Stop', () async {
+    final transport = TcpWifiDirectSocketTransport(defaultBindHost: '127.0.0.1')
+      ..observeReadPressure = true;
+    final first = Completer<void>();
+    final pause = Completer<void>();
+    final seen = <String>[];
+    await transport.startGroupOwnerServer(
+      port: 0,
+      onSocketOpen: (_) {},
+      onLineReceived: (line) {
+        seen.add(line);
+        if (line == 'first') {
+          first.complete();
+          return pause.future;
+        }
+        return null;
+      },
+      onSocketDisconnected: (_) {},
+      onSocketError: (reason, _) => fail(reason),
+    );
+    final socket = await Socket.connect('127.0.0.1', transport.boundPort!);
+    addTearDown(() async {
+      socket.destroy();
+      await transport.close();
+    });
+    socket.write('first\nsecond\nthird\n');
+    await socket.flush();
+    await first.future.timeout(const Duration(seconds: 2));
+    expect(transport.receivedChunkLines, 3);
+    expect(seen, ['first']);
+    await transport.close();
+    pause.complete();
+    await Future<void>.delayed(Duration.zero);
+    expect(seen, ['first']);
+  });
+
   test('ordered concurrent TCP writes and queued cancellation do not reach a replacement socket', () async {
     final transport = TcpWifiDirectSocketTransport(defaultBindHost: '127.0.0.1');
     final server = await ServerSocket.bind('127.0.0.1', 0);
