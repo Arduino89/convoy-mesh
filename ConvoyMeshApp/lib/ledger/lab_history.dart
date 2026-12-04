@@ -47,7 +47,8 @@ class LabPositionHistory extends LabSyntheticHistory {
   });
 
   static const maxAgeMs = 15000;
-  static const minSampleIntervalMs = 5000;
+  static const _samplePeriodMs = 4500;
+  static const _earlySampleGraceMs = 250;
   static const maxTrackGapMs = 30000;
   static const maxTrackAccuracyDm = 500;
   static const _maxOffsetMs = 30 * 60 * 1000;
@@ -57,6 +58,7 @@ class LabPositionHistory extends LabSyntheticHistory {
   bool sharing = false;
   int consentEpoch = 0;
   LedgerPoint? _latest;
+  int? _nextSampleAtMs;
   bool _breakBeforeNext = false;
 
   List<LedgerPoint> get trackPoints => _points.points;
@@ -65,9 +67,8 @@ class LabPositionHistory extends LabSyntheticHistory {
       (_latest?.key.pointId ?? 0) >= LabSyntheticHistory.capacity;
 
   bool isSampleDue(int ageMs) {
-    final previous = _latest;
-    return previous == null ||
-        nowMs() - ageMs - previous.timeOffsetMs >= minSampleIntervalMs;
+    final next = _nextSampleAtMs;
+    return next == null || nowMs() - ageMs >= next - _earlySampleGraceMs;
   }
 
   // An unadvertised ID breaks a track even for LP35 peers. It never becomes a
@@ -110,6 +111,11 @@ class LabPositionHistory extends LabSyntheticHistory {
       state: 0,
     );
     _latest = point;
+    // Keep an early fix on the existing schedule. Charging the advance to
+    // the next deadline bounds the average rate, including near the threshold.
+    // A long gap starts a fresh schedule without accumulating burst credit.
+    _nextSampleAtMs =
+        max(measured, _nextSampleAtMs ?? measured) + _samplePeriodMs;
     _breakBeforeNext = false;
     if (id <= LabSyntheticHistory.capacity) _append(point);
     return true;

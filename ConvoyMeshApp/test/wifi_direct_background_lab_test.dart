@@ -165,13 +165,15 @@ class _LeaseGpsPlatform extends GeolocatorPlatform {
   int starts = 0;
   int cancels = 0;
   VoidCallback? onPositionCancel;
-  late final positions = StreamController<Position>.broadcast(
-    sync: true,
-    onCancel: () {
-      cancels++;
-      onPositionCancel?.call();
-    },
-  );
+  late var positions = _newPositionStream();
+  StreamController<Position> _newPositionStream() =>
+      StreamController<Position>.broadcast(
+        sync: true,
+        onCancel: () {
+          cancels++;
+          onPositionCancel?.call();
+        },
+      );
 
   @override
   Future<bool> isLocationServiceEnabled() async => true;
@@ -182,6 +184,7 @@ class _LeaseGpsPlatform extends GeolocatorPlatform {
   @override
   Stream<Position> getPositionStream({LocationSettings? locationSettings}) {
     starts++;
+    if (positions.isClosed) positions = _newPositionStream();
     return positions.stream;
   }
 
@@ -227,6 +230,123 @@ Future<void> _until(bool Function() ready, String description) async {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  for (final (shared, close) in [
+    (false, true),
+    (true, false),
+    (false, false),
+  ]) {
+    test(
+      'LAB reopens the native GPS stream after ${close ? 'closure' : 'error'} in ${shared ? 'sharing' : 'preview'}',
+      () async {
+        TestWidgetsFlutterBinding.instance.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        final messenger =
+            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+        const permissions = MethodChannel(
+          'flutter.baseflow.com/permissions/methods',
+        );
+        messenger.setMockMethodCallHandler(
+          permissions,
+          (call) async => call.method == 'requestPermissions'
+              ? {for (final value in call.arguments as List) value: 1}
+              : 1,
+        );
+        final oldGps = GeolocatorPlatform.instance;
+        final oldSensors = SensorsPlatform.instance;
+        final gps = _LeaseGpsPlatform();
+        GeolocatorPlatform.instance = gps;
+        SensorsPlatform.instance = _LeaseGpsSensors();
+        final bridge = _LocationOwnerBridge();
+        var elapsed = 0;
+        DateTime now() =>
+            DateTime.utc(2026, 12, 4).add(Duration(milliseconds: elapsed));
+        final location = LocationFusionService.forTest(now: now);
+        final owner = WifiDirectLabController(
+          platform: bridge,
+          locationService: location,
+          nowUtc: now,
+          elapsedMsProvider: () => elapsed,
+          positionTransportEnabled: true,
+        );
+        addTearDown(() async {
+          await owner.stopAll();
+          owner.dispose();
+          location.dispose();
+          await bridge.dispose();
+          await gps.positions.close();
+          GeolocatorPlatform.instance = oldGps;
+          SensorsPlatform.instance = oldSensors;
+          messenger.setMockMethodCallHandler(permissions, null);
+        });
+
+        expect(await owner.startGroup(organizer: true, room: '07'), isTrue);
+        await owner.setPersonalPositionPreview(true);
+        if (shared) await owner.setPositionSharing(true);
+        expect(gps.starts, 1);
+        if (close) {
+          await gps.positions.close();
+        } else {
+          gps.positions.addError(StateError('GPS disconnected'));
+        }
+        expect(owner.positionProviderInterrupted, isTrue);
+        if (!shared && !close) {
+          await Future.wait([
+            owner.retryPositionProvider(),
+            owner.retryPositionProvider(),
+          ]);
+          // The retry opened a native stream, but the error stays visible
+          // until that stream delivers a sample. Another retry must reuse it.
+          await owner.retryPositionProvider();
+          expect(gps.starts, 2);
+          expect(owner.positionProviderInterrupted, isTrue);
+          gps.fix(measuredAt: now(), latitude: 44, longitude: 10);
+          expect(owner.positionProviderInterrupted, isFalse);
+          expect(owner.positionHistoryCount, 0);
+          expect(bridge.enableCalls, 0);
+          gps.positions.addError(StateError('GPS disconnected again'));
+        }
+        if (shared) await owner.setPositionSharing(false);
+        final beforeShare = gps.starts;
+        await owner.setPositionSharing(true);
+        expect(
+          gps.starts,
+          beforeShare + 1,
+          reason: 'A Dart listener is not proof of a working GPS stream',
+        );
+        expect(owner.positionProviderInterrupted, isTrue);
+        for (final ms in [3000, 8000, 13000]) {
+          elapsed = ms;
+          gps.fix(measuredAt: now(), latitude: 45, longitude: 10);
+        }
+        expect(owner.sharedPosition?.point.latE7, 450000000);
+        expect(owner.sharesPosition, isTrue);
+        expect(owner.positionProviderInterrupted, isFalse);
+        if (shared) {
+          await gps.positions.close();
+          expect(owner.positionProviderInterrupted, isTrue);
+          await owner.retryPositionProvider();
+          expect(
+            bridge.enableCalls,
+            2,
+            reason: 'Retry keeps the current consent',
+          );
+          expect(owner.sharesPosition, isTrue);
+          for (final ms in [18000, 23000, 28000]) {
+            elapsed = ms;
+            gps.fix(measuredAt: now(), latitude: 45, longitude: 10);
+          }
+          expect(
+            owner.personalPositionTrack.map((point) => point.key.pointId),
+            [1, 3],
+          );
+          expect(owner.sharedPosition?.point.timeOffsetMs, 28000);
+          expect(owner.positionProviderInterrupted, isFalse);
+        }
+      },
+    );
+  }
 
   testWidgets('personal map retains GPS and publishes only post-consent fixes', (
     tester,
@@ -376,7 +496,7 @@ void main() {
         stages,
         containsAllInOrder([
           'share_requested',
-            'provider_reused',
+          'provider_reused',
           'first_sample',
           'first_valid_fix',
           'marker_submitted',
@@ -593,7 +713,7 @@ void main() {
             await gps.positions.close();
           }
           await Future<void>.delayed(Duration.zero);
-          expect(owner.positionShareError, isNotNull);
+          expect(owner.positionProviderInterrupted, isTrue);
           expect(
             owner.logs.any(
               (e) =>

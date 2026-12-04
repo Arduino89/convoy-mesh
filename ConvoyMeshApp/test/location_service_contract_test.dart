@@ -156,6 +156,22 @@ void main() {
     }
   });
 
+  contractTest('resume and an enabled broadcast reuse an in-flight recovery', (
+    h,
+  ) async {
+    await h.service.startPreview();
+    h.platform.positions.addError(StateError('Provider disconnected'));
+    expect(h.service.hasActivePositionStream, isFalse);
+    await h.service.onActivityResumed();
+    expect(h.service.hasActivePositionStream, isTrue);
+    expect(h.service.positionProviderIssue, LocationProviderIssue.streamError);
+    h.platform.statuses.add(ServiceStatus.enabled);
+    await h.service.onActivityResumed();
+    expect(h.platform.requestedSettings, hasLength(2));
+    h.receive(1, 0);
+    expect(h.service.positionProviderIssue, isNull);
+  });
+
   contractTest('GPS can reopen while the previous provider is being released', (
     h,
   ) async {

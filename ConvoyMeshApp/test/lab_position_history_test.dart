@@ -4,6 +4,33 @@ import 'package:convoy_mesh/ledger/lab_history.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('slightly early fixes do not alias into a ten-second cadence', () {
+    var ms = 0;
+    final history = LabPositionHistory(
+      origin: 'sender',
+      random: Random(14),
+      nowMs: () => ms,
+    );
+    for (final measured in [0, 4900, 9900, 14850, 20100, 24950, 29900]) {
+      ms = measured;
+      if (history.isSampleDue(0)) {
+        expect(
+          history.add(latitude: 45, longitude: 10, accuracyM: 4, ageMs: 0),
+          isTrue,
+        );
+      }
+    }
+    expect(history.trackPoints.map((point) => point.timeOffsetMs), [
+      0,
+      4900,
+      9900,
+      14850,
+      20100,
+      24950,
+      29900,
+    ]);
+  });
+
   test('LP35 recovers sparse IDs and preserves a deliberate break', () {
     var ms = 0;
     final outgoing = LabPositionHistory(
@@ -71,6 +98,54 @@ void main() {
     expect(history.historyFull, isFalse);
     expect(history.latest?.timeOffsetMs, 1800000);
   });
+
+  test(
+    'early samples borrow time once and an outage cannot accumulate credit',
+    () {
+      var ms = 0;
+      final history = LabPositionHistory(
+        origin: 'sender',
+        random: Random(15),
+        nowMs: () => ms,
+      );
+      for (final (time, admitted) in [
+        (0, true),
+        (4249, false),
+        (4250, true),
+        (8499, false),
+        (8749, false),
+        (8750, true),
+        (60000, true),
+        (60001, false),
+      ]) {
+        ms = time;
+        expect(history.isSampleDue(0), admitted, reason: 'time $time');
+        if (admitted)
+          expect(
+            history.add(latitude: 45, longitude: 10, accuracyM: 4, ageMs: 0),
+            isTrue,
+          );
+      }
+      // Sample just below, on and above the steady period for a full lease.
+      final dense = LabPositionHistory(
+        origin: 'sender',
+        random: Random(16),
+        nowMs: () => ms,
+      );
+      var i = 0;
+      for (ms = 0; ms <= 1800000; ms += [4250, 4499, 4500, 4501][i++ % 4]) {
+        if (dense.isSampleDue(0)) {
+          expect(
+            dense.add(latitude: 45, longitude: 10, accuracyM: 4, ageMs: 0),
+            isTrue,
+          );
+        }
+      }
+      expect(dense.count, lessThanOrEqualTo(401));
+      expect(dense.historyFull, isFalse);
+      expect(dense.latest!.timeOffsetMs, greaterThan(1790000));
+    },
+  );
 
   test(
     'recovers positions after separation with independent clocks and keeps live separate',

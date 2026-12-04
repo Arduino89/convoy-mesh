@@ -17,6 +17,7 @@ typedef _MapStatus = ({
   String? error,
   String? previewError,
   bool sharedFix,
+  bool providerInterrupted,
   String connection,
   int connections,
   int localHistory,
@@ -137,6 +138,7 @@ class _WifiPositionMapState extends State<_WifiPositionMap>
     final localFresh =
         localPoint != null &&
         !locationOff &&
+        !lab.positionProviderInterrupted &&
         freshAt(shared?.ageMs ?? lab.localPositionAgeMs);
     _participants = [
       if (lab.sharesPosition || lab.previewsPersonalPosition)
@@ -173,6 +175,7 @@ class _WifiPositionMapState extends State<_WifiPositionMap>
       error: lab.positionShareError,
       previewError: lab.positionPreviewError,
       sharedFix: shared != null,
+      providerInterrupted: lab.positionProviderInterrupted,
       connection: lab.backgroundStatus,
       connections: peers.where((peer) => peer.connected).length,
       localHistory: lab.positionHistoryCount,
@@ -379,6 +382,11 @@ class _WifiPositionMapState extends State<_WifiPositionMap>
             ),
           if (_status.previewError case final error? when !_status.sharing)
             Text(error),
+          if (_status.providerInterrupted)
+            TextButton(
+              onPressed: _status.busy ? null : widget.lab.retryPositionProvider,
+              child: const Text('Flusso GPS interrotto · Riprova GPS'),
+            ),
           Text(
             '${_status.connection} · ${_status.connections} collegamenti attivi',
             textAlign: TextAlign.center,

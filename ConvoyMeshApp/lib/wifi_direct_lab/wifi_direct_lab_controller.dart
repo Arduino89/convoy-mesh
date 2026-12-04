@@ -166,6 +166,18 @@ class WifiDirectLabController extends ChangeNotifier {
   }
 
   bool? get positionServiceAvailable => _positionServiceAvailable;
+  bool get positionProviderInterrupted =>
+      _positionSubscription != null && _location.positionProviderIssue != null;
+
+  Future<void> retryPositionProvider() async {
+    final id = _radioSessionId;
+    if (id == null || !positionProviderInterrupted ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      return;
+    }
+    await _location.onActivityResumed();
+    if (_isRadioSessionCurrent(id)) _notify();
+  }
 
   bool get canSharePosition => _positionLocal != null && _platform is WifiDirectLabLocationBridge;
   bool get sharesPosition => _positionLocal?.sharing ?? false;
@@ -375,10 +387,16 @@ class WifiDirectLabController extends ChangeNotifier {
           }
           // Retain provider and local estimate. Only fresh observations owned by
           // this grant can enter its estimator, including delayed callbacks.
-          _positionPublication = _LabPositionPublication(_nowUtc())..providerReported = reuse;
+          final publication = _positionPublication = _LabPositionPublication(_nowUtc());
           local.markDiscontinuity();
           local.sharing = true;
-          if (reuse) _recordPositionTiming(_PositionStage.providerReused);
+          if (reuse) {
+            await _location.onActivityResumed();
+            if (current() && !publication.providerReported && _location.hasActivePositionStream) {
+              publication.providerReported = true;
+              _recordPositionTiming(_PositionStage.providerReused);
+            }
+          }
         }
         if (!reuse) await _startPositionProvider(local, id);
       } catch (_) {
@@ -446,19 +464,11 @@ class WifiDirectLabController extends ChangeNotifier {
       },
       onLabProviderIssue: (issue) {
         if (!current()) return;
-        final message = issue == null
-            ? null
-            : 'Flusso GPS interrotto. Disattiva e riattiva il GPS per riprovare.';
         final publication = _positionPublication;
-        if (publication == null) {
-          positionPreviewError = message;
-        } else {
-          positionShareError = message;
-          if (issue != null) {
-            _interruptPositionPublication(local);
-            if (publication.reportedIssues.add(issue)) {
-              _recordPositionTiming(_PositionStage.providerIssue, providerIssue: issue);
-            }
+        if (publication != null && issue != null) {
+          _interruptPositionPublication(local);
+          if (publication.reportedIssues.add(issue)) {
+            _recordPositionTiming(_PositionStage.providerIssue, providerIssue: issue);
           }
         }
         _notify();

@@ -50,6 +50,7 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> _positionOp = Future.value();
   StreamSubscription<ServiceStatus>? _serviceSub;
   StreamSubscription<Position>? _posSub;
+  bool _positionStreamEnded = false;
   StreamSubscription<UserAccelerometerEvent>? _motionSub;
   Timer? _ageTimer;
   int? _activityGeneration;
@@ -65,6 +66,9 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
   static const int trackRetentionMinutes = 90;
   bool get _motionReliable => _motion.isReliableAt(_clock.elapsed);
   bool get isRecordingTrack => _running && _recordTrack;
+  bool get hasActivePositionStream => _running && _hasPerm &&
+      _serviceEnabled && _posSub != null && !_positionStreamEnded;
+  LocationProviderIssue? get positionProviderIssue => _providerIssue;
 
   Future<void> startPreview({
     bool privateLab = false,
@@ -211,12 +215,14 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
         return;
       }
     }
-    if (reattached || reenabled || _providerIssue != null) {
-      await _reconcilePositionStream();
+    if (reattached || reenabled ||
+        (_hasPerm && _serviceEnabled && !hasActivePositionStream)) {
+      await _reconcilePositionStream(onlyIfMissing: !reattached);
     }
   }
 
   void _onPositionError(Object error, {bool duringStartup = false}) {
+    _positionStreamEnded = true;
     if (error is LocationServiceDisabledException) {
       _serviceStatusRevision++;
       _serviceEnabled = false;
@@ -261,7 +267,7 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
       _serviceEnabled = status == ServiceStatus.enabled;
       DiagnosticRecorder.instance.record('gps', 'service_status',
           data: {'enabled': _serviceEnabled, 'permission': _hasPerm});
-      unawaited(_reconcilePositionStream());
+      unawaited(_reconcilePositionStream(onlyIfMissing: _serviceEnabled));
     }, onError: (Object e) {
       DiagnosticRecorder.instance.record('gps', 'service_status_error', data: {'error': e.toString()});
     });
@@ -295,10 +301,11 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
     });
   }
 
-  Future<void> _reconcilePositionStream() {
+  Future<void> _reconcilePositionStream({bool onlyIfMissing = false}) {
     final epoch = _generation;
     _positionOp = _positionOp.then((_) async {
-      if (!_running || epoch != _generation) return;
+      if (!_running || epoch != _generation ||
+          (onlyIfMissing && hasActivePositionStream)) return;
       final streamEpoch = ++_positionGeneration;
       await _posSub?.cancel();
       _posSub = null;
@@ -318,7 +325,10 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
       });
       bool current() => _running && epoch == _generation && streamEpoch == _positionGeneration;
       if (_onLabProviderStarted case final callback?) callback();
+      if (!current()) return;
       _emit(_estimator.snapshot('acquiring'));
+      if (!current()) return;
+      _positionStreamEnded = false;
       _posSub = Geolocator.getPositionStream(locationSettings: settings).listen(
         (position) {
           if (!current()) return;
@@ -329,7 +339,10 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
           if (current()) _onPositionError(error);
         },
         onDone: () {
-          if (current()) _reportProviderIssue(LocationProviderIssue.streamClosed);
+          if (current()) {
+            _positionStreamEnded = true;
+            _reportProviderIssue(LocationProviderIssue.streamClosed);
+          }
         },
         cancelOnError: true,
       );
@@ -520,6 +533,7 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
     await _positionOp;
     await _posSub?.cancel();
     _posSub = null;
+    _positionStreamEnded = false;
     _motion.reset();
     _recordTrack = false;
     _outingStartedAt = null;
