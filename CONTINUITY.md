@@ -2,6 +2,10 @@
 
 ## STATUS
 
+**Outdoor +39 — pronta per riesame mirato.** R1–R3 verificate sul sorgente `3f11e72c23f607e52ee0c824463af0d07634bd19`. La retention rimuove l’ultimo slab a coda vuota e riprende la pulizia dopo interruzione. Il client distingue gli eventi locali dallo slot del link. Risposte di endpoint o proxy e 413 su evento singolo preservano la coda. La prova TCP con due client consegna in automatico al loopback al ritorno di Internet, preserva UUID e timestamp e chiude il manifest al normale Stop. Il test di riapertura conferma la ripresa e mantiene separato il consenso locale. Passati 32 test mirati e quattro prove con flag e token sintetico.
+
+Il [run #47512065438, tentativo 1](https://github.com/Arduino89/convoy-mesh/actions/runs/47512065438/attempts/1) è verde nel [job 145649408272](https://github.com/Arduino89/convoy-mesh/actions/runs/47512065438/job/145649408272). Flutter 314, analisi con 22 rilievi preesistenti, build debug, Kotlin, package Outdoor versionCode 39 e smoke API 35 (step 32 e 33). Lo smoke Outdoor ha osservato 15 fix e 14 punti a schermo spento. La configurazione protetta futura è nel contratto. Continua il gate Dots sulla cancellazione selettiva. L’attivazione reale, la firma e la consegna seguono riesame e approvazione proprietario. La +38 firmata resta la base di upgrade e rollback.
+
 **Outdoor +39 — chiusura riserve e preparazione cloud privata.** Base `ac8b6b8`, versione 39 conservata. Riutilizzati UI, journal, uploader, PostHog EU e contratto di consegna esistenti (Principio 11 livello 5), con correzioni localizzate di retention, attribuzione e classificazione HTTP (livello 6). Preflight sul main Enterprise `fe68a4b9b787ba717afca687e0a239e9139947ae`, READY / CONTROLLED, EP-005/007/009/010 e contesto `2f78aba9bf99fcf946876c2a6ae9be9341c494ec1d90469483a41d175132f758`. La CI pubblica e la beta +38 distribuita restano i riferimenti. Il [contratto diagnostico](docs/diagnostic-study-contract.md#outdoor-39--diagnostica-automatica-v2-per-il-gruppo-wi-fi) registra config privata, consenso e deduplica logica Dots. Cancellazione, riesame e autorizzazione proprietario precedono l’attivazione, la firma e la consegna.
 
 
