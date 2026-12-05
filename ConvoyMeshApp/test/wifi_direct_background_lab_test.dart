@@ -405,12 +405,15 @@ void main() {
       nowUtc: now,
       elapsedMsProvider: () => ms,
     );
-    // Platform cancellation may complete outside the widget test's fake clock.
+    // Platform cancellation and file writes complete on the real I/O loop.
+    // Pump fake-clock continuations while giving disk work a bounded real wait.
     Future<void> settleIo(Future<void> operation) async {
       var complete = false;
       final settled = operation.whenComplete(() => complete = true);
-      for (var turn = 0; turn < 8 && !complete; turn++) {
-        await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      for (var turn = 0; turn < 400 && !complete; turn++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 5)),
+        );
         await tester.pump();
       }
       expect(
