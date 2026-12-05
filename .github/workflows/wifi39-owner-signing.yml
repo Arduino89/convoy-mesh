@@ -152,6 +152,8 @@ jobs:
           if-no-files-found: error
       - name: Transfer the verified APK to the existing private Site source
         env:
+          GH_TOKEN: ${{ github.token }}
+          WIFI23_RECIPIENT_PEM: ${{ secrets.CONVOY_WIFI23_RECIPIENT_PEM }}
           SOURCE_COMMIT: ${{ steps.gate.outputs.source }}
         run: bash tools/wifi39_private_delivery.sh stage Convoy-Outdoor-Beta-39.apk signed-39-receipt.json
       - name: Clear runner-local transfer material

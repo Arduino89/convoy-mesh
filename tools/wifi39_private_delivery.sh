@@ -11,40 +11,71 @@ private="${RUNNER_TEMP:?}/convoy-wifi39-private"
 
 git_settings() {
   local token
-  read -r token < "$private/token"
-  [[ "$token" =~ ^[a-zA-Z0-9_-]+$ ]]
+  read -r token < "$private/token" || return 1
+  [[ "$token" =~ ^[a-zA-Z0-9_-]+$ ]] || return 1
   export GIT_CONFIG_COUNT=2 GIT_TERMINAL_PROMPT=0
   export GIT_CONFIG_KEY_0="http.$remote.extraHeader" GIT_CONFIG_VALUE_0="Authorization: Bearer $token"
   export GIT_CONFIG_KEY_1=http.postBuffer GIT_CONFIG_VALUE_1=67108864
 }
 
-if [[ ${1:?operation required} == prepare ]]; then
-  : "${WIFI23_RECIPIENT_PEM:?Protected recipient key required for the Sites transport credential}"
-  mkdir "$private"
-  key="$private/recipient.pem"
-  printf '%s\n' "$WIFI23_RECIPIENT_PEM" > "$key"
+transport_valid() {
+  jq -e --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" \
+    --arg source "$SOURCE_COMMIT" \
+    '.run == $run and .attempt == $attempt and .source_sha == $source and
+      (.wrapped_token | type == "string" and length > 0) and
+      (.expires_at | type == "number") and .expires_at > (now + 480)' "$1" >/dev/null 2>&1
+}
+
+refresh_transport() (
+  local_key="$private/recipient.pem"
+  next="$private/transport.next.json"
+  : "${WIFI23_RECIPIENT_PEM:?Protected recipient key required for Sites access}"
+  trap 'rm -f -- "$local_key" "$next" "$private/token.next"' EXIT
+  printf '%s\n' "$WIFI23_RECIPIENT_PEM" > "$local_key" || exit 1
   unset WIFI23_RECIPIENT_PEM
-  trap 'rm -f -- "$key"' EXIT
   expected=7f4441ae6dea4a2821c8b03d41ddcdad8bf19d7b543352155048fab39bb95921
-  test "$(openssl x509 -in "$key" -outform DER | sha256sum | cut -d' ' -f1)" = "$expected"
-  echo 'Waiting for the short-lived private Sites transport credential'
-  deadline=$((SECONDS + 600))
+  test "$(openssl x509 -in "$local_key" -outform DER | sha256sum | cut -d' ' -f1)" = "$expected" || exit 1
+  previous=$(jq -r '.wrapped_token // ""' "$private/transport.json" 2>/dev/null || true)
+  echo 'Waiting for a fresh short-lived private Sites transport credential'
+  deadline=${transport_deadline:-$((SECONDS + 600))}
   while (( SECONDS < deadline )); do
-    if gh api -H 'Accept: application/vnd.github.raw+json' \
+    if timeout 15 gh api -H 'Accept: application/vnd.github.raw+json' \
         "repos/$GITHUB_REPOSITORY/contents/.github/convoy-wifi39-delivery.json?ref=$GITHUB_REF_NAME" \
-        > "$private/transport.json" 2>/dev/null &&
-      jq -e --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" --arg source "$SOURCE_COMMIT" \
-        '.run == $run and .attempt == $attempt and .source_sha == $source and
-          (.expires_at | type == "number") and .expires_at > (now + 480)' "$private/transport.json" >/dev/null 2>&1; then
-      token=$(jq -er '.wrapped_token | strings' "$private/transport.json" | base64 --decode |
-        openssl pkeyutl -decrypt -inkey "$key" -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256)
-      break
+        > "$next" 2>/dev/null && transport_valid "$next" &&
+        [[ "$(jq -r '.wrapped_token' "$next")" != "$previous" ]] &&
+        jq -er '.wrapped_token' "$next" | base64 --decode |
+          openssl pkeyutl -decrypt -inkey "$local_key" -pkeyopt rsa_padding_mode:oaep \
+            -pkeyopt rsa_oaep_md:sha256 > "$private/token.next" 2>/dev/null; then
+      token=$(cat "$private/token.next")
+      if [[ "$token" =~ ^[a-zA-Z0-9_-]+$ ]]; then
+        printf '%s\n' "$token" > "$private/token" || exit 1
+        mv -- "$next" "$private/transport.json" || exit 1
+        exit 0
+      fi
     fi
     sleep 10
   done
-  : "${token:?Private Sites transport credential unavailable before the runner deadline}"
-  printf '%s\n' "$token" > "$private/token"
-  unset token
+  echo 'Fresh Sites credential unavailable before the runner deadline' >&2
+  exit 1
+)
+
+sites_git() (
+  if ! transport_valid "$private/transport.json"; then
+    refresh_transport || return 1
+  fi
+  git_settings || return 1
+  if ! git "$@"; then
+    # Retrying the same Git operation is safe even if the server already
+    # accepted it and only its response was lost.
+    refresh_transport || return 1
+    git_settings || return 1
+    git "$@"
+  fi
+)
+
+if [[ ${1:?operation required} == prepare ]]; then
+  mkdir "$private"
+  refresh_transport
   git_settings
   git clone --quiet --depth 1 --branch main "$remote" "$private/site"
   cd "$private/site"
@@ -70,7 +101,6 @@ jq -e --arg source "$SOURCE_COMMIT" --arg run "$GITHUB_RUN_ID" --arg attempt "$G
   '.source_sha == $source and .signing_run == $run and .attempt == $attempt and .version_code == 39 and .upgrade_api == 35 and .ci_run == "47512065438" and .ci_attempt == 1 and
    .package == "com.example.convoy_mesh.outdoor" and .certificate_sha256 == env.EXPECTED_CERT and
    .diagnostics_cloud_available == true and .legacy_cloud_configured == false and .upgrade_egress_denied == true' "$receipt" >/dev/null
-git_settings
 cd "$private/site"
 parts_dir="dist/beta39-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
 mkdir -p "$parts_dir"
@@ -79,11 +109,17 @@ test "$(cat "$parts_dir"/part-* | sha256sum | cut -d' ' -f1)" = "$expected_hash"
 git config user.name 'Convoy protected CI'
 git config user.email 'actions@users.noreply.github.com'
 parts=("$parts_dir"/part-*)
+# All renewals in this transfer share one deadline, including final readback.
+transport_deadline=$((SECONDS + 180))
 for ((index=0; index<${#parts[@]}; index+=4)); do
   git add "${parts[@]:index:4}"
   git commit --quiet -m 'Stage verified private APK parts'
-  git push --quiet origin HEAD:refs/heads/main
+  sites_git push --quiet origin HEAD:refs/heads/main
 done
+# Verify all remote parts while the old page and receipt still point to +38.
+sites_git fetch --quiet origin refs/heads/main
+test "$(git rev-parse HEAD)" = "$(git rev-parse FETCH_HEAD)"
+test "$(for part in "${parts[@]}"; do git show "FETCH_HEAD:$part"; done | sha256sum | cut -d' ' -f1)" = "$expected_hash"
 python3 - "$expected_hash" "$expected_size" "$parts_dir" <<'PY'
 import hashlib
 import json
@@ -128,9 +164,15 @@ cp "$receipt" dist/receipt.json
 git add dist/index.html dist/download.js dist/receipt.json
 if [[ -f dist/apk-download-worker.js ]]; then git add dist/apk-download-worker.js; fi
 git commit --quiet -m 'Prepare owner-private signed Outdoor +39 download'
-git push --quiet origin HEAD:refs/heads/main
-# Verify the files returned by the private origin, not merely the working tree.
-git fetch --quiet origin refs/heads/main
+if ! sites_git push --quiet origin HEAD:refs/heads/main; then
+  echo 'Promotion not confirmed. Reconcile private main before retrying delivery.' >&2
+  exit 1
+fi
+# The final commit changes the page, manifest and receipt together.
+if ! sites_git fetch --quiet origin refs/heads/main; then
+  echo 'Promotion acknowledged. Private readback pending; do not report delivery yet.' >&2
+  exit 1
+fi
 test "$(git rev-parse HEAD)" = "$(git rev-parse FETCH_HEAD)"
 test "$(for part in "${parts[@]}"; do git show "FETCH_HEAD:$part"; done | sha256sum | cut -d' ' -f1)" = "$expected_hash"
 test "$(git show FETCH_HEAD:dist/receipt.json | sha256sum | cut -d' ' -f1)" = "$(sha256sum "$receipt" | cut -d' ' -f1)"
