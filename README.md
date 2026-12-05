@@ -1,5 +1,7 @@
 # Convoy Mesh
 
+**Ramo Wi-Fi Direct LAB separato (2026-11-21):** [contratto e gate sperimentale](experiments/wifi_direct_offline_lab/README.md). Esperimento con Bluetooth spento, senza Internet, scambio sintetico e ACK fra due Android. Da implementare e provare; nessun effetto sulla +20 firmata, nessuna prova telefono né rete mesh dichiarata.
+
 Android/Flutter for **walking and hiking groups in low-connectivity areas**: offline BLE exchanges and GNSS coordinates. No vehicle assumptions or road snapping. Not a replacement for mountain-safety precautions.
 
 ## Download on both phones
@@ -25,6 +27,11 @@ Cama requested normal Android in-place updates for every subsequent delivered be
 **Owner provisioning update:** owner reports creating the PKCS12 key and entering two environment secrets. Pinned public SHA-256 `dd058e998369d9e3b46ae91e60177b95a31aa096a6ed04b9f7ba29142480f965`. Dedicated branch-only workflow `.github/workflows/outdoor-beta-signing.yml` uses environment `convoy-beta-signing` (owner must verify required reviewers and branch restrictions), signs only exact successful +18/+19 inputs, tests update in a separate secret-free emulator job, then exposes a final +19 artifact only on success. Still pending actual approval, secret access, certificate verification, upgrade gate and independent review. Never publish the beta via the old release link.
 
 ## Current work
+
+### Roadmap Convoy offline
+
+Dopo la verifica dello scambio posizioni Wi-Fi Direct, il prodotto dovrà supportare messaggi offline al gruppo, a un destinatario o a più partecipanti selezionati. Un messaggio potrà restare in attesa quando il destinatario è irraggiungibile e riprendere su un percorso autorizzato. Gli stati di attesa, invio e consegna saranno distinti per destinatario. Identità, autorizzazioni, deduplicazione e recupero esistenti sono candidati al riuso. La riservatezza dei destinatari selezionati e l’eventuale inoltro tra partecipanti richiedono un progetto successivo. La topologia Wi-Fi Direct del LAB oggi collega ciascun client al capogruppo.
+
 
 **Outgoing GPS warm handoff candidate +20 (2026-11-21).** Consent-based +19 PostHog log (21 retained/21 sent, 0 exclusions and drops, 21 seconds) confirms an Outing stop at elapsed 14.141 s, runtime FGS stopped 14.308 s and a fresh preview provider request at 16.083 s; the later fix remained acquiring before Test log stop. This is expected in previous code: `ConvoyMeshService.stopOuting` unconditionally disposes GPS. The separate Test log stop only stops diagnostics and has no GPS disposal code. Choice: reuse current GPS service/map page, minimal state ownership change. When Termina uscita is pressed while Map is visible and app resumed, demote Outing to foreground-only GPS preview without new provider, track points, or FGS; preserve original measurement time and frozen trail. When off Map or background, stop GPS as before. 3 regression cases and a signed-beta version +20; emulator verifies actual new GPS callback after stop, no request/FGS/trail. Initial acquisition speed remains unproven by this ~21 s partial-outing log; no changes to GPS filter thresholds/cadence or BLE. CI and review pending. +19 signed remains recommended until +20 signed by same owner key and verified with in-place update; no public release or auto-upload.
 

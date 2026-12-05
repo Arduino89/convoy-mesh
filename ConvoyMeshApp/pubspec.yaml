@@ -1,12 +1,13 @@
 name: convoy_mesh
 description: Convoy Mesh - walking groups, BLE and GPS
 publish_to: "none"
-version: 0.7.7-outdoor+20
+version: 0.7.7-outdoor+39
 
 environment:
   sdk: ">=3.10.0 <4.0.0"
 
 dependencies:
+  crypto: ^3.0.7
   flutter:
     sdk: flutter
   permission_handler: ^11.4.0
@@ -14,6 +15,7 @@ dependencies:
   flutter_map: ^6.2.1
   latlong2: ^0.9.1
   geolocator: ^14.0.2
+  geolocator_android: 5.2.1
   flutter_ble_peripheral: ^2.0.1
   shared_preferences: ^2.2.3
   app_settings: ^5.1.1

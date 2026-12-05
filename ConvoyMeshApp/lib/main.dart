@@ -14,12 +14,30 @@ import 'services/app_lifecycle_coordinator.dart';
 import 'services/background_runtime_service.dart';
 import 'services/convoy_mesh_service.dart';
 import 'services/diagnostic_capture_bridge.dart';
+import 'services/beta_diagnostics.dart';
 import 'services/diagnostic_recorder.dart';
 import 'services/location_fusion_service.dart';
+import 'wifi_direct_lab/wifi_direct_lab_controller.dart';
+import 'wifi_direct_lab/wifi_direct_lab_page.dart';
+
+/// Compile-time flag isolating the Wi-Fi Direct Offline Lab from Outdoor +20.
+/// When true, `AppShell._boot`, `ConvoyMeshService.startNearby()`, and
+/// `BackgroundRuntimeService` are never mounted or started.
+const bool kConvoyWifiDirectLab =
+    bool.fromEnvironment('CONVOY_WIFI_DIRECT_LAB');
+
+/// Integrate the synthetic-only LAB inside the existing Outdoor application.
+/// This flag is enabled solely on the isolated Wi-Fi experiment branch.
+const bool kConvoyWifiDirectIntegrated =
+    bool.fromEnvironment('CONVOY_WIFI_DIRECT_LAB_INTEGRATED');
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const ConvoyMeshApp());
+  runApp(
+    kConvoyWifiDirectLab
+        ? const WifiDirectOfflineLabApp()
+        : const ConvoyMeshApp(),
+  );
 }
 
 class ConvoyMeshApp extends StatelessWidget {
@@ -51,7 +69,14 @@ class ConvoyMeshApp extends StatelessWidget {
 }
 
 class AppShell extends StatefulWidget {
-  const AppShell({super.key});
+  const AppShell({
+    super.key,
+    this.wifiDirectIntegrated = kConvoyWifiDirectIntegrated,
+    this.wifiLabControllerFactory,
+  });
+
+  final bool wifiDirectIntegrated;
+  final WifiDirectLabController Function()? wifiLabControllerFactory;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -62,6 +87,17 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   final _mesh = ConvoyMeshService.instance;
   int _index = 0;
   bool _busy = false;
+  bool _wifiLabActive = false;
+  bool _wifiLabSwitching = false;
+  bool _wifiLabRouteOpen = false;
+  WifiDirectLabController? _wifiLab;
+  ({bool canSharePosition, String status})? _retainedLabView;
+
+  ({bool canSharePosition, String status}) _labView(WifiDirectLabController controller) => (
+    canSharePosition: controller.canSharePosition,
+    status: controller.canSharePosition ? controller.backgroundStatus : 'BLE e GPS sospesi',
+  );
+  Future<void>? _nearbyStartup;
   String? _error;
 
   @override
@@ -93,13 +129,18 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
 
   Future<void> _boot() async {
     unawaited(DesignDirectionController.instance.load());
+    if (widget.wifiDirectIntegrated && const bool.fromEnvironment('CONVOY_WIFI_DIRECT_POSITIONS')) {
+      unawaited(BetaDiagnostics.instance.initialize());
+    }
     await DiagnosticRecorder.instance.initialize();
     if (mounted) await _ensureNearby();
   }
 
   /// Foreground lobby: nearby people are visible as soon as both apps are open.
   /// It advertises identity/presence only; GPS/background begin with an outing.
-  Future<void> _ensureNearby() async {
+  Future<void> _ensureNearby({bool afterLab = false}) async {
+    // Resume/permission callbacks must never restart BLE during a Wi-Fi LAB.
+    if (_wifiLabActive || (_wifiLabSwitching && !afterLab)) return;
     try {
       await _runtime.refreshCapabilities();
       final sdk = _runtime.sdkInt ?? 31;
@@ -127,10 +168,19 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         );
       }
 
-      if (!mounted || WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
-      if (!_mesh.isRunning) {
-        await _mesh.startNearby();
+      if (!mounted || _wifiLabActive || (_wifiLabSwitching && !afterLab) ||
+          WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+        return;
       }
+      if (!_mesh.isRunning) {
+        final startup = _nearbyStartup ??= _mesh.startNearby();
+        try {
+          await startup;
+        } finally {
+          if (identical(_nearbyStartup, startup)) _nearbyStartup = null;
+        }
+      }
+      if (!mounted || _wifiLabActive || (_wifiLabSwitching && !afterLab)) return;
       await _mesh.refreshNow(reason: 'app_open_nearby');
       if (mounted) setState(() => _error = null);
     } catch (e) {
@@ -138,8 +188,126 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     }
   }
 
+  // The shell owns the foreground session and the BLE/GPS exclusion, even
+  // when the LAB route is popped and the user is browsing another tab.
+  Future<void> _openWifiLab() async {
+    if (!widget.wifiDirectIntegrated || _wifiLabRouteOpen || _wifiLabSwitching || _busy ||
+        (_wifiLab == null && _index != 2)) {
+      return;
+    }
+    if (_runtime.isRunning || DiagnosticRecorder.instance.isActive) {
+      setState(() => _error =
+          'Termina uscita e registrazione Test log prima del Wi-Fi Direct LAB.');
+      return;
+    }
+    if (_wifiLab == null) {
+      setState(() {
+        _wifiLabSwitching = true;
+        _error = null;
+      });
+      try {
+        // A Nearby startup which has already passed its guard must settle
+        // before releasing resources and arming the Wi-Fi session.
+        await _nearbyStartup?.catchError((Object _) {});
+        await _mesh.disposeService();
+        await LocationFusionService.instance.disposeService();
+        if (!mounted) return;
+        if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed ||
+            _runtime.isRunning || DiagnosticRecorder.instance.isActive) {
+          return;
+        }
+        _wifiLab = widget.wifiLabControllerFactory?.call() ?? WifiDirectLabController(
+          diagnostics: const bool.fromEnvironment('CONVOY_WIFI_DIRECT_POSITIONS')
+              ? BetaDiagnostics.instance : null,
+        );
+        _wifiLab!.addListener(_wifiLabChanged);
+        _wifiLabActive = true;
+      } catch (_) {
+        if (mounted) setState(() => _error = 'Impossibile preparare il Wi-Fi Direct LAB.');
+      } finally {
+        if (mounted) {
+          setState(() => _wifiLabSwitching = false);
+          if (!_wifiLabActive && WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+            unawaited(_ensureNearby());
+          }
+        }
+      }
+    }
+    final controller = _wifiLab;
+    if (!mounted || controller == null) return;
+    setState(() => _wifiLabRouteOpen = true);
+    var retain = false;
+    try {
+      final route = MaterialPageRoute<bool>(
+        builder: (_) => WifiDirectLabPage(
+          controller: controller,
+          integratedMode: true,
+          shellOwnsSession: true,
+        ),
+        settings: const RouteSettings(name: '/wifi-direct-lab'),
+      );
+      await Navigator.of(context).push(route);
+      retain = controller.isBackgroundLab || controller.isGroupFormed;
+      if (retain && mounted && identical(_wifiLab, controller) && controller.canSharePosition) {
+        setState(() => _index = 1);
+      }
+      // Keep navigation and controller disposal guarded until the popped
+      // route unmounts. The retained map can render under the transition.
+      await route.completed;
+    } finally {
+      _wifiLabRouteOpen = false;
+      if (mounted && identical(_wifiLab, controller)) {
+        if (retain && (controller.isGroupFormed || controller.isBackgroundLab)) {
+          setState(() {
+            _retainedLabView = _labView(controller);
+          });
+        } else {
+          await _endWifiLab('return_to_outdoor');
+        }
+      }
+    }
+  }
+
+  void _wifiLabChanged() {
+    final controller = _wifiLab;
+    if (!mounted || controller == null || _wifiLabRouteOpen || _wifiLabSwitching) return;
+    if (controller.stopIncomplete) {
+      setState(() {});
+      return;
+    }
+    if (controller.radioOperationPending) return;
+    if (!controller.isGroupFormed && !controller.isBackgroundLab) {
+      unawaited(_endWifiLab('retained_group_ended'));
+      return;
+    }
+    final view = _labView(controller);
+    if (view != _retainedLabView) setState(() => _retainedLabView = view);
+  }
+
+  Future<void> _endWifiLab(String reason) async {
+    final controller = _wifiLab;
+    if (controller == null || _wifiLabSwitching) return;
+    setState(() => _wifiLabSwitching = true);
+    try {
+      await controller.stopAll(reason: reason);
+      if (!mounted || controller.stopIncomplete) return;
+      controller.removeListener(_wifiLabChanged);
+      controller.dispose();
+      setState(() {
+        _wifiLab = null;
+        _retainedLabView = null;
+        _wifiLabActive = false;
+      });
+      if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+        await _ensureNearby(afterLab: true);
+      }
+    } finally {
+      if (mounted) setState(() => _wifiLabSwitching = false);
+    }
+  }
+
   Future<void> _startOuting() async {
-    if (_busy || _runtime.isRunning) return;
+    if (_busy || _wifiLabActive || _wifiLabSwitching || _runtime.isRunning) return;
     setState(() {
       _busy = true;
       _error = null;
@@ -186,7 +354,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   }
 
   Future<void> _stopOuting() async {
-    if (_busy) return;
+    if (_busy || _wifiLabActive || _wifiLabSwitching) return;
     setState(() => _busy = true);
     AppLifecycleCoordinator.instance.runtimeActive = false;
     // Do not stop an active diagnostic session when the outing ends.
@@ -206,6 +374,30 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     unawaited(AppLifecycleCoordinator.instance.onStateChanged(state));
+    if (widget.wifiDirectIntegrated && const bool.fromEnvironment('CONVOY_WIFI_DIRECT_POSITIONS')) {
+      final diagnostics = BetaDiagnostics.instance;
+      final power = diagnostics.observeAndroidState(state.name);
+      if (state == AppLifecycleState.resumed) unawaited(diagnostics.sync());
+      if (state == AppLifecycleState.paused || state == AppLifecycleState.detached) {
+        unawaited(power.then((_) => diagnostics.flush()));
+      }
+    }
+    if (_wifiLabActive || _wifiLabSwitching) {
+      final controller = _wifiLab;
+      final background = state == AppLifecycleState.hidden ||
+          state == AppLifecycleState.paused || state == AppLifecycleState.detached;
+      if (controller != null && !_wifiLabSwitching) {
+        if (background && !_wifiLabRouteOpen && !controller.isBackgroundLab) {
+          unawaited(_endWifiLab('app_backgrounded_${state.name}'));
+        } else {
+          unawaited(controller.onAppLifecycleStateChanged(state));
+        }
+      }
+      if (state == AppLifecycleState.paused || state == AppLifecycleState.detached) {
+        unawaited(DiagnosticRecorder.instance.flush());
+      }
+      return;
+    }
     if (state == AppLifecycleState.resumed && !_runtime.isRunning) {
       unawaited(_ensureNearby());
     }
@@ -227,22 +419,83 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     _runtime.removeListener(_changed);
     _runtime.onUnlock = null;
     _runtime.onStopped = null;
+    _wifiLab?.removeListener(_wifiLabChanged);
+    _wifiLab?.dispose();
     AppLifecycleCoordinator.instance.dispose();
     super.dispose();
   }
+
+  Widget _pausedLiveTab(String title) => Scaffold(
+    appBar: AppBar(title: Text(title)),
+    body: const Center(
+      child: Padding(
+        padding: EdgeInsets.all(24),
+        child: Text('Per usare BLE o GPS, ferma il Wi-Fi Direct LAB.'),
+      ),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
     final tokens = ConvoyDesignTokens.maybeOf(context);
     return Scaffold(
-      body: IndexedStack(
-        index: _index,
-        // Keep page state mounted, but mute tickers in the two hidden tabs.
-        // This affects visual animations only, never BLE/GPS/outing services.
+      body: Column(
         children: [
-          TickerMode(enabled: _index == 0, child: const BlePage()),
-          TickerMode(enabled: _index == 1, child: const MapPage()),
-          TickerMode(enabled: _index == 2, child: const DiagnosticPage()),
+          if (_wifiLabActive && !_wifiLabRouteOpen)
+            SafeArea(
+              bottom: false,
+              child: Material(
+                color: Theme.of(context).colorScheme.secondaryContainer,
+                child: ListTile(
+                  title: const Text('Wi-Fi Direct LAB attivo'),
+                  subtitle: Text(_wifiLab?.stopIncomplete == true
+                      ? 'Chiusura Wi-Fi Direct da confermare · premi Stop per riprovare'
+                      : _retainedLabView?.status ?? 'BLE e GPS sospesi'),
+                  onTap: _openWifiLab,
+                  trailing: TextButton(
+                    key: const Key('wfd_retained_stop'),
+                    onPressed: _wifiLabSwitching ? null : () => _endWifiLab('manual_stop'),
+                    child: Text(_wifiLab?.isBackgroundLab == true && _wifiLab?.isOrganizer == false
+                        ? 'Lascia il gruppo' : 'Stop LAB'),
+                  ),
+                ),
+              ),
+            ),
+          Expanded(
+            child: IndexedStack(
+              index: _index,
+              // Keep available tabs mounted and mute their hidden animations.
+              // During the LAB, replace the radio-owning tabs with placeholders.
+              children: [
+                TickerMode(
+                  enabled: _index == 0,
+                  child: _wifiLabActive || _wifiLabSwitching
+                      ? _pausedLiveTab('Radar BLE')
+                      : const BlePage(),
+                ),
+                TickerMode(
+                  enabled: _index == 1,
+                  child: _wifiLabActive || _wifiLabSwitching
+                      ? _wifiLab?.canSharePosition == true
+                          ? MapPage(
+                              key: const Key('wifi_position_map'),
+                              wifiLab: _wifiLab,
+                              wifiMapVisible: _index == 1 && !_wifiLabRouteOpen,
+                            )
+                          : _pausedLiveTab('Mappa')
+                      : const MapPage(),
+                ),
+                TickerMode(
+                  enabled: _index == 2,
+                  child: DiagnosticPage(
+                    allowRecording: !_wifiLabActive && !_wifiLabSwitching,
+                    onOpenWifiDirectLab:
+                        widget.wifiDirectIntegrated ? _openWifiLab : null,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ],
       ),
       bottomNavigationBar: tokens != null
@@ -251,7 +504,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
               selectedIndex: _index,
               onSelectIndex: (i) => setState(() => _index = i),
               outingActive: _runtime.isRunning,
-              busy: _busy,
+              busy: _busy || _wifiLabActive || _wifiLabSwitching,
               error: _error,
               onToggleOuting: _runtime.isRunning ? _stopOuting : _startOuting,
             )
@@ -273,7 +526,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                   child: SizedBox(
                     width: double.infinity,
                     child: OutlinedButton.icon(
-                      onPressed: _busy
+                      onPressed: _busy || _wifiLabActive || _wifiLabSwitching
                           ? null
                           : _runtime.isRunning
                               ? _stopOuting

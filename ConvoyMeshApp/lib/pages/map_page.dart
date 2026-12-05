@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -8,18 +10,38 @@ import 'package:permission_handler/permission_handler.dart' as ph;
 import '../design/design_direction_picker.dart';
 import '../design/design_tokens.dart';
 import '../design/map/designed_map_chrome.dart';
+import '../ledger/lab_history.dart';
+import '../ledger/ledger_foundation.dart';
 import '../location/gps_visual_state.dart';
 import '../services/convoy_mesh_service.dart';
 import '../services/location_fusion_service.dart';
+import '../wifi_direct_lab/wifi_direct_lab_controller.dart';
 
-class MapPage extends StatefulWidget {
-  const MapPage({super.key});
+part 'wifi_position_map.dart';
+
+class MapPage extends StatelessWidget {
+  const MapPage({super.key, this.wifiLab, this.wifiMapVisible = true});
+
+  final WifiDirectLabController? wifiLab;
+  final bool wifiMapVisible;
 
   @override
-  State<MapPage> createState() => _MapPageState();
+  Widget build(BuildContext context) {
+    final lab = wifiLab;
+    return lab == null
+        ? const _OutdoorMapPage()
+        : _WifiPositionMap(key: ObjectKey(lab), lab: lab, visible: wifiMapVisible);
+  }
 }
 
-class _MapPageState extends State<MapPage> {
+class _OutdoorMapPage extends StatefulWidget {
+  const _OutdoorMapPage();
+
+  @override
+  State<_OutdoorMapPage> createState() => _MapPageState();
+}
+
+class _MapPageState extends State<_OutdoorMapPage> {
   final _map = MapController();
   // Both styles host the same live map, even though their chrome differs.
   // Reparent its state in the same frame instead of remounting the camera.
@@ -49,6 +71,7 @@ class _MapPageState extends State<MapPage> {
         }
         return;
       }
+      if (!mounted) return;
       await loc.startPreview();
     }
 
@@ -339,55 +362,56 @@ class _MapPageState extends State<MapPage> {
     );
   }
 
-  Widget _marker(
-    ConvoyDesignTokens? tokens,
-    Color colour,
-    String label,
-    bool fresh, {
-    bool isSelf = false,
-  }) {
-    if (tokens != null) {
-      return DesignedMapMarker(
-        tokens: tokens,
-        colour: colour,
-        label: label,
-        fresh: fresh,
-        isSelf: isSelf,
-      );
-    }
-    return Opacity(
-      opacity: fresh ? 1 : 0.55,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 30,
-            height: 30,
-            decoration: BoxDecoration(
-              color: colour,
-              shape: BoxShape.circle,
-              border: Border.all(color: Colors.white, width: 2),
-            ),
-            child: const Icon(Icons.person, color: Colors.white, size: 18),
-          ),
-          const SizedBox(height: 2),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-            decoration: BoxDecoration(
-              color: Colors.black54,
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Colors.white, fontSize: 10),
-            ),
-          ),
-        ],
-      ),
+}
+
+Widget _marker(
+  ConvoyDesignTokens? tokens,
+  Color colour,
+  String label,
+  bool fresh, {
+  bool isSelf = false,
+}) {
+  if (tokens != null) {
+    return DesignedMapMarker(
+      tokens: tokens,
+      colour: colour,
+      label: label,
+      fresh: fresh,
+      isSelf: isSelf,
     );
   }
+  return Opacity(
+    opacity: fresh ? 1 : 0.55,
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 30,
+          height: 30,
+          decoration: BoxDecoration(
+            color: colour,
+            shape: BoxShape.circle,
+            border: Border.all(color: Colors.white, width: 2),
+          ),
+          child: const Icon(Icons.person, color: Colors.white, size: 18),
+        ),
+        const SizedBox(height: 2),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+          decoration: BoxDecoration(
+            color: Colors.black54,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: Colors.white, fontSize: 10),
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 class _GpsStatusIcon extends StatefulWidget {
