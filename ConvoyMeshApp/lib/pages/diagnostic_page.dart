@@ -13,6 +13,7 @@ import '../services/beta_diagnostics.dart';
 import '../services/convoy_mesh_service.dart';
 import '../services/diagnostic_capture_bridge.dart';
 import '../services/diagnostic_recorder.dart';
+import '../services/detailed_diagnostic_upload.dart';
 import '../services/diagnostic_test_context.dart';
 import 'detailed_diagnostic_upload_card.dart';
 import 'manual_ping_card.dart';
@@ -158,7 +159,19 @@ class _DiagnosticPageState extends State<DiagnosticPage> {
           ),
       ] else ...[
         Text('${beta.retained} eventi locali · ${beta.dropped} eventi non inviati rimossi'),
-        if (beta.uploadAllowed) Text('${beta.pending} eventi in coda'),
+        Text('Tester attivo: ${beta.tester}'),
+        if (beta.uploadAllowed) ...[
+          Text('${beta.pending} eventi in coda · ${beta.rejected} respinti'),
+          if (beta.sendPaused case final reason?)
+            Text(reason == BetaBatchResult.quota
+                ? 'Sincronizzazione sospesa per quota PostHog.'
+                : 'Sincronizzazione sospesa per credenziali PostHog.'),
+          OutlinedButton(
+            onPressed: !beta.canUpload || beta.pending == 0
+                ? null : () => beta.sync(retryPaused: true),
+            child: const Text('Sincronizza ora'),
+          ),
+        ],
         OutlinedButton(
           onPressed: beta.retained == 0 ? null : () async {
             final content = await beta.exportJsonl();

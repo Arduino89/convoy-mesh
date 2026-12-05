@@ -376,10 +376,10 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     unawaited(AppLifecycleCoordinator.instance.onStateChanged(state));
     if (widget.wifiDirectIntegrated && const bool.fromEnvironment('CONVOY_WIFI_DIRECT_POSITIONS')) {
       final diagnostics = BetaDiagnostics.instance;
-      unawaited(diagnostics.observeAndroidState(state.name));
+      final power = diagnostics.observeAndroidState(state.name);
       if (state == AppLifecycleState.resumed) unawaited(diagnostics.sync());
       if (state == AppLifecycleState.paused || state == AppLifecycleState.detached) {
-        unawaited(diagnostics.flush());
+        unawaited(power.then((_) => diagnostics.flush()));
       }
     }
     if (_wifiLabActive || _wifiLabSwitching) {

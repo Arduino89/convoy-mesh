@@ -55,7 +55,6 @@ class _WifiPositionMapState extends State<_WifiPositionMap>
   List<_MapParticipant> _participants = const [];
   Map<int?, List<LedgerPoint>> _tracks = const {};
   Timer? _expiry;
-  int? _diagnosticShape;
 
   bool get _presenting => widget.visible && _foreground;
 
@@ -267,34 +266,37 @@ class _WifiPositionMapState extends State<_WifiPositionMap>
 
   List<Polyline> _trackLines(ConvoyDesignTokens? tokens) {
     final lines = <Polyline>[];
-    final observe = _presenting && widget.lab.diagnostics?.collecting == true;
-    final selfGeometry = <List<int>>[];
-    var selfVertices = 0;
-    var selfSegmentCount = 0;
-    var remoteVertices = 0;
-    var remoteSegments = 0;
-    var remoteProcessed = 0;
+    final observe =
+        _presenting &&
+        ModalRoute.isCurrentOf(context) != false &&
+        widget.lab.diagnostics?.collecting == true;
     for (final entry in _tracks.entries) {
-      if (observe && entry.key != null) remoteProcessed += entry.value.length;
       final colour = _colour(tokens, entry.key);
       var segment = <LatLng>[];
       var fullyConsented = true;
+      final selfGeometry = <List<int>>[];
+      var vertices = 0, segments = 0, omitted = 0;
+      var accuracyCuts = 0, streamCuts = 0, idCuts = 0;
+      var timeCuts = 0, longitudeCuts = 0, identical = 0;
+
       void finishSegment() {
         if (segment.length >= 2) {
           if (observe) {
+            vertices += segment.length;
+            segments++;
             if (entry.key == null) {
-              selfVertices += segment.length;
-              selfSegmentCount++;
               if (fullyConsented) {
-                selfGeometry.add([
-                  for (final point in segment) ...[
-                    (point.latitude * 1e7).round(), (point.longitude * 1e7).round(),
-                  ],
-                ]);
+                for (var index = 0; index < segment.length; index++) {
+                  final point = segment[index];
+                  selfGeometry.add([
+                    (point.latitude * 1e7).round(),
+                    (point.longitude * 1e7).round(),
+                    if (index == 0) 1 else 0,
+                  ]);
+                }
+              } else {
+                omitted++;
               }
-            } else {
-              remoteVertices += segment.length;
-              remoteSegments++;
             }
           }
           lines.add(
@@ -312,56 +314,60 @@ class _WifiPositionMapState extends State<_WifiPositionMap>
       LedgerPoint? previous;
       for (final point in entry.value) {
         if (point.accuracyDm > LabPositionHistory.maxTrackAccuracyDm) {
+          if (observe) accuracyCuts++;
           finishSegment();
           previous = null;
           continue;
         }
         if (previous != null) {
           final gap = point.timeOffsetMs - previous.timeOffsetMs;
-          // Known acquisition breaks reserve an ID. A short cadence slip is
-          // allowed, as in Outdoor, while missing observations remain gaps.
-          if (point.stream != previous.stream ||
-              point.key.pointId != previous.key.pointId + 1 ||
-              gap <= 0 ||
-              gap > LabPositionHistory.maxTrackGapMs ||
-              (point.lonE7 - previous.lonE7).abs() > 1800000000) {
+          // Enumerate the existing renderer's first matching condition.
+          if (point.stream != previous.stream) {
+            if (observe) streamCuts++;
+            finishSegment();
+          } else if (point.key.pointId != previous.key.pointId + 1) {
+            if (observe) idCuts++;
+            finishSegment();
+          } else if (gap <= 0 || gap > LabPositionHistory.maxTrackGapMs) {
+            if (observe) timeCuts++;
+            finishSegment();
+          } else if ((point.lonE7 - previous.lonE7).abs() > 1800000000) {
+            if (observe) longitudeCuts++;
             finishSegment();
           }
         }
         final coordinate = _trackCoordinate(point);
         if (segment.isEmpty || segment.last != coordinate) {
           segment.add(coordinate);
-          if (observe && entry.key == null &&
+          if (observe &&
+              entry.key == null &&
               !widget.lab.capturedDiagnosticPoint(point.key.pointId)) {
             fullyConsented = false;
           }
+        } else if (observe) {
+          identical++;
         }
         previous = point;
       }
       finishSegment();
-    }
-    if (observe) {
-      final selfProcessed = _tracks[null]?.length ?? 0;
-      final signature = Object.hash(
-        widget.lab.diagnostics!.captureGeneration,
-        selfProcessed, remoteProcessed,
-        selfVertices, selfSegmentCount, remoteVertices, remoteSegments,
-        Object.hashAll(selfGeometry.map(Object.hashAll)),
-      );
-      if (_diagnosticShape != signature) {
-        _diagnosticShape = signature;
-        widget.lab.recordVisibleDiagnosticTracks(
-          selfSegments: selfGeometry,
-          selfVertices: selfVertices,
-          selfProcessed: selfProcessed,
-          selfSegmentCount: selfSegmentCount,
-          remoteProcessed: remoteProcessed,
-          remoteVertices: remoteVertices,
-          remoteSegments: remoteSegments,
+      if (observe) {
+        widget.lab.diagnostics!.recordTrack(
+          peerSlot: entry.key,
+          selfGeometry: selfGeometry,
+          counts: {
+            'processed': entry.value.length,
+            'vertices': vertices,
+            'segments': segments,
+            'segments_omitted': omitted,
+            'cut_accuracy': accuracyCuts,
+            'cut_stream': streamCuts,
+            'cut_id_gap': idCuts,
+            'cut_time': timeCuts,
+            'cut_longitude': longitudeCuts,
+            'skip_identical': identical,
+          },
         );
       }
-    } else {
-      _diagnosticShape = null;
     }
     return lines;
   }

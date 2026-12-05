@@ -256,6 +256,7 @@ class _WifiDirectLabGroupHost {
         unawaited(controller._sampleBackground());
       });
       peer = _HostedLabPeer(++_nextNumber, transport, controller);
+      controller._hostedDiagnosticSlot = peer.number;
       _peers[node] = peer;
       controller.addListener(() => _peerChanged(node));
       owner._record(

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:convoy_mesh/services/beta_diagnostics.dart';
+import 'package:convoy_mesh/services/detailed_diagnostic_upload.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -30,7 +31,7 @@ void main() {
       var online = false;
       final syntheticCloud = <String, Map<String, Object?>>{};
       final dispatches = <String>[];
-      Future<bool> sender(
+      Future<BetaBatchResult> sender(
         List<Map<String, Object?>> rows,
         bool Function() permitted,
       ) async {
@@ -39,7 +40,9 @@ void main() {
         for (final row in rows) {
           syntheticCloud.putIfAbsent(row['uuid']! as String, () => row);
         }
-        return dispatches.length > 1;
+        return dispatches.length > 1
+            ? BetaBatchResult.accepted
+            : BetaBatchResult.retry;
       }
 
       var time = DateTime.utc(2026, 12, 4);
@@ -162,16 +165,16 @@ void main() {
       final continuation = Completer<void>();
       var transmitted = 0;
       var dispatches = 0;
-      Future<bool> sender(
+      Future<BetaBatchResult> sender(
         List<Map<String, Object?>> rows,
         bool Function() permitted,
       ) async {
         dispatches++;
         opening.complete();
         await continuation.future;
-        if (!permitted()) return false;
+        if (!permitted()) return BetaBatchResult.retry;
         transmitted++;
-        return true;
+        return BetaBatchResult.accepted;
       }
 
       final recorder = BetaDiagnostics(
@@ -220,7 +223,7 @@ void main() {
       validatedInternet: () async => true,
       send: (_, _) async {
         dispatched = true;
-        return true;
+        return BetaBatchResult.accepted;
       },
     );
     await restarted.initialize(directory: dir);
@@ -265,6 +268,214 @@ void main() {
         8,
       ]);
       restarted.dispose();
+    },
+  );
+
+  test(
+    'four 30 minute offline sessions retain acquisition and exact geometry',
+    () async {
+      final dir = await scratch();
+      var now = DateTime.utc(2026, 12, 5);
+      BetaDiagnostics create() =>
+          BetaDiagnostics(validatedInternet: () async => false, now: () => now);
+      var recorder = create();
+      await recorder.initialize(directory: dir);
+      expect(recorder.enable('volume-fixture', upload: false), isTrue);
+      final expectedGeometry = <List<List<int>>>[];
+      for (var session = 0; session < 4; session++) {
+        final geometry = <List<int>>[];
+        final countBySlot = <int, int>{1: 0, 2: 0};
+        recorder.startSession(transport: 'wifi_direct', role: 'group_owner');
+        for (var second = 0; second < 1800; second++) {
+          now = now.add(const Duration(seconds: 1));
+          recorder.record(BetaDiagnosticEvent.gpsSample, {
+            'mode': second < 15 ? 'preview' : 'shared',
+            'raw_lat': 1.0,
+            'raw_lon': second / 10000000,
+            'display_lat': 1.0,
+            'display_lon': second / 10000000,
+            'raw_accuracy': 3,
+            'display_accuracy': 3,
+            'coordinate_age_ms': 10,
+            'age_ms': 5,
+            'decision': second == 10 ? 'acquired' : 'walking',
+            'motion_score': 0.3,
+            'motion_reliable': true,
+            'moving': second > 15,
+            'add_to_track': second > 15,
+          });
+          if (second % 5 == 0) {
+            geometry.add([
+              10000000,
+              second,
+              if (second.isEven && second % 300 == 0) 1 else 0,
+            ]);
+          }
+          for (final (slot, phase) in [(1, 1), (2, 3)]) {
+            if (second % 5 == phase) {
+              countBySlot[slot] = countBySlot[slot]! + 1;
+              recorder.recordTrack(
+                peerSlot: slot,
+                selfGeometry: const [],
+                counts: {
+                  'processed': countBySlot[slot]!,
+                  'vertices': countBySlot[slot]!,
+                  'segments': 1,
+                },
+              );
+            }
+            if (second % 15 == 0) {
+              for (final protocol in ['LP35', 'LH32']) {
+                recorder.record(BetaDiagnosticEvent.linkWindow, {
+                  'peer_slot': slot,
+                  'protocol': protocol,
+                  'rtt_ms': 15,
+                  'available': second ~/ 5,
+                  'recovered': second ~/ 5,
+                  'missing': 0,
+                });
+              }
+            }
+          }
+          // Repeat the same local track on every rebuild, including remote-only updates.
+          recorder.recordTrack(
+            peerSlot: null,
+            selfGeometry: List.of(geometry),
+            counts: {
+              'processed': geometry.length,
+              'vertices': geometry.length,
+              'segments': second ~/ 300 + 1,
+            },
+          );
+          if (second % 5 == 4) await recorder.flush();
+        }
+        expectedGeometry.add(geometry);
+        recorder.endSession();
+        await recorder.flush();
+      }
+      final writeBytes = recorder.bytesWritten;
+      expect(recorder.dropped, 0);
+      recorder.dispose();
+
+      recorder = create();
+      await recorder.initialize(directory: dir);
+      final rows = decode(await recorder.exportJsonl());
+      final sessions = <String, List<Map<String, dynamic>>>{};
+      for (final row in rows.skip(1)) {
+        final id = properties(row)['session_id'] as String;
+        (sessions[id] ??= []).add(row);
+      }
+      expect(sessions, hasLength(4));
+      for (final (index, events) in sessions.values.indexed) {
+        expect(events.first['event'], 'cm_diag_session_start');
+        expect(
+          events.where((row) => row['event'] == 'cm_diag_gps_sample'),
+          hasLength(1800),
+        );
+        expect(properties(events.last)['total_seq_events'], events.length);
+        expect(properties(events.last)['final'], isTrue);
+        final geometry = <List<int>>[];
+        var emittedVertices = 0;
+        for (final event in events) {
+          final data = properties(event);
+          if (data['geometry_prefix'] case final int prefix) {
+            geometry.removeRange(prefix, geometry.length);
+            for (final vertex in data['self_geometry'] as List) {
+              geometry.add((vertex as List).cast<int>());
+              emittedVertices++;
+            }
+          }
+        }
+        expect(geometry, expectedGeometry[index]);
+        expect(emittedVertices, geometry.length);
+      }
+      var bytesOnDisk = 0;
+      await for (final entry in Directory('${dir.path}/beta-v2').list()) {
+        if (entry is File) bytesOnDisk += await entry.length();
+      }
+      expect(writeBytes, lessThan(bytesOnDisk + 65536));
+      // Expose aggregate evidence only.
+      printOnFailure(
+        'volume_fixture rows=${rows.length - 1} writes=$writeBytes disk=$bytesOnDisk',
+      );
+      expect(writeBytes, lessThan(12 * 1024 * 1024));
+      expect(await recorder.revoke(), isTrue);
+      recorder.dispose();
+    },
+  );
+
+  test(
+    'a recovered torn tail remains partial and eviction is charged to the losing session',
+    () async {
+      final dir = await scratch();
+      BetaDiagnostics create() =>
+          BetaDiagnostics(validatedInternet: () async => false, maxRows: 7);
+      var recorder = create();
+      await recorder.initialize(directory: dir);
+      expect(recorder.enable('loss-fixture', upload: false), isTrue);
+      recorder.startSession(transport: 'wifi_direct', role: 'client');
+      recorder.record(BetaDiagnosticEvent.lifecycle, {'state': 'first'});
+      recorder.endSession();
+      await recorder.flush();
+      final initial = decode(await recorder.exportJsonl());
+      final firstSession = properties(initial[1])['session_id'];
+      recorder.startSession(transport: 'wifi_direct', role: 'client');
+      for (var index = 0; index < 6; index++) {
+        recorder.record(BetaDiagnosticEvent.lifecycle, {'state': 'second'});
+      }
+      await recorder.flush();
+      recorder.dispose();
+      final journal = await Directory('${dir.path}/beta-v2')
+          .list()
+          .where((file) => file.path.endsWith('.jsonl'))
+          .cast<File>()
+          .single;
+      await journal.writeAsString(
+        '[10,{"torn":',
+        mode: FileMode.append,
+        flush: true,
+      );
+
+      recorder = create();
+      await recorder.initialize(directory: dir);
+      final restored = decode(await recorder.exportJsonl());
+      final manifest = restored.first['manifest'] as Map;
+      expect(manifest['partial_write_recovered'], isTrue);
+      expect(manifest['sessions_without_final'], hasLength(1));
+      expect((manifest['session_loss'] as Map)[firstSession], {
+        'evicted_unsent': 3,
+        'expired_unsent': 0,
+        'rejected': 0,
+      });
+      expect(recorder.retained, 7);
+      expect((await journal.readAsString()).endsWith('\n'), isTrue);
+      expect(await recorder.revoke(), isTrue);
+      recorder.dispose();
+    },
+  );
+
+  test(
+    'revocation recovers a corrupt installation identifier without migrating authority',
+    () async {
+      final dir = await scratch();
+      final recorder = BetaDiagnostics(validatedInternet: () async => false);
+      await recorder.initialize(directory: dir);
+      expect(recorder.enable('old-consent', upload: false), isTrue);
+      recorder.record(BetaDiagnosticEvent.lifecycle, {'state': 'old'});
+      await recorder.flush();
+      recorder.dispose();
+      await File('${dir.path}/beta-v2/installation').writeAsString('corrupted');
+
+      final recovered = BetaDiagnostics(validatedInternet: () async => false);
+      await recovered.initialize(directory: dir);
+      expect(recovered.storageError, isTrue);
+      expect(await recovered.revoke(), isTrue);
+      expect(recovered.available, isTrue);
+      expect(recovered.collecting, isFalse);
+      expect(recovered.retained, 0);
+      expect(recovered.enable('new-consent', upload: false), isTrue);
+      await recovered.revoke();
+      recovered.dispose();
     },
   );
 }

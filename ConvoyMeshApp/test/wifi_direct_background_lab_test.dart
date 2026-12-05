@@ -559,6 +559,22 @@ void main() {
         ),
       );
       expect(shape['self_segments_omitted'], 0);
+      final gpsExport = (await tester.runAsync(diagnostics.exportJsonl))!;
+      final poorFix = gpsExport
+          .split('\n')
+          .skip(1)
+          .map((line) => jsonDecode(line)['properties'] as Map)
+          .where((row) => row['raw_lat'] == 45.00006)
+          .toList();
+      expect(
+        poorFix,
+        hasLength(1),
+        reason: 'One raw GPS record per shared callback',
+      );
+      expect(poorFix.single['decision'], 'poor_accuracy');
+      expect(poorFix.single['motion_score'], isA<num>());
+      expect(poorFix.single['coordinate_age_ms'], greaterThan(0));
+      expect(poorFix.single, isNot(contains('passes_outdoor_min_step')));
 
       await tester.runAsync(() async {
         expect(await diagnostics.revoke(), isTrue);
@@ -1346,6 +1362,23 @@ void main() {
       expect(await groups(firstBridge), {groupId});
       await join(second, secondBridge);
       expect(await groups(secondBridge), {groupId});
+      final ownerExport = await diagnostics[ownerBridge.identity]!
+          .exportJsonl();
+      final ownerEvents = ownerExport
+          .split('\n')
+          .skip(1)
+          .map((line) => (jsonDecode(line)['properties'] as Map))
+          .toList();
+      final proofs = ownerEvents
+          .where((row) => row['state'] == 'background_peer_verified')
+          .toList();
+      expect(proofs.length, 2, reason: 'One event per peer proof at the owner');
+      expect(proofs.map((row) => row['peer_slot']).toSet(), hasLength(2));
+      expect(
+        ownerEvents.any((row) => row['reason'] == 'lp35_rejected'),
+        isFalse,
+        reason: 'Valid LP35 requests do not change counters or imply rejection',
+      );
       await _until(
         () => first.groupCounts == (3, 3) && second.groupCounts == (3, 3),
         'two sockets online',
@@ -1487,6 +1520,49 @@ void main() {
         'all authenticated authors recover independently',
       );
       expect(historyOf(firstNumber)?.conflicts, 0);
+      final recoveryExport = await diagnostics[ownerBridge.identity]!
+          .exportJsonl();
+      final recoveryEvents = recoveryExport
+          .split('\n')
+          .skip(1)
+          .map((line) => jsonDecode(line)['properties'] as Map)
+          .toList();
+      final clientRecovery = await diagnostics[firstBridge.identity]!
+          .exportJsonl();
+      final clientRecoveryEvents = clientRecovery
+          .split('\n')
+          .skip(1)
+          .map((line) => jsonDecode(line)['properties'] as Map);
+      expect(
+        clientRecoveryEvents.any(
+          (row) =>
+              row['reason'] == 'wifi_disabled' &&
+              row['source'] == 'android_p2p',
+        ),
+        isTrue,
+      );
+      expect(
+        recoveryEvents.any(
+          (row) =>
+              row['reason'] == 'remote_socket_closed' &&
+              row['source'] == 'socket' &&
+              row['peer_slot'] == firstNumber,
+        ),
+        isTrue,
+      );
+      expect(
+        recoveryEvents.where(
+          (row) =>
+              row['protocol'] == 'LP35' &&
+              (row['rx_requests'] as int? ?? 0) > 0,
+        ),
+        isNotEmpty,
+        reason: 'The real LP35 Q traffic contributes to per-link counters',
+      );
+      expect(
+        recoveryEvents.where((row) => row['reason'] == 'lp35_rejected'),
+        isEmpty,
+      );
       final ledgerEvents = owner.logs.where(
         (entry) => entry.kind.wireName == 'ledger_sync',
       );
