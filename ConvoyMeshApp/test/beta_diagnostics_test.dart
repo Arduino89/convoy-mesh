@@ -478,4 +478,56 @@ void main() {
       recovered.dispose();
     },
   );
+
+  test(
+    'expiry removes the last slab and reopens its index range safely',
+    () async {
+      final dir = await scratch();
+      var now = DateTime.utc(2026, 12, 5);
+      BetaDiagnostics create() =>
+          BetaDiagnostics(validatedInternet: () async => false, now: () => now);
+      final journal = Directory('${dir.path}/beta-v2');
+      var recorder = create();
+      await recorder.initialize(directory: dir);
+      expect(recorder.enable('expiry-test', upload: false), isTrue);
+      recorder.record(BetaDiagnosticEvent.lifecycle, {'state': 'expired'});
+      await recorder.flush();
+      final oldSlab = await journal
+          .list()
+          .where((file) => file.path.endsWith('.jsonl'))
+          .cast<File>()
+          .single;
+      final oldBytes = await oldSlab.readAsString();
+      now = now.add(const Duration(days: 8));
+      expect(decode(await recorder.exportJsonl()), hasLength(1));
+      expect(await oldSlab.exists(), isFalse);
+      recorder.dispose();
+
+      // Simulate process death after the expiry checkpoint, before unlink.
+      await oldSlab.writeAsString(oldBytes);
+      recorder = create();
+      await recorder.initialize(directory: dir);
+      expect(await oldSlab.exists(), isFalse);
+      recorder.record(BetaDiagnosticEvent.lifecycle, {'state': 'fresh'});
+      await recorder.flush();
+      recorder.dispose();
+
+      recorder = create();
+      await recorder.initialize(directory: dir);
+      final rows = decode(await recorder.exportJsonl());
+      expect(rows.skip(1).map((row) => properties(row)['state']), [
+        null,
+        'fresh',
+      ]);
+      expect(await recorder.revoke(), isTrue);
+      expect(
+        await journal
+            .list()
+            .where((file) => file.path.endsWith('.jsonl'))
+            .isEmpty,
+        isTrue,
+      );
+      recorder.dispose();
+    },
+  );
 }

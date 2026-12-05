@@ -385,7 +385,7 @@ class DetailedDiagnosticUploadAttemptStore extends ChangeNotifier {
   }
 }
 
-enum BetaBatchResult { accepted, retry, quota, credentials, rejected }
+enum BetaBatchResult { accepted, retry, quota, credentials, rejected, tooLarge }
 
 /// One HTTPS POST, no persisting, queue, retry or SDK tracking.
 class DetailedDiagnosticUploadSender {
@@ -444,7 +444,9 @@ class DetailedDiagnosticUploadSender {
       final code = response.statusCode;
       if (code == 401 || code == 403) return BetaBatchResult.credentials;
       if (code == 402) return BetaBatchResult.quota;
-      if (code >= 400 && code < 500 && code != 408 && code != 425 && code != 429) {
+      final jsonResponse = response.headers.contentType?.mimeType == 'application/json';
+      if (code == 413) return BetaBatchResult.tooLarge;
+      if (jsonResponse && (code == 400 || code == 422)) {
         return BetaBatchResult.rejected;
       }
       if (code != 200) return BetaBatchResult.retry;

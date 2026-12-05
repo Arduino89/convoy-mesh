@@ -158,6 +158,10 @@ class _DiagnosticPageState extends State<DiagnosticPage> {
             child: const Text('Acconsento anche all’invio automatico a PostHog EU'),
           ),
       ] else ...[
+        if (beta.canUpload && !beta.uploadAllowed)
+          const Text('Consenso attivo solo per la raccolta locale. Per scegliere '
+              'l’invio automatico, esporta i dati che vuoi conservare, revoca '
+              'il consenso locale e configura di nuovo il tester.'),
         Text('${beta.retained} eventi locali · ${beta.dropped} eventi non inviati rimossi'),
         Text('Tester attivo: ${beta.tester}'),
         if (beta.uploadAllowed) ...[

@@ -986,12 +986,39 @@ void main() {
       final workspace = await Directory.systemTemp.createTemp(
         'convoy-three-test-',
       );
+      // This ordinary integration test uses a real loopback HTTP server.
+      final previousHttpOverrides = HttpOverrides.current;
+      HttpOverrides.global = null;
+      addTearDown(() => HttpOverrides.global = previousHttpOverrides);
+      final ingress = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => ingress.close(force: true));
+      final delivered = <Map>[];
+      const token = 'phc_synthetic_local_only_do_not_use_remotely';
+      ingress.listen((request) async {
+        final body = jsonDecode(await utf8.decoder.bind(request).join()) as Map;
+        expect(body['token'], token);
+        delivered.addAll((body['batch'] as List).cast<Map>());
+        request.response.write('{"status":1}');
+        await request.response.close();
+      });
+      var online = false;
+      Future<bool> validated() async => online;
       final diagnostics = <int, BetaDiagnostics>{};
       for (final bridge in bridges) {
         final directory = Directory('${workspace.path}/${bridge.identity}');
-        final collector = BetaDiagnostics(validatedInternet: () async => false);
+        final cloud = identical(bridge, secondBridge);
+        final collector = BetaDiagnostics(
+          validatedInternet: validated,
+          send: BetaDiagnostics.configuredSender(
+            enabled: cloud,
+            paused: false,
+            token: token,
+            validatedInternet: validated,
+            loopback: Uri.parse('http://127.0.0.1:${ingress.port}/batch/'),
+          ),
+        );
         await collector.initialize(directory: directory);
-        expect(collector.enable('synthetic-peer', upload: false), isTrue);
+        expect(collector.enable('synthetic-peer', upload: cloud), isTrue);
         diagnostics[bridge.identity] = collector;
       }
       addTearDown(() async {
@@ -1537,6 +1564,24 @@ void main() {
           .skip(1)
           .map((line) => jsonDecode(line)['properties'] as Map);
       expect(
+        clientRecoveryEvents.firstWhere(
+          (row) => row['state'] == 'group_formed' && row['peer_slot'] == null,
+        ),
+        isNotNull,
+      );
+      expect(
+        clientRecoveryEvents.singleWhere(
+          (row) => row['state'] == 'paused',
+        )['peer_slot'],
+        isNull,
+      );
+      expect(
+        clientRecoveryEvents.singleWhere(
+          (row) => row['state'] == 'background_peer_verified',
+        )['peer_slot'],
+        0,
+      );
+      expect(
         clientRecoveryEvents.any(
           (row) =>
               row['reason'] == 'wifi_disabled' &&
@@ -1698,6 +1743,16 @@ void main() {
         owner.logs.where((entry) => entry.data['state'] == 'archive_saturated'),
         hasLength(1),
       );
+      expect(
+        delivered,
+        isEmpty,
+        reason: 'No Internet validated during the LAB',
+      );
+      online = true;
+      await _until(
+        () => delivered.isNotEmpty && second.isBackgroundLab,
+        'the normal LAB tick drains after Internet validation',
+      );
       ownerBridge.emit({'type': 'notification_stop_requested'});
       await _until(
         () => second.groupEndMessage != null && !second.isBackgroundLab,
@@ -1707,6 +1762,24 @@ void main() {
         () => ownerBridge.stopCalls == 1 && !owner.radioOperationPending,
         'organizer finishes notification cleanup',
       );
+      final secondCollector = diagnostics[secondBridge.identity]!;
+      await _until(
+        () =>
+            delivered.any((row) => row['properties']['final'] == true) &&
+            secondCollector.pending == 0,
+        'the normal LAB Stop drains the consented offline journal automatically',
+      );
+      final exported = (await secondCollector.exportJsonl())
+          .split('\n')
+          .skip(1)
+          .map((row) => jsonDecode(row))
+          .toList();
+      expect(delivered, exported);
+      expect(
+        delivered.any((row) => row['properties']['final'] == true),
+        isTrue,
+      );
+      online = false;
       expect(owner.groupListeningPort, isNull);
       for (final peer in peers) {
         expect(peer.ledgerLocalCount, isNull);

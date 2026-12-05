@@ -3065,6 +3065,14 @@ class WifiDirectLabController extends ChangeNotifier {
     };
     if (state is! String) return;
     final reason = kind == WifiDirectLabEventKind.error ? data['code'] : data['reason'];
+    final describesLink = kind == WifiDirectLabEventKind.channelProtection ||
+        (kind == WifiDirectLabEventKind.disconnect && data['source'] == 'socket') ||
+        (kind == WifiDirectLabEventKind.lifecycle &&
+            (state == 'background_peer_verified' || state == 'background_peer_recovered')) ||
+        (kind == WifiDirectLabEventKind.positionTiming &&
+            const {'first_live_sent', 'first_live_received', 'first_history_received'}.contains(state)) ||
+        (kind == WifiDirectLabEventKind.error && data['stage'] is String &&
+            (data['stage'] as String).startsWith('socket_'));
     sink.record(BetaDiagnosticEvent.lifecycle, {
       'state': state,
       'outage_ms': data['outage_ms'],
@@ -3080,7 +3088,7 @@ class WifiDirectLabController extends ChangeNotifier {
         _ => null,
       },
       'peer_slot': data['participant'] ??
-          (!_organizer && _trustedNode != null && data['source'] != 'android_p2p' ? 0 : null),
+          (!_organizer && describesLink ? 0 : null),
       if (kind == WifiDirectLabEventKind.groupFormed) 'client_count': data['client_count'],
       if (reason != null) 'reason': _diagnosticReasons.contains(reason) ? reason : 'other',
     });

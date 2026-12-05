@@ -9,6 +9,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import 'detailed_diagnostic_upload.dart';
+import 'manual_ping_service.dart';
 import 'diagnostic_recorder.dart';
 
 enum BetaDiagnosticEvent {
@@ -51,24 +52,42 @@ class BetaDiagnostics extends ChangeNotifier {
 
   static const _system = MethodChannel('convoy_mesh/system');
   static const _cloudEnabled = bool.fromEnvironment('CONVOY_DIAG_AUTO_CLOUD');
-  static const _token = String.fromEnvironment('CONVOY_POSTHOG_PROJECT_TOKEN');
+  static const _token = String.fromEnvironment('CONVOY_DIAG_BETA_TOKEN');
   static Future<bool> _androidInternetValidated() async =>
       await _system.invokeMethod<bool>('diagnosticInternetValidated') == true;
 
   static final instance = BetaDiagnostics(
     validatedInternet: _androidInternetValidated,
-    send:
-        _cloudEnabled &&
-            DetailedDiagnosticUploadSender.configured &&
-            !DetailedDiagnosticUploadSender.temporarilyDisabled
-        ? (rows, permitted) => DetailedDiagnosticUploadSender.sendBetaBatch(
-            rows,
-            _token,
-            permitted,
-            _androidInternetValidated,
-          )
-        : null,
+    send: configuredSender(
+      enabled: _cloudEnabled,
+      paused: DetailedDiagnosticUploadSender.temporarilyDisabled,
+      token: _token,
+      validatedInternet: _androidInternetValidated,
+    ),
   );
+
+  @visibleForTesting
+  static BetaDiagnosticSend? configuredSender({
+    required bool enabled,
+    required bool paused,
+    required String token,
+    required Future<bool> Function() validatedInternet,
+    Uri? loopback,
+  }) {
+    if (!enabled ||
+        paused ||
+        !ManualPingService.validProjectToken(token) ||
+        (loopback == null && token.startsWith('phc_synthetic_'))) {
+      return null;
+    }
+    return (rows, permitted) => DetailedDiagnosticUploadSender.sendBetaBatch(
+      rows,
+      token,
+      permitted,
+      validatedInternet,
+      loopback: loopback,
+    );
+  }
 
   static final _testerFormat = RegExp(r'^[a-z0-9_-]{2,24}$');
   static final _safeLabel = RegExp(r'^[a-zA-Z0-9_+-]{1,48}$');
@@ -225,6 +244,18 @@ class BetaDiagnostics extends ChangeNotifier {
           _generation = generation;
           _uploadConsent = saved['upload'] == true;
           _expire();
+          // A prior process may have committed the tombstone before deleting
+          // the last slab or a boundary from an older checkpoint.
+          if (_slabs.any(
+            (slab) => _slabIsObsolete(
+              slab,
+              _rows.isEmpty ? _nextIndex : _rows.first.$1,
+              _rows.isEmpty,
+            ),
+          )) {
+            _revision++;
+          }
+          await flush();
           _arm();
         }
       }
@@ -814,6 +845,11 @@ class BetaDiagnostics extends ChangeNotifier {
     },
   };
 
+  bool _slabIsObsolete(int slab, int first, bool empty) {
+    final boundary = first ~/ _slabRows;
+    return slab < boundary || (empty && slab == boundary);
+  }
+
   Future<void> flush() async {
     while (_persisting != null) {
       await _persisting!;
@@ -824,7 +860,8 @@ class BetaDiagnostics extends ChangeNotifier {
     final generation = _generation!;
     final revision = _revision;
     final rows = _unflushed.toList();
-    final first = _rows.isEmpty ? _nextIndex : _rows.first.$1;
+    final empty = _rows.isEmpty;
+    final first = empty ? _nextIndex : _rows.first.$1;
     final checkpoint = revision == _storedRevision
         ? null
         : jsonEncode({
@@ -880,7 +917,9 @@ class BetaDiagnostics extends ChangeNotifier {
           }
         }
         for (final slab
-            in _slabs.where((slab) => slab < first ~/ _slabRows).toList()) {
+            in _slabs
+                .where((slab) => _slabIsObsolete(slab, first, empty))
+                .toList()) {
           if (!current()) return;
           await _file('$generation.$slab.jsonl').delete();
           if (!current()) return;
@@ -946,10 +985,16 @@ class BetaDiagnostics extends ChangeNotifier {
             _revision++;
             await flush();
             return;
+          case BetaBatchResult.tooLarge:
           case BetaBatchResult.rejected:
             if (batch.length > 1) {
               limit = (batch.length + 1) ~/ 2;
               continue;
+            }
+            if (result == BetaBatchResult.tooLarge) {
+              // A proxy can reject even a small legal request. Preserve it.
+              _backoff();
+              return;
             }
             if (_rows.isNotEmpty && batch.single.$1 >= _rows.first.$1) {
               _addLoss(batch.single, _LossKind.rejected);
