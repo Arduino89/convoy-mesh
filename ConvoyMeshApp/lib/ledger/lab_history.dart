@@ -60,12 +60,15 @@ class LabPositionHistory extends LabSyntheticHistory {
   LedgerPoint? _latest;
   int? _nextSampleAtMs;
   bool _breakBeforeNext = false;
-  bool _lastArchived = true;
+  bool _breakBeforeArchive = false;
+  int _archiveSlotsUsed = 0;
+  int? _latestArchivedId;
 
   List<LedgerPoint> get trackPoints => _points.points;
   LedgerPoint? get latest => _latest;
-  bool get historyFull =>
-      (_latest?.key.pointId ?? 0) >= LabSyntheticHistory.capacity;
+  int? get latestArchivedId => _latestArchivedId;
+  int get gapSlots => _archiveSlotsUsed - count;
+  bool get historyFull => _archiveSlotsUsed == LabSyntheticHistory.capacity;
 
   bool isSampleDue(int ageMs) {
     final next = _nextSampleAtMs;
@@ -96,12 +99,9 @@ class LabPositionHistory extends LabSyntheticHistory {
     }
     final measured = nowMs() - ageMs;
     final previous = _latest;
-    final changedTrackMode = previous != null && archive != _lastArchived;
-    final movedAnchor = previous != null && !archive &&
-        (previous.latE7 != (latitude * 10000000).round() ||
-            previous.lonE7 != (longitude * 10000000).round());
-    final id = (previous?.key.pointId ?? 0) +
-        (_breakBeforeNext || changedTrackMode || movedAnchor ? 2 : 1);
+    // Existing LP35 receivers already treat IDs above inventory capacity
+    // as live-only. Start there and keep this sequence monotonic.
+    final id = (previous?.key.pointId ?? LabSyntheticHistory.capacity) + 1;
     if (measured < -maxAgeMs ||
         measured > _maxOffsetMs ||
         id > _maxLiveId ||
@@ -118,14 +118,33 @@ class LabPositionHistory extends LabSyntheticHistory {
       state: 0,
     );
     _latest = point;
-    _lastArchived = archive;
+    _latestArchivedId = null;
+    _breakBeforeArchive |= _breakBeforeNext || (!archive && count != 0);
     // Keep an early fix on the existing schedule. Charging the advance to
     // the next deadline bounds the average rate, including near the threshold.
     // A long gap starts a fresh schedule without accumulating burst credit.
     _nextSampleAtMs =
         max(measured, _nextSampleAtMs ?? measured) + _samplePeriodMs;
     _breakBeforeNext = false;
-    if (archive && id <= LabSyntheticHistory.capacity) _append(point);
+    if (archive && !historyFull) {
+      final archiveId = _archiveSlotsUsed + (_breakBeforeArchive ? 2 : 1);
+      _archiveSlotsUsed = min(archiveId, LabSyntheticHistory.capacity);
+      if (archiveId <= LabSyntheticHistory.capacity) {
+        _append(
+          LedgerPoint(
+            key: LedgerPointKey(stream: stream, pointId: archiveId),
+            segmentId: point.segmentId,
+            timeOffsetMs: point.timeOffsetMs,
+            latE7: point.latE7,
+            lonE7: point.lonE7,
+            accuracyDm: point.accuracyDm,
+            state: point.state,
+          ),
+        );
+        _latestArchivedId = archiveId;
+      }
+      _breakBeforeArchive = false;
+    }
     return true;
   }
 }
@@ -180,9 +199,9 @@ class LabHistorySync {
   final String author;
   final int Function() nowMs;
   final _remote = ReferenceLedger();
-  // Show live observations immediately, until the same IDs arrive as history.
-  // This and the archive together have at most one point per inventory slot.
-  final _liveTrackPoints = <int, LedgerPoint>{};
+  // Legacy senders share the live and archive ID ranges. Retain their live
+  // values only to detect inconsistent history replies, never for geometry.
+  final _legacyLivePoints = <int, LedgerPoint>{};
   final _requests = <int>{};
   final _replies = <int>[];
   final _available = <int>{};
@@ -240,7 +259,6 @@ class LabHistorySync {
   List<LedgerPoint> get positionTrackPoints => [
     for (final point in _remote.points)
       if (!_conflictedIds.contains(point.key.pointId)) point,
-    ..._liveTrackPoints.values,
   ]..sort((a, b) => a.key.compareTo(b.key));
 
   String? nextFrame({bool offerLocal = true}) {
@@ -330,13 +348,13 @@ class LabHistorySync {
       state: 0,
     );
     final seenLive =
-        _liveTrackPoints[id] ??
+        _legacyLivePoints[id] ??
         (_live?.point.key == point.key ? _live!.point : null);
     if (seenLive != null && seenLive != point) {
       throw const FormatException('Position conflict');
     }
     if (!live) {
-      _liveTrackPoints.remove(id);
+      _legacyLivePoints.remove(id);
       return _insertRemote(point);
     }
     final existing = record(id);
@@ -346,7 +364,7 @@ class LabHistorySync {
     // A replay of the latest ID, including on a fresh socket, cannot reset age.
     if (_live != null && id <= _live!.point.key.pointId) return false;
     if (existing == null && id <= LabSyntheticHistory.capacity) {
-      _liveTrackPoints[id] = point;
+      _legacyLivePoints[id] = point;
     }
     _live = (point: point, ageAtReceiptMs: tail.single, receivedAtMs: nowMs());
     return true;

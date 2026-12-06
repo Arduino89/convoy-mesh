@@ -604,10 +604,10 @@ class WifiDirectLabController extends ChangeNotifier {
       return;
     }
     if (diagnostics?.collecting == true) {
-      final latestId = local.latest!.key.pointId;
+      final latestId = local.latestArchivedId;
       _observeDiagnosticGps(sample, estimate, mode: 'shared', inputsAfter: publication.sourceCutoff,
-          publication: !archive ? 'live_only' : latestId > LabSyntheticHistory.capacity ? 'archive_full' : 'stored',
-          pointId: archive ? latestId : null);
+          publication: !archive ? 'live_only' : latestId == null ? 'archive_full' : 'stored',
+          pointId: latestId);
     }
     if (!publication.hasFix) {
       publication.hasFix = true;
@@ -1079,8 +1079,7 @@ class WifiDirectLabController extends ChangeNotifier {
             'sync_ms': stats.elapsedMs,
             'local_count': sync.local.count,
             if (protocol == 'LP35' && _positionLocal != null)
-              'local_gap_slots': min(_positionLocal!.latest?.key.pointId ?? 0,
-                  LabSyntheticHistory.capacity) - _positionLocal!.count,
+              'local_gap_slots': _positionLocal!.gapSlots,
             'phase': stats.phase.name,
           });
         }

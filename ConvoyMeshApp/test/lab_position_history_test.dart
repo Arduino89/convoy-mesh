@@ -4,6 +4,99 @@ import 'package:convoy_mesh/ledger/lab_history.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  for (final longStop in [false, true]) {
+    test(
+      'stationary live fixes stay out of remote history (longStop=$longStop)',
+      () {
+        var now = 0;
+        final source = LabPositionHistory(
+          origin: 'origin',
+          random: Random(1),
+          nowMs: () => now,
+        );
+        final peer = LabPositionHistory(
+          origin: 'peer',
+          random: Random(2),
+          nowMs: () => now,
+        );
+        final sender = LabHistorySync(source, author: 'peer', nowMs: () => now)
+          ..attach();
+        final receiver = LabHistorySync(
+          peer,
+          author: 'origin',
+          nowMs: () => now,
+        )..attach();
+
+        void exchange() {
+          for (var i = 0; i < 30; i++) {
+            final data = sender.nextFrame();
+            final request = receiver.nextFrame(offerLocal: false);
+            if (data == null && request == null) return;
+            if (data != null) receiver.receive(data);
+            if (request != null) sender.receive(request);
+          }
+        }
+
+        void publish(double metres, {bool archive = true}) {
+          expect(
+            source.add(
+              latitude: 45,
+              longitude: 10 + metres / 78627,
+              accuracyM: 10,
+              ageMs: 200,
+              archive: archive,
+            ),
+            isTrue,
+          );
+          exchange();
+          expect(receiver.livePoint?.lonE7, source.latest?.lonE7);
+          expect(receiver.liveAgeMs, 200);
+          now += 5000;
+        }
+
+        publish(0);
+        publish(1.5);
+        for (var i = 0; i < (longStop ? 300 : 3); i++) {
+          publish(i.isEven ? 2 : 2.5, archive: false);
+        }
+        if (!longStop) {
+          expect(receiver.stats.phase, LabHistoryPhase.converged);
+          expect(receiver.positionTrackPoints, source.trackPoints);
+        }
+        expect(source.historyFull, isFalse);
+        publish(4);
+        publish(5.5);
+        expect(source.trackPoints.map((p) => p.key.pointId), [1, 2, 4, 5]);
+        sender.detach();
+        receiver.detach();
+        now += 5000;
+        source.markDiscontinuity();
+        expect(
+          source.add(
+            latitude: 45,
+            longitude: 10 + 7 / 78627,
+            accuracyM: 10,
+            ageMs: 200,
+          ),
+          isTrue,
+        );
+        sender.attach();
+        receiver.attach();
+        exchange();
+        expect(receiver.positionTrackPoints, source.trackPoints);
+        expect(receiver.positionTrackPoints.map((p) => p.key.pointId), [
+          1,
+          2,
+          4,
+          5,
+          7,
+        ]);
+        expect(receiver.stats.missing, 0);
+        expect(receiver.liveAgeMs, 200);
+      },
+    );
+  }
+
   test('slightly early fixes do not alias into a ten-second cadence', () {
     var ms = 0;
     final history = LabPositionHistory(
@@ -120,12 +213,12 @@ void main() {
       ]) {
         ms = time;
         expect(history.isSampleDue(0), admitted, reason: 'time $time');
-      if (admitted) {
+        if (admitted) {
           expect(
             history.add(latitude: 45, longitude: 10, accuracyM: 4, ageMs: 0),
             isTrue,
           );
-      }
+        }
       }
       // Sample just below, on and above the steady period for a full lease.
       final dense = LabPositionHistory(
@@ -189,11 +282,16 @@ void main() {
       incoming.attach();
       final live = outgoing.nextFrame()!;
       expect(incoming.receive(live), isTrue);
-      expect(incoming.livePoint?.key.pointId, 121);
+      expect(
+        incoming.livePoint?.key.pointId,
+        LabSyntheticHistory.capacity + 121,
+      );
       expect(incoming.liveAgeMs, 200);
-      expect(incoming.positionTrackPoints.map((point) => point.key.pointId), [
-        121,
-      ]);
+      expect(
+        incoming.positionTrackPoints,
+        isEmpty,
+        reason: 'The marker arrives independently of authorized history',
+      );
       receiverMs += 1000;
       expect(incoming.receive(live), isFalse);
       expect(incoming.liveAgeMs, 1200);
@@ -211,7 +309,10 @@ void main() {
         List.generate(121, (index) => index + 1),
       );
       expect(incoming.record(1)?.latE7, 0);
-      expect(incoming.livePoint?.key.pointId, 121);
+      expect(
+        incoming.livePoint?.key.pointId,
+        LabSyntheticHistory.capacity + 121,
+      );
       expect(incoming.liveAgeMs, 1200);
       expect(
         sender.add(latitude: 91, longitude: 3, accuracyM: 4, ageMs: 0),
@@ -244,7 +345,7 @@ void main() {
         ..attach();
       bool add() =>
           local.add(latitude: 0, longitude: 0, accuracyM: 1, ageMs: 0);
-      for (var id = 1; id <= 2048; id++) {
+      for (var id = LabSyntheticHistory.capacity + 1; id <= 2048; id++) {
         now++;
         expect(add(), isTrue);
       }
