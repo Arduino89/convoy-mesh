@@ -26,10 +26,12 @@ def centralMirror = { repositories ->
 gradle.beforeSettings { settings ->
     centralMirror(settings.pluginManagement.repositories)
     centralMirror(settings.dependencyResolutionManagement.repositories)
-}
-gradle.beforeProject { project ->
-    centralMirror(project.buildscript.repositories)
-    centralMirror(project.repositories)
+    settings.gradle.beforeProject { project ->
+        centralMirror(project.buildscript.repositories)
+        if (settings.dependencyResolutionManagement.repositoriesMode.get().name() == 'PREFER_PROJECT') {
+            centralMirror(project.repositories)
+        }
+    }
 }
 GRADLE
 
