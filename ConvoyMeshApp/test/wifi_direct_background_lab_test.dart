@@ -129,7 +129,7 @@ class _MultiGroupBridge extends _GroupBridge
         throw const FormatException('Test envelope modified');
       }
     }
-    openedProofs++;
+    if (clear.length == 2) openedProofs++;
     return clear;
   }
 
