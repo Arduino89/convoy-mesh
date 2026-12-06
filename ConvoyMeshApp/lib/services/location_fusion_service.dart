@@ -72,6 +72,38 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
       _serviceEnabled && _posSub != null && !_positionStreamEnded;
   LocationProviderIssue? get positionProviderIssue => _providerIssue;
 
+  static const foregroundWarmupLimit = Duration(seconds: 30);
+  Timer? _warmupExpiry;
+  bool _passivePreview = false;
+
+  /// Best-effort foreground preacquisition. Uses existing permission only.
+  Future<void> warmUpForeground({required bool Function() stillAllowed}) async {
+    final stop = _stopGeneration;
+    if (_running || _disposeOperation != null ||
+        !(await ph.Permission.locationWhenInUse.status).isGranted ||
+        !await Geolocator.isLocationServiceEnabled() ||
+        !stillAllowed() || stop != _stopGeneration || _running ||
+        _disposeOperation != null) {
+      return;
+    }
+    _passivePreview = true;
+    _warmupExpiry = Timer(foregroundWarmupLimit, () {
+      if (_passivePreview) unawaited(disposeService());
+    });
+    try {
+      await _start(recordTrack: false, resetTrack: false);
+    } catch (_) {
+      if (_passivePreview && stop == _stopGeneration) await disposeService();
+      rethrow;
+    }
+  }
+
+  void _claimWarmup() {
+    _warmupExpiry?.cancel();
+    _warmupExpiry = null;
+    _passivePreview = false;
+  }
+
   Future<void> startPreview({
     bool privateLab = false,
     VoidCallback? onLabProviderStarted,
@@ -92,6 +124,7 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
       _onLabProviderIssue = onLabProviderIssue;
       _onLabSample = onLabSample;
     }
+    _claimWarmup();
     return _start(recordTrack: false, resetTrack: false);
   }
 
@@ -109,6 +142,7 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
     if (_privateLab) {
       throw StateError('Arresta la localizzazione corrente prima di cambiare modalità.');
     }
+    _claimWarmup();
     return _start(recordTrack: true, resetTrack: resetTrack);
   }
 
@@ -232,7 +266,7 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
       _emit(_estimator.snapshot('location_off'));
       return;
     }
-    if (!_privateLab) {
+    if (!_privateLab && !_passivePreview) {
       DiagnosticRecorder.instance.record('gps', duringStartup ? 'stream_start_error' : 'stream_error',
           data: {'error': error.toString()});
     }
@@ -411,7 +445,7 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
     }
     _track.removeWhere((p) =>
         received.difference(p.ts) > const Duration(minutes: trackRetentionMinutes));
-    if (!_privateLab) {
+    if (!_privateLab && !_passivePreview) {
       DiagnosticRecorder.instance.record('gps', 'fix', data: {
         'source_ts_utc': observation.at.toIso8601String(),
         'received_ts_utc': received.toIso8601String(),
@@ -513,6 +547,7 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> disposeService() {
     // Even a coalesced stop supersedes starts waiting for this release.
     _stopGeneration++;
+    _claimWarmup();
     if (_disposeOperation case final existing?) return existing;
     final operation = _releaseProvider();
     _disposeOperation = operation;

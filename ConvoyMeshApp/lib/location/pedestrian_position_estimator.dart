@@ -49,6 +49,7 @@ class PedestrianPositionEstimator {
   GpsObservation? _anchor;
   DateTime? _supportedAt, _lastInputAt;
   double? _displayAccuracy;
+  DateTime? _lastMovingSample;
 
   /// One representative per source-time second, over at most 25 seconds.
   /// Exposed for bounded-memory diagnostics; not a confidence score.
@@ -89,6 +90,12 @@ class PedestrianPositionEstimator {
     _lastInputAt = sample.at;
     if (sample.accuracyM > 120) return snapshot('poor_accuracy');
 
+    final previousMovingSample = _lastMovingSample;
+    _lastMovingSample = motionReliable && moving ? sample.at : null;
+    final sustainedMotion = _lastMovingSample != null &&
+        previousMovingSample != null &&
+        sample.at.difference(previousMovingSample) <= maxAge;
+
     final anchor = _anchor;
     final gap = _supportedAt == null
         ? null
@@ -126,8 +133,11 @@ class PedestrianPositionEstimator {
     if (anchor == null || reacquiring) {
       // A static spatial cluster is not a prerequisite for a walking start.
       // Prefer the current supported endpoint to a lagging cluster centroid.
-      final moving = _movingAcquisition();
-      final consensus = moving ?? _consensus();
+      final staticConsensus = _consensus();
+      final moving = !motionReliable || sustainedMotion || staticConsensus == null
+          ? _movingAcquisition()
+          : null;
+      final consensus = moving ?? staticConsensus;
       if (consensus == null) {
         return snapshot(anchor == null ? 'acquiring' : 'reacquiring');
       }
@@ -146,7 +156,7 @@ class PedestrianPositionEstimator {
         displacement <= max(12.0, anchor.accuracyM + sample.accuracyM);
     // Moving the phone is not proof that the person translated. IMU alone may
     // follow nearby fixes but cannot authorize a large unsupported innovation.
-    final imuWalking = motionReliable && moving && supportedDisplacement;
+    final imuWalking = sustainedMotion && supportedDisplacement;
 
     if (!imuWalking && !gpsWalking) {
       final consensus = _consensus();

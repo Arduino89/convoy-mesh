@@ -427,6 +427,9 @@ void main() {
     try {
       await owner.startGroup(organizer: true, room: '07');
       await tester.pumpWidget(MaterialApp(home: MapPage(wifiLab: owner)));
+      await tester.pump();
+      expect(gps.starts, 1, reason: 'Opening the map warms GPS before the tap');
+      expect(bridge.enableCalls, 0);
       await tester.tap(find.text('Mostra la mia posizione'));
       await tester.pump();
       expect(
@@ -528,15 +531,19 @@ void main() {
       expect(gps.cancels, 0);
 
       sample(32800, lat: 45.00006, accuracy: 140);
-      for (final time in [37900, 43000, 48300, 53900, 59200, 64900]) {
+      sample(37900, lat: 45.00002);
+      expect(owner.sharedPosition?.point.timeOffsetMs, 37900,
+          reason: 'A supported stationary fix still refreshes the live marker');
+      expect(owner.personalPositionTrack, hasLength(1),
+          reason: 'Stationary refresh is not a trail vertex');
+      for (final time in [43000, 48300, 53900, 59200, 64900]) {
         sample(time, lat: 45.00002, lon: 10 + (time - 27700) / 70000000);
       }
       await tester.pump();
-      expect(
-        owner.personalPositionTrack[1].timeOffsetMs -
-            owner.personalPositionTrack.first.timeOffsetMs,
-        10200,
-      );
+      expect(owner.personalPositionTrack.length, greaterThan(2));
+      expect(owner.personalPositionTrack[1].key.pointId,
+          greaterThan(owner.personalPositionTrack.first.key.pointId + 1),
+          reason: 'Resumed walking never bridges the live-only interval');
       expect(find.byType(PolylineLayer), findsOneWidget);
       Future<Map<String, dynamic>> latestShape() async {
         final export = (await tester.runAsync(diagnostics.exportJsonl))!;
@@ -1043,6 +1050,7 @@ void main() {
           .map(
             (bridge) => WifiDirectLabController(
               platform: bridge,
+              groupDisplayName: bridge == ownerBridge ? 'Guida-A40' : 'Convoy-A40',
               diagnostics: diagnostics[bridge.identity],
               groupJoinQueueTimeout: const Duration(seconds: 3),
               positionTransportEnabled: true,
@@ -1413,6 +1421,14 @@ void main() {
         () => first.groupCounts == (3, 3) && second.groupCounts == (3, 3),
         'two sockets online',
       );
+      await _until(() => owner.groupPositions.length == 2 &&
+          owner.groupPositions.every((peer) => peer.name == 'Convoy-A40') &&
+          first.groupPositions.single.name == 'Guida-A40' &&
+          second.groupPositions.single.name == 'Guida-A40',
+          'authenticated display names stay on their individual links');
+      expect(owner.groupPositions.map((peer) => peer.number).toSet(), hasLength(2));
+      expect(owner.exportJsonl(), isNot(contains('Convoy-A40')));
+      expect(ownerExport, isNot(contains('Convoy-A40')));
       final secondAgreements = secondBridge.agreements;
       final secondNumber = owner.groupMembers
           .singleWhere((peer) => peer.authorized && peer.number != firstNumber)
@@ -1523,6 +1539,9 @@ void main() {
         () => rounds(first) >= 2,
         'AEAD is re-established after reconnect',
       );
+      expect(owner.groupPositions.singleWhere((peer) => peer.number == firstNumber).name,
+          'Convoy-A40');
+      expect(first.groupPositions.single.name, 'Guida-A40');
 
       expect(secondBridge.agreements, secondAgreements);
       await _until(

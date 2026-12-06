@@ -24,6 +24,7 @@ part 'wifi_direct_lab_group_host.dart';
 
 typedef WifiDirectGroupPosition = ({
   int number,
+  String? name,
   bool connected,
   double? lat,
   double? lon,
@@ -99,6 +100,7 @@ class WifiDirectLabController extends ChangeNotifier {
     int Function()? elapsedMsProvider,
     LocationFusionService? locationService,
     Random? random,
+    String? groupDisplayName,
     bool observePlatform = true,
     Duration groupJoinQueueTimeout = _WifiDirectLabGroupHost.queueTimeout,
     this.positionHistoryFactory,
@@ -110,7 +112,8 @@ class WifiDirectLabController extends ChangeNotifier {
         _groupJoinQueueTimeout = groupJoinQueueTimeout,
         _location = locationService ?? LocationFusionService.instance,
         _nowUtc = nowUtc ?? (() => DateTime.now().toUtc()),
-        _random = random ?? Random.secure() {
+        _random = random ?? Random.secure(),
+        _configuredGroupName = _validatedGroupName(groupDisplayName) {
     _stopwatch.start();
     _elapsedMs = elapsedMsProvider ?? (() => _stopwatch.elapsedMilliseconds);
     _sessionId = _buildSessionId();
@@ -159,12 +162,24 @@ class WifiDirectLabController extends ChangeNotifier {
   final LabPositionHistory Function(String origin, int Function() nowMs)?
       positionHistoryFactory;
   LabPositionHistory? _positionLocal;
+  final String? _configuredGroupName;
+  String? _localGroupName, _remoteGroupName;
+
+  static String? _validatedGroupName(String? value) {
+    final name = value?.trim();
+    if (name == null || name.isEmpty || utf8.encode(name).length > 64 ||
+        RegExp(r'[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]').hasMatch(name)) {
+      return null;
+    }
+    return name;
+  }
   LabHistorySync? _positionSync;
   StreamSubscription<FusedLocation>? _positionSubscription;
   Future<void> _positionOperation = Future.value();
   ({FusedLocation fix, int observedMs, int ageMs})? _localPosition;
   bool? _positionServiceAvailable;
   bool _personalPositionPreview = false;
+  Timer? _passivePositionExpiry;
   bool _resumePreviewAfterSettings = false;
   int _positionAcquisition = 0;
   _LabPositionPublication? _positionPublication;
@@ -195,6 +210,8 @@ class WifiDirectLabController extends ChangeNotifier {
   bool get canSharePosition => _positionLocal != null && _platform is WifiDirectLabLocationBridge;
   bool get sharesPosition => _positionLocal?.sharing ?? false;
   bool get previewsPersonalPosition => _personalPositionPreview && !sharesPosition;
+  bool get keepsPersonalPositionPreview =>
+      previewsPersonalPosition && _passivePositionExpiry == null;
   ({LedgerPoint point, int ageMs})? get sharedPosition {
     final local = _positionLocal;
     final latest = local?.latest;
@@ -239,7 +256,7 @@ class WifiDirectLabController extends ChangeNotifier {
   WifiDirectGroupPosition _positionFor(int number) {
     final point = _positionSync?.livePoint;
     return (
-      number: number, connected: isSocketOpen,
+      number: number, name: _remoteGroupName, connected: isSocketOpen,
       lat: point == null ? null : point.latE7 / 10000000,
       lon: point == null ? null : point.lonE7 / 10000000,
       accuracy: point == null ? null : point.accuracyDm / 10,
@@ -251,6 +268,9 @@ class WifiDirectLabController extends ChangeNotifier {
   void recordPositionMapOpened() {
     if (!canSharePosition || _positionMapOpened) return;
     _positionMapOpened = true;
+    if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+      unawaited(_startPosition(share: false, passive: true));
+    }
     _recordPositionTiming(_PositionStage.mapOpened);
   }
 
@@ -319,10 +339,14 @@ class WifiDirectLabController extends ChangeNotifier {
 
   Future<void> setPersonalPositionPreview(bool enabled) {
     _resumePreviewAfterSettings = false;
+    _passivePositionExpiry?.cancel();
+    _passivePositionExpiry = null;
     return enabled ? _startPosition(share: false) : _suspendPersonalPreview();
   }
 
   Future<void> _suspendPersonalPreview() {
+    _passivePositionExpiry?.cancel();
+    _passivePositionExpiry = null;
     if (!_personalPositionPreview) return Future.value();
     if (!sharesPosition) return _haltPositionSharing();
     // A subsequently disabled share may retain GPS only on the visible map.
@@ -350,7 +374,7 @@ class WifiDirectLabController extends ChangeNotifier {
     }
   }
 
-  Future<void> _startPosition({required bool share}) {
+  Future<void> _startPosition({required bool share, bool passive = false}) {
     final local = _positionLocal;
     final id = _radioSessionId;
     final bridge = _platform;
@@ -364,6 +388,10 @@ class WifiDirectLabController extends ChangeNotifier {
         local.consentEpoch == epoch;
     positionShareBusy = true;
     if (!share) _personalPositionPreview = true;
+    if (passive) {
+      _passivePositionExpiry = Timer(LocationFusionService.foregroundWarmupLimit,
+          () => unawaited(_suspendPersonalPreview()));
+    }
     positionShareError = null;
     positionPreviewError = null;
     if (share) _recordPositionTiming(_PositionStage.shareRequested);
@@ -382,12 +410,18 @@ class WifiDirectLabController extends ChangeNotifier {
 
       try {
         if (!current()) return;
-        final permission = reuse
+        final permission = reuse || passive
             ? await ph.Permission.locationWhenInUse.status
             : await ph.Permission.locationWhenInUse.request();
         if (!current()) return;
         if (!permission.isGranted || !await _waitForPositionForeground()) {
-          if (current()) denied(error);
+          if (current()) {
+            if (passive) {
+              _personalPositionPreview = false;
+            } else {
+              denied(error);
+            }
+          }
           return;
         }
         if (!current()) return;
@@ -403,6 +437,11 @@ class WifiDirectLabController extends ChangeNotifier {
           final publication = _positionPublication = _LabPositionPublication(_nowUtc());
           local.markDiscontinuity();
           local.sharing = true;
+          if (_passivePositionExpiry != null) {
+            _passivePositionExpiry!.cancel();
+            _passivePositionExpiry = null;
+            _personalPositionPreview = false;
+          }
           if (reuse) {
             await _location.onActivityResumed();
             if (current() && !publication.providerReported && _location.hasActivePositionStream) {
@@ -495,7 +534,7 @@ class WifiDirectLabController extends ChangeNotifier {
         if (!current()) return;
         if (_positionPublication case final publication? when local.sharing) {
           _acceptSharedObservation(local, publication, sample);
-        } else {
+        } else if (_passivePositionExpiry == null) {
           _observeDiagnosticGps(sample, sample.preview,
               mode: 'preview', inputsAfter: providerStartedAt);
         }
@@ -556,7 +595,9 @@ class WifiDirectLabController extends ChangeNotifier {
       _observeDiagnosticGps(sample, estimate, mode: 'shared', inputsAfter: publication.sourceCutoff, publication: 'not_due_or_unsupported');
       return;
     }
-    if (!local.add(latitude: estimate.lat!, longitude: estimate.lon!,
+    final archive = estimate.addToTrack ||
+        estimate.decision == 'acquired' || estimate.decision == 'reacquired';
+    if (!local.add(archive: archive, latitude: estimate.lat!, longitude: estimate.lon!,
         accuracyM: estimate.accuracyM!, ageMs: ageMs)) {
       _observeDiagnosticGps(sample, estimate, mode: 'shared', inputsAfter: publication.sourceCutoff, publication: 'history_rejected');
       recordDrop(_PositionDrop.historyRejected);
@@ -565,8 +606,8 @@ class WifiDirectLabController extends ChangeNotifier {
     if (diagnostics?.collecting == true) {
       final latestId = local.latest!.key.pointId;
       _observeDiagnosticGps(sample, estimate, mode: 'shared', inputsAfter: publication.sourceCutoff,
-          publication: latestId > LabSyntheticHistory.capacity ? 'archive_full' : 'stored',
-          pointId: latestId);
+          publication: !archive ? 'live_only' : latestId > LabSyntheticHistory.capacity ? 'archive_full' : 'stored',
+          pointId: archive ? latestId : null);
     }
     if (!publication.hasFix) {
       publication.hasFix = true;
@@ -896,6 +937,7 @@ class WifiDirectLabController extends ChangeNotifier {
       if (!started) throw StateError('Servizio LAB non disponibile');
       _backgroundCode = code;
       _inviteRoom = room;
+      _localGroupName = room == null ? null : _configuredGroupName;
       _organizer = organizer;
       _localNodeId = WifiDirectSyntheticFrame.generateSyntheticNodeId(_random);
       if (_modernGroup) {
@@ -1835,6 +1877,9 @@ class WifiDirectLabController extends ChangeNotifier {
     _organizer = false;
     _startingBackground = false;
     _trustedNode = null;
+    _remoteGroupName = _localGroupName = null;
+    _passivePositionExpiry?.cancel();
+    _passivePositionExpiry = null;
     _trustedPeerAlias = null;
     _pairing = null;
     _detachLedger();
@@ -2183,6 +2228,7 @@ class WifiDirectLabController extends ChangeNotifier {
         if (_organizer) await sendSyntheticAead(proof, 2);
         if (current() && _positionSync != null) {
           _sendProof(proof.seal('LAB35_READY'), generation);
+          _sendProof(proof.seal('LAB40_NAMES'), generation);
         }
       } catch (_) {
         if (current()) {
@@ -2194,7 +2240,11 @@ class WifiDirectLabController extends ChangeNotifier {
       }
     }
     const positionPrefix = 'LAB35:';
+    const namePrefix = 'LAB40_NAME:';
     var remotePositionReady = false;
+    var remoteSupportsNames = false;
+    var sentName = false;
+    var receivedName = false;
     var positionWritePending = false;
     var pendingPositionReads = 0;
     int? lastTimedLiveEpoch;
@@ -2208,8 +2258,11 @@ class WifiDirectLabController extends ChangeNotifier {
           !aeadVerified || positionWritePending || cipher is! WifiDirectLabCipherBridge) {
         return;
       }
-      final offer = local.sharing;
-      final clear = _positionSync?.nextFrame(offerLocal: offer);
+      final name = _localGroupName;
+      final sendName = remoteSupportsNames && !sentName && name != null;
+      final clear = sendName
+          ? '$namePrefix$name'
+          : _positionSync?.nextFrame(offerLocal: local.sharing);
       if (clear == null) return;
       final epoch = local.consentEpoch;
       positionWritePending = true;
@@ -2225,7 +2278,11 @@ class WifiDirectLabController extends ChangeNotifier {
             final sealMs = _elapsedMs() - started;
             await _socket.sendJsonLine(proof.seal('$positionPrefix${base64Url.encode(encrypted)}'));
             if (current() && local.consentEpoch == epoch) {
-              observePosition('tx', serviceMs: sealMs);
+              if (sendName) {
+                sentName = true;
+              } else {
+                observePosition('tx', serviceMs: sealMs);
+              }
             }
             if (current() && local.consentEpoch == epoch && lastTimedLiveEpoch != epoch &&
                 clear.startsWith('${LabHistorySync.positionPrefix}L:')) {
@@ -2275,6 +2332,12 @@ class WifiDirectLabController extends ChangeNotifier {
           if (!current()) return;
           failure = 'position_payload_invalid';
           final frame = utf8.decode(clear);
+          if (frame.startsWith(namePrefix) && remoteSupportsNames && !receivedName) {
+            receivedName = true;
+            _remoteGroupName = _validatedGroupName(frame.substring(namePrefix.length));
+            _notify();
+            return;
+          }
           if (!frame.startsWith(LabHistorySync.positionPrefix)) {
             throw const FormatException('Position payload');
           }
@@ -2375,6 +2438,8 @@ class WifiDirectLabController extends ChangeNotifier {
           final payload = message.payload!;
           if (payload == 'LAB35_READY') {
             remotePositionReady = true;
+          } else if (payload == 'LAB40_NAMES') {
+            if (remotePositionReady) remoteSupportsNames = true;
           } else if (payload.startsWith(positionPrefix)) {
             return queuePosition(proof, payload);
           } else if (payload.startsWith(aeadPrefix)) {

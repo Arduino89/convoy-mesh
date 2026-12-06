@@ -206,14 +206,23 @@ PY2
 
 capture_diag() {
   local name=$1
-  timeout 15 adb shell run-as "$PACKAGE" find . -type f > "$OUT/diag-files-$name.txt"
+  if [[ "${OUTDOOR_RELEASE_SMOKE:-}" == true ]]; then
+    timeout 15 adb shell find "/data/user/0/$PACKAGE/files" -type f > "$OUT/diag-files-$name.txt"
+  else
+    timeout 15 adb shell run-as "$PACKAGE" find . -type f > "$OUT/diag-files-$name.txt"
+  fi
   local path
   path=$(tr -d '\r' < "$OUT/diag-files-$name.txt" | grep -E 'convoy-test-.*\.jsonl$' | tail -n 1 || true)
   if [ -z "$path" ]; then
     echo "Diagnostic JSONL not found: $name" >&2
     return 1
   fi
-  timeout 15 adb shell run-as "$PACKAGE" cat "$path" > "$OUT/diag-$name.jsonl"
+  if [[ "${OUTDOOR_RELEASE_SMOKE:-}" == true ]]; then
+    [[ "$path" == "/data/user/0/$PACKAGE/files/"* ]]
+    timeout 15 adb shell cat "$path" > "$OUT/diag-$name.jsonl"
+  else
+    timeout 15 adb shell run-as "$PACKAGE" cat "$path" > "$OUT/diag-$name.jsonl"
+  fi
   test -s "$OUT/diag-$name.jsonl"
 }
 count_matches() {
@@ -222,6 +231,13 @@ count_matches() {
   grep -c "$pattern" "$file" 2>/dev/null || true
 }
 
+if [[ "${OUTDOOR_RELEASE_SMOKE:-}" == true ]]; then
+  # The Release APK is not debuggable. Only this disposable emulator grants
+  # the harness access to the synthetic Test log it writes itself.
+  adb root
+  timeout 30 adb wait-for-device
+  test "$(adb shell id -u | tr -d '\r')" = 0
+fi
 timeout 90 adb install -r "$APK" | tee "$OUT/install.txt"
 grep -q 'Success' "$OUT/install.txt"
 if [[ "$PACKAGE" == "com.example.convoy_mesh.wifilab" ]]; then
@@ -281,12 +297,17 @@ timeout 15 adb shell dumpsys package "$PACKAGE" > "$OUT/location-permission.txt"
 grep -Eq 'android\.permission\.ACCESS_(FINE|COARSE)_LOCATION: granted=true' "$OUT/location-permission.txt"
 assert_no_runtime nearby
 timeout 15 adb exec-out screencap -p > "$OUT/nearby-screen.png"
+if [[ "${OUTDOOR_RELEASE_SMOKE:-}" == true ]]; then
+  timeout 15 adb shell uiautomator dump /sdcard/convoy-home.xml >/dev/null
+  timeout 15 adb shell cat /sdcard/convoy-home.xml > "$OUT/ui-home-version.xml"
+  grep -Fq "$EXPECTED_OUTDOOR_VERSION" "$OUT/ui-home-version.xml"
+fi
 
 # A diagnostic session may begin BEFORE an outing and must span the transition.
 wait_and_tap_text 'Test log' open-test-log
 # The integrated branch uses the same Outdoor package; the Wi-Fi LAB is a
 # separate route, not a second installed app or an always-running transport.
-if [[ "$PACKAGE" == "com.example.convoy_mesh.outdoor" && "${EXPECTED_OUTDOOR_VERSION:-}" == "0.7.7-outdoor+39" ]]; then
+if [[ "$PACKAGE" == "com.example.convoy_mesh.outdoor" && ( "${EXPECTED_OUTDOOR_VERSION:-}" == "0.7.7-outdoor+39" || "${OUTDOOR_RELEASE_SMOKE:-}" == true ) ]]; then
   timeout 15 adb shell cmd location set-location-enabled false
   if [[ "${EXPECTED_WIFI_POSITION_FLAG:-}" == true ]]; then
     wait_and_tap_text 'Apri gruppo Wi-Fi Direct con GPS' open-integrated-wifi

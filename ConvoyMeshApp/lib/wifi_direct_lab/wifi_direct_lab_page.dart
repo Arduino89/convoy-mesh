@@ -323,6 +323,7 @@ class _WifiDirectLabPageState extends State<WifiDirectLabPage>
                 style: Theme.of(context).textTheme.titleLarge),
             if (!active) ...[
               const Text('LAB Wi-Fi Direct, anche a schermo spento.'),
+              const Text('Il nome Convoy è visibile sul collegamento verificato del gruppo.'),
               if (_controller.groupEndMessage case final message?) Text(message),
               if (_controller.peerLeftGroup)
                 const Text('Il partecipante ha lasciato il gruppo.'),

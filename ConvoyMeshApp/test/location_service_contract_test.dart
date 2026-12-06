@@ -126,6 +126,36 @@ void main() {
     });
   }
 
+  contractTest('foreground warmup checks permission and service without a prompt', (h) async {
+    h.platform.serviceEnabled = false;
+    await h.service.warmUpForeground(stillAllowed: () => true);
+    expect(h.platform.requestedSettings, isEmpty);
+    h.platform.serviceEnabled = true;
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(permissionChannel, (call) async {
+      expect(call.method, 'checkPermissionStatus');
+      return 0;
+    });
+    await h.service.warmUpForeground(stillAllowed: () => true);
+    expect(h.platform.requestedSettings, isEmpty);
+  });
+
+  contractTest('foreground warmup keeps a fresh local fix and promotes one provider', (h) async {
+    await h.service.warmUpForeground(stillAllowed: () => false);
+    expect(h.platform.requestedSettings, isEmpty);
+    await h.service.warmUpForeground(stillAllowed: () => true);
+    for (final second in [1, 6, 11]) {
+      h.receive(second, 0);
+    }
+    final ready = h.service.last!;
+    expect(ready.hasFreshFixAt(h.now), isTrue);
+    expect(h.service.trackPoints, isEmpty);
+    await h.service.startOuting();
+    expect(h.service.last!.measurementAt, ready.measurementAt);
+    expect(h.platform.requestedSettings, hasLength(1));
+    expect(h.service.trackPoints, isEmpty);
+  });
+
   contractTest('running GPS resubscribes only for a recreated Activity', (
     h,
   ) async {

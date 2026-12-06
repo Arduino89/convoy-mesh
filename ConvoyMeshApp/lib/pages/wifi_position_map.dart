@@ -169,7 +169,7 @@ class _WifiPositionMapState extends State<_WifiPositionMap>
     };
     _status = (
       sharing: lab.sharesPosition,
-      preview: lab.previewsPersonalPosition,
+      preview: lab.keepsPersonalPositionPreview,
       busy: lab.positionShareBusy,
       locationOff: locationOff,
       error: lab.positionShareError,
@@ -198,7 +198,7 @@ class _WifiPositionMapState extends State<_WifiPositionMap>
       point: point,
       accuracy: peer.accuracy,
       fresh: fresh && point != null,
-      name: peer.number == 0 ? 'Capogruppo' : 'Partecipante ${peer.number}',
+      name: peer.name ?? (peer.number == 0 ? 'Capogruppo' : 'Partecipante ${peer.number}'),
       status: !peer.connected
           ? 'Scollegato'
           : point == null

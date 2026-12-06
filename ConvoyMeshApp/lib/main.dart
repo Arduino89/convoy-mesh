@@ -129,10 +129,18 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
 
   Future<void> _boot() async {
     unawaited(DesignDirectionController.instance.load());
+    await DiagnosticRecorder.loadInstalledVersion();
     if (widget.wifiDirectIntegrated && const bool.fromEnvironment('CONVOY_WIFI_DIRECT_POSITIONS')) {
       unawaited(BetaDiagnostics.instance.initialize());
     }
     await DiagnosticRecorder.instance.initialize();
+    if (widget.wifiDirectIntegrated && mounted) {
+      unawaited(LocationFusionService.instance.warmUpForeground(
+        stillAllowed: () => mounted && !_busy && !_runtime.isRunning &&
+            !_wifiLabActive && !_wifiLabSwitching &&
+            WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
+      ).catchError((Object _) {}));
+    }
     if (mounted) await _ensureNearby();
   }
 
@@ -216,7 +224,13 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
             _runtime.isRunning || DiagnosticRecorder.instance.isActive) {
           return;
         }
-        _wifiLab = widget.wifiLabControllerFactory?.call() ?? WifiDirectLabController(
+        final factory = widget.wifiLabControllerFactory;
+        final name = factory == null
+            ? await _mesh.storedDisplayName().onError<Exception>((_, _) => null)
+            : null;
+        if (!mounted || WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
+        _wifiLab = factory?.call() ?? WifiDirectLabController(
+          groupDisplayName: name,
           diagnostics: const bool.fromEnvironment('CONVOY_WIFI_DIRECT_POSITIONS')
               ? BetaDiagnostics.instance : null,
         );
@@ -401,8 +415,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed && !_runtime.isRunning) {
       unawaited(_ensureNearby());
     }
-    if ((state == AppLifecycleState.paused || state == AppLifecycleState.detached) &&
-        !_runtime.isRunning) {
+    if ((state == AppLifecycleState.hidden || state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) && !_runtime.isRunning) {
       // Nearby + map GPS preview are foreground-only. No outing means no
       // background BLE/GPS cost and no foreground service.
       unawaited(LocationFusionService.instance.disposeService());
@@ -441,6 +455,18 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     return Scaffold(
       body: Column(
         children: [
+          if (widget.wifiDirectIntegrated && _index == 0)
+            SafeArea(
+              bottom: false,
+              child: Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: Padding(
+                  padding: const EdgeInsetsDirectional.only(end: 16),
+                  child: Text(DiagnosticRecorder.appVersion,
+                      style: Theme.of(context).textTheme.labelSmall),
+                ),
+              ),
+            ),
           if (_wifiLabActive && !_wifiLabRouteOpen)
             SafeArea(
               bottom: false,

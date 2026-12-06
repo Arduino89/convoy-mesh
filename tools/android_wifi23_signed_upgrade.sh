@@ -17,6 +17,18 @@ assert_version() {
   adb shell dumpsys package "$PACKAGE" > "evidence/package-$1.txt"
   grep -Fq "versionCode=$1 " "evidence/package-$1.txt"
 }
+read_candidate_data() {
+  if [[ "${UPGRADE_RELEASE_CANDIDATE:-}" == true ]]; then
+    adb exec-out cat "/data/user/0/$PACKAGE/$1"
+  else
+    adb exec-out run-as "$PACKAGE" cat "$1"
+  fi
+}
+if [[ "${UPGRADE_RELEASE_CANDIDATE:-}" == true ]]; then
+  adb root
+  timeout 30 adb wait-for-device
+  test "$(adb shell id -u | tr -d '\r')" = 0
+fi
 adb install "$base" | tee "evidence/install-$base_version.txt"
 grep -Fq Success "evidence/install-$base_version.txt"
 assert_version "$base_version"
@@ -70,8 +82,8 @@ fi
 adb install -r "$candidate" | tee "evidence/install-$candidate_version.txt"
 grep -Fq Success "evidence/install-$candidate_version.txt"
 assert_version "$candidate_version"
-adb exec-out run-as "$PACKAGE" cat shared_prefs/FlutterSharedPreferences.xml > evidence/prefs-candidate.xml
-adb exec-out run-as "$PACKAGE" cat files/convoy-diagnostics/upgrade-proof.txt > evidence/marker-candidate.txt
+read_candidate_data shared_prefs/FlutterSharedPreferences.xml > evidence/prefs-candidate.xml
+read_candidate_data files/convoy-diagnostics/upgrade-proof.txt > evidence/marker-candidate.txt
 cmp evidence/prefs-base.xml evidence/prefs-candidate.xml
 cmp evidence/marker-base.txt evidence/marker-candidate.txt
 for p in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION BLUETOOTH_SCAN BLUETOOTH_CONNECT BLUETOOTH_ADVERTISE POST_NOTIFICATIONS; do
@@ -143,7 +155,7 @@ if [[ "${EXPECTED_PRIVATE_DIAGNOSTICS:-}" == true ]]; then
     adb shell input swipe "$((width / 2))" "$((height * 3 / 4))" "$((width / 2))" "$((height / 3))" 350
   done
   grep -Fq 'Consenso attivo solo per la raccolta locale' evidence/wifi-position-flag.xml
-  adb exec-out run-as "$PACKAGE" cat "$diag/consent.json" > evidence/local-consent-after.json
+  read_candidate_data "$diag/consent.json" > evidence/local-consent-after.json
   cmp evidence/local-consent-before.json evidence/local-consent-after.json
   for firewall in iptables ip6tables; do
     adb shell "$firewall" -w -C OUTPUT -m owner --uid-owner "$app_uid" -j REJECT

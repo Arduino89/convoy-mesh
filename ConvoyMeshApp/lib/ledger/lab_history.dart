@@ -60,6 +60,7 @@ class LabPositionHistory extends LabSyntheticHistory {
   LedgerPoint? _latest;
   int? _nextSampleAtMs;
   bool _breakBeforeNext = false;
+  bool _lastArchived = true;
 
   List<LedgerPoint> get trackPoints => _points.points;
   LedgerPoint? get latest => _latest;
@@ -80,6 +81,7 @@ class LabPositionHistory extends LabSyntheticHistory {
     required double longitude,
     required double accuracyM,
     required int ageMs,
+    bool archive = true,
   }) {
     if (!latitude.isFinite ||
         latitude.abs() > 90 ||
@@ -94,7 +96,12 @@ class LabPositionHistory extends LabSyntheticHistory {
     }
     final measured = nowMs() - ageMs;
     final previous = _latest;
-    final id = (previous?.key.pointId ?? 0) + (_breakBeforeNext ? 2 : 1);
+    final changedTrackMode = previous != null && archive != _lastArchived;
+    final movedAnchor = previous != null && !archive &&
+        (previous.latE7 != (latitude * 10000000).round() ||
+            previous.lonE7 != (longitude * 10000000).round());
+    final id = (previous?.key.pointId ?? 0) +
+        (_breakBeforeNext || changedTrackMode || movedAnchor ? 2 : 1);
     if (measured < -maxAgeMs ||
         measured > _maxOffsetMs ||
         id > _maxLiveId ||
@@ -111,13 +118,14 @@ class LabPositionHistory extends LabSyntheticHistory {
       state: 0,
     );
     _latest = point;
+    _lastArchived = archive;
     // Keep an early fix on the existing schedule. Charging the advance to
     // the next deadline bounds the average rate, including near the threshold.
     // A long gap starts a fresh schedule without accumulating burst credit.
     _nextSampleAtMs =
         max(measured, _nextSampleAtMs ?? measured) + _samplePeriodMs;
     _breakBeforeNext = false;
-    if (id <= LabSyntheticHistory.capacity) _append(point);
+    if (archive && id <= LabSyntheticHistory.capacity) _append(point);
     return true;
   }
 }

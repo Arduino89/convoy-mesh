@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Run from the reviewed ConvoyMeshApp checkout. A single universal APK.
+set -euo pipefail
+set +x
+umask 077
+source_commit=${SOURCE_COMMIT:?}
+test "$(git rev-parse HEAD)" = "$source_commit"
+version=$(sed -n 's/^version: //p' pubspec.yaml)
+test "$version" = 0.7.7-outdoor+40
+case "${1:?public-test or protected}" in
+  public-test) flags=(--dart-define=CONVOY_POSTHOG_TEMPORARILY_DISABLED=true) ;;
+  protected)
+    [[ "${CONVOY_LAB_POSTHOG_TOKEN:-}" =~ ^phc_[A-Za-z0-9_-]{16,200}$ &&
+      "$CONVOY_LAB_POSTHOG_TOKEN" != phc_synthetic_* ]]
+    defines=$(mktemp "${RUNNER_TEMP:?}/convoy-wifi40-defines.XXXXXX")
+    trap 'rm -f -- "$defines"' EXIT
+    jq -n '{CONVOY_DIAG_AUTO_CLOUD:true, CONVOY_POSTHOG_TEMPORARILY_DISABLED:false,
+      CONVOY_DIAG_BETA_TOKEN:env.CONVOY_LAB_POSTHOG_TOKEN}' > "$defines"
+    flags=(--dart-define-from-file="$defines")
+    ;;
+  *) exit 2 ;;
+esac
+unset CONVOY_LAB_POSTHOG_TOKEN
+export ORG_GRADLE_PROJECT_convoyOutdoorLab=true
+flutter build apk --no-pub --release \
+  --dart-define=BUILD_COMMIT="$source_commit" \
+  --dart-define=CONVOY_APP_VERSION="$version" \
+  --dart-define=CONVOY_DEFAULT_OUTDOOR=true \
+  --dart-define=CONVOY_WIFI_DIRECT_LAB_INTEGRATED=true \
+  --dart-define=CONVOY_WIFI_DIRECT_POSITIONS=true "${flags[@]}"

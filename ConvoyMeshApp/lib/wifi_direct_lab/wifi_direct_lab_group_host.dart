@@ -249,6 +249,7 @@ class _WifiDirectLabGroupHost {
             .._ledgerLocal = owner._ledgerLocal
             .._positionLocal = owner._positionLocal
             .._localNodeId = owner._localNodeId
+            .._localGroupName = owner._localGroupName
             .._environment = owner._environment;
       controller._backgroundStarted = controller._elapsedMs();
       controller._labTick = Timer.periodic(const Duration(seconds: 5), (_) {

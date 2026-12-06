@@ -228,6 +228,11 @@ class ConvoyMeshService extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<String?> storedDisplayName() async {
+    final stored = (await SharedPreferences.getInstance()).getString('my_name');
+    return stored == null ? null : _cleanName(stored);
+  }
+
   Future<void> _loadIdentity() async {
     final prefs = await SharedPreferences.getInstance();
     _myId = prefs.getInt('my_id') ?? 0;
