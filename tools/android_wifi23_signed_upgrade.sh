@@ -50,10 +50,16 @@ if [[ "${EXPECTED_PRIVATE_DIAGNOSTICS:-}" == true ]]; then
   app_uid=$(adb shell cmd package list packages -U "$PACKAGE" | tr -d '\r' |
     awk -v package="package:$PACKAGE" '$1 == package {sub(/^uid:/, "", $2); print $2}')
   [[ "$app_uid" =~ ^[0-9]+$ && "$app_uid" -ge 10000 ]]
+  if [[ -n "${UPGRADE_EGRESS_PROBE:-}" ]]; then
+    bash "$UPGRADE_EGRESS_PROBE" reachable "$PACKAGE" "$app_uid"
+  fi
   for firewall in iptables ip6tables; do
     adb shell "$firewall" -w -I OUTPUT 1 -m owner --uid-owner "$app_uid" -j REJECT
     adb shell "$firewall" -w -C OUTPUT -m owner --uid-owner "$app_uid" -j REJECT
   done
+  if [[ -n "${UPGRADE_EGRESS_PROBE:-}" ]]; then
+    bash "$UPGRADE_EGRESS_PROBE" blocked-before "$PACKAGE" "$app_uid"
+  fi
   diag=files/convoy-diagnostics/beta-v2
   adb shell "run-as $PACKAGE mkdir -p $diag"
   printf '%s' '11111111-1111-4111-8111-111111111111' |
@@ -142,6 +148,9 @@ if [[ "${EXPECTED_PRIVATE_DIAGNOSTICS:-}" == true ]]; then
   for firewall in iptables ip6tables; do
     adb shell "$firewall" -w -C OUTPUT -m owner --uid-owner "$app_uid" -j REJECT
   done
+  if [[ -n "${UPGRADE_EGRESS_PROBE:-}" ]]; then
+    bash "$UPGRADE_EGRESS_PROBE" blocked-after "$PACKAGE" "$app_uid"
+  fi
   printf '%s\n' 'PRIVATE_DIAGNOSTICS=cloud_available_local_consent_preserved_egress_denied' > evidence/private-diagnostics.txt
 fi
 if adb install -r "$base" > evidence/downgrade.txt 2>&1; then
