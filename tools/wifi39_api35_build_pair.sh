@@ -25,6 +25,7 @@ def centralMirror = { repositories ->
 }
 gradle.beforeSettings { settings ->
     centralMirror(settings.pluginManagement.repositories)
+    settings.pluginManagement.repositories.gradlePluginPortal()
     centralMirror(settings.dependencyResolutionManagement.repositories)
     settings.gradle.beforeProject { project ->
         centralMirror(project.buildscript.repositories)
