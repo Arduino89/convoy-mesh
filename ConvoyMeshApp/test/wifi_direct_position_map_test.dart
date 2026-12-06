@@ -56,6 +56,7 @@ class _MapSession extends WifiDirectLabController {
     for (final peer in positions)
       (
         number: peer.number,
+        name: peer.name,
         connected: peer.connected,
         lat: peer.lat,
         lon: peer.lon,
@@ -71,10 +72,12 @@ class _MapSession extends WifiDirectLabController {
 WifiDirectGroupPosition _peer(
   int number, {
   LatLng? point,
+  String? name,
   int history = 0,
   bool online = true,
 }) => (
   number: number,
+  name: name,
   connected: online,
   lat: point?.latitude,
   lon: point?.longitude,
@@ -337,14 +340,14 @@ void main() {
       const point = LatLng(1.2345678, 2.3456789);
       final session = _MapSession()
         ..localPosition = _localFix(point)
-        ..positions = [_peer(1, point: point)];
+        ..positions = [_peer(1, name: 'Marco', point: point)];
       addTearDown(session.dispose);
       await _show(tester, session, visible: false);
       expect(_timing(session), isEmpty);
       await _show(tester, session);
       expect(find.text('2 qui'), findsOneWidget);
       expect(find.text('Io · Posizione disponibile'), findsOneWidget);
-      expect(find.text('Partecipante 1 · Posizione live'), findsOneWidget);
+      expect(find.text('Marco · Posizione live'), findsOneWidget);
       expect(
         tester
             .widget<MarkerLayer>(find.byType(MarkerLayer))
