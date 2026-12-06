@@ -20,10 +20,10 @@ git_settings() {
 
 transport_valid() {
   jq -e --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" \
-    --arg source "$SOURCE_COMMIT" \
+    --arg source "$SOURCE_COMMIT" --argjson min_ttl "$min_ttl" \
     '.run == $run and .attempt == $attempt and .source_sha == $source and
       (.wrapped_token | type == "string" and length > 0) and
-      (.expires_at | type == "number") and .expires_at > (now + 480)' "$1" >/dev/null 2>&1
+      (.expires_at | type == "number") and .expires_at > (now + $min_ttl)' "$1" >/dev/null 2>&1
 }
 
 refresh_transport() (
@@ -37,8 +37,8 @@ refresh_transport() (
   test "$(openssl x509 -in "$local_key" -outform DER | sha256sum | cut -d' ' -f1)" = "$expected" || exit 1
   previous=$(jq -r '.wrapped_token // ""' "$private/transport.json" 2>/dev/null || true)
   echo 'Waiting for a fresh short-lived private Sites transport credential'
-  deadline=${transport_deadline:-$((SECONDS + 600))}
-  while (( SECONDS < deadline )); do
+  deadline=$((SECONDS + renewal_budget))
+  while :; do
     if timeout 15 gh api -H 'Accept: application/vnd.github.raw+json' \
         "repos/$GITHUB_REPOSITORY/contents/.github/convoy-wifi39-delivery.json?ref=$GITHUB_REF_NAME" \
         > "$next" 2>/dev/null && transport_valid "$next" &&
@@ -53,29 +53,42 @@ refresh_transport() (
         exit 0
       fi
     fi
+    (( SECONDS + 10 < deadline )) || break
     sleep 10
   done
   echo 'Fresh Sites credential unavailable before the runner deadline' >&2
   exit 1
 )
 
-sites_git() (
-  if ! transport_valid "$private/transport.json"; then
-    refresh_transport || return 1
-  fi
+stage_renew() {
+  local started=$SECONDS result=0
+  refresh_transport || result=$?
+  renewal_budget=$((renewal_budget - (SECONDS - started)))
+  return "$result"
+}
+
+authenticated_git() (
   git_settings || return 1
-  if ! git "$@"; then
+  exec env -u WIFI23_RECIPIENT_PEM git "$@"
+)
+
+sites_git() {
+  if ! transport_valid "$private/transport.json"; then
+    stage_renew || return 1
+  fi
+  if ! authenticated_git "$@"; then
     # Retrying the same Git operation is safe even if the server already
     # accepted it and only its response was lost.
-    refresh_transport || return 1
-    git_settings || return 1
-    git "$@"
+    stage_renew || return 1
+    authenticated_git "$@"
   fi
-)
+}
 
 if [[ ${1:?operation required} == prepare ]]; then
   mkdir "$private"
+  min_ttl=480 renewal_budget=600
   refresh_transport
+  unset WIFI23_RECIPIENT_PEM
   git_settings
   git clone --quiet --depth 1 --branch main "$remote" "$private/site"
   cd "$private/site"
@@ -91,6 +104,9 @@ if [[ ${1:?operation required} == prepare ]]; then
 fi
 
 test "$1" = stage
+# Keep the PEM as a shell variable for renewal, outside all child environments.
+export -n WIFI23_RECIPIENT_PEM
+min_ttl=150 renewal_budget=180
 apk=$(realpath "${2:?verified APK required}")
 receipt=$(realpath "${3:?verified receipt required}")
 expected_hash=$(jq -er '.apk_sha256 | strings | select(test("^[0-9a-f]{64}$"))' "$receipt")
@@ -109,8 +125,6 @@ test "$(cat "$parts_dir"/part-* | sha256sum | cut -d' ' -f1)" = "$expected_hash"
 git config user.name 'Convoy protected CI'
 git config user.email 'actions@users.noreply.github.com'
 parts=("$parts_dir"/part-*)
-# All renewals in this transfer share one deadline, including final readback.
-transport_deadline=$((SECONDS + 180))
 for ((index=0; index<${#parts[@]}; index+=4)); do
   git add "${parts[@]:index:4}"
   git commit --quiet -m 'Stage verified private APK parts'
