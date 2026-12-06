@@ -17,6 +17,8 @@ package=com.example.convoy_mesh.outdoor
 # Test runner only. Maven Central returned 429 via the plugin portal on the first attempt.
 export GRADLE_USER_HOME="$private/gradle"
 mkdir -p "$GRADLE_USER_HOME/init.d"
+# The temporary Gradle home is deleted after the test job.
+printf '%s\n' 'org.gradle.daemon=false' > "$GRADLE_USER_HOME/gradle.properties"
 cat > "$GRADLE_USER_HOME/init.d/central-mirror.gradle" <<'GRADLE'
 def centralMirror = { repositories ->
     repositories.maven {
