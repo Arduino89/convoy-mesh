@@ -36,11 +36,19 @@ jobs:
           test "$source" = 3f11e72c23f607e52ee0c824463af0d07634bd19
           jq -e '.ci_attempt == 1 and .owner_authorized == true' "$request" >/dev/null
           cloud_comment=$(jq -er '.cloud_gate_comment | strings | select(test("^[0-9]+$"))' "$request")
+          cloud_mode=$(jq -er 'if has("cloud_mode") then .cloud_mode else "pass" end |
+            select(. == "pass" or . == "pending-owner-exception-39")' "$request")
           gh api "repos/$GITHUB_REPOSITORY/issues/comments/$cloud_comment" |
-            jq -e --arg issue "https://api.github.com/repos/$GITHUB_REPOSITORY/issues/10" --arg source "$source" '
+            jq -e --arg issue "https://api.github.com/repos/$GITHUB_REPOSITORY/issues/10" \
+              --arg source "$source" --arg mode "$cloud_mode" '
               .issue_url == $issue and .user.login == "Arduino89" and
               (.body | contains($source)) and
-              (.body | split("\n") | index("OUTDOOR39_CLOUD_GATE=PASS") != null)' >/dev/null
+              (.body | gsub("\r"; "") | split("\n") |
+                if $mode == "pass" then
+                  index("OUTDOOR39_CLOUD_GATE=PASS") != null
+                else
+                  index("CM39-SIGNED-CLOUD-01 APPROVO +39 CON CANCELLAZIONE POSTHOG PENDING " + $source) != null
+                end)' >/dev/null
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" |
             jq -e --arg source "$source" --arg branch "$GITHUB_REF_NAME" \
               '.run_attempt == 1 and .head_sha == $source and .head_branch == $branch and .conclusion == "success" and .path == ".github/workflows/android-debug.yml"'
@@ -49,7 +57,7 @@ jobs:
               ([.steps[] | select(.status == "completed" and .conclusion == "success") | .name] |
                 index("Exercise Wi-Fi LAB and Outdoor on API 35") != null and
                 index("Exercise Android MethodChannel invite on API 35") != null))'
-          printf 'source=%s\nci_run=%s\n' "$source" "$run" >> "$GITHUB_OUTPUT"
+          printf 'source=%s\nci_run=%s\ncloud_mode=%s\ncloud_comment=%s\n' "$source" "$run" "$cloud_mode" "$cloud_comment" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v7
         with:
           ref: ${{ steps.gate.outputs.source }}
@@ -133,6 +141,8 @@ jobs:
         env:
           SOURCE_COMMIT: ${{ steps.gate.outputs.source }}
           CI_RUN: ${{ steps.gate.outputs.ci_run }}
+          CLOUD_MODE: ${{ steps.gate.outputs.cloud_mode }}
+          CLOUD_COMMENT: ${{ steps.gate.outputs.cloud_comment }}
         run: |
           set -euo pipefail
           grep -q '^PASS:' evidence/result.txt
@@ -140,9 +150,10 @@ jobs:
           grep -Fxq 'PRIVATE_DIAGNOSTICS=cloud_available_local_consent_preserved_egress_denied' evidence/private-diagnostics.txt
           sha256sum --check signed-39.sha256
           jq -n --arg source "$SOURCE_COMMIT" --arg ci "$CI_RUN" --arg run "$GITHUB_RUN_ID" \
+            --arg cloud_mode "$CLOUD_MODE" --arg cloud_comment "$CLOUD_COMMENT" \
             --arg attempt "$GITHUB_RUN_ATTEMPT" --arg pkg "$PACKAGE" --arg cert "$EXPECTED_CERT" \
             --arg sha "$(cut -d' ' -f1 signed-39.sha256)" --argjson size "$(stat -c%s Convoy-Outdoor-Beta-39.apk)" \
-            '{source_sha:$source,ci_run:$ci,ci_attempt:1,signing_run:$run,attempt:$attempt,package:$pkg,version_name:"0.7.7-outdoor",version_code:39,certificate_sha256:$cert,apk_sha256:$sha,apk_bytes:$size,upgrade_api:35,wifi_positions_enabled:true,diagnostics_cloud_available:true,legacy_cloud_configured:false,upgrade_egress_denied:true}' \
+            '{source_sha:$source,ci_run:$ci,ci_attempt:1,cloud_gate_mode:$cloud_mode,cloud_gate_comment:$cloud_comment,signing_run:$run,attempt:$attempt,package:$pkg,version_name:"0.7.7-outdoor",version_code:39,certificate_sha256:$cert,apk_sha256:$sha,apk_bytes:$size,upgrade_api:35,wifi_positions_enabled:true,diagnostics_cloud_available:true,legacy_cloud_configured:false,upgrade_egress_denied:true}' \
             | tee signed-39-receipt.json
       - name: Upload provenance only
         uses: actions/upload-artifact@v7
