@@ -133,11 +133,8 @@ class PedestrianPositionEstimator {
     if (anchor == null || reacquiring) {
       // A static spatial cluster is not a prerequisite for a walking start.
       // Prefer the current supported endpoint to a lagging cluster centroid.
-      final staticConsensus = _consensus();
-      final moving = !motionReliable || sustainedMotion || staticConsensus == null
-          ? _movingAcquisition()
-          : null;
-      final consensus = moving ?? staticConsensus;
+      final moving = _movingAcquisition();
+      final consensus = moving ?? _consensus();
       if (consensus == null) {
         return snapshot(anchor == null ? 'acquiring' : 'reacquiring');
       }
@@ -156,7 +153,11 @@ class PedestrianPositionEstimator {
         displacement <= max(12.0, anchor.accuracyM + sample.accuracyM);
     // Moving the phone is not proof that the person translated. IMU alone may
     // follow nearby fixes but cannot authorize a large unsupported innovation.
-    final imuWalking = sustainedMotion && supportedDisplacement;
+    // A precise, already resolvable step can respond at the first callback.
+    // Inside the accuracy radius, require IMU agreement at successive fixes.
+    final resolvedStep = motionReliable && moving &&
+        displacement + 0.5 >= max(anchor.accuracyM, sample.accuracyM);
+    final imuWalking = supportedDisplacement && (resolvedStep || sustainedMotion);
 
     if (!imuWalking && !gpsWalking) {
       final consensus = _consensus();
