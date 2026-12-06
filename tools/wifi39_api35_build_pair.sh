@@ -41,7 +41,8 @@ build() (
   cd "$directory/ConvoyMeshApp"
   test "$(git rev-parse HEAD)" = "$source"
   export ORG_GRADLE_PROJECT_convoyOutdoorLab=true
-  flutter pub get --enforce-lockfile
+  grep -Fxq "version: 0.7.7-outdoor+$version" pubspec.yaml
+  flutter pub get --enforce-lockfile >&2
   local flags=()
   if [[ -n "$token" ]]; then
     jq -n --arg token "$token" '{CONVOY_DIAG_AUTO_CLOUD:true,
@@ -51,19 +52,26 @@ build() (
     flags+=(--dart-define=CONVOY_POSTHOG_TEMPORARILY_DISABLED=true)
   fi
   # The host builds but never runs either application.
-  flutter build apk --no-pub --debug \
+  flutter build apk --no-pub --debug --target-platform android-x64 \
+    --build-name=0.7.7-outdoor --build-number="$version" \
     --dart-define=BUILD_COMMIT="$source" \
     --dart-define=CONVOY_APP_VERSION="0.7.7-outdoor+$version" \
     --dart-define=CONVOY_DEFAULT_OUTDOOR=true \
     --dart-define=CONVOY_WIFI_DIRECT_LAB_INTEGRATED=true \
-    --dart-define=CONVOY_WIFI_DIRECT_POSITIONS=true "${flags[@]}"
+    --dart-define=CONVOY_WIFI_DIRECT_POSITIONS=true "${flags[@]}" >&2
+  printf 'Signing test version %s with SDK tools %s\n' "$version" "$tools" >&2
   "$tools/apksigner" sign --ks "$private/key.p12" --ks-key-alias test-only \
     --ks-pass env:keypass --out "$private/$version.apk" build/app/outputs/flutter-apk/app-debug.apk
-  "$tools/aapt" dump badging "$private/$version.apk" |
-    awk -v expected="package: name='$package' versionCode='$version'" 'index($0, expected)==1 {seen=1} END {exit !seen}'
-  "$tools/apksigner" verify --print-certs "$private/$version.apk" |
-    awk '/Signer #1 certificate SHA-256 digest:/ {print $NF}' > "$private/$version.cert"
-  grep -Eq '^[0-9a-f]{64}$' "$private/$version.cert"
+  "$tools/aapt" dump badging "$private/$version.apk" > "$private/$version.badging"
+  grep '^package:' "$private/$version.badging" >&2
+  grep -Fq "package: name='$package' versionCode='$version' versionName='0.7.7-outdoor'" "$private/$version.badging"
+  "$tools/apksigner" verify --print-certs "$private/$version.apk" > "$private/$version.signers"
+  awk '/certificate SHA-256 digest:/ {print $NF}' "$private/$version.signers" > "$private/$version.cert"
+  if [[ $(wc -l < "$private/$version.cert") != 1 ]] || ! grep -Eq '^[0-9a-f]{64}$' "$private/$version.cert"; then
+    echo "Expected exactly one SHA-256 signing certificate for version $version" >&2
+    cat "$private/$version.signers" >&2
+    exit 1
+  fi
   printf 'source=%s package=%s versionCode=%s sha256=%s certificate_sha256=%s\n' \
     "$source" "$package" "$version" "$(sha256sum "$private/$version.apk" | cut -d' ' -f1)" "$(cat "$private/$version.cert")"
 )
