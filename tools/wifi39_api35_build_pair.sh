@@ -14,6 +14,25 @@ sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:?}}
 tools=$(find "$sdk/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
 package=com.example.convoy_mesh.outdoor
 
+# Test runner only. Maven Central returned 429 via the plugin portal on the first attempt.
+export GRADLE_USER_HOME="$private/gradle"
+mkdir -p "$GRADLE_USER_HOME/init.d"
+cat > "$GRADLE_USER_HOME/init.d/central-mirror.gradle" <<'GRADLE'
+def centralMirror = { repositories ->
+    repositories.maven {
+        url = uri('https://maven-central.storage-download.googleapis.com/maven2')
+    }
+}
+gradle.beforeSettings { settings ->
+    centralMirror(settings.pluginManagement.repositories)
+    centralMirror(settings.dependencyResolutionManagement.repositories)
+}
+gradle.beforeProject { project ->
+    centralMirror(project.buildscript.repositories)
+    centralMirror(project.repositories)
+}
+GRADLE
+
 build() (
   local directory=$1 source=$2 version=$3 token=$4
   cd "$directory/ConvoyMeshApp"
