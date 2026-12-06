@@ -6,8 +6,20 @@ set +x
 umask 077
 site_id=appgprj_6b0475c8e9348191bd3b3a0715880f9c
 remote=https://git.chatgpt-team.site/58a70ba3-41f5-47ae-afae-59a6e052ab91/$site_id.git
-private="${RUNNER_TEMP:?}/convoy-wifi39-private"
-: "${SOURCE_COMMIT:?}"
+version=${OUTDOOR_DELIVERY_VERSION:-39}
+case "$version" in
+  39)
+    base_version=38 base_bytes=165512870 base_run=47340266834 base_attempt=1
+    base_source=c196f999fccd5e4f49fa4edab71505a5aad0b064 ci_run=47512065438
+    ;;
+  40)
+    base_version=39 base_bytes=165586598 base_run=47645640982 base_attempt=2
+    base_source=3f11e72c23f607e52ee0c824463af0d07634bd19 ci_run=47680868857
+    ;;
+  *) exit 2 ;;
+esac
+private="${RUNNER_TEMP:?}/convoy-wifi$version-private"
+: "${SOURCE_COMMIT:?}" "${BASE_HASH:?}"
 
 git_settings() {
   local token
@@ -40,7 +52,7 @@ refresh_transport() (
   deadline=$((SECONDS + renewal_budget))
   while :; do
     if timeout 15 gh api -H 'Accept: application/vnd.github.raw+json' \
-        "repos/$GITHUB_REPOSITORY/contents/.github/convoy-wifi39-delivery.json?ref=$GITHUB_REF_NAME" \
+        "repos/$GITHUB_REPOSITORY/contents/.github/convoy-wifi${version}-delivery.json?ref=$GITHUB_REF_NAME" \
         > "$next" 2>/dev/null && transport_valid "$next" &&
         [[ "$(jq -r '.wrapped_token' "$next")" != "$previous" ]] &&
         jq -er '.wrapped_token' "$next" | base64 --decode |
@@ -93,13 +105,15 @@ if [[ ${1:?operation required} == prepare ]]; then
   git clone --quiet --depth 1 --branch main "$remote" "$private/site"
   cd "$private/site"
   jq -e --arg id "$site_id" '.project_id == $id and .static.directory == "dist"' .openai/hosting.json >/dev/null
-  jq -e --arg sha "$BASE_HASH" '.apk_sha256 == $sha and .version_code == 38 and
-    .package == "com.example.convoy_mesh.outdoor" and
-    .source_sha == "c196f999fccd5e4f49fa4edab71505a5aad0b064" and
-    .certificate_sha256 == env.EXPECTED_CERT and .apk_bytes == 165512870 and
-    .signing_run == "47340266834" and .attempt == "1" and .upgrade_api == 35' dist/receipt.json >/dev/null
-  cat dist/beta38-47340266834-1/part-* > "$private/Convoy-Outdoor-Beta-38.apk"
-  printf '%s  %s\n' "$BASE_HASH" "$private/Convoy-Outdoor-Beta-38.apk" | sha256sum --check -
+  jq -e --arg sha "$BASE_HASH" --argjson version "$base_version" --argjson bytes "$base_bytes" \
+    --arg source "$base_source" --arg run "$base_run" --arg attempt "$base_attempt" \
+    '.apk_sha256 == $sha and .version_code == $version and
+     .package == "com.example.convoy_mesh.outdoor" and .source_sha == $source and
+     .certificate_sha256 == env.EXPECTED_CERT and .apk_bytes == $bytes and
+     .signing_run == $run and .attempt == $attempt and .upgrade_api == 35' dist/receipt.json >/dev/null
+  base_apk="$private/Convoy-Outdoor-Beta-$base_version.apk"
+  cat "dist/beta$base_version-$base_run-$base_attempt"/part-* > "$base_apk"
+  printf '%s  %s\n' "$BASE_HASH" "$base_apk" | sha256sum --check -
   exit
 fi
 
@@ -114,11 +128,13 @@ expected_size=$(jq -er '.apk_bytes | numbers' "$receipt")
 printf '%s  %s\n' "$expected_hash" "$apk" | sha256sum --check -
 test "$(stat -c%s "$apk")" = "$expected_size"
 jq -e --arg source "$SOURCE_COMMIT" --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" \
-  '.source_sha == $source and .signing_run == $run and .attempt == $attempt and .version_code == 39 and .upgrade_api == 35 and .ci_run == "47512065438" and .ci_attempt == 1 and
+  --argjson version "$version" --arg ci "$ci_run" \
+  '.source_sha == $source and .signing_run == $run and .attempt == $attempt and .version_code == $version and .upgrade_api == 35 and .ci_run == $ci and .ci_attempt == 1 and
+   ($version != 40 or (.build_type == "release" and .abis == ["arm64-v8a","armeabi-v7a","x86_64"])) and
    .package == "com.example.convoy_mesh.outdoor" and .certificate_sha256 == env.EXPECTED_CERT and
    .diagnostics_cloud_available == true and .legacy_cloud_configured == false and .upgrade_egress_denied == true' "$receipt" >/dev/null
 cd "$private/site"
-parts_dir="dist/beta39-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+parts_dir="dist/beta$version-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
 mkdir -p "$parts_dir"
 split -b 8388608 -d -a 2 "$apk" "$parts_dir/part-"
 test "$(cat "$parts_dir"/part-* | sha256sum | cut -d' ' -f1)" = "$expected_hash"
@@ -130,31 +146,31 @@ for ((index=0; index<${#parts[@]}; index+=4)); do
   git commit --quiet -m 'Stage verified private APK parts'
   sites_git push --quiet origin HEAD:refs/heads/main
 done
-# Verify all remote parts while the old page and receipt still point to +38.
+# Verify all remote parts while the page and receipt still reference the rollback version.
 sites_git fetch --quiet origin refs/heads/main
 test "$(git rev-parse HEAD)" = "$(git rev-parse FETCH_HEAD)"
 test "$(for part in "${parts[@]}"; do git show "FETCH_HEAD:$part"; done | sha256sum | cut -d' ' -f1)" = "$expected_hash"
-python3 - "$expected_hash" "$expected_size" "$parts_dir" <<'PY'
+python3 - "$expected_hash" "$expected_size" "$parts_dir" "$BASE_HASH" "$version" "$base_version" <<'PY'
 import hashlib
 import json
 from pathlib import Path
 import re
 import sys
 
-digest, size, directory = sys.argv[1:]
+digest, size, directory, base_hash, version, base = sys.argv[1:]
 page = Path("dist/index.html")
-old_apk = "Convoy-Outdoor-Beta-38.apk"
-new_apk = "Convoy-Outdoor-Beta-39.apk"
-page_text = page.read_text().replace("3854afeed6ff495df00b3800f904828d4159769e45d4a76aec4000ce5b76c4e9", digest)
-page_text = page_text.replace("+38", "+39").replace("dalla +37", "dalla +38").replace(old_apk, new_apk)
+old_apk = f"Convoy-Outdoor-Beta-{base}.apk"
+new_apk = f"Convoy-Outdoor-Beta-{version}.apk"
+page_text = page.read_text().replace(base_hash, digest)
+page_text = page_text.replace(f"+{base}", f"+{version}").replace(f"dalla +{int(base) - 1}", f"dalla +{base}").replace(old_apk, new_apk)
 page_text = re.sub(r"\d+,\d+ MB", f"{int(size) / 1_000_000:.1f} MB".replace(".", ","), page_text)
-page.write_text(re.sub(r'src="download\.js(?:\?v=[^"]+)?"', 'src="download.js?v=39"', page_text))
+page.write_text(re.sub(r'src="download\.js(?:\?v=[^"]+)?"', f'src="download.js?v={version}"', page_text))
 script = Path("dist/download.js")
 text = script.read_text().replace(old_apk, new_apk)
 text = re.sub(r"const expectedSize = \d+;", f"const expectedSize = {size};", text)
 text = re.sub(r"const expectedDigest = '[a-f0-9]{64}';", f"const expectedDigest = '{digest}';", text)
 text = re.sub(r"fetch\('[^']*/part-'", f"fetch('{directory.removeprefix('dist/')}/part-'", text)
-assert all(value in text for value in (size, digest, directory.removeprefix("dist/"), "Beta-39.apk"))
+assert all(value in text for value in (size, digest, directory.removeprefix("dist/"), new_apk))
 worker = Path("dist/apk-download-worker.js")
 if worker.is_file():
     manifest = []
@@ -168,7 +184,7 @@ if worker.is_file():
                                     worker.read_text(), flags=re.DOTALL)
     assert replaced == 1 and old_apk in worker_text
     worker.write_text(worker_text.replace(old_apk, new_apk))
-    worker_url = "'/apk-download-worker.js?v=39'"
+    worker_url = f"'/apk-download-worker.js?v={version}'"
     text = re.sub(r"'/apk-download-worker\.js(?:\?v=\d+)?'", worker_url, text)
     text = text.replace("navigator.serviceWorker.controller &&",
                         f"navigator.serviceWorker.controller?.scriptURL === new URL({worker_url}, location.href).href &&")
@@ -177,7 +193,7 @@ PY
 cp "$receipt" dist/receipt.json
 git add dist/index.html dist/download.js dist/receipt.json
 if [[ -f dist/apk-download-worker.js ]]; then git add dist/apk-download-worker.js; fi
-git commit --quiet -m 'Prepare owner-private signed Outdoor +39 download'
+git commit --quiet -m "Prepare owner-private signed Outdoor +$version download"
 if ! sites_git push --quiet origin HEAD:refs/heads/main; then
   echo 'Promotion not confirmed. Reconcile private main before retrying delivery.' >&2
   exit 1
