@@ -20,9 +20,15 @@ assert [s['with']['path'] for s in job['steps'] if 'upload-artifact' in s.get('u
 for step in job['steps']:
     if script := step.get('run') or step.get('with',{}).get('script'):
         sp.run(['bash','-n'], input=script, text=True, check=True)
-assert not (repo/'.github/workflows/wifi41-owner-signing.yml').exists()
-assert not (repo/'.github/convoy-wifi41-signing-request.json').exists()
-print('PASS inert template, request and Bash syntax')
+installed_workflow = repo/'.github/workflows/wifi41-owner-signing.yml'
+installed_request = repo/'.github/convoy-wifi41-signing-request.json'
+if installed_workflow.exists():
+    assert installed_workflow.read_bytes() == (repo/'docs/delivery/wifi41-owner-signing.yml.example').read_bytes()
+if installed_request.exists():
+    assert installed_workflow.exists()
+    example = json.loads((repo/'docs/delivery/convoy-wifi41-signing-request.json.example').read_text())
+    assert json.loads(installed_request.read_text()) == dict(example, owner_authorized=True, cloud_gate_comment='7493662067')
+print('PASS reviewed workflow, request and Bash syntax')
 
 with tempfile.TemporaryDirectory() as tmp:
     p = Path(tmp)
@@ -84,6 +90,8 @@ with (path / 'calls').open('a') as log:
 case = os.environ.get('UPGRADE_FIXTURE', 'ok')
 version = (path/'installed').read_text() if (path/'installed').exists() else ''
 package = 'com.example.convoy_mesh.outdoor'
+data_root = '/data/user/0/' + package
+app_label = 'u:object_r:app_data_file:s0:c1,c2'
 if args[0] in ('root','wait-for-device','logcat'):
     sys.exit(0)
 if args[0] == 'install':
@@ -109,19 +117,41 @@ elif args[1:3] == ['dumpsys','package']:
     for p in ('ACCESS_FINE_LOCATION','ACCESS_COARSE_LOCATION','BLUETOOTH_SCAN','BLUETOOTH_CONNECT','BLUETOOTH_ADVERTISE','POST_NOTIFICATIONS'):
         print(f'android.permission.{p}: granted=true')
 elif args[1] == 'stat':
-    print('10301:10301:600' if args[3].endswith(':%a') else '10301:10301')
+    if args[-1] == data_root:
+        print('10301:10301')
+    else:
+        seeded = path/'device'/args[-1].removeprefix(data_root + '/')
+        assert seeded.exists(), args
+        mode = '700' if seeded.is_dir() else '600'
+        if case == 'seed-mode' and seeded.name == 'FlutterSharedPreferences.xml':
+            mode = '644'
+        print(f'10301:10301:{mode}', end='\r\n')
 elif args[1] == 'ls':
-    print('u:object_r:app_data_file:s0:c1,c2',args[-1])
+    assert args[2] == '-Zd'
+    label = app_label
+    if args[-1] not in (data_root, data_root+'/shared_prefs', data_root+'/files') and not (path/'relabeled').exists():
+        label = 'u:object_r:app_data_file:s0'
+    if case == 'seed-label' and args[-1].endswith('/FlutterSharedPreferences.xml'):
+        label = 'u:object_r:app_data_file:s0:c1,c3'
+    print(label, args[-1], end='\r\n')
 elif args[1] == 'cat' and args[-1].startswith('/data/user/0/'):
     rel = args[-1].split(package+'/',1)[1]
     data = (path/'device'/rel).read_bytes()
-    if case=='consent' and version=='41' and rel.endswith('consent.json'):
+    if rel.endswith('consent.json') and (case=='seed-consent' or (case=='consent' and version=='41')):
         data=data.replace(b'false',b'true')
     sys.stdout.buffer.write(data)
 elif command := re.fullmatch(r"shell cat > '/data/user/0/[^/]+/([^']+)' .*", cmd):
     file = path/'device'/command[1]
     file.parent.mkdir(parents=True,exist_ok=True)
     file.write_bytes(sys.stdin.buffer.read())
+elif command := re.fullmatch(r"shell mkdir -p '/data/user/0/[^/]+/([^']+)' .*", cmd):
+    (path/'device'/command[1]).mkdir(parents=True, exist_ok=True)
+elif args[1] == 'restorecon':
+    assert args[3:] == [data_root+'/shared_prefs', data_root+'/files']
+    if case == 'restorecon':
+        sys.exit(1)
+    if args[2] == '-DRF' and case != 'seed-no-recursion':
+        (path/'relabeled').touch()
 elif args[1] in ('iptables','ip6tables'):
     if args[1]=='ip6tables' and '-C' in args and case=='egress': sys.exit(1)
 elif args[1:3]==['am','start']:
@@ -132,7 +162,7 @@ elif args[1]=='pidof':
     print('123')
 elif args[1:3]==['cat','/sdcard/convoy-upgrade-flag.xml']:
     print('<hierarchy><node text="Test log" bounds="[0,0][1,1]"/><node text="Apri gruppo Wi-Fi Direct con GPS"/><node text="Consenso attivo solo per la raccolta locale"/></hierarchy>')
-elif args[1] in ('pm','restorecon','uiautomator','input') or args[1:3]==['dumpsys','activity'] or args[1].startswith('mkdir -p'):
+elif args[1] in ('pm','uiautomator','input') or args[1:3]==['dumpsys','activity']:
     pass
 else:
     raise SystemExit(f'Unmodeled adb call: {args}')
@@ -146,7 +176,14 @@ with tempfile.TemporaryDirectory() as tmp:
     (p/'sleep').write_text('#!/bin/sh\nexit 0\n')
     (p/'sleep').chmod(0o755)
     env = dict(os.environ, PATH=f'{p}:{os.environ["PATH"]}', UPGRADE_RELEASE_CANDIDATE='true', UPGRADE_RELEASE_BASELINE='true', EXPECTED_PRIVATE_DIAGNOSTICS='true', EXPECTED_WIFI_POSITION_FLAG='true')
-    for name in ('ok','device','dirty','egress','uid','consent'):
+    seed_failures = {
+        'seed-no-recursion': 'expected u:object_r:app_data_file:s0:c1,c2, observed u:object_r:app_data_file:s0\n',
+        'seed-label': 'observed u:object_r:app_data_file:s0:c1,c3',
+        'seed-mode': 'expected 10301:10301:600, observed 10301:10301:644',
+        'seed-consent': 'expected exact synthetic local consent, observed unreadable or different bytes',
+        'restorecon': 'expected success, observed nonzero adb status',
+    }
+    for name in ('ok','device','dirty','egress','uid','consent', *seed_failures):
         scratch = p/name
         scratch.mkdir()
         r = sp.run(['bash',str(repo/'tools/android_wifi23_signed_upgrade.sh'),'40.apk','41.apk','40','41'],cwd=scratch,env=dict(env,UPGRADE_FIXTURE=name),capture_output=True,text=True)
@@ -156,6 +193,9 @@ with tempfile.TemporaryDirectory() as tmp:
         if name in ('device','dirty'): assert 'install 40.apk' not in calls
         if name=='egress': assert 'install -r 41.apk' not in calls
         if name=='uid': assert 'am start' not in calls
+        if name in seed_failures:
+            assert seed_failures[name] in r.stderr, (name,r.stderr)
+            assert 'install -r 41.apk' not in calls
         if name=='ok':
             assert 'install -r 41.apk' in calls and 'PASS:' in (scratch/'evidence/result.txt').read_text()
             assert all(calls.count(f'{cmd} -w -C')==2 for cmd in ('iptables','ip6tables'))
