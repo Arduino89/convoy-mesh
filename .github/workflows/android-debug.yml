@@ -499,9 +499,14 @@ jobs:
           target: google_apis
           arch: x86_64
           emulator-boot-timeout: 600
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
+          # Use software GLES on this headless runner. The Vulkan-backed
+          # configuration showed a bad color buffer and lost the AVD.
+          emulator-options: -no-window -gpu swiftshader -feature -Vulkan -noaudio -no-boot-anim -camera-back none -no-snapshot
           disable-animations: true
-          script: OUTDOOR_RELEASE_SMOKE=true EXPECTED_WIFI_POSITION_FLAG=true EXPECTED_OUTDOOR_VERSION=0.7.7-outdoor+41 EXPECTED_BUILD_COMMIT=${{ github.sha }} bash tools/android_smoke.sh ConvoyMeshApp/build/app/outputs/flutter-apk/app-release.apk com.example.convoy_mesh.outdoor
+          script: |
+            # This AVD helper previously covered Convoy's permission dialog with an ANR.
+            adb shell am force-stop com.google.android.googlesdksetup
+            OUTDOOR_RELEASE_SMOKE=true EXPECTED_WIFI_POSITION_FLAG=true EXPECTED_OUTDOOR_VERSION=0.7.7-outdoor+41 EXPECTED_BUILD_COMMIT=${{ github.sha }} bash tools/android_smoke.sh ConvoyMeshApp/build/app/outputs/flutter-apk/app-release.apk com.example.convoy_mesh.outdoor
 
       - name: Exercise Android MethodChannel invite on API 35
         if: (success() || failure()) && steps.invite_harness.outcome == 'success'
