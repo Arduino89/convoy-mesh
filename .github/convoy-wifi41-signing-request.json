@@ -1,8 +1,8 @@
 {
-    "source_sha": "08c81c23f2accd226269d15f80c63e4ff5873d08",
-    "run": "47867389880",
-    "ci_attempt": 1,
-    "owner_authorized": true,
-    "cloud_gate_comment": "7493662067",
-    "cloud_mode": "pending-owner-exception-41"
+  "source_sha": "08c81c23f2accd226269d15f80c63e4ff5873d08",
+  "run": "47867389880",
+  "ci_attempt": 1,
+  "owner_authorized": true,
+  "cloud_gate_comment": "7493662067",
+  "cloud_mode": "pending-owner-exception-41"
 }
