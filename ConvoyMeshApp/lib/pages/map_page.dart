@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:permission_handler/permission_handler.dart' as ph;
@@ -17,6 +19,7 @@ import '../services/convoy_mesh_service.dart';
 import '../services/location_fusion_service.dart';
 import '../wifi_direct_lab/wifi_direct_lab_controller.dart';
 
+part 'wifi_basemap.dart';
 part 'wifi_position_map.dart';
 
 class MapPage extends StatelessWidget {

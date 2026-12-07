@@ -33,7 +33,8 @@ class WifiDirectLabService : Service() {
             var launched: Boolean = false,
             val releaseCallbacks: MutableList<() -> Unit> = mutableListOf(),
         )
-        private var lease: Lease? = null
+        @Volatile private var lease: Lease? = null
+        internal val activeSessionId get() = lease?.id
         val isActive get() = lease != null
 
         fun start(context: Context, id: String, started: (Boolean) -> Unit,

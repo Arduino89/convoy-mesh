@@ -16,7 +16,8 @@ class MainActivity : FlutterActivity() {
     companion object {
         private var registeredEngine: FlutterEngine? = null
         private var engineWifiAdapter: ConvoyWifiDirectLabAdapter? = null
-        private var uiResumed = false
+        private var engineWifiBasemap: WifiLabBasemap? = null
+        @Volatile private var uiResumed = false
         private var locationActivityGeneration = 0
     }
     private var wifiDirectLabAdapter: ConvoyWifiDirectLabAdapter? = null
@@ -25,7 +26,11 @@ class MainActivity : FlutterActivity() {
         FlutterEngineCache.getInstance().get(ConvoyForegroundService.ENGINE_ID)
     override fun shouldDestroyEngineWithHost(): Boolean = false
     override fun onResume() { super.onResume(); uiResumed = true }
-    override fun onPause() { uiResumed = false; super.onPause() }
+    override fun onPause() {
+        uiResumed = false
+        engineWifiBasemap?.close()
+        super.onPause()
+    }
     override fun onDestroy() {
         wifiDirectLabAdapter?.detachHost(this)
         wifiDirectLabAdapter = null
@@ -59,6 +64,9 @@ class MainActivity : FlutterActivity() {
         registeredEngine = flutterEngine
         FlutterEngineCache.getInstance().put(ConvoyForegroundService.ENGINE_ID, flutterEngine)
         val app = applicationContext
+        engineWifiBasemap = WifiLabBasemap(app, { uiResumed }, wifiAdapter::isInternetValidated).apply {
+            register(flutterEngine.dartExecutor.binaryMessenger)
+        }
         val nativeAdvertiser = ConvoyBleAdvertiser(app)
         EventChannel(flutterEngine.dartExecutor.binaryMessenger, "convoy_mesh/filtered_scan")
             .setStreamHandler(ConvoyBleScanner(app))

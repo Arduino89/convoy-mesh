@@ -47,7 +47,7 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
   final PedestrianMotionClassifier _motion = PedestrianMotionClassifier();
   GpsObservation? _raw;
   Future<void>? _startFuture;
-  Future<void>? _resumeOperation;
+  Future<bool>? _resumeOperation;
   Future<void>? _disposeOperation;
   Future<void> _positionOp = Future.value();
   StreamSubscription<ServiceStatus>? _serviceSub;
@@ -214,22 +214,21 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) unawaited(onActivityResumed());
   }
 
-  Future<void> onActivityResumed() {
-    if (!_running) return Future.value();
-    if (_resumeOperation case final existing?) return existing;
-    return _runProviderResume(_generation);
+  Future<void> onActivityResumed() async {
+    if (!_running) return;
+    await (_resumeOperation ?? _runProviderResume(_generation));
   }
 
-  /// Repair only the native subscription owned by the current LAB lease.
-  Future<void> restartLabPositionStream({required bool Function() stillAllowed}) async {
-    if (!_running || !_privateLab) return;
+  /// Repair the current LAB subscription. False indicates an Android timeout.
+  Future<bool> restartLabPositionStream({required bool Function() stillAllowed}) async {
+    if (!_running || !_privateLab) return true;
     final epoch = _generation;
     await _resumeOperation;
-    if (!_running || epoch != _generation || !stillAllowed()) return;
-    await _runProviderResume(epoch, labRestartAllowed: stillAllowed);
+    if (!_running || epoch != _generation || !stillAllowed()) return true;
+    return _runProviderResume(epoch, labRestartAllowed: stillAllowed);
   }
 
-  Future<void> _runProviderResume(int epoch, {bool Function()? labRestartAllowed}) {
+  Future<bool> _runProviderResume(int epoch, {bool Function()? labRestartAllowed}) {
     final operation = _resumeProvider(epoch, labRestartAllowed: labRestartAllowed);
     _resumeOperation = operation;
     return operation.whenComplete(() {
@@ -237,42 +236,54 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
     });
   }
 
-  Future<void> _resumeProvider(int epoch, {bool Function()? labRestartAllowed}) async {
+  // These are Android state queries, not a GPS acquisition deadline. Time
+  // out the reads themselves so an unanswered reply cannot resume the flow.
+  static const _labStateReadTimeout = Duration(seconds: 3);
+
+  Future<bool> _resumeProvider(int epoch, {bool Function()? labRestartAllowed}) async {
     try {
       await _startFuture;
     } catch (_) {
-      return; // A failed startup is reported by the caller that owns it.
+      return true; // A failed startup is reported by the caller that owns it.
     }
-    final generation = await _readActivityGeneration();
-    if (!_running || epoch != _generation) return;
-    final reattached = generation != null && generation != _activityGeneration;
-    _activityGeneration = generation ?? _activityGeneration;
-    var prerequisitesChanged = false;
-    if (_privateLab || !_serviceEnabled) {
-      final revision = _serviceStatusRevision;
-      try {
-        final permission = _privateLab
-            ? (await ph.Permission.locationWhenInUse.status).isGranted : _hasPerm;
-        final enabled = await Geolocator.isLocationServiceEnabled();
-        if (!_running || epoch != _generation) return;
+    bool current() => _running && epoch == _generation && labRestartAllowed?.call() != false;
+    if (!current()) return true;
+    final isLab = _privateLab;
+    Future<T> readState<T>(Future<T> request) =>
+        isLab ? request.timeout(_labStateReadTimeout) : request;
+    final revision = _serviceStatusRevision;
+    try {
+      final generation = await readState(_readActivityGeneration());
+      if (!current()) return true;
+      final reattached = generation != null && generation != _activityGeneration;
+      var prerequisitesChanged = false;
+      if (isLab || !_serviceEnabled) {
+        final permission = isLab
+            ? (await readState(ph.Permission.locationWhenInUse.status)).isGranted
+            : _hasPerm;
+        if (!current()) return true;
+        final enabled = await readState(Geolocator.isLocationServiceEnabled());
+        if (!current()) return true;
         prerequisitesChanged = _hasPerm != permission;
         _hasPerm = permission;
         // A service event received during the query is newer than its snapshot.
-        if (revision == _serviceStatusRevision) {
+        if (revision == _serviceStatusRevision && (isLab || enabled)) {
           prerequisitesChanged |= _serviceEnabled != enabled;
           _serviceEnabled = enabled;
         }
-      } catch (error) {
-        if (_running && epoch == _generation && revision == _serviceStatusRevision) {
-          _onPositionError(error);
-        }
-        return;
       }
+      _activityGeneration = generation ?? _activityGeneration;
+      final replace = reattached || labRestartAllowed != null || isLab && prerequisitesChanged;
+      if (replace || prerequisitesChanged || !hasActivePositionStream && _hasPerm && _serviceEnabled) {
+        await _reconcilePositionStream(onlyIfMissing: !replace, stillAllowed: labRestartAllowed);
+      }
+    } on TimeoutException {
+      // A missed lifecycle query alone does not close an existing provider.
+      return false;
+    } catch (error) {
+      if (current() && revision == _serviceStatusRevision) _onPositionError(error);
     }
-    final replace = reattached || labRestartAllowed != null || prerequisitesChanged;
-    if (replace || (_hasPerm && _serviceEnabled && !hasActivePositionStream)) {
-      await _reconcilePositionStream(onlyIfMissing: !replace, stillAllowed: labRestartAllowed);
-    }
+    return true;
   }
 
   void _onPositionError(Object error, {bool duringStartup = false}) {

@@ -483,6 +483,155 @@ void main() {
     );
   }
 
+  test('LAB bounds native GPS calls that never reply', () async {
+    TestWidgetsFlutterBinding.instance.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    const permissions = MethodChannel('flutter.baseflow.com/permissions/methods');
+    final nativeReads = <Completer<int>>[];
+    var stall = false;
+    var entered = Completer<void>();
+    messenger.setMockMethodCallHandler(permissions, (call) async {
+      if (stall) {
+        final reply = Completer<int>();
+        nativeReads.add(reply);
+        entered.complete();
+        return reply.future;
+      }
+      return call.method == 'requestPermissions'
+          ? {for (final value in call.arguments as List) value: 1}
+          : 1;
+    });
+    final oldGps = GeolocatorPlatform.instance;
+    final oldSensors = SensorsPlatform.instance;
+    final gps = _LeaseGpsPlatform();
+    GeolocatorPlatform.instance = gps;
+    SensorsPlatform.instance = _LeaseGpsSensors();
+    final bridge = _LocationOwnerBridge();
+    final location = LocationFusionService.forTest(now: DateTime.now);
+    final owner = WifiDirectLabController(
+      platform: bridge, locationService: location, positionTransportEnabled: true,
+    );
+    addTearDown(() async {
+      for (final reply in nativeReads) {
+        if (!reply.isCompleted) reply.complete(1);
+      }
+      await owner.stopAll();
+      owner.dispose();
+      location.dispose();
+      await bridge.dispose();
+      await gps.positions.close();
+      GeolocatorPlatform.instance = oldGps;
+      SensorsPlatform.instance = oldSensors;
+      messenger.setMockMethodCallHandler(permissions, null);
+    });
+    expect(await owner.startGroup(organizer: true, room: '07'), isTrue);
+    await owner.setPositionSharing(true);
+    expect(owner.sharesPosition, isTrue);
+    final group = bridge.sessionId;
+    gps.positions.addError(StateError('GPS interrupted'));
+    stall = true;
+    final first = owner.retryPositionProvider();
+    await entered.future.timeout(const Duration(seconds: 1));
+    expect(owner.gpsHealth, LabGpsHealth.recovering);
+    final lifecycleResume = location.onActivityResumed();
+    await owner.retryPositionProvider();
+    expect(nativeReads, hasLength(1));
+    expect(await first.then((_) => true).timeout(const Duration(seconds: 4), onTimeout: () => false),
+        isTrue, reason: 'Missing permission reply must not stall recovery');
+    await lifecycleResume;
+    expect(owner.gpsHealth, LabGpsHealth.interrupted);
+    expect(owner.sharesPosition, isTrue);
+    expect(bridge.sessionId, group);
+    expect(bridge.enableCalls, 1);
+
+    entered = Completer<void>();
+    final second = owner.retryPositionProvider();
+    await entered.future.timeout(const Duration(seconds: 1));
+    final stop = owner.stopAll();
+    expect(await stop.then((_) => true).timeout(const Duration(seconds: 4), onTimeout: () => false),
+        isTrue, reason: 'Stop must complete while Android is still pending');
+    await second;
+    for (final reply in nativeReads) {
+      expect(reply.isCompleted, isFalse);
+      reply.complete(1);
+    }
+    await Future<void>.delayed(Duration.zero);
+    gps.fix(latitude: 45, longitude: 10);
+    expect(gps.starts, 1);
+    expect(owner.gpsHealth, LabGpsHealth.idle);
+    expect(owner.sharedPosition, isNull);
+  });
+
+  for (final receiving in [false, true]) {
+    testWidgets('LAB expires passive GPS at ${receiving ? 45 : 30} seconds', (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      const permissions = MethodChannel('flutter.baseflow.com/permissions/methods');
+      const system = MethodChannel('convoy_mesh/system');
+      messenger.setMockMethodCallHandler(permissions, (_) async => 1);
+      messenger.setMockMethodCallHandler(system, (_) async => 1);
+      final oldGps = GeolocatorPlatform.instance;
+      final oldSensors = SensorsPlatform.instance;
+      final gps = _LeaseGpsPlatform();
+      GeolocatorPlatform.instance = gps;
+      SensorsPlatform.instance = _LeaseGpsSensors();
+      final bridge = _LocationOwnerBridge();
+      var elapsed = 0;
+      DateTime now() => DateTime.utc(2026, 12, 4).add(Duration(milliseconds: elapsed));
+      final location = LocationFusionService.forTest(now: now);
+      final owner = WifiDirectLabController(
+        platform: bridge, locationService: location, nowUtc: now,
+        elapsedMsProvider: () => elapsed, positionTransportEnabled: true,
+      );
+      Future<void> advance(int seconds) async {
+        elapsed += seconds * 1000;
+        await tester.pump(Duration(seconds: seconds));
+      }
+      try {
+        expect(await owner.startGroup(organizer: true, room: '07'), isTrue);
+        await tester.pumpWidget(MaterialApp(home: MapPage(wifiLab: owner)));
+        await tester.pump();
+        expect(gps.starts, 1);
+        await advance(26);
+        if (receiving) gps.fix(measuredAt: now(), latitude: 45, longitude: 10);
+        await advance(3);
+        expect(owner.previewsPersonalPosition, isTrue);
+        await advance(1);
+        expect(owner.previewsPersonalPosition, receiving);
+        if (receiving) {
+          await advance(14);
+          expect(owner.previewsPersonalPosition, isTrue);
+          await advance(1);
+          expect(owner.previewsPersonalPosition, isFalse);
+        }
+        for (var turn = 0; turn < 100 && gps.cancels == 0; turn++) {
+          await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 5)));
+          await tester.pump();
+        }
+        expect(gps.cancels, 1);
+        expect(bridge.enableCalls, 0);
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        var stopped = false;
+        final stopping = owner.stopAll().whenComplete(() => stopped = true);
+        for (var turn = 0; turn < 100 && !stopped; turn++) {
+          await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 5)));
+          await tester.pump();
+        }
+        expect(stopped, isTrue);
+        await stopping;
+        owner.dispose();
+        location.dispose();
+        await bridge.dispose();
+        await gps.positions.close();
+        GeolocatorPlatform.instance = oldGps;
+        SensorsPlatform.instance = oldSensors;
+        messenger.setMockMethodCallHandler(permissions, null);
+        messenger.setMockMethodCallHandler(system, null);
+      }
+    });
+  }
+
   testWidgets('personal map retains GPS and publishes only post-consent fixes', (
     tester,
   ) async {
@@ -610,7 +759,9 @@ void main() {
       expect(owner.positionHistoryCount, 0);
       expect(owner.exportJsonl(), isNot(contains('marker_submitted')));
 
-      final consentSwitch = find.byType(SwitchListTile);
+      final consentSwitch = find.widgetWithText(
+        SwitchListTile, 'Condividi la posizione con il gruppo',
+      );
       bridge.promotion = Completer<bool>()..complete(false);
       await tester.tap(consentSwitch);
       await tester.pump();

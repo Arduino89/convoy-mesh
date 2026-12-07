@@ -223,6 +223,7 @@ class WifiDirectLabController extends ChangeNotifier {
   bool _gpsPermissionDenied = false;
   bool _gpsRecovering = false;
   bool _gpsRestarting = false;
+  bool _gpsAwaitingSample = false;
   LabGpsHealth _gpsHealth = LabGpsHealth.idle;
   LabGpsHealth get gpsHealth => _gpsHealth;
   String? _gpsRecoveryResult;
@@ -237,7 +238,7 @@ class WifiDirectLabController extends ChangeNotifier {
     final started = _gpsStartedMs;
     final oldEnough = started != null && now - started >= _gpsSilenceMs;
     final quiet = started != null && now - (_gpsCallbackMs ?? started) >= _gpsSilenceMs;
-    if (_gpsRecovering && (quiet || _positionServiceAvailable == false)) {
+    if (_gpsRecovering && !_gpsRestarting && (quiet || _positionServiceAvailable == false)) {
       _completeGpsRecovery(quiet ? 'retry_silent' : 'retry_unavailable');
     }
     final freshAge = sharesPosition ? sharedPosition?.ageMs : localPositionAgeMs;
@@ -265,10 +266,11 @@ class WifiDirectLabController extends ChangeNotifier {
 
   void _completeGpsRecovery(String reason) {
     if (!_gpsRecovering) return;
-    _gpsRecovering = false;
+    _gpsRecovering = _gpsAwaitingSample = false;
     _gpsRecoveryResult = switch (reason) {
       'retry_callback' => 'Flusso ripreso · verifica della posizione',
       'retry_silent' => 'Il GPS non ha risposto al ripristino',
+      'retry_timeout' => 'Android non ha risposto al ripristino',
       _ => 'GPS non disponibile dopo il ripristino',
     };
     _recordPositionTiming(_PositionStage.recoveryResult, statusReason: reason);
@@ -289,8 +291,6 @@ class WifiDirectLabController extends ChangeNotifier {
         identical(local, _positionLocal) && local.consentEpoch == epoch;
     _gpsRecovering = _gpsRestarting = true;
     _gpsRecoveryResult = null;
-    _gpsStartedMs = _elapsedMs();
-    _gpsCallbackMs = null;
     _recordPositionTiming(_PositionStage.recoveryRequested, statusReason: _gpsHealth.name);
     _updateGpsHealth();
     _positionOperation = _positionOperation.then((_) async {
@@ -300,9 +300,9 @@ class WifiDirectLabController extends ChangeNotifier {
           _completeGpsRecovery('retry_unavailable');
           return;
         }
-        _interruptPositionPublication(local);
-        await _location.restartLabPositionStream(stillAllowed: () =>
+        final replied = await _location.restartLabPositionStream(stillAllowed: () =>
             _isRadioSessionCurrent(id) && _positionAcquisition == acquisition);
+        if (!replied && current()) _completeGpsRecovery('retry_timeout');
       } finally {
         if (current()) {
           _gpsRestarting = false;
@@ -438,7 +438,7 @@ class WifiDirectLabController extends ChangeNotifier {
       local.markDiscontinuity();
       _positionPublication = null;
       positionShareBusy = false;
-      _gpsRecovering = _gpsRestarting = false;
+      _gpsRecovering = _gpsRestarting = _gpsAwaitingSample = false;
       _gpsRecoveryResult = null;
       _updateGpsHealth();
       positionShareError = null;
@@ -498,7 +498,7 @@ class WifiDirectLabController extends ChangeNotifier {
     bool current() => _isRadioSessionCurrent(id) && identical(local, _positionLocal) &&
         local.consentEpoch == epoch;
     positionShareBusy = true;
-    _gpsRecovering = false;
+    _gpsRecovering = _gpsAwaitingSample = false;
     _gpsRecoveryResult = null;
     _gpsPermissionDenied = false;
     if (!share) _personalPositionPreview = true;
@@ -648,6 +648,10 @@ class WifiDirectLabController extends ChangeNotifier {
       privateLab: true,
       onLabProviderStarted: () {
         if (!current()) return;
+        if (_gpsRecovering) {
+          _gpsAwaitingSample = true;
+          _interruptPositionPublication(local);
+        }
         _gpsStartedMs = _elapsedMs();
         _gpsCallbackMs = _gpsAcquiringMs = null;
         final publication = _positionPublication;
@@ -678,7 +682,7 @@ class WifiDirectLabController extends ChangeNotifier {
         if (_passivePositionExpiry != null && sample.preview.decision == 'acquiring') {
           _gpsAcquiringMs = _gpsCallbackMs;
         }
-        _completeGpsRecovery('retry_callback');
+        if (_gpsAwaitingSample) _completeGpsRecovery('retry_callback');
         final publication = _positionPublication;
         if (firstCallback || publication != null && !publication.callbackReported) {
           publication?.callbackReported = true;
@@ -854,7 +858,7 @@ class WifiDirectLabController extends ChangeNotifier {
     _gpsWatch?.cancel();
     _gpsWatch = null;
     _gpsStartedMs = _gpsCallbackMs = _gpsAcquiringMs = null;
-    _gpsPermissionDenied = _gpsRecovering = _gpsRestarting = false;
+    _gpsPermissionDenied = _gpsRecovering = _gpsRestarting = _gpsAwaitingSample = false;
     _gpsHealth = LabGpsHealth.idle;
     _gpsRecoveryResult = null;
     if (!usedGps) {
@@ -3321,7 +3325,7 @@ class WifiDirectLabController extends ChangeNotifier {
 
   static const _diagnosticReasons = {
     'silent', 'unusable', 'permission', 'locationOff', 'interrupted',
-    'retry_callback', 'retry_silent', 'retry_unavailable', 'source_cutoff',
+    'retry_callback', 'retry_silent', 'retry_unavailable', 'retry_timeout', 'source_cutoff',
     'position_open_timeout', 'position_frame_rejected', 'position_open_rejected',
     'position_seal_failed', 'probe_ack_deadline', 'remote_socket_closed',
     'manual_stop', 'authorization_revoked', 'p2p_group_lost', 'p2p_disconnected',

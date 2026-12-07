@@ -55,6 +55,15 @@ class _WifiPositionMapState extends State<_WifiPositionMap>
   List<_MapParticipant> _participants = const [];
   Map<int?, List<LedgerPoint>> _tracks = const {};
   Timer? _expiry;
+  bool _basemapOptedIn = false;
+  bool _basemapReady = false;
+  bool _routeCurrent = false;
+  Timer? _basemapPoll;
+  Timer? _networkCheck;
+  _WifiBasemapProvider? _basemap;
+
+  bool get _mayUseBasemap => _basemapOptedIn && _presenting &&
+      _routeCurrent && widget.lab.canSharePosition;
 
   bool get _presenting => widget.visible && _foreground;
 
@@ -64,6 +73,58 @@ class _WifiPositionMapState extends State<_WifiPositionMap>
     WidgetsBinding.instance.addObserver(this);
     widget.lab.addListener(_refresh);
     _readModel();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _routeCurrent = ModalRoute.isCurrentOf(context) != false;
+    _syncBasemap();
+  }
+
+  void _syncBasemap() {
+    if (!_mayUseBasemap) {
+      _basemapPoll?.cancel();
+      _basemapPoll = null;
+      _dropBasemap();
+    } else if (_basemapPoll == null) {
+      _basemapPoll = Timer.periodic(const Duration(seconds: 2), _checkBasemap);
+      unawaited(_checkBasemap(_basemapPoll!));
+    }
+  }
+
+  void _dropBasemap() {
+    _basemapReady = false;
+    final provider = _basemap;
+    _basemap = null;
+    provider?.dispose();
+  }
+
+  Future<void> _checkBasemap(Timer poll) async {
+    bool current() => mounted && _mayUseBasemap && identical(_basemapPoll, poll);
+    if (!current() || identical(_networkCheck, poll)) return;
+    _networkCheck = poll;
+    try {
+      final available = await _WifiBasemapProvider.available();
+      if (!current()) return;
+      if (!available) {
+        if (_basemap != null) setState(_dropBasemap);
+        return;
+      }
+      if (_basemap != null) return;
+      late final _WifiBasemapProvider provider;
+      provider = _basemap = _WifiBasemapProvider(() => current() &&
+          identical(_basemap, provider) && ModalRoute.of(context)?.isCurrent != false);
+      final opened = await provider.open();
+      if (!current() || !identical(provider, _basemap)) return;
+      if (opened) {
+        setState(() => _basemapReady = true);
+      } else {
+        _dropBasemap();
+      }
+    } finally {
+      if (identical(_networkCheck, poll)) _networkCheck = null;
+    }
   }
 
   @override
@@ -78,16 +139,20 @@ class _WifiPositionMapState extends State<_WifiPositionMap>
         });
       }
       _readModel();
+      _syncBasemap();
     }
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _foreground = state == AppLifecycleState.resumed;
+    final hadBasemap = _basemapReady;
+    _syncBasemap();
     if (_presenting) {
       setState(_readModel);
     } else {
       _expiry?.cancel();
+      if (hadBasemap) setState(() {});
     }
   }
 
@@ -96,17 +161,25 @@ class _WifiPositionMapState extends State<_WifiPositionMap>
     WidgetsBinding.instance.removeObserver(this);
     widget.lab.removeListener(_refresh);
     _expiry?.cancel();
+    _basemapPoll?.cancel();
+    _basemapPoll = null;
+    _dropBasemap();
     _map.dispose();
     super.dispose();
   }
 
   void _refresh() {
+    final hadBasemap = _basemapReady;
+    final optedIn = _basemapOptedIn;
+    if (!widget.lab.canSharePosition) _basemapOptedIn = false;
+    _syncBasemap();
     if (!_presenting) return;
     final previous = _participants;
     final status = _status;
     final tracks = _tracks;
     _readModel();
-    if (!listEquals(previous, _participants) ||
+    if (hadBasemap != _basemapReady || optedIn != _basemapOptedIn ||
+        !listEquals(previous, _participants) ||
         status != _status ||
         tracks.length != _tracks.length ||
         _tracks.entries.any(
@@ -375,7 +448,8 @@ class _WifiPositionMapState extends State<_WifiPositionMap>
   @override
   Widget build(BuildContext context) {
     final tokens = ConvoyDesignTokens.maybeOf(context);
-    final currentRoute = ModalRoute.isCurrentOf(context) != false;
+    final currentRoute = _routeCurrent;
+    final basemap = _basemapReady && _mayUseBasemap ? _basemap : null;
     if (currentRoute) _scheduleInitialFrame();
     final points = _participants
         .where((participant) => participant.point != null)
@@ -476,6 +550,23 @@ class _WifiPositionMapState extends State<_WifiPositionMap>
               ),
             ],
           ),
+          SwitchListTile(
+            key: const Key('wifi-basemap-opt-in'),
+            dense: true,
+            title: Text(_basemapOptedIn && basemap == null
+                ? 'Cartografia online · in attesa di Internet'
+                : 'Cartografia online'),
+            subtitle: const Text(
+              'OpenStreetMap riceve il tuo IP e l’area visibile, che può rivelare la posizione.',
+            ),
+            value: _basemapOptedIn,
+            onChanged: _presenting && currentRoute && widget.lab.canSharePosition
+                ? (enabled) => setState(() {
+                    _basemapOptedIn = enabled;
+                    _syncBasemap();
+                  })
+                : null,
+          ),
           Text(
             '${_status.connection} · ${_status.connections} collegamenti attivi',
             textAlign: TextAlign.center,
@@ -523,6 +614,13 @@ class _WifiPositionMapState extends State<_WifiPositionMap>
               mapController: _map,
               options: _options,
               children: [
+                if (basemap != null)
+                  TileLayer(
+                    key: ObjectKey(basemap),
+                    tileProvider: basemap,
+                    panBuffer: 0,
+                    keepBuffer: 0,
+                  ),
                 if (points.isEmpty && lines.isEmpty)
                   Center(
                     child: Text(
@@ -561,6 +659,11 @@ class _WifiPositionMapState extends State<_WifiPositionMap>
                     currentRoute,
                   ),
                 ),
+                if (basemap != null)
+                  SimpleAttributionWidget(
+                    source: const Text('OpenStreetMap contributors'),
+                    onTap: basemap.openAttribution,
+                  ),
               ],
             ),
           ),

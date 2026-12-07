@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:convoy_mesh/ledger/ledger_foundation.dart';
@@ -5,6 +6,7 @@ import 'package:convoy_mesh/location/fused_location.dart';
 import 'package:convoy_mesh/pages/map_page.dart';
 import 'package:convoy_mesh/wifi_direct_lab/wifi_direct_lab_controller.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
@@ -12,8 +14,9 @@ import 'package:latlong2/latlong.dart';
 class _MapSession extends WifiDirectLabController {
   _MapSession() : super(observePlatform: false, positionTransportEnabled: true);
 
+  bool groupActive = true;
   @override
-  bool get canSharePosition => true;
+  bool get canSharePosition => groupActive;
   @override
   bool get sharesPosition => localPosition != null;
 
@@ -129,6 +132,153 @@ Iterable<Map<String, dynamic>> _timing(_MapSession session) => session
     .where((row) => row['event'] == 'position_timing');
 
 void main() {
+  testWidgets('online basemap follows consent, route, Internet and group Stop', (tester) async {
+    final session = _MapSession()
+      ..localPosition = _localFix(const LatLng(12, 24))
+      ..positions = [_peer(2, point: const LatLng(12.001, 24.001))];
+    final navigator = GlobalKey<NavigatorState>();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    const channel = MethodChannel('convoy_mesh/wifi_basemap');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final opens = <int>[];
+    final closes = <int>[];
+    final tiles = <Map<Object?, Object?>>[];
+    final delayedTile = Completer<Uint8List?>();
+    Completer<bool>? delayedNetwork;
+    var online = false;
+    var probes = 0;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      switch (call.method) {
+        case 'available':
+          probes++;
+          return await delayedNetwork?.future ?? online;
+        case 'open':
+          opens.add(call.arguments as int);
+          return online;
+        case 'close':
+          closes.add(call.arguments as int);
+          return null;
+        case 'tile':
+          tiles.add(call.arguments as Map<Object?, Object?>);
+          if (tiles.length == 1) return delayedTile.future;
+          return tiles.length == 2 ? Uint8List(3) : null;
+        default:
+          fail('Unexpected tile operation ${call.method}');
+      }
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final consent = find.byKey(const Key('wifi-basemap-opt-in'));
+    final layer = find.byType(TileLayer);
+    Future<void> refreshNetwork() async {
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump();
+    }
+    Future<void> show({bool visible = true}) async {
+      await tester.pumpWidget(MaterialApp(
+        navigatorKey: navigator,
+        home: MapPage(wifiLab: session, wifiMapVisible: visible),
+      ));
+      await tester.pump();
+    }
+    Future<void> toggle() async {
+      await tester.tap(consent);
+      await tester.pump();
+      await tester.pump();
+    }
+
+    await show();
+    expect(tester.widget<SwitchListTile>(consent).value, isFalse);
+    expect(find.textContaining('riceve il tuo IP'), findsOneWidget);
+    expect(probes, 0);
+    expect(layer, findsNothing);
+    await toggle();
+    expect(opens, isEmpty);
+    expect(tiles, isEmpty);
+    expect(find.textContaining('Partecipante 2'), findsWidgets);
+
+    online = true;
+    await refreshNetwork();
+    expect(opens, hasLength(1));
+    expect(layer, findsOneWidget);
+    expect(find.text('OpenStreetMap contributors'), findsOneWidget);
+    expect(tester.widget<TileLayer>(layer).panBuffer, 0);
+    expect(tiles, isNotEmpty);
+    for (final request in tiles) {
+      expect(request.keys, unorderedEquals(['lease', 'z', 'x', 'y']));
+      expect(request['lease'], opens.single);
+    }
+    final received = tiles.length;
+    await toggle();
+    expect(closes, contains(opens.single));
+    delayedTile.complete(TileProvider.transparentImage);
+    await refreshNetwork();
+    expect(tiles, hasLength(received), reason: 'Late tile after revocation cannot restart the layer');
+    expect(layer, findsNothing);
+
+    await toggle();
+    expect(layer, findsOneWidget);
+    final priorLoss = opens.last;
+    online = false;
+    await refreshNetwork();
+    expect(layer, findsNothing);
+    expect(closes, contains(priorLoss));
+    expect(find.byType(MarkerLayer), findsOneWidget);
+    online = true;
+    await refreshNetwork();
+    expect(layer, findsOneWidget);
+    expect(opens.last, isNot(priorLoss));
+    expect(tester.takeException(), isNull, reason: 'Tile errors leave local layers working');
+
+    final priorRoute = opens.last;
+    unawaited(navigator.currentState!.push<void>(MaterialPageRoute(
+      builder: (_) => const Scaffold(body: Text('Altra pagina')),
+    )));
+    await tester.pumpAndSettle();
+    expect(closes, contains(priorRoute));
+    final hiddenCount = tiles.length;
+    await refreshNetwork();
+    expect(tiles, hasLength(hiddenCount));
+    navigator.currentState!.pop();
+    await tester.pumpAndSettle();
+    expect(layer, findsOneWidget);
+    final priorTab = opens.last;
+    await show(visible: false);
+    expect(closes, contains(priorTab));
+    expect(layer, findsNothing);
+    await show();
+    expect(layer, findsOneWidget);
+    final priorBackground = opens.last;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump();
+    expect(closes, contains(priorBackground));
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    await tester.pump();
+    expect(layer, findsOneWidget);
+    final priorStop = opens.last;
+    session.groupActive = false;
+    session.publish();
+    await tester.pump();
+    expect(closes, contains(priorStop));
+    expect(layer, findsNothing);
+    expect(tester.widget<SwitchListTile>(consent).value, isFalse);
+    expect(find.byType(MarkerLayer), findsOneWidget);
+
+    session.groupActive = true;
+    session.publish();
+    await tester.pump();
+    final openCount = opens.length;
+    delayedNetwork = Completer<bool>();
+    await toggle();
+    await toggle();
+    delayedNetwork.complete(true);
+    await tester.pump();
+    expect(opens, hasLength(openCount), reason: 'Late validation cannot resurrect revoked consent');
+    expect(layer, findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    session.dispose();
+  });
+
   testWidgets(
     'renders per-author trails, joins backfill, and leaves measurement gaps',
     (tester) async {
