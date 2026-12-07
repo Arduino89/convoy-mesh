@@ -169,6 +169,8 @@ class _LeaseGpsPlatform extends GeolocatorPlatform {
   final Stream<ServiceStatus> statusEvents;
   int starts = 0;
   int cancels = 0;
+  Duration? interval;
+  bool serviceEnabled = true;
   VoidCallback? onPositionCancel;
   late var positions = _newPositionStream();
   StreamController<Position> _newPositionStream() =>
@@ -181,7 +183,7 @@ class _LeaseGpsPlatform extends GeolocatorPlatform {
       );
 
   @override
-  Future<bool> isLocationServiceEnabled() async => true;
+  Future<bool> isLocationServiceEnabled() async => serviceEnabled;
 
   @override
   Stream<ServiceStatus> getServiceStatusStream() => statusEvents;
@@ -189,6 +191,7 @@ class _LeaseGpsPlatform extends GeolocatorPlatform {
   @override
   Stream<Position> getPositionStream({LocationSettings? locationSettings}) {
     starts++;
+    interval = (locationSettings as AndroidSettings).intervalDuration;
     if (positions.isClosed) positions = _newPositionStream();
     return positions.stream;
   }
@@ -353,6 +356,133 @@ void main() {
     );
   }
 
+  for (final (label, silent) in [('silent', true), ('invalid', false)]) {
+    test(
+      'LAB distinguishes $label GPS and preserves group and consent',
+      () async {
+        TestWidgetsFlutterBinding.instance.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        final messenger =
+            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+        const permissions = MethodChannel(
+          'flutter.baseflow.com/permissions/methods',
+        );
+        var permitted = true;
+        Completer<int>? pendingPermission;
+        final permissionStarted = Completer<void>();
+        messenger.setMockMethodCallHandler(permissions, (call) async {
+          if (pendingPermission case final pending?) {
+            permissionStarted.complete();
+            return pending.future;
+          }
+          final status = permitted ? 1 : 0;
+          return call.method == 'requestPermissions'
+              ? {for (final value in call.arguments as List) value: status}
+              : status;
+        });
+        final oldGps = GeolocatorPlatform.instance;
+        final oldSensors = SensorsPlatform.instance;
+        final gps = _LeaseGpsPlatform();
+        GeolocatorPlatform.instance = gps;
+        SensorsPlatform.instance = _LeaseGpsSensors();
+        final bridge = _LocationOwnerBridge();
+        var elapsed = 0;
+        DateTime now() =>
+            DateTime.utc(2026, 12, 4).add(Duration(milliseconds: elapsed));
+        final location = LocationFusionService.forTest(now: now);
+        final owner = WifiDirectLabController(
+          platform: bridge,
+          locationService: location,
+          nowUtc: now,
+          elapsedMsProvider: () => elapsed,
+          positionTransportEnabled: true,
+        );
+        addTearDown(() async {
+          await owner.stopAll();
+          owner.dispose();
+          location.dispose();
+          await bridge.dispose();
+          await gps.positions.close();
+          GeolocatorPlatform.instance = oldGps;
+          SensorsPlatform.instance = oldSensors;
+          messenger.setMockMethodCallHandler(permissions, null);
+        });
+
+        expect(await owner.startGroup(organizer: true, room: '07'), isTrue);
+        final groupId = bridge.sessionId;
+        await owner.setPositionSharing(true);
+        await owner.retryPositionProvider();
+        expect(gps.starts, 1, reason: 'Normal acquisition never retries');
+        expect(location.hasActivePositionStream, isTrue);
+        expect(owner.positionProviderInterrupted, isFalse);
+        for (elapsed = 3000; elapsed < 30000; elapsed += 4500) {
+          if (!silent) gps.fix(measuredAt: now(), latitude: 100, longitude: 10);
+        }
+        elapsed = 31000;
+        expect(owner.sharedPosition, isNull);
+        await Future.wait([
+          owner.retryPositionProvider(),
+          owner.retryPositionProvider(),
+        ]);
+        expect(
+          gps.starts,
+          silent ? 2 : 1,
+          reason: 'Only silence requires reopening',
+        );
+        expect(bridge.sessionId, groupId);
+        expect(bridge.enableCalls, 1);
+        expect(owner.sharesPosition, isTrue);
+        expect(owner.positionHistoryCount, 0);
+        if (silent) {
+          // Use the cadence actually submitted to Android. The same three
+          // stationary coordinates arrive with their real, unaltered timestamps.
+          final intervalMs = gps.interval!.inMilliseconds;
+          final firstFix = elapsed + 1000;
+          for (var index = 0; index < 3; index++) {
+            elapsed = firstFix + index * intervalMs;
+            gps.fix(measuredAt: now(), latitude: 45, longitude: 10);
+            expect(owner.sharedPosition != null, index == 2);
+          }
+          expect(elapsed - firstFix, 9000);
+          expect(
+            owner.personalPositionTrack.map((point) => point.key.pointId),
+            [1],
+          );
+          elapsed += 31000;
+          pendingPermission = Completer<int>();
+          final retry = owner.retryPositionProvider();
+          await permissionStarted.future;
+          final stopping = owner.stopAll();
+          pendingPermission.complete(1);
+          pendingPermission = null;
+          await Future.wait([retry, stopping]);
+          gps.fix(measuredAt: now(), latitude: 45, longitude: 10);
+          expect(gps.starts, 2, reason: 'Stop invalidates a retry waiting on Android');
+          expect(owner.sharedPosition, isNull);
+          expect(owner.positionHistoryCount, 0);
+          expect(owner.localPosition, isNull);
+        } else {
+          // Simulate Android toggling prerequisites while Settings is open,
+          // without delivering a native status stream event to Flutter.
+          gps.serviceEnabled = false;
+          await location.onActivityResumed();
+          expect(location.hasActivePositionStream, isFalse);
+          gps.serviceEnabled = true;
+          await location.onActivityResumed();
+          expect(gps.starts, 2);
+          permitted = false;
+          await location.onActivityResumed();
+          expect(location.hasActivePositionStream, isFalse);
+          permitted = true;
+          await location.onActivityResumed();
+          expect(gps.starts, 3);
+          expect(bridge.enableCalls, 1);
+        }
+      },
+    );
+  }
+
   testWidgets('personal map retains GPS and publishes only post-consent fixes', (
     tester,
   ) async {
@@ -383,7 +513,8 @@ void main() {
     final bridge = _LocationOwnerBridge();
     final epoch = DateTime.utc(2026, 12, 4);
     var ms = -3000;
-    DateTime now() => epoch.add(Duration(milliseconds: ms));
+    var warmupMs = 0;
+    DateTime now() => epoch.add(Duration(milliseconds: ms + warmupMs));
     final diagnosticDirectory = (await tester.runAsync(
       () => Directory.systemTemp.createTemp('convoy-render-test-'),
     ))!;
@@ -403,7 +534,7 @@ void main() {
       diagnostics: diagnostics,
       positionTransportEnabled: true,
       nowUtc: now,
-      elapsedMsProvider: () => ms,
+      elapsedMsProvider: () => ms + warmupMs,
     );
     // Platform cancellation and file writes complete on the real I/O loop.
     // Pump fake-clock continuations while giving disk work a bounded real wait.
@@ -429,6 +560,15 @@ void main() {
       await tester.pumpWidget(MaterialApp(home: MapPage(wifiLab: owner)));
       await tester.pump();
       expect(gps.starts, 1, reason: 'Opening the map warms GPS before the tap');
+      final recover = find.byKey(const Key('wifi-gps-recovery'));
+      expect(tester.widget<TextButton>(recover).onPressed, isNull);
+      warmupMs = 26000;
+      await tester.pump(const Duration(seconds: 26));
+      gps.fix(measuredAt: now(), latitude: 45, longitude: 10);
+      warmupMs = 31000;
+      await tester.pump(const Duration(seconds: 5));
+      expect(owner.previewsPersonalPosition, isTrue,
+          reason: 'A recent admissible acquisition continues beyond 30 seconds');
       expect(bridge.enableCalls, 0);
       await tester.tap(find.text('Mostra la mia posizione'));
       await tester.pump();
@@ -532,7 +672,7 @@ void main() {
 
       sample(32800, lat: 45.00006, accuracy: 140);
       sample(37900, lat: 45.00002);
-      expect(owner.sharedPosition?.point.timeOffsetMs, 37900,
+      expect(owner.sharedPosition?.point.timeOffsetMs, 37900 + warmupMs,
           reason: 'A supported stationary fix still refreshes the live marker');
       expect(owner.personalPositionTrack, hasLength(1),
           reason: 'Stationary refresh is not a trail vertex');

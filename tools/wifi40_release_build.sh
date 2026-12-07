@@ -6,10 +6,15 @@ umask 077
 source_commit=${SOURCE_COMMIT:?}
 test "$(git rev-parse HEAD)" = "$source_commit"
 version=$(sed -n 's/^version: //p' pubspec.yaml)
-test "$version" = 0.7.7-outdoor+40
 case "${1:?public-test or protected}" in
-  public-test) flags=(--dart-define=CONVOY_POSTHOG_TEMPORARILY_DISABLED=true) ;;
+  public-test)
+    code=${PUBLIC_TEST_VERSION_CODE:-40}
+    [[ "$code" =~ ^[0-9]+$ ]]
+    test "$version" = "0.7.7-outdoor+$code"
+    flags=(--dart-define=CONVOY_POSTHOG_TEMPORARILY_DISABLED=true)
+    ;;
   protected)
+    test "$version" = 0.7.7-outdoor+40
     [[ "${CONVOY_LAB_POSTHOG_TOKEN:-}" =~ ^phc_[A-Za-z0-9_-]{16,200}$ &&
       "$CONVOY_LAB_POSTHOG_TOKEN" != phc_synthetic_* ]]
     defines=$(mktemp "${RUNNER_TEMP:?}/convoy-wifi40-defines.XXXXXX")

@@ -13,11 +13,11 @@ typedef _MapStatus = ({
   bool sharing,
   bool preview,
   bool busy,
-  bool locationOff,
   String? error,
   String? previewError,
   bool sharedFix,
-  bool providerInterrupted,
+  LabGpsHealth gpsHealth,
+  String? gpsRecoveryResult,
   String connection,
   int connections,
   int localHistory,
@@ -171,11 +171,11 @@ class _WifiPositionMapState extends State<_WifiPositionMap>
       sharing: lab.sharesPosition,
       preview: lab.keepsPersonalPositionPreview,
       busy: lab.positionShareBusy,
-      locationOff: locationOff,
       error: lab.positionShareError,
       previewError: lab.positionPreviewError,
       sharedFix: shared != null,
-      providerInterrupted: lab.positionProviderInterrupted,
+      gpsHealth: lab.gpsHealth,
+      gpsRecoveryResult: lab.gpsRecoveryResult,
       connection: lab.backgroundStatus,
       connections: peers.where((peer) => peer.connected).length,
       localHistory: lab.positionHistoryCount,
@@ -442,11 +442,40 @@ class _WifiPositionMapState extends State<_WifiPositionMap>
             ),
           if (_status.previewError case final error? when !_status.sharing)
             Text(error),
-          if (_status.providerInterrupted)
-            TextButton(
-              onPressed: _status.busy ? null : widget.lab.retryPositionProvider,
-              child: const Text('Flusso GPS interrotto · Riprova GPS'),
-            ),
+          Row(
+            children: [
+              Expanded(
+                child: Text(_status.gpsRecoveryResult ?? switch (_status.gpsHealth) {
+                  LabGpsHealth.idle => 'GPS non richiesto',
+                  LabGpsHealth.acquiring => 'GPS in acquisizione',
+                  LabGpsHealth.ready => 'GPS pronto',
+                  LabGpsHealth.permission => 'Serve il permesso Posizione',
+                  LabGpsHealth.locationOff => 'Posizione Android disattivata',
+                  LabGpsHealth.interrupted => 'Flusso GPS interrotto',
+                  LabGpsHealth.silent => 'Nessuna nuova misura GPS',
+                  LabGpsHealth.unusable => 'Misure GPS senza un fix utilizzabile',
+                  LabGpsHealth.recovering => 'Ripristino GPS in corso',
+                }),
+              ),
+              TextButton(
+                key: const Key('wifi-gps-recovery'),
+                onPressed: !_presenting || _status.busy ? null : switch (_status.gpsHealth) {
+                  LabGpsHealth.permission => widget.lab.openAppSettings,
+                  LabGpsHealth.locationOff => () => widget.lab.openLocationSettings(
+                    resumePersonalPreview: _status.preview,
+                  ),
+                  LabGpsHealth.interrupted || LabGpsHealth.silent =>
+                    widget.lab.retryPositionProvider,
+                  _ => null,
+                },
+                child: Text(switch (_status.gpsHealth) {
+                  LabGpsHealth.permission => 'Permessi app',
+                  LabGpsHealth.locationOff => 'Impostazioni Posizione',
+                  _ => 'Ripristina GPS',
+                }),
+              ),
+            ],
+          ),
           Text(
             '${_status.connection} · ${_status.connections} collegamenti attivi',
             textAlign: TextAlign.center,
@@ -457,13 +486,6 @@ class _WifiPositionMapState extends State<_WifiPositionMap>
           if (_status.historyFull)
             const Text(
               'Storico locale pieno · la posizione live continua ad aggiornarsi.',
-            ),
-          if ((_status.sharing || _status.preview) && _status.locationOff)
-            TextButton(
-              onPressed: () => widget.lab.openLocationSettings(
-                resumePersonalPreview: _status.preview,
-              ),
-              child: const Text('Impostazioni Posizione'),
             ),
           if (_participants.isNotEmpty)
             SingleChildScrollView(

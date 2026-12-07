@@ -65,6 +65,7 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
   int _serviceStatusRevision = 0;
   final Stopwatch _clock = Stopwatch()..start();
   static const int updateSeconds = 5;
+  static const labUpdateInterval = Duration(milliseconds: 4500);
   static const int trackRetentionMinutes = 90;
   bool get _motionReliable => _motion.isReliableAt(_clock.elapsed);
   bool get isRecordingTrack => _running && _recordTrack;
@@ -216,14 +217,27 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> onActivityResumed() {
     if (!_running) return Future.value();
     if (_resumeOperation case final existing?) return existing;
-    final operation = _resumeProvider(_generation);
+    return _runProviderResume(_generation);
+  }
+
+  /// Repair only the native subscription owned by the current LAB lease.
+  Future<void> restartLabPositionStream({required bool Function() stillAllowed}) async {
+    if (!_running || !_privateLab) return;
+    final epoch = _generation;
+    await _resumeOperation;
+    if (!_running || epoch != _generation || !stillAllowed()) return;
+    await _runProviderResume(epoch, labRestartAllowed: stillAllowed);
+  }
+
+  Future<void> _runProviderResume(int epoch, {bool Function()? labRestartAllowed}) {
+    final operation = _resumeProvider(epoch, labRestartAllowed: labRestartAllowed);
     _resumeOperation = operation;
     return operation.whenComplete(() {
       if (identical(_resumeOperation, operation)) _resumeOperation = null;
     });
   }
 
-  Future<void> _resumeProvider(int epoch) async {
+  Future<void> _resumeProvider(int epoch, {bool Function()? labRestartAllowed}) async {
     try {
       await _startFuture;
     } catch (_) {
@@ -233,16 +247,20 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
     if (!_running || epoch != _generation) return;
     final reattached = generation != null && generation != _activityGeneration;
     _activityGeneration = generation ?? _activityGeneration;
-    var reenabled = false;
-    if (!_serviceEnabled) {
+    var prerequisitesChanged = false;
+    if (_privateLab || !_serviceEnabled) {
       final revision = _serviceStatusRevision;
       try {
+        final permission = _privateLab
+            ? (await ph.Permission.locationWhenInUse.status).isGranted : _hasPerm;
         final enabled = await Geolocator.isLocationServiceEnabled();
         if (!_running || epoch != _generation) return;
+        prerequisitesChanged = _hasPerm != permission;
+        _hasPerm = permission;
         // A service event received during the query is newer than its snapshot.
-        if (revision == _serviceStatusRevision && enabled) {
-          _serviceEnabled = true;
-          reenabled = true;
+        if (revision == _serviceStatusRevision) {
+          prerequisitesChanged |= _serviceEnabled != enabled;
+          _serviceEnabled = enabled;
         }
       } catch (error) {
         if (_running && epoch == _generation && revision == _serviceStatusRevision) {
@@ -251,9 +269,9 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
         return;
       }
     }
-    if (reattached || reenabled ||
-        (_hasPerm && _serviceEnabled && !hasActivePositionStream)) {
-      await _reconcilePositionStream(onlyIfMissing: !reattached);
+    final replace = reattached || labRestartAllowed != null || prerequisitesChanged;
+    if (replace || (_hasPerm && _serviceEnabled && !hasActivePositionStream)) {
+      await _reconcilePositionStream(onlyIfMissing: !replace, stillAllowed: labRestartAllowed);
     }
   }
 
@@ -337,17 +355,20 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
     });
   }
 
-  Future<void> _reconcilePositionStream({bool onlyIfMissing = false}) {
+  Future<void> _reconcilePositionStream({
+    bool onlyIfMissing = false,
+    bool Function()? stillAllowed,
+  }) {
     final epoch = _generation;
     _positionOp = _positionOp.then((_) async {
-      if (!_running || epoch != _generation ||
+      if (!_running || epoch != _generation || stillAllowed?.call() == false ||
           (onlyIfMissing && hasActivePositionStream)) {
         return;
       }
       final streamEpoch = ++_positionGeneration;
       await _posSub?.cancel();
       _posSub = null;
-      if (!_running || epoch != _generation) return;
+      if (!_running || epoch != _generation || stillAllowed?.call() == false) return;
       if (!_hasPerm || !_serviceEnabled) {
         _reportProviderIssue(null);
         _emit(_estimator.snapshot(!_hasPerm ? 'permission_denied' : 'location_off'));
@@ -355,7 +376,7 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
       }
       final settings = AndroidSettings(
         accuracy: LocationAccuracy.best,
-        intervalDuration: const Duration(seconds: updateSeconds),
+        intervalDuration: _privateLab ? labUpdateInterval : const Duration(seconds: updateSeconds),
         distanceFilter: 0,
       );
       DiagnosticRecorder.instance.record('gps', 'position_request', data: {
