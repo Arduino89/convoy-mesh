@@ -21,6 +21,8 @@ jobs:
       BASE_HASH: caf3fcb62e20aa793115a0c1bca6ed85d3bd740801d9a584a85c5450b1bbe6e0
       PACKAGE: com.example.convoy_mesh.outdoor
       OUTDOOR_DELIVERY_VERSION: "41"
+      GRADLE_CACHE_KEY: setup-java-Linux-x64-gradle-02bcd05eaad84ee987d7a87bccc3875dcb1dac3a807ee435b04be3a3fd788b52
+      GRADLE_WRAPPER_CACHE_KEY: setup-java-Linux-x64-gradle-wrapper-fbf071ce82cad004b581d08622861b1e904a10cbf4c44b65a3f525e54d0e5390
     steps:
       - uses: actions/checkout@v7
         with:
@@ -39,6 +41,49 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Require the reviewed Gradle cache entries
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          require_cache() {
+            local key=$1 id=$2 version=$3
+            gh api --method GET "repos/$GITHUB_REPOSITORY/actions/caches" -f "key=$key" --paginate |
+              jq -se --arg key "$key" --arg ref "$GITHUB_REF" --argjson id "$id" --arg version "$version" '
+                [.[].actions_caches[] | select(.key == $key and .version == $version)] |
+                length == 1 and (.[0] | .id == $id and .ref == $ref and .size_in_bytes > 0)
+              ' >/dev/null || {
+                echo "::error::Reviewed Gradle cache unavailable or ambiguous: $key"
+                return 1
+              }
+          }
+          # Dependencies saved by CI 47867389880/1; wrapper restored by that same job.
+          require_cache "$GRADLE_CACHE_KEY" 11723945211 737c28244852a198222b369105e76acb7dc832e9466ecd37795cbc118173ec98
+          require_cache "$GRADLE_WRAPPER_CACHE_KEY" 10891421612 d53a6e82396c03cae2c3f19cb61dbb678b47909354588ff96d1738df1a753ff4
+      - name: Restore reviewed Gradle dependencies
+        id: gradle-cache
+        uses: actions/cache/restore@668228422ae6a00e4ad889ee87cd7109ec5666a7 # v5.0.4
+        with:
+          # Match setup-java's absolute path in the archive version hash.
+          path: /home/runner/.gradle/caches
+          key: ${{ env.GRADLE_CACHE_KEY }}
+          fail-on-cache-miss: true
+      - name: Restore reviewed Gradle wrapper
+        id: gradle-wrapper-cache
+        uses: actions/cache/restore@668228422ae6a00e4ad889ee87cd7109ec5666a7 # v5.0.4
+        with:
+          path: /home/runner/.gradle/wrapper
+          key: ${{ env.GRADLE_WRAPPER_CACHE_KEY }}
+          fail-on-cache-miss: true
+      - name: Require both exact Gradle cache hits
+        env:
+          GRADLE_CACHE_HIT: ${{ steps.gradle-cache.outputs.cache-hit }}
+          GRADLE_WRAPPER_CACHE_HIT: ${{ steps.gradle-wrapper-cache.outputs.cache-hit }}
+        run: |
+          if [[ "$GRADLE_CACHE_HIT" != true || "$GRADLE_WRAPPER_CACHE_HIT" != true ]]; then
+            echo '::error::Both reviewed Gradle caches must restore with exact keys'
+            exit 1
+          fi
       - uses: subosito/flutter-action@v2
         with:
           channel: stable

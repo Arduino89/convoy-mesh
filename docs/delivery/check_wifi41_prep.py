@@ -78,6 +78,71 @@ print(json.dumps(json.loads(Path('gh.json').read_text())[sys.argv[2]]))
 
 print('PASS 13 GitHub fixture cases; no real calls')
 
+# The same exact cache entries must pass the provenance check before any
+# restore, and both restores must report an exact hit before private build.
+steps = job['steps']
+cache_check = next(s for s in steps if s.get('name') == 'Require the reviewed Gradle cache entries')
+hit_check = next(s for s in steps if s.get('name') == 'Require both exact Gradle cache hits')
+restore = [s for s in steps if 'actions/cache/' in s.get('uses', '')]
+assert [s['id'] for s in restore] == ['gradle-cache', 'gradle-wrapper-cache']
+expected_caches = (
+    ('GRADLE_CACHE_KEY', '/home/runner/.gradle/caches', 11723945211),
+    ('GRADLE_WRAPPER_CACHE_KEY', '/home/runner/.gradle/wrapper', 10891421612),
+)
+known_entries = []
+for step, (key_var, path, cache_id) in zip(restore, expected_caches):
+    assert step['uses'] == 'actions/cache/restore@668228422ae6a00e4ad889ee87cd7109ec5666a7'
+    assert step['with'] == {
+        'path': path, 'key': '${{ env.' + key_var + ' }}', 'fail-on-cache-miss': 'true',
+    }
+    known_entries.append(dict(
+        key=job['env'][key_var], ref=f'refs/heads/{branch}', id=cache_id,
+        version=sha256(f'{path}|zstd-without-long|1.0'.encode()).hexdigest(),
+        size_in_bytes=1,
+    ))
+private_build = next(s for s in steps if s.get('name', '').startswith('Build the private'))
+assert steps.index(cache_check) < steps.index(restore[0]) < steps.index(restore[1]) < steps.index(hit_check) < steps.index(private_build)
+assert hit_check['env'] == {
+    'GRADLE_CACHE_HIT': '${{ steps.gradle-cache.outputs.cache-hit }}',
+    'GRADLE_WRAPPER_CACHE_HIT': '${{ steps.gradle-wrapper-cache.outputs.cache-hit }}',
+}
+with tempfile.TemporaryDirectory() as tmp:
+    p = Path(tmp)
+    gh = p/'gh'
+    gh.write_text("""#!/usr/bin/env python3
+import json, sys
+from pathlib import Path
+assert sys.argv[1:5] == ['api', '--method', 'GET', 'repos/Arduino89/convoy-mesh/actions/caches']
+assert sys.argv[5] == '-f' and sys.argv[7:] == ['--paginate']
+entries = json.loads(Path('caches.json').read_text())
+for entry in entries:
+    if sys.argv[6] == 'key=' + entry['key']:
+        print(json.dumps({'actions_caches': [entry]}))
+""")
+    gh.chmod(0o755)
+    env = dict(os.environ, GITHUB_REPOSITORY=full_repo, GITHUB_REF=f'refs/heads/{branch}',
+               PATH=f'{p}:{os.environ["PATH"]}', **{var: job['env'][var] for var, _, _ in expected_caches})
+    for name, entries, expected in (
+        ('both trusted entries', known_entries, True),
+        ('wrapper missing', known_entries[:1], False),
+        ('Gradle entry on another ref', [dict(known_entries[0], ref='refs/heads/main'), known_entries[1]], False),
+        ('Gradle cache replaced', [dict(known_entries[0], id=42), known_entries[1]], False),
+        ('wrapper archive version differs', [known_entries[0], dict(known_entries[1], version='other')], False),
+        ('ambiguous Gradle match', [*known_entries, dict(known_entries[0], id=42, ref='refs/heads/main')], False),
+    ):
+        (p/'caches.json').write_text(json.dumps(entries))
+        r = sp.run(['bash', '-c', cache_check['run']], cwd=p, env=env, capture_output=True, text=True)
+        assert (r.returncode == 0) == expected, (name, r.stdout, r.stderr)
+        if not expected:
+            assert 'Reviewed Gradle cache unavailable or ambiguous:' in r.stdout
+        print('PASS cache provenance fixture:', name)
+
+for deps, wrapper in (('true', 'true'), ('false', 'true'), ('true', '')):
+    env = dict(os.environ, GRADLE_CACHE_HIT=deps, GRADLE_WRAPPER_CACHE_HIT=wrapper)
+    r = sp.run(['bash', '-c', hit_check['run']], env=env, capture_output=True, text=True)
+    assert (r.returncode == 0) == (deps == wrapper == 'true'), (deps, wrapper, r.stdout, r.stderr)
+    print('PASS cache hit fixture:', repr(deps), repr(wrapper))
+
 ADB_FIXTURE = r'''#!/usr/bin/env python3
 import os, re, sys
 from pathlib import Path
