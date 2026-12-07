@@ -13,8 +13,10 @@ case "${1:?public-test or protected}" in
     test "$version" = "0.7.7-outdoor+$code"
     flags=(--dart-define=CONVOY_POSTHOG_TEMPORARILY_DISABLED=true)
     ;;
-  protected)
-    test "$version" = 0.7.7-outdoor+40
+  protected|protected-41)
+    code=40
+    if [[ "$1" == protected-41 ]]; then code=41; fi
+    test "$version" = "0.7.7-outdoor+$code"
     [[ "${CONVOY_LAB_POSTHOG_TOKEN:-}" =~ ^phc_[A-Za-z0-9_-]{16,200}$ &&
       "$CONVOY_LAB_POSTHOG_TOKEN" != phc_synthetic_* ]]
     defines=$(mktemp "${RUNNER_TEMP:?}/convoy-wifi40-defines.XXXXXX")

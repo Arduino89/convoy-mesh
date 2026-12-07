@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Retrieve verified +38 and stage verified +39 on the existing private Site.
+# Verify the signed baseline and stage its successor on the existing private Site.
 # Only a wrapped, short-lived transport credential may use the public repo.
 set -euo pipefail
 set +x
@@ -15,6 +15,13 @@ case "$version" in
   40)
     base_version=39 base_bytes=165586598 base_run=47645640982 base_attempt=2
     base_source=3f11e72c23f607e52ee0c824463af0d07634bd19 ci_run=47680868857
+    ;;
+  41)
+    base_version=40 base_bytes=59650129 base_run=47694099505 base_attempt=1
+    base_source=66e4965dd26b994498bc25b988604c34b44230ff ci_run=47867389880
+    test "${BASE_HASH:?}" = caf3fcb62e20aa793115a0c1bca6ed85d3bd740801d9a584a85c5450b1bbe6e0
+    test "${CLOUD_MODE:?}" = pending-owner-exception-41
+    [[ "${CLOUD_COMMENT:?}" =~ ^[1-9][0-9]*$ ]]
     ;;
   *) exit 2 ;;
 esac
@@ -129,8 +136,10 @@ printf '%s  %s\n' "$expected_hash" "$apk" | sha256sum --check -
 test "$(stat -c%s "$apk")" = "$expected_size"
 jq -e --arg source "$SOURCE_COMMIT" --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" \
   --argjson version "$version" --arg ci "$ci_run" \
+  --arg mode "${CLOUD_MODE:-}" --arg comment "${CLOUD_COMMENT:-}" \
   '.source_sha == $source and .signing_run == $run and .attempt == $attempt and .version_code == $version and .upgrade_api == 35 and .ci_run == $ci and .ci_attempt == 1 and
-   ($version != 40 or (.build_type == "release" and .abis == ["arm64-v8a","armeabi-v7a","x86_64"])) and
+   ($version < 40 or (.build_type == "release" and .abis == ["arm64-v8a","armeabi-v7a","x86_64"])) and
+   ($version != 41 or (.cloud_gate_mode == $mode and .cloud_gate_comment == $comment and .wifi_positions_enabled == true)) and
    .package == "com.example.convoy_mesh.outdoor" and .certificate_sha256 == env.EXPECTED_CERT and
    .diagnostics_cloud_available == true and .legacy_cloud_configured == false and .upgrade_egress_denied == true' "$receipt" >/dev/null
 cd "$private/site"

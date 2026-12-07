@@ -6,6 +6,15 @@ base_version=${3:-22}
 candidate_version=${4:-23}
 [[ "$base_version" =~ ^[0-9]+$ && "$candidate_version" =~ ^[0-9]+$ && "$candidate_version" -gt "$base_version" ]]
 PACKAGE=com.example.convoy_mesh.outdoor
+release_baseline=${UPGRADE_RELEASE_BASELINE:-false}
+if [[ "$release_baseline" == true ]]; then
+  test "$base_version:$candidate_version" = 40:41
+  test "${UPGRADE_RELEASE_CANDIDATE:-}:${EXPECTED_PRIVATE_DIAGNOSTICS:-}:${EXPECTED_WIFI_POSITION_FLAG:-}" = true:true:true
+  test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 35
+  qemu=$(adb shell getprop ro.kernel.qemu | tr -d '\r')
+  if [[ "$qemu" != 1 ]]; then qemu=$(adb shell getprop ro.boot.qemu | tr -d '\r'); fi
+  test "$qemu" = 1
+fi
 mkdir -p evidence
 collect() {
   adb logcat -d > evidence/logcat.txt 2>&1 || true
@@ -24,14 +33,56 @@ read_candidate_data() {
     adb exec-out run-as "$PACKAGE" cat "$1"
   fi
 }
+baseline_data="/data/user/0/$PACKAGE"
+package_uid() {
+  adb shell cmd package list packages -U "$PACKAGE" | tr -d '\r' |
+    awk -v package="package:$PACKAGE" '$1 == package {sub(/^uid:/, "", $2); print $2}'
+}
+write_baseline_data() {
+  local path=$1 input=$2
+  if [[ "$release_baseline" == true ]]; then
+    adb shell "cat > '$baseline_data/$path' && chown '$app_uid:$app_uid' '$baseline_data/$path' && chmod 600 '$baseline_data/$path'" < "$input"
+  else
+    adb shell "run-as $PACKAGE sh -c 'cat > $path'" < "$input"
+  fi
+}
+read_baseline_data() {
+  if [[ "$release_baseline" == true ]]; then
+    adb exec-out cat "$baseline_data/$1"
+  else
+    adb exec-out run-as "$PACKAGE" cat "$1"
+  fi
+}
+mkdir_baseline_data() {
+  if [[ "$release_baseline" == true ]]; then
+    local path
+    for path in "$@"; do
+      adb shell "mkdir -p '$baseline_data/$path' && chown '$app_uid:$app_uid' '$baseline_data/$path' && chmod 700 '$baseline_data/$path'"
+    done
+  else
+    adb shell run-as "$PACKAGE" mkdir -p "$@"
+  fi
+}
 if [[ "${UPGRADE_RELEASE_CANDIDATE:-}" == true ]]; then
   adb root
   timeout 30 adb wait-for-device
   test "$(adb shell id -u | tr -d '\r')" = 0
 fi
+if [[ "$release_baseline" == true ]]; then
+  installed=$(adb shell pm list packages "$PACKAGE" | tr -d '\r')
+  if grep -Fxq "package:$PACKAGE" <<< "$installed"; then
+    echo 'The +41 upgrade test requires a clean emulator' >&2
+    exit 1
+  fi
+fi
 adb install "$base" | tee "evidence/install-$base_version.txt"
 grep -Fq Success "evidence/install-$base_version.txt"
 assert_version "$base_version"
+if [[ "$release_baseline" == true ]]; then
+  app_uid=$(package_uid)
+  [[ "$app_uid" =~ ^[0-9]+$ && "$app_uid" -ge 10000 ]]
+  test "$(adb shell stat -c '%u:%g' "$baseline_data" | tr -d '\r')" = "$app_uid:$app_uid"
+fi
 for p in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION BLUETOOTH_SCAN BLUETOOTH_CONNECT BLUETOOTH_ADVERTISE POST_NOTIFICATIONS; do
   adb shell pm grant "$PACKAGE" "android.permission.$p"
 done
@@ -46,11 +97,11 @@ cat > evidence/prefs-before.xml <<'XML'
 </map>
 XML
 printf 'CONVOY_SYNTHETIC_UPGRADE_MARKER\n' > evidence/marker-before.txt
-adb shell "run-as $PACKAGE mkdir -p shared_prefs files/convoy-diagnostics"
-adb shell "run-as $PACKAGE sh -c 'cat > shared_prefs/FlutterSharedPreferences.xml'" < evidence/prefs-before.xml
-adb shell "run-as $PACKAGE sh -c 'cat > files/convoy-diagnostics/upgrade-proof.txt'" < evidence/marker-before.txt
-adb exec-out run-as "$PACKAGE" cat shared_prefs/FlutterSharedPreferences.xml > evidence/prefs-base.xml
-adb exec-out run-as "$PACKAGE" cat files/convoy-diagnostics/upgrade-proof.txt > evidence/marker-base.txt
+mkdir_baseline_data shared_prefs files files/convoy-diagnostics
+write_baseline_data shared_prefs/FlutterSharedPreferences.xml evidence/prefs-before.xml
+write_baseline_data files/convoy-diagnostics/upgrade-proof.txt evidence/marker-before.txt
+read_baseline_data shared_prefs/FlutterSharedPreferences.xml > evidence/prefs-base.xml
+read_baseline_data files/convoy-diagnostics/upgrade-proof.txt > evidence/marker-base.txt
 cmp evidence/prefs-before.xml evidence/prefs-base.xml
 cmp evidence/marker-before.txt evidence/marker-base.txt
 assert_version "$base_version"
@@ -59,8 +110,9 @@ if [[ "${EXPECTED_PRIVATE_DIAGNOSTICS:-}" == true ]]; then
   # UID before its first launch, even if Android still reports valid Internet.
   adb root >/dev/null
   timeout 30 adb wait-for-device
-  app_uid=$(adb shell cmd package list packages -U "$PACKAGE" | tr -d '\r' |
-    awk -v package="package:$PACKAGE" '$1 == package {sub(/^uid:/, "", $2); print $2}')
+  test_uid=$(package_uid)
+  test "${app_uid:-$test_uid}" = "$test_uid"
+  app_uid=$test_uid
   [[ "$app_uid" =~ ^[0-9]+$ && "$app_uid" -ge 10000 ]]
   if [[ -n "${UPGRADE_EGRESS_PROBE:-}" ]]; then
     bash "$UPGRADE_EGRESS_PROBE" reachable "$PACKAGE" "$app_uid"
@@ -73,11 +125,22 @@ if [[ "${EXPECTED_PRIVATE_DIAGNOSTICS:-}" == true ]]; then
     bash "$UPGRADE_EGRESS_PROBE" blocked-before "$PACKAGE" "$app_uid"
   fi
   diag=files/convoy-diagnostics/beta-v2
-  adb shell "run-as $PACKAGE mkdir -p $diag"
-  printf '%s' '11111111-1111-4111-8111-111111111111' |
-    adb shell "run-as $PACKAGE sh -c 'cat > $diag/installation'"
+  mkdir_baseline_data "$diag"
+  printf '%s' '11111111-1111-4111-8111-111111111111' > evidence/installation-before.txt
+  write_baseline_data "$diag/installation" evidence/installation-before.txt
   printf '%s\n' '{"generation":"22222222-2222-4222-8222-222222222222","tester":"synthetic-upgrade","upload":false,"started_utc":"2026-01-01T00:00:00Z"}' > evidence/local-consent-before.json
-  adb shell "run-as $PACKAGE sh -c 'cat > $diag/consent.json'" < evidence/local-consent-before.json
+  write_baseline_data "$diag/consent.json" evidence/local-consent-before.json
+  if [[ "$release_baseline" == true ]]; then
+    adb shell restorecon -RF "$baseline_data/shared_prefs" "$baseline_data/files"
+    data_context=$(adb shell ls -Zd "$baseline_data" | awk 'NR == 1 {print $1}')
+    [[ "$data_context" == u:object_r:app_data_file:* ]]
+    for path in shared_prefs/FlutterSharedPreferences.xml files/convoy-diagnostics/upgrade-proof.txt \
+        "$diag/installation" "$diag/consent.json"; do
+      test "$(adb shell stat -c '%u:%g:%a' "$baseline_data/$path" | tr -d '\r')" = "$app_uid:$app_uid:600"
+      test "$(adb shell ls -Zd "$baseline_data/$path" | awk 'NR == 1 {print $1}')" = "$data_context"
+    done
+    read_baseline_data "$diag/consent.json" | cmp - evidence/local-consent-before.json
+  fi
 fi
 adb install -r "$candidate" | tee "evidence/install-$candidate_version.txt"
 grep -Fq Success "evidence/install-$candidate_version.txt"
@@ -157,6 +220,9 @@ if [[ "${EXPECTED_PRIVATE_DIAGNOSTICS:-}" == true ]]; then
   grep -Fq 'Consenso attivo solo per la raccolta locale' evidence/wifi-position-flag.xml
   read_candidate_data "$diag/consent.json" > evidence/local-consent-after.json
   cmp evidence/local-consent-before.json evidence/local-consent-after.json
+  if [[ "$release_baseline" == true ]]; then
+    read_candidate_data "$diag/installation" | cmp - evidence/installation-before.txt
+  fi
   for firewall in iptables ip6tables; do
     adb shell "$firewall" -w -C OUTPUT -m owner --uid-owner "$app_uid" -j REJECT
   done
