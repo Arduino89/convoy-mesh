@@ -63,6 +63,25 @@ mkdir_baseline_data() {
     adb shell run-as "$PACKAGE" mkdir -p "$@"
   fi
 }
+release_data_error() {
+  printf 'Release seed %s (%s): expected %s, observed %s\n' "$@" >&2
+  exit 1
+}
+release_data_context() {
+  adb shell ls -Zd "$1" | awk 'NR == 1 {print $1}'
+}
+assert_release_seed_metadata() {
+  local path=$1 mode=$2 expected_context=$3 metadata context
+  local expected_metadata="$app_uid:$app_uid:$mode"
+  metadata=$(adb shell stat -c '%u:%g:%a' "$baseline_data/$path" | tr -d '\r') ||
+    release_data_error stat "$path" "$expected_metadata" "stat failed"
+  [[ "$metadata" == "$expected_metadata" ]] ||
+    release_data_error stat "$path" "$expected_metadata" "${metadata:-empty}"
+  context=$(release_data_context "$baseline_data/$path") ||
+    release_data_error label "$path" "$expected_context" "ls -Zd failed"
+  [[ "$context" == "$expected_context" ]] ||
+    release_data_error label "$path" "$expected_context" "${context:-empty}"
+}
 if [[ "${UPGRADE_RELEASE_CANDIDATE:-}" == true ]]; then
   adb root
   timeout 30 adb wait-for-device
@@ -131,15 +150,22 @@ if [[ "${EXPECTED_PRIVATE_DIAGNOSTICS:-}" == true ]]; then
   printf '%s\n' '{"generation":"22222222-2222-4222-8222-222222222222","tester":"synthetic-upgrade","upload":false,"started_utc":"2026-01-01T00:00:00Z"}' > evidence/local-consent-before.json
   write_baseline_data "$diag/consent.json" evidence/local-consent-before.json
   if [[ "$release_baseline" == true ]]; then
-    adb shell restorecon -RF "$baseline_data/shared_prefs" "$baseline_data/files"
-    data_context=$(adb shell ls -Zd "$baseline_data" | awk 'NR == 1 {print $1}')
-    [[ "$data_context" == u:object_r:app_data_file:* ]]
+    # Android's recursive restorecon skips descendants of app data without -D.
+    adb shell restorecon -DRF "$baseline_data/shared_prefs" "$baseline_data/files" ||
+      release_data_error restorecon "shared_prefs and files" success "nonzero adb status"
+    data_context=$(release_data_context "$baseline_data") ||
+      release_data_error label "package directory" "app_data_file context" "ls -Zd failed"
+    [[ "$data_context" == u:object_r:app_data_file:* ]] ||
+      release_data_error label "package directory" "u:object_r:app_data_file:*" "${data_context:-empty}"
+    for path in shared_prefs files files/convoy-diagnostics "$diag"; do
+      assert_release_seed_metadata "$path" 700 "$data_context"
+    done
     for path in shared_prefs/FlutterSharedPreferences.xml files/convoy-diagnostics/upgrade-proof.txt \
         "$diag/installation" "$diag/consent.json"; do
-      test "$(adb shell stat -c '%u:%g:%a' "$baseline_data/$path" | tr -d '\r')" = "$app_uid:$app_uid:600"
-      test "$(adb shell ls -Zd "$baseline_data/$path" | awk 'NR == 1 {print $1}')" = "$data_context"
+      assert_release_seed_metadata "$path" 600 "$data_context"
     done
-    read_baseline_data "$diag/consent.json" | cmp - evidence/local-consent-before.json
+    read_baseline_data "$diag/consent.json" | cmp -s - evidence/local-consent-before.json ||
+      release_data_error read "$diag/consent.json" "exact synthetic local consent" "unreadable or different bytes"
   fi
 fi
 adb install -r "$candidate" | tee "evidence/install-$candidate_version.txt"
