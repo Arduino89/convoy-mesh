@@ -14,6 +14,25 @@ final class SyntheticLedgerLink {
     if (authors.length > 20) throw ArgumentError('Synthetic author bounds');
   }
 
+  /// Models the verified intersection on a single simulated encounter.
+  static SyntheticLedgerLink? negotiate(
+    SyntheticLedgerReplica first,
+    SyntheticLedgerReplica second,
+  ) {
+    if (!first.active ||
+        !second.active ||
+        first.group != second.group ||
+        first.member == second.member ||
+        !first._allows(second.member) ||
+        !second._allows(first.member)) {
+      return null;
+    }
+    return SyntheticLedgerLink(first.group, first.member, second.member, {
+      for (final author in first._members)
+        if (first._allows(author) && second._allows(author)) author,
+    });
+  }
+
   final String group;
   final String first;
   final String second;
@@ -93,7 +112,19 @@ final class SyntheticLedgerReplica {
   var _ledger = ReferenceLedger();
   final _counts = <String, int>{};
   final _fullAuthors = <String>{};
-  final _conflicts = <LedgerPointKey>{};
+  final _conflicts = <LedgerPointKey, LedgerConflict>{};
+  final _versions = <LedgerPointKey, Digest>{};
+
+  /// Full means we can still inspect an existing key, but cannot admit new ones.
+  bool _isFull(String author) => (_counts[author] ?? 0) >= pointsPerAuthor;
+
+  List<LedgerPoint> _evidence(LedgerPointKey key) {
+    final conflict = _conflicts[key];
+    return conflict == null
+        ? [_ledger.pointFor(key)!]
+        : [conflict.existing, conflict.incoming];
+  }
+
   bool _stopped = false;
 
   bool get expired => nowMs() >= _expiresAt;
@@ -104,11 +135,11 @@ final class SyntheticLedgerReplica {
 
   List<LedgerPoint> get history => active
       ? List.unmodifiable(
-          _ledger.points.where((p) => !_conflicts.contains(p.key)),
+          _ledger.points.where((p) => !_conflicts.containsKey(p.key)),
         )
       : const [];
   Set<LedgerPointKey> get conflicts =>
-      active ? Set.unmodifiable(_conflicts) : const {};
+      active ? Set.unmodifiable(_conflicts.keys) : const {};
   Set<String> get fullAuthors =>
       active ? Set.unmodifiable(_fullAuthors) : const {};
   Set<String> get directPeers =>
@@ -143,8 +174,18 @@ final class SyntheticLedgerReplica {
     }
     final existing = _ledger.pointFor(point.key);
     if (existing != null) {
-      if (existing == point) return ReplicaInsert.duplicate;
-      if (_conflicts.add(point.key)) _ledger.insert(point);
+      final retained = _evidence(point.key);
+      if (retained.contains(point)) return ReplicaInsert.duplicate;
+      // Keep at most two canonical versions, even at capacity. The pair is
+      // evidence, not a winner. Union-and-truncate commutes for one identity.
+      final ordered = [...retained, point]
+        ..sort((a, b) => _canonicalPoint(a).compareTo(_canonicalPoint(b)));
+      final pair = ordered.take(2).toList();
+      _conflicts[point.key] = LedgerConflict(
+        existing: pair[0],
+        incoming: pair[1],
+      );
+      _versions[point.key] = _evidenceDigest(pair);
       return ReplicaInsert.conflict;
     }
     final count = _counts[point.originId] ?? 0;
@@ -153,7 +194,9 @@ final class SyntheticLedgerReplica {
       return ReplicaInsert.unavailable;
     }
     _ledger.insert(point);
+    _versions[point.key] = _evidenceDigest([point]);
     _counts[point.originId] = count + 1;
+    if (_isFull(point.originId)) _fullAuthors.add(point.originId);
     return ReplicaInsert.inserted;
   }
 
@@ -185,7 +228,8 @@ final class SyntheticLedgerReplica {
       ..merge(_ledger.points.where((p) => p.originId != author));
     _counts.remove(author);
     _fullAuthors.remove(author);
-    _conflicts.removeWhere((key) => key.stream.originId == author);
+    _conflicts.removeWhere((key, _) => key.stream.originId == author);
+    _versions.removeWhere((key, _) => key.stream.originId == author);
   }
 
   void _closeContacts() {
@@ -201,12 +245,49 @@ final class SyntheticLedgerReplica {
     _counts.clear();
     _fullAuthors.clear();
     _conflicts.clear();
+    _versions.clear();
   }
 }
 
-Digest _digest(LedgerPoint point) => sha256.convert(
-  utf8.encode('${point.segmentId}:${point.timeOffsetMs}:${point.state}'),
-);
+String _canonicalPoint(LedgerPoint p) => jsonEncode([
+  p.originId,
+  p.stream.incarnationId,
+  p.key.pointId,
+  p.segmentId,
+  p.timeOffsetMs,
+  p.latE7,
+  p.lonE7,
+  p.accuracyDm,
+  p.state,
+]);
+
+/// Content checking only. This is neither an origin signature nor evidence
+/// of a conflict: quarantine requires two valid full records.
+Digest syntheticPointDigest(LedgerPoint point) =>
+    sha256.convert(utf8.encode(_canonicalPoint(point)));
+
+Digest _evidenceDigest(List<LedgerPoint> evidence) => evidence.length == 1
+    ? syntheticPointDigest(evidence.single)
+    : _digestList(evidence.map(syntheticPointDigest));
+
+Digest _digestList(Iterable<Digest> ordered) =>
+    sha256.convert(ordered.expand((d) => d.bytes).toList());
+
+/// One author's exact inventory, with an ordered digest per sparse window.
+final class ReplicaPossession extends ReplicaFrame {
+  ReplicaPossession._(
+    super.contact,
+    super.page,
+    this.author,
+    this.full,
+    Iterable<({LedgerInventoryPage page, Digest digest})> windows,
+  ) : windows = List.unmodifiable(windows),
+      super._();
+
+  final String author;
+  final bool full;
+  final List<({LedgerInventoryPage page, Digest digest})> windows;
+}
 
 /// One bounded OFFER/WANT/DATA exchange in flight per direction. A
 /// transport hands frames to the matching contact. After interrupted progress
@@ -214,7 +295,7 @@ Digest _digest(LedgerPoint point) => sha256.convert(
 final class ReplicaContact {
   ReplicaContact._(this.replica, this.link, this.peer) {
     final byStream = <LedgerStreamId, List<LedgerPoint>>{};
-    for (final point in replica.history) {
+    for (final point in replica._ledger.points) {
       if (link.authors.contains(point.originId)) {
         byStream.putIfAbsent(point.stream, () => []).add(point);
       }
@@ -249,9 +330,15 @@ final class ReplicaContact {
   var _schedule = AuthorFirstFairQueue();
   final _pages = <String, List<LedgerPointKey>>{};
   ReplicaOffer? _offered;
+  final _examined = <LedgerPointKey, Digest>{};
+  final _known = <String, ReplicaPossession>{};
   Map<LedgerPointKey, Digest> _wanted = {};
   int _lastIncoming = 0;
   int _nextOutgoing = 0;
+  int _inventoryRound = 0;
+  int _authorTurn = 0;
+  int? _outgoingSince;
+  int? _incomingSince;
 
   bool get active => replica.active && identical(replica._contacts[peer], this);
   bool _accept(ReplicaFrame frame) =>
@@ -263,8 +350,11 @@ final class ReplicaContact {
     }
     _schedule = AuthorFirstFairQueue();
     _pages.clear();
+    _examined.clear();
+    _known.clear();
     _offered = null;
     _wanted = {};
+    _outgoingSince = _incomingSince = null;
   }
 
   ReplicaOffer? nextOffer() {
@@ -274,14 +364,138 @@ final class ReplicaContact {
       if (item == null) return null;
       final entries = <LedgerPointKey, Digest>{};
       for (final key in _pages.remove(item.token)!) {
-        if (!replica._conflicts.contains(key)) {
-          entries[key] = _digest(replica._ledger.pointFor(key)!);
-        }
+        entries[key] = replica._versions[key]!;
       }
       if (entries.isNotEmpty) {
+        _outgoingSince = replica.nowMs();
         return _offered = ReplicaOffer._(this, ++_nextOutgoing, entries);
       }
     }
+  }
+
+  static const _window = 256;
+
+  ReplicaPossession? possession(String author) {
+    if (!active || !link.authors.contains(author)) return null;
+    final windows = <(LedgerStreamId, int), List<int>>{};
+    for (final point in replica._ledger.pointsForOrigin(author)) {
+      final id = point.key.pointId;
+      windows
+          .putIfAbsent((point.stream, id ~/ _window * _window), () => [])
+          .add(id);
+    }
+    return ReplicaPossession._(
+      this,
+      ++_inventoryRound,
+      author,
+      replica._isFull(author),
+      [
+        for (final entry in windows.entries)
+          (
+            page: LedgerInventoryPage(
+              stream: entry.key.$1,
+              startPointId: entry.key.$2,
+              pageSize: _window,
+              presentPointIds: entry.value,
+            ),
+            digest: _digestList(
+              entry.value.map(
+                (id) =>
+                    replica._versions[LedgerPointKey(
+                      stream: entry.key.$1,
+                      pointId: id,
+                    )]!,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  bool receivePossession(ReplicaPossession frame) {
+    if (!_accept(frame) ||
+        !link.authors.contains(frame.author) ||
+        frame.page <= (_known[frame.author]?.page ?? 0)) {
+      return false;
+    }
+    _known[frame.author] = frame;
+    _examined.removeWhere((key, _) => key.stream.originId == frame.author);
+    return true;
+  }
+
+  /// Pull one useful page for an author with an exact possession snapshot.
+  /// A mismatching digest schedules full evidence comparison, never quarantine.
+  /// No global manifest is needed. Already announced authors rotate by page.
+  ReplicaOffer? nextDeltaOffer() {
+    if (!active || _offered != null) return null;
+    final authors = _known.keys.toList();
+    for (var i = 0; i < authors.length; i++) {
+      final author = authors[_authorTurn % authors.length];
+      _authorTurn++;
+      final offer = _deltaFor(_known[author]!);
+      if (offer != null) return offer;
+    }
+    return null;
+  }
+
+  ReplicaOffer? _deltaFor(ReplicaPossession known) {
+    final author = known.author;
+    final present = <LedgerPointKey>{};
+    final equal = <LedgerPointKey>{};
+    for (final window in known.windows) {
+      final keys = window.page.presentPointIds
+          .map((id) => LedgerPointKey(stream: window.page.stream, pointId: id))
+          .toList();
+      present.addAll(keys);
+      if (keys.every(replica._versions.containsKey) &&
+          _digestList(keys.map((key) => replica._versions[key]!)) ==
+              window.digest) {
+        equal.addAll(keys);
+      }
+    }
+    final missing = <LedgerPointKey>[];
+    final compare = <LedgerPointKey>[];
+    for (final point in replica._ledger.pointsForOrigin(author)) {
+      final key = point.key;
+      if (equal.contains(key) || _examined[key] == replica._versions[key]) {
+        continue;
+      }
+      if (present.contains(key)) {
+        compare.add(key);
+      } else if (!known.full) {
+        missing.add(key);
+      }
+    }
+    // Reserve room for old discrepancies even if new points keep arriving.
+    final selected = [
+      ...compare.take(pageSize ~/ 2),
+      ...missing.take(pageSize - compare.take(pageSize ~/ 2).length),
+    ];
+    if (selected.length < pageSize) {
+      selected.addAll(
+        compare.skip(pageSize ~/ 2).take(pageSize - selected.length),
+      );
+    }
+    if (selected.isEmpty) return null;
+    _outgoingSince = replica.nowMs();
+    return _offered = ReplicaOffer._(this, ++_nextOutgoing, {
+      for (final key in selected) key: replica._versions[key]!,
+    });
+  }
+
+  /// End a stalled encounter. Late frames must not migrate to a fresh binding.
+  bool expirePending(int timeoutMs) {
+    if (timeoutMs < 1) throw ArgumentError.value(timeoutMs);
+    if (!active || (_outgoingSince == null && _incomingSince == null)) {
+      return false;
+    }
+    final now = replica.nowMs();
+    if ((_outgoingSince != null && now - _outgoingSince! >= timeoutMs) ||
+        (_incomingSince != null && now - _incomingSince! >= timeoutMs)) {
+      close();
+      return true;
+    }
+    return false;
   }
 
   ReplicaWant? receiveOffer(ReplicaOffer offer) {
@@ -289,20 +503,33 @@ final class ReplicaContact {
       return null;
     }
     _lastIncoming = offer.page;
-    _wanted = {
-      for (final entry in offer.entries.entries)
-        if (_shouldRequest(entry.key, entry.value)) entry.key: entry.value,
-    };
+    final reserved = <String, int>{};
+    _wanted = {};
+    for (final entry in offer.entries.entries) {
+      final key = entry.key;
+      if (!_shouldRequest(key, entry.value)) continue;
+      if (!replica._versions.containsKey(key)) {
+        final author = key.stream.originId;
+        final count = (reserved[author] ?? 0) + 1;
+        if ((replica._counts[author] ?? 0) + count > replica.pointsPerAuthor) {
+          continue;
+        }
+        reserved[author] = count;
+      }
+      _wanted[key] = entry.value;
+    }
+    if (_wanted.isNotEmpty) _incomingSince = replica.nowMs();
     return ReplicaWant._(this, offer.page, _wanted.keys);
   }
 
   bool _shouldRequest(LedgerPointKey key, Digest offered) {
-    if (!link.authors.contains(key.stream.originId) ||
-        replica._conflicts.contains(key)) {
+    if (!link.authors.contains(key.stream.originId)) return false;
+    final existing = replica._versions[key];
+    if (existing == null && replica._isFull(key.stream.originId)) {
+      replica._fullAuthors.add(key.stream.originId);
       return false;
     }
-    final existing = replica._ledger.pointFor(key);
-    return existing == null || _digest(existing) != offered;
+    return existing != offered;
   }
 
   ReplicaData? receiveWant(ReplicaWant want) {
@@ -314,9 +541,12 @@ final class ReplicaContact {
       return null;
     }
     _offered = null;
+    _outgoingSince = null;
+    _examined.addAll(offer.entries);
     return ReplicaData._(this, want.page, [
       for (final key in want.keys)
-        if (!replica._conflicts.contains(key)) replica._ledger.pointFor(key)!,
+        if (replica._versions[key] == offer.entries[key])
+          ...replica._evidence(key),
     ]);
   }
 
@@ -326,15 +556,26 @@ final class ReplicaContact {
     if (!_accept(data) ||
         data.page != _lastIncoming ||
         _wanted.isEmpty ||
-        !data.points.every(
-          (p) =>
-              link.authors.contains(p.originId) &&
-              replica._valid(p) &&
-              _wanted[p.key] == _digest(p),
-        )) {
+        data.points.length > pageSize * 2) {
       return null;
     }
+    final evidence = <LedgerPointKey, List<LedgerPoint>>{};
+    for (final point in data.points) {
+      if (!link.authors.contains(point.originId) || !replica._valid(point)) {
+        return null;
+      }
+      evidence.putIfAbsent(point.key, () => []).add(point);
+    }
+    for (final entry in evidence.entries) {
+      final records = entry.value;
+      if (records.length > 2 ||
+          records.toSet().length != records.length ||
+          _wanted[entry.key] != _evidenceDigest(records)) {
+        return null;
+      }
+    }
     _wanted = {};
+    _incomingSince = null;
     return [for (final point in data.points) replica._insert(point)];
   }
 }
