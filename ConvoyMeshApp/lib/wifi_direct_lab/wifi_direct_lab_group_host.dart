@@ -56,7 +56,7 @@ extension on WifiDirectLabController {
   bool _receiveGroupNotice(String? payload) {
     switch (payload) {
       case 'LAB31_GROUP_ENDED':
-        unawaited(stopAll(reason: 'group_ended_by_organizer'));
+        unawaited(_requestStop('group_ended_by_organizer', keepSynthetic: true));
         return true;
       case 'LAB31_REVOKED':
         unawaited(stopAll(reason: 'authorization_revoked'));

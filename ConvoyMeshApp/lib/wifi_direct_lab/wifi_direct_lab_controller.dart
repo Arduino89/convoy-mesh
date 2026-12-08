@@ -15,10 +15,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../ledger/lab_history.dart';
 import '../ledger/ledger_foundation.dart';
+import '../ledger/synthetic_replica.dart' show ReplicaInsert;
 import 'wifi_direct_lab_models.dart';
 import 'wifi_direct_group_onboarding.dart';
 import 'wifi_direct_lab_pairing.dart';
 import 'wifi_direct_lab_transport.dart';
+import 'wifi_direct_synthetic_ledger.dart';
 
 part 'wifi_direct_lab_group_host.dart';
 
@@ -124,6 +126,7 @@ class WifiDirectLabController extends ChangeNotifier {
     this.positionHistoryFactory,
     this.diagnostics,
     this.positionTransportEnabled = const bool.fromEnvironment('CONVOY_WIFI_DIRECT_POSITIONS'),
+    this.syntheticLedgerLease = const Duration(minutes: 30),
     this.labPort = TcpWifiDirectSocketTransport.defaultLabPort,
   })  : _platform = platform ?? MethodChannelWifiDirectPlatformBridge(),
         _socket = socketTransport ?? TcpWifiDirectSocketTransport(),
@@ -165,6 +168,69 @@ class WifiDirectLabController extends ChangeNotifier {
   final Random _random;
   final int labPort;
   final bool positionTransportEnabled;
+  @visibleForTesting
+  final Duration syntheticLedgerLease;
+  WifiDirectSyntheticLedger? _syntheticExperiment;
+  Timer? _syntheticExpiry;
+  Timer? _syntheticTick;
+  String? _syntheticDetachingId;
+  bool _syntheticRadio = false;
+
+  WifiDirectSyntheticLedger? get _activeSyntheticExperiment {
+    final experiment = _syntheticExperiment;
+    return experiment?.active == true ? experiment : null;
+  }
+
+  LabLedgerSlot? get syntheticLedgerSlot => _activeSyntheticExperiment?.slot;
+  List<LedgerPoint> get syntheticLedgerHistory =>
+      _activeSyntheticExperiment?.syntheticHistory ?? const [];
+  bool get canDetachSyntheticRadio => !_disposed &&
+      _activeSyntheticExperiment != null &&
+      _stopOperation == null &&
+      (_radioSessionId != null || _syntheticDetachingId != null);
+
+  bool startSyntheticLedger({required LabLedgerSlot slot, required String code}) {
+    if (_disposed || !canStartGroup || _syntheticExperiment != null) return false;
+    final experiment = WifiDirectSyntheticLedger.start(
+      optedIn: true, slot: slot, code: code, nowMs: _elapsedMs,
+      leaseMs: syntheticLedgerLease.inMilliseconds,
+    );
+    if (experiment == null) return false;
+    _syntheticExperiment = experiment;
+    _syntheticTick = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (identical(_activeSyntheticExperiment, experiment)) appendSyntheticLedger();
+    });
+    _syntheticExpiry = Timer(syntheticLedgerLease, () {
+      if (identical(_syntheticExperiment, experiment)) {
+        unawaited(_requestStop('synthetic_lease_expired'));
+      }
+    });
+    _notify();
+    return true;
+  }
+
+  bool appendSyntheticLedger({bool breakBefore = false}) {
+    final added = _activeSyntheticExperiment?.append(breakBefore: breakBefore) ==
+        ReplicaInsert.inserted;
+    if (added) _notify();
+    return added;
+  }
+
+  Future<bool> detachSyntheticRadio() async {
+    if (!canDetachSyntheticRadio) return false;
+    final experiment = _activeSyntheticExperiment;
+    await _requestStop('synthetic_radio_detach', keepSynthetic: true);
+    return !stopIncomplete && identical(_activeSyntheticExperiment, experiment);
+  }
+
+  void _stopSyntheticExperiment() {
+    _syntheticTick?.cancel();
+    _syntheticTick = null;
+    _syntheticExpiry?.cancel();
+    _syntheticExpiry = null;
+    _syntheticExperiment?.stop();
+    _syntheticExperiment = null;
+  }
   final BetaDiagnostics? diagnostics;
   int? _hostedDiagnosticSlot;
   int get _diagnosticPeerSlot => _hostedDiagnosticSlot ?? 0;
@@ -1072,7 +1138,7 @@ class WifiDirectLabController extends ChangeNotifier {
 
   Future<bool> startBackgroundLab(String enteredCode) async {
     final code = enteredCode.trim().toLowerCase();
-    if (!canStartBackgroundLab) return false;
+    if (!canStartBackgroundLab || _activeSyntheticExperiment != null) return false;
     if (!WifiDirectLabPairing.isCode(code)) {
       _recordError(stage: 'background_lab', code: 'LAB_CODE_REQUIRED',
           message: 'Inserisci il codice LAB generato di 32 caratteri.');
@@ -1102,16 +1168,19 @@ class WifiDirectLabController extends ChangeNotifier {
       if (!started) throw StateError('Servizio LAB non disponibile');
       _backgroundCode = code;
       _inviteRoom = room;
-      _localGroupName = room == null ? null : _configuredGroupName;
+      _syntheticRadio = _activeSyntheticExperiment != null;
+      _localGroupName = room == null || _syntheticRadio ? null : _configuredGroupName;
       _organizer = organizer;
       _localNodeId = WifiDirectSyntheticFrame.generateSyntheticNodeId(_random);
       if (_modernGroup) {
-        diagnostics?.startSession(
-          transport: 'wifi_direct', role: organizer ? 'group_owner' : 'client',
-        );
-        if (organizer) diagnostics?.associateGroup(_localNodeId);
+        if (!_syntheticRadio) {
+          diagnostics?.startSession(
+            transport: 'wifi_direct', role: organizer ? 'group_owner' : 'client',
+          );
+          if (organizer) diagnostics?.associateGroup(_localNodeId);
+        }
         _ledgerLocal = LabSyntheticHistory(origin: _localNodeId, random: Random.secure());
-        if (positionTransportEnabled) {
+        if (positionTransportEnabled && !_syntheticRadio) {
           _diagnosticPointIds.clear();
           _positionTimingCount = 0;
           _positionMapOpened = false;
@@ -1410,6 +1479,7 @@ class WifiDirectLabController extends ChangeNotifier {
   Future<void> openAppSettings() => _platform.openAppSettings();
 
   Future<void> setShareConvoyName(bool enabled) async {
+    if (_activeSyntheticExperiment != null) return;
     if (_disposed || radioOperationPending || _isConnecting) return;
     final epoch = _radioEpoch;
     _nameSettingPending = true;
@@ -1899,8 +1969,14 @@ class WifiDirectLabController extends ChangeNotifier {
   /// and unregister native receivers.
   Future<void> stopAll({String reason = 'manual_stop'}) => _requestStop(reason);
 
-  Future<void> _requestStop(String reason, {bool fromAndroid = false}) {
+  Future<void> _requestStop(
+    String reason, {bool fromAndroid = false, bool keepSynthetic = false}
+  ) {
     if (_disposed) return Future.value();
+    final preserve = keepSynthetic && _activeSyntheticExperiment != null;
+    // A real Stop wins synchronously, including while native cleanup is held.
+    if (!preserve) _stopSyntheticExperiment();
+    if (preserve) _syntheticDetachingId ??= _radioSessionId ?? _pendingNativeStop;
     if (_stopOperation case final stopping?) return stopping;
     final completion = Completer<void>();
     _stopOperation = completion.future;
@@ -1937,13 +2013,20 @@ class WifiDirectLabController extends ChangeNotifier {
         ? proof!.seal(departure)
         : null;
     final group = _groupHost;
-    final stopDiagnostics = _modernGroup && _inboundPeerNode == null;
+    final stopDiagnostics = _modernGroup && _inboundPeerNode == null && !_syntheticRadio;
     final stateBeforeStop = _radioLogState;
     _groupHost = null;
     _stopsInProgress++;
     final gpsCleanup = _haltPositionSharing();
     _resumePreviewAfterSettings = false;
     final sessionId = _invalidateRadioSession();
+    if (sessionId != null && sessionId == _syntheticDetachingId) {
+      _ownerHost = '';
+      _activePort = labPort;
+      _sentProbes.clear();
+      _deliveredProbesByRemote.clear();
+      _resetQuality();
+    }
     _batchEpoch++;
     _isSendingBatch = false;
     final hadActiveResources =
@@ -1987,6 +2070,7 @@ class WifiDirectLabController extends ChangeNotifier {
 
     if (!fromAndroid && hadActiveResources) recordDisconnect();
     if (stopDiagnostics) diagnostics?.endSession();
+    _syntheticRadio = false;
   }
 
   Map<String, Object?> get _radioLogState => {
@@ -2003,7 +2087,7 @@ class WifiDirectLabController extends ChangeNotifier {
   /// Losing window focus to an Android system dialog keeps the LAB session.
   /// Hidden, paused and detached indicate that its route is no longer visible.
   Future<void> onAppLifecycleStateChanged(AppLifecycleState state) async {
-    if (isBackgroundLab &&
+    if ((isBackgroundLab || _activeSyntheticExperiment != null) &&
         (state == AppLifecycleState.hidden || state == AppLifecycleState.paused)) {
       await _suspendPersonalPreview();
       _record(WifiDirectLabEventKind.lifecycle, data: {
@@ -2075,8 +2159,17 @@ class WifiDirectLabController extends ChangeNotifier {
 
   void _handlePlatformEvent(Map<String, Object?> event) {
     final sessionId = event['session_id'];
-    if (sessionId is! String || !_isRadioSessionCurrent(sessionId)) return;
+    if (sessionId is! String) return;
     final type = event['type'] as String?;
+    if (!_isRadioSessionCurrent(sessionId)) {
+      if (sessionId == _syntheticDetachingId &&
+          (type == 'notification_stop_requested' ||
+           (type == 'p2p_disconnected' && event['session_ended'] == true &&
+             const {'notification_stop', 'background_session_expired'}.contains(event['reason'])))) {
+        unawaited(_requestStop('notification_stop', fromAndroid: true));
+      }
+      return;
+    }
     switch (type) {
       case 'p2p_state_changed':
         final enabled = event['enabled'] == true;
@@ -2595,7 +2688,7 @@ class WifiDirectLabController extends ChangeNotifier {
           }
         }
         if (message.payload == 'LAB28_LEAVE' && _inviteRoom != null) {
-          unawaited(stopAll(reason: 'peer_ended_group'));
+          unawaited(_requestStop('peer_ended_group', keepSynthetic: true));
         } else if (_modernGroup && !_organizer && _receiveGroupNotice(message.payload)) {
           return null;
         } else if (message.payload != null) {
@@ -3141,7 +3234,10 @@ class WifiDirectLabController extends ChangeNotifier {
   }
 
   Future<void> _closeTransportOnDisconnect(String reason) =>
-      _requestStop(reason, fromAndroid: true);
+      _requestStop(reason, fromAndroid: true, keepSynthetic: const {
+        'p2p_group_lost', 'p2p_channel_disconnected', 'p2p_disconnected',
+        'wifi_disabled', 'wifi_p2p_disabled',
+      }.contains(reason));
 
   Future<void> _releaseRadio(String? sessionId, String reason, {String? leave, _WifiDirectLabGroupHost? group}) async {
     try {
@@ -3167,6 +3263,7 @@ class WifiDirectLabController extends ChangeNotifier {
   Future<void> _stopNative(String? sessionId, String reason) async {
     try {
       await _platform.stopAll(sessionId: sessionId, reason: reason);
+      if (sessionId == _syntheticDetachingId) _syntheticDetachingId = null;
       _pendingNativeStop = null;
       if (_lastError?.startsWith('[P2P_CLEANUP_INCOMPLETE]') == true) _lastError = null;
     } catch (_) {
@@ -3282,7 +3379,7 @@ class WifiDirectLabController extends ChangeNotifier {
   // Per-frame counters and link windows stay on the individual connection.
   void _observeLabEvent(WifiDirectLabEventKind kind, Map<String, Object?> data) {
     final sink = diagnostics;
-    if (sink == null || !sink.collecting) return;
+    if (_syntheticRadio || sink == null || !sink.collecting) return;
     final state = switch (kind) {
       WifiDirectLabEventKind.lifecycle => data['state'],
       WifiDirectLabEventKind.positionTiming => data['stage'],
@@ -3359,7 +3456,8 @@ class WifiDirectLabController extends ChangeNotifier {
 
   @override
   void dispose() {
-    if (_inboundPeerNode == null && _modernGroup) diagnostics?.endSession();
+    _stopSyntheticExperiment();
+    if (_inboundPeerNode == null && _modernGroup && !_syntheticRadio) diagnostics?.endSession();
     _disposed = true;
     _batchEpoch++;
     _platformEventSub?.cancel();

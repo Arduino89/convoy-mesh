@@ -11,6 +11,7 @@ import 'package:convoy_mesh/wifi_direct_lab/wifi_direct_lab_controller.dart';
 import 'package:convoy_mesh/wifi_direct_lab/wifi_direct_lab_models.dart';
 import 'package:convoy_mesh/wifi_direct_lab/wifi_direct_lab_pairing.dart';
 import 'package:convoy_mesh/wifi_direct_lab/wifi_direct_lab_transport.dart';
+import 'package:convoy_mesh/wifi_direct_lab/wifi_direct_synthetic_ledger.dart';
 import 'package:flutter/services.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
@@ -1141,6 +1142,93 @@ void main() {
       expect(owner.isBackgroundLab, isTrue);
     },
   );
+
+  for (final organizer in [true, false]) {
+    test('P4 detach waits for native release, retries and starts a fresh role from $organizer', () async {
+      final bridge = _MultiGroupBridge(37);
+      final host = WifiDirectLabController(platform: bridge, positionTransportEnabled: true);
+      addTearDown(() async {
+        bridge.stopReply = null;
+        await host.stopAll();
+        host.dispose();
+        await bridge.dispose();
+      });
+      const code = 'aabb1122000011112222333344445555';
+      expect(host.startSyntheticLedger(slot: LabLedgerSlot.b, code: code), isTrue);
+      expect(host.appendSyntheticLedger(), isTrue);
+      expect(await host.startGroup(organizer: organizer, room: '07'), isTrue);
+      expect(host.canSharePosition, isFalse);
+      final old = bridge.sessionId;
+      expect(await host.startGroup(organizer: !organizer, room: '08'), isFalse);
+      final release = Completer<void>();
+      bridge.stopReply = release;
+      final detaching = host.detachSyntheticRadio();
+      await _until(() => bridge.stopCalls == 1, 'native cleanup started');
+      expect(await host.startGroup(organizer: !organizer, room: '08'), isFalse);
+      expect(host.appendSyntheticLedger(breakBefore: true), isTrue);
+      release.completeError(StateError('simulated native timeout'));
+      expect(await detaching, isFalse);
+      expect(host.stopIncomplete, isTrue);
+      expect(await host.startGroup(organizer: !organizer, room: '08'), isFalse);
+
+      bridge.stopReply = null;
+      expect(await host.detachSyntheticRadio(), isTrue);
+      expect(host.stopIncomplete, isFalse);
+      expect(host.inviteRoom, isNull);
+      expect(host.hasTrustedPeer, isFalse);
+      expect(await host.startGroup(organizer: !organizer, room: '08'), isTrue);
+      expect(bridge.sessionId, isNot(old));
+      bridge.emit({'type': 'notification_stop_requested', 'session_id': old});
+      await Future<void>.delayed(Duration.zero);
+      expect(host.syntheticLedgerHistory.map((p) => p.key.pointId), [1, 3]);
+    });
+  }
+
+  for (final action in ['Stop', 'notification', 'lease', 'lifecycle']) {
+    test('P4 $action wins while radio release is pending', () async {
+      final bridge = _GroupBridge(38);
+      var now = 0;
+      final host = WifiDirectLabController(
+        platform: bridge,
+        elapsedMsProvider: () => now,
+        syntheticLedgerLease: const Duration(milliseconds: 100),
+      );
+      addTearDown(() async {
+        bridge.stopReply = null;
+        await host.stopAll();
+        host.dispose();
+        await bridge.dispose();
+      });
+      expect(host.startSyntheticLedger(
+        slot: LabLedgerSlot.a, code: 'aabb1122000011112222333344445555',
+      ), isTrue);
+      expect(host.appendSyntheticLedger(), isTrue);
+      expect(await host.startGroup(organizer: false, room: '07'), isTrue);
+      final release = Completer<void>();
+      bridge.stopReply = release;
+      final pending = host.detachSyntheticRadio();
+      await _until(() => bridge.stopCalls == 1, 'native release is pending');
+      switch (action) {
+        case 'Stop':
+          unawaited(host.stopAll());
+        case 'notification':
+          bridge.emit({'type': 'notification_stop_requested'});
+        case 'lease':
+          now = 100;
+          await Future<void>.delayed(const Duration(milliseconds: 110));
+        case 'lifecycle':
+          unawaited(host.onAppLifecycleStateChanged(AppLifecycleState.detached));
+      }
+      await _until(() => host.syntheticLedgerSlot == null, 'experiment invalidated');
+      expect(host.syntheticLedgerHistory, isEmpty);
+      expect(host.appendSyntheticLedger(), isFalse);
+      expect(await host.startGroup(organizer: true, room: '08'), isFalse);
+      release.complete();
+      expect(await pending, isFalse);
+      expect(host.isBackgroundLab, isFalse);
+      expect(host.syntheticLedgerSlot, isNull);
+    });
+  }
 
   test('native cleanup in progress has a dedicated start error', () async {
     final bridge = _CleanupBlockingBridge();
