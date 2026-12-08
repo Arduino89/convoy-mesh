@@ -37,7 +37,16 @@ final class SyntheticLedgerLink {
   final String first;
   final String second;
   final Set<String> authors;
-  final _attached = <String>{};
+  final _endpoints = <ReplicaContact>[];
+  bool _retired = false;
+
+  void retire() {
+    _retired = true;
+    for (final contact in _endpoints) {
+      contact._detach();
+    }
+    _endpoints.clear();
+  }
 
   String? _peerOf(String member) => member == first
       ? second
@@ -56,10 +65,15 @@ sealed class ReplicaFrame {
 }
 
 final class ReplicaOffer extends ReplicaFrame {
-  ReplicaOffer._(super.contact, super.page, Map<LedgerPointKey, Digest> entries)
-    : entries = Map.unmodifiable(entries),
-      super._();
+  ReplicaOffer._(
+    super.contact,
+    super.page,
+    Map<LedgerPointKey, Digest> entries, {
+    this.auditThrough,
+  }) : entries = Map.unmodifiable(entries),
+       super._();
   final Map<LedgerPointKey, Digest> entries;
+  final LedgerPointKey? auditThrough;
 }
 
 final class ReplicaWant extends ReplicaFrame {
@@ -114,6 +128,8 @@ final class SyntheticLedgerReplica {
   final _fullAuthors = <String>{};
   final _conflicts = <LedgerPointKey, LedgerConflict>{};
   final _versions = <LedgerPointKey, Digest>{};
+  final _auditAfter = <String, LedgerPointKey>{};
+  String? _lastAnnounced;
 
   /// Full means we can still inspect an existing key, but cannot admit new ones.
   bool _isFull(String author) => (_counts[author] ?? 0) >= pointsPerAuthor;
@@ -157,10 +173,12 @@ final class SyntheticLedgerReplica {
         !link.authors.every(_allows) ||
         _contacts.containsKey(peer) ||
         _contacts.length >= maxContacts ||
-        !link._attached.add(member)) {
+        link._retired) {
       return null;
     }
-    return _contacts[peer] = ReplicaContact._(this, link, peer);
+    final contact = ReplicaContact._(this, link, peer);
+    link._endpoints.add(contact);
+    return _contacts[peer] = contact;
   }
 
   ReplicaInsert append(LedgerPoint observation) =>
@@ -230,6 +248,7 @@ final class SyntheticLedgerReplica {
     _fullAuthors.remove(author);
     _conflicts.removeWhere((key, _) => key.stream.originId == author);
     _versions.removeWhere((key, _) => key.stream.originId == author);
+    _auditAfter.remove(author);
   }
 
   void _closeContacts() {
@@ -246,6 +265,8 @@ final class SyntheticLedgerReplica {
     _fullAuthors.clear();
     _conflicts.clear();
     _versions.clear();
+    _auditAfter.clear();
+    _lastAnnounced = null;
   }
 }
 
@@ -280,12 +301,14 @@ final class ReplicaPossession extends ReplicaFrame {
     super.page,
     this.author,
     this.full,
+    this.auditAfter,
     Iterable<({LedgerInventoryPage page, Digest digest})> windows,
   ) : windows = List.unmodifiable(windows),
       super._();
 
   final String author;
   final bool full;
+  final LedgerPointKey? auditAfter;
   final List<({LedgerInventoryPage page, Digest digest})> windows;
 }
 
@@ -330,7 +353,9 @@ final class ReplicaContact {
   var _schedule = AuthorFirstFairQueue();
   final _pages = <String, List<LedgerPointKey>>{};
   ReplicaOffer? _offered;
-  final _examined = <LedgerPointKey, Digest>{};
+  // Suppress attempts only on this binding. The receiver's HAVE defines what
+  // was actually retained, and this map is never carried into a new encounter.
+  final _attempted = <LedgerPointKey, Digest>{};
   final _known = <String, ReplicaPossession>{};
   Map<LedgerPointKey, Digest> _wanted = {};
   int _lastIncoming = 0;
@@ -339,22 +364,26 @@ final class ReplicaContact {
   int _authorTurn = 0;
   int? _outgoingSince;
   int? _incomingSince;
+  LedgerPointKey? _pendingAudit;
 
   bool get active => replica.active && identical(replica._contacts[peer], this);
   bool _accept(ReplicaFrame frame) =>
       active && identical(frame.link, link) && frame.sender == peer;
 
-  void close() {
+  void close() => link.retire();
+
+  void _detach() {
     if (identical(replica._contacts[peer], this)) {
       replica._contacts.remove(peer);
     }
     _schedule = AuthorFirstFairQueue();
     _pages.clear();
-    _examined.clear();
+    _attempted.clear();
     _known.clear();
     _offered = null;
     _wanted = {};
     _outgoingSince = _incomingSince = null;
+    _pendingAudit = null;
   }
 
   ReplicaOffer? nextOffer() {
@@ -375,6 +404,21 @@ final class ReplicaContact {
 
   static const _window = 256;
 
+  /// Start with a different author even after a short encounter. Rotation is
+  /// owned by the recipient, independently of the carrier and current binding.
+  ReplicaPossession? nextPossession() {
+    if (!active || link.authors.isEmpty) return null;
+    final authors = link.authors.toList()..sort();
+    final last = replica._lastAnnounced;
+    final author = last == null
+        ? authors.first
+        : authors.firstWhere(
+            (id) => id.compareTo(last) > 0,
+            orElse: () => authors.first,
+          );
+    return possession(author);
+  }
+
   ReplicaPossession? possession(String author) {
     if (!active || !link.authors.contains(author)) return null;
     final windows = <(LedgerStreamId, int), List<int>>{};
@@ -384,11 +428,13 @@ final class ReplicaContact {
           .putIfAbsent((point.stream, id ~/ _window * _window), () => [])
           .add(id);
     }
+    replica._lastAnnounced = author;
     return ReplicaPossession._(
       this,
       ++_inventoryRound,
       author,
       replica._isFull(author),
+      replica._auditAfter[author],
       [
         for (final entry in windows.entries)
           (
@@ -419,7 +465,7 @@ final class ReplicaContact {
       return false;
     }
     _known[frame.author] = frame;
-    _examined.removeWhere((key, _) => key.stream.originId == frame.author);
+    _attempted.removeWhere((key, _) => key.stream.originId == frame.author);
     return true;
   }
 
@@ -457,7 +503,7 @@ final class ReplicaContact {
     final compare = <LedgerPointKey>[];
     for (final point in replica._ledger.pointsForOrigin(author)) {
       final key = point.key;
-      if (equal.contains(key) || _examined[key] == replica._versions[key]) {
+      if (equal.contains(key) || _attempted[key] == replica._versions[key]) {
         continue;
       }
       if (present.contains(key)) {
@@ -466,21 +512,27 @@ final class ReplicaContact {
         missing.add(key);
       }
     }
-    // Reserve room for old discrepancies even if new points keep arriving.
-    final selected = [
-      ...compare.take(pageSize ~/ 2),
-      ...missing.take(pageSize - compare.take(pageSize ~/ 2).length),
-    ];
-    if (selected.length < pageSize) {
-      selected.addAll(
-        compare.skip(pageSize ~/ 2).take(pageSize - selected.length),
-      );
+    // If a whole-window digest cannot be checked, compare only its actual
+    // intersection. Rotate that exact scan using recipient-owned progress,
+    // also when a different carrier only overlaps part of the window.
+    final after = known.auditAfter;
+    if (after != null) {
+      final split = compare.indexWhere((key) => key.compareTo(after) > 0);
+      if (split > 0) {
+        final prefix = compare.sublist(0, split);
+        compare.removeRange(0, split);
+        compare.addAll(prefix);
+      }
     }
+    // Reserve room for old discrepancies even if new points keep arriving.
+    final additions = missing.take(pageSize ~/ 2).toList();
+    final audits = compare.take(pageSize - additions.length).toList();
+    final selected = [...audits, ...missing.take(pageSize - audits.length)];
     if (selected.isEmpty) return null;
     _outgoingSince = replica.nowMs();
     return _offered = ReplicaOffer._(this, ++_nextOutgoing, {
       for (final key in selected) key: replica._versions[key]!,
-    });
+    }, auditThrough: audits.lastOrNull);
   }
 
   /// End a stalled encounter. Late frames must not migrate to a fresh binding.
@@ -518,8 +570,27 @@ final class ReplicaContact {
       }
       _wanted[key] = entry.value;
     }
-    if (_wanted.isNotEmpty) _incomingSince = replica.nowMs();
+    final audit = offer.auditThrough;
+    _pendingAudit =
+        audit != null &&
+            offer.entries.containsKey(audit) &&
+            link.authors.contains(audit.stream.originId) &&
+            replica._versions.containsKey(audit)
+        ? audit
+        : null;
+    if (_wanted.isEmpty) {
+      _confirmAudit();
+    } else {
+      _incomingSince = replica.nowMs();
+    }
     return ReplicaWant._(this, offer.page, _wanted.keys);
+  }
+
+  void _confirmAudit() {
+    if (_pendingAudit case final key?) {
+      replica._auditAfter[key.stream.originId] = key;
+    }
+    _pendingAudit = null;
   }
 
   bool _shouldRequest(LedgerPointKey key, Digest offered) {
@@ -542,7 +613,7 @@ final class ReplicaContact {
     }
     _offered = null;
     _outgoingSince = null;
-    _examined.addAll(offer.entries);
+    _attempted.addAll(offer.entries);
     return ReplicaData._(this, want.page, [
       for (final key in want.keys)
         if (replica._versions[key] == offer.entries[key])
@@ -574,8 +645,15 @@ final class ReplicaContact {
         return null;
       }
     }
+    final complete = _wanted.keys.every(evidence.containsKey);
     _wanted = {};
     _incomingSince = null;
-    return [for (final point in data.points) replica._insert(point)];
+    final result = [for (final point in data.points) replica._insert(point)];
+    if (complete) {
+      _confirmAudit();
+    } else {
+      _pendingAudit = null;
+    }
+    return result;
   }
 }

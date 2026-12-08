@@ -87,6 +87,7 @@ class QueuedDirection {
   final ReplicaContact to;
   final queue = Queue<ReplicaFrame>();
   int controlBytes = 0, dataBytes = 0, useful = 0;
+  int wanted = 0;
   int offers = 0;
   int? firstUsefulOffer;
   final progress = <int>[];
@@ -113,6 +114,7 @@ class QueuedDirection {
         frame.page,
         frame.author,
         frame.full,
+        if (frame.auditAfter case final after?) ['after', ...keyFields(after)],
         for (final w in frame.windows)
           [
             w.page.stream.incarnationId,
@@ -124,6 +126,8 @@ class QueuedDirection {
       ReplicaOffer() => [
         'offer',
         frame.page,
+        if (frame.auditThrough case final through?)
+          ['through', ...keyFields(through)],
         for (final e in frame.entries.entries)
           [...keyFields(e.key), e.value.toString()],
       ],
@@ -161,6 +165,7 @@ class QueuedDirection {
         final want = to.receiveOffer(offer);
         if (want != null) send(want);
       case final ReplicaWant want:
+        wanted += want.keys.length;
         final data = from.receiveWant(want);
         if (data != null && want.keys.isNotEmpty) send(data);
       case final ReplicaData data:
@@ -190,9 +195,20 @@ void encounter(
   SyntheticLedgerReplica left,
   SyntheticLedgerReplica right, {
   bool queued = false,
+  bool delta = false,
 }) {
   final pair = connect(left, right);
-  if (queued) {
+  if (delta) {
+    for (final direction in [
+      QueuedDirection(pair.$1, pair.$2),
+      QueuedDirection(pair.$2, pair.$1),
+    ]) {
+      for (final author in direction.from.link.authors) {
+        direction.announce(author);
+        direction.drain(delta: true);
+      }
+    }
+  } else if (queued) {
     QueuedDirection(pair.$1, pair.$2).drain();
     QueuedDirection(pair.$2, pair.$1).drain();
   } else {
@@ -203,9 +219,14 @@ void encounter(
 }
 
 void main() {
-  for (final reversed in [false, true]) {
+  for (final (reversed, delta) in [
+    (false, false),
+    (true, false),
+    (false, true),
+    (true, true),
+  ]) {
     test(
-      'A/B/C and D converge after independent encounters, reverse=$reversed',
+      'A/B/C and D converge after independent encounters, reverse=$reversed, HAVE=$delta',
       () {
         final a = replica(aId),
             b = replica(bId),
@@ -217,9 +238,9 @@ void main() {
         for (final (node, p) in [(a, a1), (b, b1), (c, c1)]) {
           expect(node.append(p), ReplicaInsert.inserted);
         }
-        encounter(a, b);
-        encounter(a, c, queued: true);
-        encounter(b, c);
+        encounter(a, b, delta: delta);
+        encounter(a, c, queued: true, delta: delta);
+        encounter(b, c, delta: delta);
         expect(
           [a, b, c].map((r) => r.history.toSet()),
           everyElement({a1, b1, c1}),
@@ -231,8 +252,13 @@ void main() {
         expect(b.history, isNot(contains(c3)));
         expect(c.history, isNot(contains(b2)));
         final bc = connect(b, c);
-        pull(bc.$1, bc.$2);
-        QueuedDirection(bc.$2, bc.$1).drain();
+        if (delta) {
+          (QueuedDirection(bc.$1, bc.$2)..announce(bId)).drain(delta: true);
+          (QueuedDirection(bc.$2, bc.$1)..announce(cId)).drain(delta: true);
+        } else {
+          pull(bc.$1, bc.$2);
+          QueuedDirection(bc.$2, bc.$1).drain();
+        }
         expect(b.directPeers, {cId});
         expect(b.history, containsAll([a1, c3]));
         expect(b.history, isNot(contains(a4)));
@@ -240,13 +266,13 @@ void main() {
         expect(a.history, isNot(contains(c3)));
 
         if (reversed) {
-          encounter(c, a);
-          encounter(a, b, queued: true);
+          encounter(c, a, delta: delta);
+          encounter(a, b, queued: true, delta: delta);
         } else {
-          encounter(b, a, queued: true);
+          encounter(b, a, queued: true, delta: delta);
           expect(a.history, contains(c3));
           expect(c.history, isNot(contains(a4)));
-          encounter(a, c);
+          encounter(a, c, delta: delta);
         }
         final firstUnion = {a1, b1, c1, a4, b2, c3};
         expect(
@@ -258,9 +284,9 @@ void main() {
         expect(a.directPeers, isEmpty);
 
         d.append(d1);
-        encounter(d, c, queued: true);
-        encounter(c, b);
-        encounter(b, a, queued: true);
+        encounter(d, c, queued: true, delta: delta);
+        encounter(c, b, delta: delta);
+        encounter(b, a, queued: true, delta: delta);
         expect(
           [a, b, c, d].map((r) => r.history.toSet()),
           everyElement({...firstUnion, d1}),
@@ -358,8 +384,9 @@ void main() {
       encounter(a, c);
       final cb = connect(c, b);
       final want = cb.$2.receiveOffer(cb.$1.nextOffer()!)!;
-      b.revoke(aId);
       final late = cb.$1.receiveWant(want)!;
+      b.revoke(aId);
+      expect(cb.$1.active, isFalse);
       expect(cb.$2.receiveData(late), isNull);
       expect(b.history, isEmpty);
       expect(b.attach(SyntheticLedgerLink(group, cId, bId, members)), isNull);
@@ -708,7 +735,7 @@ void main() {
       final delayed = ab.$1.nextDeltaOffer()!;
       now += 10;
       expect(ab.$1.expirePending(10), isTrue);
-      ab.$2.close();
+      expect(ab.$2.active, isFalse);
       final fresh = connect(a, b);
       expect(fresh.$2.receiveOffer(delayed), isNull);
       final resumed = QueuedDirection(fresh.$1, fresh.$2)..announce(aId);
@@ -892,6 +919,101 @@ void main() {
       final radio = QueuedDirection(link.$1, link.$2)..drain(delta: true);
       expect(radio.progress, [0]);
       expect(b.conflicts, {point(aId, 1).key});
+    },
+  );
+  for (final capacity in [512, 11]) {
+    test(
+      'partial intersection audit reaches #10 across short contacts at cap=$capacity',
+      () {
+        final a = replica(aId),
+            b = replica(bId, capacity: capacity),
+            c = replica(cId);
+        for (var id = 1; id <= 10; id++) {
+          a.append(point(aId, id));
+        }
+        encounter(a, c);
+        final variant = replica(aId);
+        for (var id = 1; id <= 11; id++) {
+          variant.append(point(aId, id, state: id == 10 ? 1 : 0));
+        }
+        encounter(variant, b);
+
+        for (final carrier in [a, c, a]) {
+          final binding = connect(carrier, b);
+          final direction = QueuedDirection(binding.$1, binding.$2)
+            ..announce(aId);
+          direction.drain(delta: true, budget: 1);
+          expect(direction.useful, 0);
+          disconnect(binding);
+        }
+
+        expect(b.conflicts, {point(aId, 10).key});
+        expect(b.history, contains(point(aId, 11)));
+        expect(b.history, hasLength(10));
+      },
+    );
+  }
+  test(
+    'recipient rotates incomplete HAVE across short contacts and repeated announcements',
+    () {
+      final a = replica(aId),
+          b = replica(bId),
+          c = replica(cId),
+          d = replica(dId);
+      final oldGap = point(dId, 1);
+      d.append(oldGap);
+      d.append(point(dId, 2));
+      encounter(d, a, delta: true);
+      encounter(d, c, delta: true);
+      b.append(point(bId, 1));
+      for (var turn = 0; turn < 4; turn++) {
+        a.append(point(aId, turn + 1));
+        encounter(a, c, delta: true);
+        final donor = turn.isEven ? a : c;
+        final binding = connect(donor, b);
+        final have = binding.$2.nextPossession()!;
+        expect(have.author, [aId, bId, cId, dId][turn]);
+        expect(binding.$1.receivePossession(have), isTrue);
+        expect(binding.$1.receivePossession(have), isFalse);
+        final radio = QueuedDirection(binding.$1, binding.$2)
+          ..drain(delta: true, budget: 1);
+        expect(radio.offers, lessThanOrEqualTo(1));
+        disconnect(binding);
+      }
+      expect(b.history, contains(oldGap));
+    },
+  );
+
+  test(
+    'losing DATA after WANT expires both ends and rebind requests the same delta',
+    () {
+      var now = 0;
+      final a = replica(aId, now: () => now), b = replica(bId, now: () => now);
+      final c = replica(cId);
+      final pending = point(aId, 1);
+      a.append(pending);
+      encounter(a, c, delta: true);
+      final old = connect(a, b);
+      final have = old.$2.possession(aId)!;
+      expect(old.$1.receivePossession(have), isTrue);
+      final offer = old.$1.nextDeltaOffer()!;
+      final want = old.$2.receiveOffer(offer)!;
+      final data = old.$1.receiveWant(want)!;
+      expect(data.points, [pending]);
+      expect(b.history, isEmpty);
+      now = 10;
+      expect(old.$2.expirePending(10), isTrue);
+      expect(old.$1.active, isFalse);
+      expect(old.$2.receiveData(data), isNull);
+      expect(old.$1.receiveWant(want), isNull);
+      final fresh = connect(c, b);
+      expect(fresh.$2.receiveOffer(offer), isNull);
+      expect(fresh.$2.receiveData(data), isNull);
+      expect(fresh.$1.receivePossession(have), isFalse);
+      final retry = QueuedDirection(fresh.$1, fresh.$2)..announce(aId);
+      retry.drain(delta: true, budget: 1);
+      expect(b.history, [pending]);
+      expect(retry.wanted, 1);
     },
   );
 }
