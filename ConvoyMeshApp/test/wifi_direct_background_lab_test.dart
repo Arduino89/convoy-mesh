@@ -2519,9 +2519,27 @@ void main() {
           ],
         });
         await _until(
-          () => guestBridge.discoverCalls >= 3,
+          () => guestBridge.discoverCalls >= 3 && !guest.radioOperationPending,
           'a different alias is never selected',
         );
+        guestBridge.emit({
+          'type': 'peers_updated',
+          'peers': [
+            {'peer_id': 'peer-02', 'status': 'available'},
+          ],
+        });
+        await _until(
+          () => guest.peers.any((peer) => peer.peerId == 'peer-02'),
+          'the alternative peer is visible before a manual request',
+        );
+        expect(guest.hasTrustedPeer, isTrue);
+        // The current LAB protects the old radio lease even when the user
+        // explicitly selects another peer or tries to start as organizer.
+        expect(
+          await guest.requestConnect(peerId: 'peer-02', userConsented: true),
+          isFalse,
+        );
+        expect(await guest.startGroup(organizer: true, room: '07'), isFalse);
         expect(guestBridge.connectCalls, 1);
         guestBridge.emit({
           'type': 'peers_updated',

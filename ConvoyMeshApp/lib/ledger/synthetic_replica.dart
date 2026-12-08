@@ -4,6 +4,8 @@ import 'package:crypto/crypto.dart';
 
 import 'ledger_foundation.dart';
 
+part 'synthetic_replica_wire.dart';
+
 enum ReplicaInsert { inserted, duplicate, conflict, unavailable, rejected }
 
 /// An encounter binding supplied by a trusted *simulated* transport. Allocate
@@ -56,9 +58,9 @@ final class SyntheticLedgerLink {
 }
 
 sealed class ReplicaFrame {
-  ReplicaFrame._(ReplicaContact contact, this.page)
+  ReplicaFrame._(ReplicaContact contact, this.page, {bool incoming = false})
     : link = contact.link,
-      sender = contact.replica.member;
+      sender = incoming ? contact.peer : contact.replica.member;
   final SyntheticLedgerLink link;
   final String sender;
   final int page;
@@ -70,6 +72,7 @@ final class ReplicaOffer extends ReplicaFrame {
     super.page,
     Map<LedgerPointKey, Digest> entries, {
     this.auditThrough,
+    super.incoming,
   }) : entries = Map.unmodifiable(entries),
        super._();
   final Map<LedgerPointKey, Digest> entries;
@@ -77,16 +80,24 @@ final class ReplicaOffer extends ReplicaFrame {
 }
 
 final class ReplicaWant extends ReplicaFrame {
-  ReplicaWant._(super.contact, super.page, Iterable<LedgerPointKey> keys)
-    : keys = List.unmodifiable(keys),
-      super._();
+  ReplicaWant._(
+    super.contact,
+    super.page,
+    Iterable<LedgerPointKey> keys, {
+    super.incoming,
+  }) : keys = List.unmodifiable(keys),
+       super._();
   final List<LedgerPointKey> keys;
 }
 
 final class ReplicaData extends ReplicaFrame {
-  ReplicaData._(super.contact, super.page, Iterable<LedgerPoint> points)
-    : points = List.unmodifiable(points),
-      super._();
+  ReplicaData._(
+    super.contact,
+    super.page,
+    Iterable<LedgerPoint> points, {
+    super.incoming,
+  }) : points = List.unmodifiable(points),
+       super._();
   final List<LedgerPoint> points;
 }
 
@@ -302,9 +313,10 @@ final class ReplicaPossession extends ReplicaFrame {
     this.author,
     this.full,
     this.auditAfter,
-    Iterable<({LedgerInventoryPage page, Digest digest})> windows,
-  ) : windows = List.unmodifiable(windows),
-      super._();
+    Iterable<({LedgerInventoryPage page, Digest digest})> windows, {
+    super.incoming,
+  }) : windows = List.unmodifiable(windows),
+       super._();
 
   final String author;
   final bool full;

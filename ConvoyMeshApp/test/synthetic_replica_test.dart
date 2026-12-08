@@ -954,6 +954,30 @@ void main() {
     );
   }
   test(
+    'an unverifiable window with an equal intersection requests no DATA',
+    () {
+      final carrier = replica(aId), recipient = replica(bId, capacity: 11);
+      final larger = replica(aId);
+      for (var id = 1; id <= 11; id++) {
+        larger.append(point(aId, id));
+        if (id <= 10) carrier.append(point(aId, id));
+      }
+      encounter(larger, recipient, delta: true);
+      for (var attempt = 0; attempt < 2; attempt++) {
+        final pair = connect(carrier, recipient);
+        final exchange = QueuedDirection(pair.$1, pair.$2)..announce(aId);
+        exchange.drain(delta: true, budget: 1);
+        expect(exchange.offers, 1);
+        expect(exchange.wanted, 0);
+        expect(exchange.dataBytes, 0);
+        disconnect(pair);
+      }
+      expect(recipient.conflicts, isEmpty);
+      expect(recipient.history, larger.history);
+    },
+  );
+
+  test(
     'recipient rotates incomplete HAVE across short contacts and repeated announcements',
     () {
       final a = replica(aId),
