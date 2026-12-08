@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:crypto/crypto.dart';
+
 import '../ledger/ledger_foundation.dart';
 import '../ledger/synthetic_replica.dart';
 import 'wifi_direct_lab_models.dart';
@@ -14,9 +16,9 @@ int _mask(Iterable<LabLedgerSlot> slots) =>
 /// Explicit opt-in for one in-memory experiment, independent of any socket.
 /// Only this synthetic generator can write local records.
 final class WifiDirectSyntheticLedger {
-  WifiDirectSyntheticLedger._(this.slot, this.code, this.nowMs, int leaseMs)
+  WifiDirectSyntheticLedger._(this.slot, this._code, this.nowMs, int leaseMs)
     : _replica = SyntheticLedgerReplica(
-        group: 'synth-$code',
+        group: 'synth-$_code',
         member: _author(slot),
         members: LabLedgerSlot.values.map(_author).toSet(),
         nowMs: nowMs,
@@ -46,11 +48,12 @@ final class WifiDirectSyntheticLedger {
   }
 
   final LabLedgerSlot slot;
-  final String code;
+  final String _code;
   final int Function() nowMs;
   final SyntheticLedgerReplica _replica;
   final LedgerStreamId _stream;
   final _revoked = <LabLedgerSlot>{};
+  final _writers = <String, String>{};
   final _encounters = <LabLedgerSlot, WifiDirectLedgerEncounter>{};
   final _usedProof = Expando<bool>();
   int _last = 0;
@@ -64,6 +67,46 @@ final class WifiDirectSyntheticLedger {
 
   List<LedgerPoint> get syntheticHistory =>
       active ? _replica.history : const [];
+  int get conflicts => active ? _replica.conflicts.length : 0;
+  bool get localFull => active && _replica.fullAuthors.contains(_author(slot));
+  Map<LabLedgerSlot, Set<String>> get contacts => {
+    if (active)
+      for (final entry in _encounters.entries)
+        if (entry.value.ready) entry.key: entry.value._contact!.link.authors,
+  };
+
+  /// Carry capability in the existing opaque 24-byte invite nonce.
+  /// P3 keeps 128 fresh random bits. The tag is tied to this invite key/role.
+  List<int> inviteNonce(List<int> nonce, String binding) => [
+    ...nonce.take(16),
+    ..._inviteTag(nonce.take(16), binding, slot),
+  ];
+
+  LabLedgerSlot? invitePeer(List<int> nonce, String binding) {
+    if (!active || nonce.length != 24) return null;
+    for (final member in _eligible) {
+      final tag = _inviteTag(nonce.take(16), binding, member);
+      var diff = 0;
+      for (var i = 0; i < tag.length; i++) {
+        diff |= tag[i] ^ nonce[16 + i];
+      }
+      if (diff == 0) return member;
+    }
+    return null;
+  }
+
+  List<int> _inviteTag(
+    Iterable<int> random,
+    String binding,
+    LabLedgerSlot member,
+  ) => Hmac(sha256, ascii.encode(_code))
+      .convert([
+        ...utf8.encode('Convoy P3 invite v1:$binding:${member.index}:'),
+        ...random,
+      ])
+      .bytes
+      .take(8)
+      .toList();
 
   ReplicaInsert append({bool breakBefore = false}) {
     if (!active) return ReplicaInsert.rejected;
@@ -123,6 +166,7 @@ final class WifiDirectSyntheticLedger {
 
   void revoke(LabLedgerSlot author) {
     _revoked.add(author);
+    _writers.remove(_author(author));
     _closeEncounters();
     _replica.revoke(_author(author));
   }
@@ -130,11 +174,11 @@ final class WifiDirectSyntheticLedger {
   void stop() {
     _closeEncounters();
     _replica.stop();
+    _writers.clear();
   }
 }
 
-/// One existing LAB pairing per encounter. It is intentionally not wired to
-/// the production controller until the explicit radio handoff seam is agreed.
+/// One verified LAB pairing per explicitly opted-in synthetic encounter.
 final class WifiDirectLedgerEncounter {
   WifiDirectLedgerEncounter._(this.experiment, this.peer, this._proof)
     : _openedAt = experiment.nowMs();
@@ -171,7 +215,8 @@ final class WifiDirectLedgerEncounter {
       experiment.active &&
       _proof.verified &&
       identical(experiment._encounters[peer], this);
-  bool get ready => active && _helloSent && _contact?.active == true;
+  bool get peerVerified => active && _contact?.active == true;
+  bool get ready => _helloSent && peerVerified;
 
   void disconnect() {
     if (identical(experiment._encounters[peer], this)) {
@@ -215,7 +260,7 @@ final class WifiDirectLedgerEncounter {
     if (!_helloSent) {
       _helloSent = true;
       return _proof.seal(
-        '$_hello${jsonEncode([experiment.code, experiment.slot.index, peer.index, _mask(experiment._eligible)])}',
+        '$_hello${jsonEncode([_helloTag(outgoing: true), experiment.slot.index, peer.index, _mask(experiment._eligible), experiment._stream.incarnationId])}',
       );
     }
     final contact = _contact;
@@ -274,15 +319,18 @@ final class WifiDirectLedgerEncounter {
     }
     try {
       final payload = _proof.receive(line).payload;
-      return payload != null && _receiveAuthenticated(payload);
+      return payload != null && receiveVerifiedPayload(_proof, payload);
     } on FormatException {
       disconnect();
       return false;
     }
   }
 
-  bool _receiveAuthenticated(String payload) {
-    if (!_current() || !payload.startsWith(prefix)) {
+  /// The controller passes only payload already accepted by pairing.receive.
+  bool receiveVerifiedPayload(WifiDirectLabPairing proof, String payload) {
+    if (!identical(proof, _proof) ||
+        !_current() ||
+        !payload.startsWith(prefix)) {
       return false;
     }
     try {
@@ -304,21 +352,39 @@ final class WifiDirectLedgerEncounter {
     }
   }
 
+  String _helloTag({required bool outgoing}) {
+    final key = _proof.deriveAeadKey(outgoing: outgoing);
+    try {
+      return Hmac(
+        sha256,
+        ascii.encode(experiment._code),
+      ).convert(key).toString().substring(0, 32);
+    } finally {
+      key.fillRange(0, key.length, 0);
+    }
+  }
+
   void _receiveHello(String encoded) {
     // Limit JSON shape before decode.
     if (_contact != null ||
-        encoded.length > 64 ||
+        encoded.length > 96 ||
         !RegExp(
-          r'^\["[a-f0-9]{32}",[0-3],[0-3],(?:[1-9]|1[0-5])\]$',
+          r'^\["[a-f0-9]{32}",[0-3],[0-3],(?:[1-9]|1[0-5]),"synth-[a-f0-9]{16}"\]$',
         ).hasMatch(encoded)) {
       throw const FormatException('Synthetic hello');
     }
-    final [code, from, to, mask] = (jsonDecode(encoded) as List<dynamic>);
-    if (code != experiment.code ||
+    final [tag, from, to, mask, writer] =
+        (jsonDecode(encoded) as List<dynamic>);
+    if (tag != _helloTag(outgoing: false) ||
         from != peer.index ||
         to != experiment.slot.index ||
         (mask as int) & (1 << peer.index) == 0) {
       throw const FormatException('Synthetic hello scope');
+    }
+    final author = _author(peer);
+    final known = experiment._writers[author];
+    if (known != null && known != writer) {
+      throw const FormatException('Synthetic slot collision');
     }
     final authors = {
       for (final slot in experiment._eligible)
@@ -334,6 +400,7 @@ final class WifiDirectLedgerEncounter {
     if (_contact == null) {
       throw const FormatException('Synthetic contact refused');
     }
+    experiment._writers[author] = writer as String;
   }
 
   void _receiveFragment(String encoded) {
@@ -393,8 +460,25 @@ final class WifiDirectLedgerEncounter {
           _dataReply = data;
         }
       case final ReplicaData data:
-        if (contact.receiveData(data) == null) {
-          throw const FormatException('Synthetic DATA');
+        final authors = <String, String>{};
+        for (final point in data.points) {
+          final author = point.originId;
+          final writer = point.stream.incarnationId;
+          final known = authors[author] ?? experiment._writers[author];
+          if (known != null && known != writer ||
+              author == _author(experiment.slot) &&
+                  writer != experiment._stream.incarnationId) {
+            throw const FormatException('Synthetic slot collision');
+          }
+          authors[author] = writer;
+        }
+        final accepted = contact.receiveData(data);
+        if (accepted == null) throw const FormatException('Synthetic DATA');
+        for (var i = 0; i < accepted.length; i++) {
+          if (accepted[i] == ReplicaInsert.inserted) {
+            final point = data.points[i];
+            experiment._writers[point.originId] = point.stream.incarnationId;
+          }
         }
     }
   }

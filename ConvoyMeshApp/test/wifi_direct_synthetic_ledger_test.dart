@@ -306,6 +306,24 @@ void main() {
     },
   );
 
+  test('a fresh encounter cannot replace the writer pinned to a synthetic slot', () {
+    final alice = lab(a), bob = lab(b), impostor = lab(b);
+    bob.append();
+    final first = FixtureLink(alice, bob)..sync();
+    expect(values(alice), values(bob));
+    expect(alice.attach(
+      expectedPeer: b, pairing: verified().$1, peerP3OptInConfirmed: true,
+    ), isNull);
+    first.disconnect();
+
+    final conflicting = FixtureLink(alice, impostor);
+    expect(conflicting.$left.receiveLine(conflicting.$right.nextLine()!), isFalse);
+    expect(values(alice), values(bob));
+    conflicting.disconnect();
+    final returning = FixtureLink(alice, bob)..sync();
+    expect(returning.$left.ready, isTrue);
+  });
+
   test(
     'HMAC-protected P3 frames pass over the existing TCP line transport',
     () async {

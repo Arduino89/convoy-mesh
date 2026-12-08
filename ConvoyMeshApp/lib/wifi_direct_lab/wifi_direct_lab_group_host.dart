@@ -240,8 +240,10 @@ class _WifiDirectLabGroupHost {
               platform: owner._platform,
               socketTransport: transport,
               observePlatform: false,
-              diagnostics: owner.diagnostics,
+              diagnostics: owner._syntheticRadio ? null : owner.diagnostics,
             )
+            .._syntheticHost = owner
+            .._syntheticRadio = owner._syntheticRadio
             .._inboundPeerNode = node
             .._organizer = true
             .._inviteRoom = owner._inviteRoom
@@ -439,6 +441,9 @@ class _WifiDirectLabGroupHost {
     if (node == null) return;
     final peer = _peers.remove(node)!;
     final authorized = peer.controller.hasTrustedPeer;
+    if (peer.controller._syntheticMemberSlot case final slot?) {
+      owner._activeSyntheticExperiment?.revoke(slot);
+    }
     if (authorized) {
       _rememberDeparture(number, 'Autorizzazione revocata');
     } else {

@@ -9,6 +9,7 @@ import '../ledger/lab_history.dart';
 import 'wifi_direct_lab_controller.dart';
 import 'wifi_direct_lab_models.dart';
 import 'wifi_direct_lab_pairing.dart';
+import 'wifi_direct_synthetic_ledger.dart';
 
 /// Isolated Flutter application root for the Wi-Fi Direct Offline Lab.
 ///
@@ -219,9 +220,12 @@ class _WifiDirectLabPageState extends State<WifiDirectLabPage>
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (_controller.stopIncomplete)
-              Text('Chiusura Wi-Fi Direct da confermare. Premi Stop per riprovare.',
+              Text(_controller.canDetachSyntheticRadio
+                      ? 'Chiusura Wi-Fi Direct da confermare. Premi Riprova distacco.'
+                      : 'Chiusura Wi-Fi Direct da confermare. Premi Stop per riprovare.',
                   style: TextStyle(color: scheme.error)),
             _buildGroupCard(scheme),
+            _buildSyntheticLedger(),
             const SizedBox(height: 10),
             if (!env.locationServiceEnabled)
               OutlinedButton.icon(
@@ -256,6 +260,132 @@ class _WifiDirectLabPageState extends State<WifiDirectLabPage>
           ],
         ),
       ),
+      ),
+    );
+  }
+
+  Future<void> _openSyntheticLedger() async {
+    LabLedgerSlot? slot;
+    var code = '';
+    var inputVersion = 0;
+    final selection = await showDialog<(LabLedgerSlot, String)>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, update) => AlertDialog(
+          title: const Text('Avvia replica sintetica'),
+          scrollable: true,
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DropdownButton<LabLedgerSlot>(
+                key: const Key('wfd_p3_slot'),
+                value: slot,
+                hint: const Text('Scegli uno slot distinto'),
+                items: [
+                  for (final item in LabLedgerSlot.values)
+                    DropdownMenuItem(value: item, child: Text(item.name.toUpperCase())),
+                ],
+                onChanged: (value) => update(() => slot = value),
+              ),
+              TextFormField(
+                key: ValueKey('wfd_p3_code_$inputVersion'),
+                initialValue: code,
+                maxLength: 32,
+                autocorrect: false,
+                enableSuggestions: false,
+                decoration: const InputDecoration(labelText: 'Codice esperimento (32 caratteri)'),
+                onChanged: (text) => update(() => code = text.trim().toLowerCase()),
+              ),
+              TextButton(
+                onPressed: () => update(() {
+                  code = WifiDirectLabPairing.newCode();
+                  inputVersion++;
+                }),
+                child: const Text('Genera codice da condividere offline'),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context), child: const Text('Annulla')),
+            FilledButton(
+              key: const Key('wfd_p3_confirm'),
+              onPressed: slot == null || !WifiDirectLabPairing.isCode(code)
+                  ? null : () => Navigator.pop(context, (slot!, code)),
+              child: const Text('Attiva P3'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || selection == null) return;
+    _controller.startSyntheticLedger(slot: selection.$1, code: selection.$2);
+  }
+
+  Widget _buildSyntheticLedger() {
+    final slot = _controller.syntheticLedgerSlot;
+    if (slot == null) {
+      return _controller.canStartSyntheticLedger
+          ? TextButton(
+              key: const Key('wfd_p3_start'),
+              onPressed: _openSyntheticLedger,
+              child: const Text('Prova replica sintetica P3'),
+            )
+          : const SizedBox.shrink();
+    }
+    final history = _controller.syntheticLedgerHistory;
+    final contacts = _controller.syntheticLedgerContacts;
+    return Card(
+      child: ExpansionTile(
+        key: const Key('wfd_p3_panel'),
+        initiallyExpanded: true,
+        title: Text('Replica sintetica · slot ${slot.name.toUpperCase()}'),
+        subtitle: Text(
+          '${history.length} punti · ${_controller.syntheticLedgerConflicts} conflitti · '
+          '${contacts.length} collegamenti P3',
+        ),
+        children: [
+          if (_controller.canStartGroup) const Text('Radio libera. Crea o unisciti a un nuovo gruppo.'),
+          for (final entry in contacts.entries)
+            Text('Peer ${entry.key.name.toUpperCase()} · scope ${entry.value.map((id) => id.substring(6).toUpperCase()).join(", ")}'),
+          for (final author in LabLedgerSlot.values)
+            Text('${author.name.toUpperCase()} · ${history.where((p) => p.originId == "synth-${author.name}").length}'),
+          if (_controller.syntheticLedgerFull) const Text('Capacità locale raggiunta'),
+          Wrap(
+            children: [
+              TextButton(
+                key: const Key('wfd_p3_add'),
+                onPressed: _controller.syntheticLedgerFull ? null : () => _controller.appendSyntheticLedger(),
+                child: const Text('Genera punto'),
+              ),
+              TextButton(
+                key: const Key('wfd_p3_gap'),
+                onPressed: _controller.syntheticLedgerFull ? null :
+                    () => _controller.appendSyntheticLedger(breakBefore: true),
+                child: const Text('Genera con lacuna'),
+              ),
+              TextButton(
+                key: const Key('wfd_p3_detach'),
+                onPressed: _controller.canDetachSyntheticRadio ? _controller.detachSyntheticRadio : null,
+                child: Text(_controller.stopIncomplete ? 'Riprova distacco' : 'Distacca solo radio'),
+              ),
+              TextButton(
+                key: const Key('wfd_p3_stop'),
+                onPressed: _controller.stopAll,
+                child: const Text('Stop esperimento'),
+              ),
+            ],
+          ),
+          if (history.isNotEmpty)
+            ExpansionTile(
+              title: const Text('Identità e segmenti'),
+              children: [
+                SelectableText([
+                  for (final point in history)
+                    '${point.key} · segmento ${point.segmentId}',
+                ].join('\n')),
+              ],
+            ),
+        ],
       ),
     );
   }
@@ -323,7 +453,8 @@ class _WifiDirectLabPageState extends State<WifiDirectLabPage>
                 style: Theme.of(context).textTheme.titleLarge),
             if (!active) ...[
               const Text('LAB Wi-Fi Direct, anche a schermo spento.'),
-              const Text('Il nome Convoy è visibile sul collegamento verificato del gruppo.'),
+              if (_controller.syntheticLedgerSlot == null)
+                const Text('Il nome Convoy è visibile sul collegamento verificato del gruppo.'),
               if (_controller.groupEndMessage case final message?) Text(message),
               if (_controller.peerLeftGroup)
                 const Text('Il partecipante ha lasciato il gruppo.'),

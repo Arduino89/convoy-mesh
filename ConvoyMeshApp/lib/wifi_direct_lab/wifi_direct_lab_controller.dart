@@ -175,6 +175,15 @@ class WifiDirectLabController extends ChangeNotifier {
   Timer? _syntheticTick;
   String? _syntheticDetachingId;
   bool _syntheticRadio = false;
+  WifiDirectLabController? _syntheticHost;
+  LabLedgerSlot? _syntheticApprovedSlot;
+  LabLedgerSlot? _syntheticMemberSlot;
+  WifiDirectLedgerEncounter? _syntheticEncounter;
+  int _nextSyntheticHave = 0;
+  bool _syntheticTurn = false;
+
+  WifiDirectSyntheticLedger? get _radioSyntheticExperiment =>
+      (_syntheticHost ?? this)._activeSyntheticExperiment;
 
   WifiDirectSyntheticLedger? get _activeSyntheticExperiment {
     final experiment = _syntheticExperiment;
@@ -182,20 +191,28 @@ class WifiDirectLabController extends ChangeNotifier {
   }
 
   LabLedgerSlot? get syntheticLedgerSlot => _activeSyntheticExperiment?.slot;
+  int get syntheticLedgerConflicts => _activeSyntheticExperiment?.conflicts ?? 0;
+  bool get syntheticLedgerFull => _activeSyntheticExperiment?.localFull ?? false;
+  Map<LabLedgerSlot, Set<String>> get syntheticLedgerContacts =>
+      _activeSyntheticExperiment?.contacts ?? const {};
   List<LedgerPoint> get syntheticLedgerHistory =>
       _activeSyntheticExperiment?.syntheticHistory ?? const [];
+  bool get canStartSyntheticLedger => !_disposed &&
+      _platform is WifiDirectGroupOwnerBridge &&
+      canStartGroup && _syntheticExperiment == null;
   bool get canDetachSyntheticRadio => !_disposed &&
       _activeSyntheticExperiment != null &&
       _stopOperation == null &&
       (_radioSessionId != null || _syntheticDetachingId != null);
 
   bool startSyntheticLedger({required LabLedgerSlot slot, required String code}) {
-    if (_disposed || !canStartGroup || _syntheticExperiment != null) return false;
+    if (!canStartSyntheticLedger) return false;
     final experiment = WifiDirectSyntheticLedger.start(
       optedIn: true, slot: slot, code: code, nowMs: _elapsedMs,
       leaseMs: syntheticLedgerLease.inMilliseconds,
     );
     if (experiment == null) return false;
+    _advertisedName = null;
     _syntheticExperiment = experiment;
     _syntheticTick = Timer.periodic(const Duration(minutes: 1), (_) {
       if (identical(_activeSyntheticExperiment, experiment)) appendSyntheticLedger();
@@ -1017,7 +1034,7 @@ class WifiDirectLabController extends ChangeNotifier {
   static const _ackTimeoutMs = 4000;
 
   bool get isBackgroundLab => _backgroundCode != null || _inviteRoom != null;
-  bool get canStartGroup => _platform is WifiDirectGroupBridge && canStartBackgroundLab;
+  bool get canStartGroup => _platform is WifiDirectGroupBridge && _canStartRadioLab;
   String? get inviteRoom => _inviteRoom;
   bool get isOrganizer => _organizer;
   String? get inviteVerification => _groupHost?.pending?.inviteVerification ?? _invite?.verification;
@@ -1087,8 +1104,9 @@ class WifiDirectLabController extends ChangeNotifier {
     _startApprovedTransport?.call();
     _notify();
   }
-  bool get canStartBackgroundLab =>
+  bool get _canStartRadioLab =>
       _platform is WifiDirectBackgroundBridge && _radioSessionId == null && !radioOperationPending;
+  bool get canStartBackgroundLab => _canStartRadioLab && _activeSyntheticExperiment == null;
   String get backgroundStatus {
     if (!isBackgroundLab) return 'Solo in primo piano';
     if (_waitingForWifi) return 'Scollegato · in attesa del Wi-Fi';
@@ -1138,7 +1156,7 @@ class WifiDirectLabController extends ChangeNotifier {
 
   Future<bool> startBackgroundLab(String enteredCode) async {
     final code = enteredCode.trim().toLowerCase();
-    if (!canStartBackgroundLab || _activeSyntheticExperiment != null) return false;
+    if (!canStartBackgroundLab) return false;
     if (!WifiDirectLabPairing.isCode(code)) {
       _recordError(stage: 'background_lab', code: 'LAB_CODE_REQUIRED',
           message: 'Inserisci il codice LAB generato di 32 caratteri.');
@@ -1149,7 +1167,7 @@ class WifiDirectLabController extends ChangeNotifier {
 
   Future<bool> _startBackground({String? code, String? room, bool organizer = false}) async {
     final bridge = _platform;
-    if (bridge is! WifiDirectBackgroundBridge || !canStartBackgroundLab) return false;
+    if (bridge is! WifiDirectBackgroundBridge || !_canStartRadioLab) return false;
     _startingBackground = true;
     final id = _newRadioSession();
     _radioSessionId = id;
@@ -1529,6 +1547,7 @@ class WifiDirectLabController extends ChangeNotifier {
   /// required permission is missing.
   Future<bool> requestDiscovery() async {
     if (_disposed || radioOperationPending || _waitingForWifi) return false;
+    if (_activeSyntheticExperiment != null && _inviteRoom == null) return false;
     if (_isConnecting || _isGroupFormed) {
       _recordError(
         stage: 'discover_preflight',
@@ -2004,7 +2023,7 @@ class WifiDirectLabController extends ChangeNotifier {
     };
     final proof = _pairing;
     final departure = switch (reason) {
-      'manual_stop' || 'notification_stop' => 'LAB28_LEAVE',
+      'manual_stop' || 'notification_stop' || 'synthetic_radio_detach' => 'LAB28_LEAVE',
       'group_ended_by_organizer' when _inboundPeerNode != null => 'LAB31_GROUP_ENDED',
       'authorization_revoked' when _inboundPeerNode != null => 'LAB31_REVOKED',
       _ => null,
@@ -2131,6 +2150,7 @@ class WifiDirectLabController extends ChangeNotifier {
     _trustedPeerAlias = null;
     _pairing = null;
     _detachLedger();
+    _syntheticMemberSlot = null;
     _ledgerSync = null;
     _ledgerLocal = null;
     _positionSync?.detach();
@@ -2224,7 +2244,7 @@ class WifiDirectLabController extends ChangeNotifier {
                 groupHint: item['group_hint'] is String && WifiDirectGroupOnboarding.validRoom(item['group_hint'] as String)
                     ? item['group_hint'] as String
                     : null,
-                declaredName: WifiDirectSyntheticPeer.cleanDeclaredName(
+                declaredName: _syntheticRadio ? null : WifiDirectSyntheticPeer.cleanDeclaredName(
                   item['declared_name'] is String ? item['declared_name'] as String : null,
                 ),
               );
@@ -2388,6 +2408,7 @@ class WifiDirectLabController extends ChangeNotifier {
       if (!current()) return;
       final secret = _invite?.approvedSecret;
       if (secret == null || _backgroundCode != null) return;
+      _syntheticApprovedSlot = _invite?.approvedLedgerSlot;
       _invite = null;
       _startApprovedTransport = null;
       _backgroundCode = secret;
@@ -2422,6 +2443,7 @@ class WifiDirectLabController extends ChangeNotifier {
             if (!current()) return;
             final invite = WifiDirectGroupOnboarding(
               organizer: _organizer, room: room, publicKey: publicKey,
+              syntheticLedger: _radioSyntheticExperiment,
               derive: (remote) => bridge.deriveInviteKey(sessionId, attempt, remote),
             );
             _invite = invite;
@@ -2656,7 +2678,9 @@ class WifiDirectLabController extends ChangeNotifier {
           }
           final recovered = _trustedNode != null;
           _trustedNode = proof.remoteNode;
-          if (_modernGroup && !_organizer) diagnostics?.associateGroup(_trustedNode!);
+          if (_modernGroup && !_organizer && !_syntheticRadio) {
+            diagnostics?.associateGroup(_trustedNode!);
+          }
           if (!recovered && (!proof.remoteInitiated ||
               _localNodeId.compareTo(proof.remoteNode!) < 0)) {
             _trustedPeerAlias = _selectedPeerId;
@@ -2670,6 +2694,13 @@ class WifiDirectLabController extends ChangeNotifier {
               local, author: _trustedNode!, nowMs: _elapsedMs,
             );
             positions.attach();
+          }
+          if (_syntheticApprovedSlot case final slot?) {
+            _syntheticEncounter = _radioSyntheticExperiment?.attach(
+              expectedPeer: slot, pairing: proof, peerP3OptInConfirmed: true,
+            );
+            _nextSyntheticHave = 0;
+            _syntheticTurn = false;
           }
           _attachLedger(proof, generation, onTick: () => pumpPosition(proof));
           if (_modernGroup && !_organizer && cipher is WifiDirectLabCipherBridge) {
@@ -2693,7 +2724,17 @@ class WifiDirectLabController extends ChangeNotifier {
           return null;
         } else if (message.payload != null) {
           final payload = message.payload!;
-          if (payload == 'LAB35_READY') {
+          if (payload.startsWith(WifiDirectLedgerEncounter.prefix)) {
+            final encounter = _syntheticEncounter;
+            if (encounter != null) {
+              if (!encounter.receiveVerifiedPayload(proof, payload)) {
+                unawaited(_dropBackgroundSocket('synthetic_ledger_rejected'));
+              } else {
+                if (encounter.peerVerified) _syntheticMemberSlot = encounter.peer;
+                (_syntheticHost ?? this)._notify();
+              }
+            }
+          } else if (payload == 'LAB35_READY') {
             remotePositionReady = true;
           } else if (payload == 'LAB40_NAMES') {
             if (remotePositionReady) remoteSupportsNames = true;
@@ -2708,9 +2749,11 @@ class WifiDirectLabController extends ChangeNotifier {
           }
         }
       } on FormatException {
-        diagnostics?.record(BetaDiagnosticEvent.radioEvent, {
-          'protocol': 'HMAC', 'reason': 'proof_rejected', 'peer_slot': _diagnosticPeerSlot,
-        });
+        if (!_syntheticRadio) {
+          diagnostics?.record(BetaDiagnosticEvent.radioEvent, {
+            'protocol': 'HMAC', 'reason': 'proof_rejected', 'peer_slot': _diagnosticPeerSlot,
+          });
+        }
         unawaited(_dropBackgroundSocket('peer_proof_rejected'));
       }
       return null;
@@ -2854,16 +2897,35 @@ class WifiDirectLabController extends ChangeNotifier {
     _ledgerTick = Timer.periodic(const Duration(milliseconds: 50), (_) {
       if (generation != _socketGeneration || _ledgerWritePending || _isSendingBatch) return;
       onTick?.call();
+      final experiment = _syntheticEncounter;
+      _syntheticTurn = !_syntheticTurn;
+      if (experiment != null && _syntheticTurn) {
+        final now = _elapsedMs();
+        if (now >= _nextSyntheticHave && experiment.announceNextAuthor()) {
+          _nextSyntheticHave = now + 1000;
+        }
+        final line = experiment.nextLine();
+        if (!experiment.active) {
+          unawaited(_dropBackgroundSocket('synthetic_ledger_expired'));
+          return;
+        }
+        if (line != null) {
+          unawaited(_sendLedgerFrame(proof, generation, line, sealed: true));
+          return;
+        }
+      }
       final frame = sync.nextFrame();
       if (frame != null) unawaited(_sendLedgerFrame(proof, generation, frame));
     });
     _recordLedgerState('attached', sync.stats);
   }
 
-  Future<void> _sendLedgerFrame(WifiDirectLabPairing proof, int generation, String frame) async {
+  Future<void> _sendLedgerFrame(
+    WifiDirectLabPairing proof, int generation, String frame, {bool sealed = false}
+  ) async {
     _ledgerWritePending = true;
     try {
-      await _socket.sendJsonLine(proof.seal(frame));
+      await _socket.sendJsonLine(sealed ? frame : proof.seal(frame));
     } catch (_) {
       if (generation == _socketGeneration) await _dropBackgroundSocket('ledger_write_failed');
     } finally {
@@ -2872,6 +2934,9 @@ class WifiDirectLabController extends ChangeNotifier {
   }
 
   void _detachLedger() {
+    _syntheticEncounter?.disconnect();
+    _syntheticEncounter = null;
+    _syntheticApprovedSlot = null;
     _ledgerTick?.cancel();
     _ledgerTick = null;
     _ledgerWritePending = false;
@@ -3242,7 +3307,9 @@ class WifiDirectLabController extends ChangeNotifier {
   Future<void> _releaseRadio(String? sessionId, String reason, {String? leave, _WifiDirectLabGroupHost? group}) async {
     try {
       if (group != null) {
-        await group.close(notifyPeers: reason == 'manual_stop' || reason == 'notification_stop');
+        await group.close(notifyPeers: const {
+          'manual_stop', 'notification_stop', 'synthetic_radio_detach',
+        }.contains(reason));
       }
       if (leave != null) {
         try {

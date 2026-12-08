@@ -373,6 +373,7 @@ final class ReplicaContact {
   int _lastIncoming = 0;
   int _nextOutgoing = 0;
   int _inventoryRound = 0;
+  String? _lastAnnounced;
   int _authorTurn = 0;
   int? _outgoingSince;
   int? _incomingSince;
@@ -416,12 +417,12 @@ final class ReplicaContact {
 
   static const _window = 256;
 
-  /// Start with a different author even after a short encounter. Rotation is
-  /// owned by the recipient, independently of the carrier and current binding.
+  /// Carry rotation across short encounters, then advance independently on
+  /// each active binding so concurrent peers all see every scoped author.
   ReplicaPossession? nextPossession() {
     if (!active || link.authors.isEmpty) return null;
     final authors = link.authors.toList()..sort();
-    final last = replica._lastAnnounced;
+    final last = _lastAnnounced ?? replica._lastAnnounced;
     final author = last == null
         ? authors.first
         : authors.firstWhere(
@@ -440,7 +441,7 @@ final class ReplicaContact {
           .putIfAbsent((point.stream, id ~/ _window * _window), () => [])
           .add(id);
     }
-    replica._lastAnnounced = author;
+    _lastAnnounced = replica._lastAnnounced = author;
     return ReplicaPossession._(
       this,
       ++_inventoryRound,

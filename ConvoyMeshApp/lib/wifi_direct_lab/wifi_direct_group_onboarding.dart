@@ -4,6 +4,8 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 
+import 'wifi_direct_synthetic_ledger.dart';
+
 enum WifiDirectInviteFailure {
   commitment('commitment'),
   reveal('reveal'),
@@ -30,11 +32,13 @@ class WifiDirectGroupOnboarding {
     required this.room,
     required Uint8List publicKey,
     required this.derive,
+    this.syntheticLedger,
   }) {
     final random = Random.secure();
     final nonce = List.generate(24, (_) => random.nextInt(256));
-    _local =
-        '$room:$_role:${base64UrlEncode(publicKey)}:${base64UrlEncode(nonce)}';
+    final binding = '$room:$_role:${base64UrlEncode(publicKey)}';
+    final advertised = syntheticLedger?.inviteNonce(nonce, binding) ?? nonce;
+    _local = '$binding:${base64UrlEncode(advertised)}';
   }
 
   static String roomCode() =>
@@ -46,6 +50,8 @@ class WifiDirectGroupOnboarding {
   final bool organizer;
   final String room;
   final Future<Uint8List> Function(Uint8List) derive;
+  final WifiDirectSyntheticLedger? syntheticLedger;
+  LabLedgerSlot? _peerLedgerSlot;
   late final String _local;
   String? _remoteCommit;
   String get _role => organizer ? 'H' : 'J';
@@ -83,11 +89,13 @@ class WifiDirectGroupOnboarding {
         throw const WifiDirectInviteException(WifiDirectInviteFailure.reveal);
       }
       final Uint8List remoteKey;
+      final Uint8List remoteNonce;
       try {
         remoteKey = base64Url.decode(parts[2]);
+        remoteNonce = base64Url.decode(parts[3]);
         if (remoteKey.length < 60 ||
             remoteKey.length > 160 ||
-            base64Url.decode(parts[3]).length != 24) {
+            remoteNonce.length != 24) {
           throw const FormatException();
         }
       } on FormatException {
@@ -118,6 +126,10 @@ class WifiDirectGroupOnboarding {
         verification = (int.parse(digits, radix: 16) % 1000000)
             .toString()
             .padLeft(6, '0');
+        _peerLedgerSlot = syntheticLedger?.invitePeer(
+          remoteNonce,
+          '$room:$_otherRole:${parts[2]}',
+        );
       } finally {
         shared.fillRange(0, shared.length, 0);
       }
@@ -143,6 +155,8 @@ class WifiDirectGroupOnboarding {
   String? get approvedSecret => _localApproved && _remoteApproved
       ? _tag('transport').substring(0, 32)
       : null;
+  LabLedgerSlot? get approvedLedgerSlot =>
+      _localApproved && _remoteApproved ? _peerLedgerSlot : null;
 
   String _tag(String context) =>
       _key!.convert(utf8.encode('convoy-invite-v1:$context\u0001')).toString();

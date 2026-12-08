@@ -4,11 +4,13 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:convoy_mesh/ledger/lab_history.dart';
+import 'package:convoy_mesh/ledger/ledger_foundation.dart';
 import 'package:convoy_mesh/pages/map_page.dart';
 import 'package:convoy_mesh/services/location_fusion_service.dart';
 import 'package:convoy_mesh/services/beta_diagnostics.dart';
 import 'package:convoy_mesh/wifi_direct_lab/wifi_direct_lab_controller.dart';
 import 'package:convoy_mesh/wifi_direct_lab/wifi_direct_lab_models.dart';
+import 'package:convoy_mesh/wifi_direct_lab/wifi_direct_lab_page.dart';
 import 'package:convoy_mesh/wifi_direct_lab/wifi_direct_lab_pairing.dart';
 import 'package:convoy_mesh/wifi_direct_lab/wifi_direct_lab_transport.dart';
 import 'package:convoy_mesh/wifi_direct_lab/wifi_direct_synthetic_ledger.dart';
@@ -143,6 +145,50 @@ class _MultiGroupBridge extends _GroupBridge
     expect(this.sessionId, sessionId);
     expect(room, '07');
     createCalls++;
+  }
+}
+
+class _P4Socket extends TcpWifiDirectSocketTransport {
+  static const experimentCode = 'aabb1122000011112222333344445555';
+  int sent = 0;
+  int received = 0;
+  bool lostData = false;
+  bool leakedCode = false;
+  bool dropData = false;
+
+  @override
+  Future<void> connectAsClient({
+    required String host,
+    required int port,
+    required void Function(int) onSocketOpen,
+    required FutureOr<void> Function(String) onLineReceived,
+    required void Function(String) onSocketDisconnected,
+    required void Function(String, String) onSocketError,
+  }) => super.connectAsClient(
+    host: host,
+    port: port,
+    onSocketOpen: onSocketOpen,
+    onLineReceived: (line) {
+      leakedCode |= line.contains(experimentCode);
+      if (line.contains(':LABP3:')) received++;
+      return onLineReceived(line);
+    },
+    onSocketDisconnected: onSocketDisconnected,
+    onSocketError: onSocketError,
+  );
+
+  @override
+  Future<void> sendJsonLine(String line) async {
+    leakedCode |= line.contains(experimentCode);
+    if (line.contains(':LABP3:')) {
+      sent++;
+      if (dropData && line.contains(':LABP3:1:F:') && line.contains(':["D",')) {
+        dropData = false;
+        lostData = true;
+        throw StateError('Test drops DATA before the socket write');
+      }
+    }
+    await super.sendJsonLine(line);
   }
 }
 
@@ -1176,7 +1222,8 @@ void main() {
       expect(host.stopIncomplete, isFalse);
       expect(host.inviteRoom, isNull);
       expect(host.hasTrustedPeer, isFalse);
-      expect(await host.startGroup(organizer: !organizer, room: '08'), isTrue);
+      expect(await host.startGroup(organizer: !organizer, room: '07'), isTrue);
+      expect(bridge.createCalls, 1);
       expect(bridge.sessionId, isNot(old));
       bridge.emit({'type': 'notification_stop_requested', 'session_id': old});
       await Future<void>.delayed(Duration.zero);
@@ -1184,9 +1231,200 @@ void main() {
     });
   }
 
+  testWidgets('P4 pilot UI requires an opt-in and exposes sample, gap and Stop',
+      (tester) async {
+    final bridge = _MultiGroupBridge(37);
+    final controller = WifiDirectLabController(platform: bridge);
+    addTearDown(() async {
+      controller.dispose();
+      await bridge.dispose();
+    });
+    await tester.pumpWidget(MaterialApp(
+      home: WifiDirectLabPage(controller: controller, integratedMode: true),
+    ));
+    await tester.pumpAndSettle();
+    expect(controller.syntheticLedgerSlot, isNull);
+    final start = find.byKey(const Key('wfd_p3_start'));
+    await tester.ensureVisible(start);
+    await tester.tap(start);
+    await tester.pumpAndSettle();
+    final confirm = find.byKey(const Key('wfd_p3_confirm'));
+    expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+    await tester.tap(find.byKey(const Key('wfd_p3_slot')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('A').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Genera codice da condividere offline'));
+    await tester.pumpAndSettle();
+    await tester.tap(confirm);
+    await tester.pumpAndSettle();
+    expect(controller.syntheticLedgerSlot, LabLedgerSlot.a);
+    for (final id in ['wfd_p3_add', 'wfd_p3_gap']) {
+      final action = find.byKey(Key(id));
+      await tester.ensureVisible(action);
+      await tester.tap(action);
+      await tester.pumpAndSettle();
+    }
+    expect(controller.syntheticLedgerHistory.map((p) => (p.key.pointId, p.segmentId)),
+      [(1, 0), (3, 1)]);
+    final stop = find.byKey(const Key('wfd_p3_stop'));
+    await tester.ensureVisible(stop);
+    await tester.tap(stop);
+    await tester.pumpAndSettle();
+    expect(controller.syntheticLedgerSlot, isNull);
+  });
+
+  test('P4 three replicas hand off through a new owner and recover lost DATA',
+      () async {
+    final radios = List.generate(4, (i) => _MultiGroupBridge(i + 41));
+    final sockets = List.generate(4, (_) => _P4Socket());
+    final peers = List.generate(4, (i) => WifiDirectLabController(
+      platform: radios[i], socketTransport: sockets[i], labPort: 0,
+      positionTransportEnabled: true,
+    ));
+    addTearDown(() async {
+      for (final peer in peers) {
+        await peer.stopAll();
+        peer.dispose();
+      }
+      for (final radio in radios) {
+        await radio.dispose();
+      }
+    });
+
+    Future<void> startOwner(int host) async {
+      expect(await peers[host].startGroup(organizer: true, room: '07'), isTrue);
+      radios[host].emit({
+        'type': 'group_formed', 'role': 'group_owner',
+        'group_owner_host': '127.0.0.1', 'port': 0,
+      });
+      await _until(() => peers[host].groupListeningPort != null, 'owner ready');
+    }
+
+    Future<void> join(int host, int guest) async {
+      final client = peers[guest];
+      final owner = peers[host];
+      expect(await client.startGroup(organizer: false, room: '07'), isTrue);
+      radios[guest].emit({
+        'type': 'peers_updated',
+        'peers': [
+          {'peer_id': 'peer-01', 'status': 'available', 'group_hint': '07'},
+        ],
+      });
+      await _until(() => client.groupCandidates.isNotEmpty, 'discovered group');
+      expect(await client.requestConnect(peerId: 'peer-01', userConsented: true),
+        isTrue);
+      radios[guest].emit({
+        'type': 'group_formed', 'role': 'client',
+        'group_owner_host': '127.0.0.1', 'port': owner.groupListeningPort,
+      });
+      await _until(() => owner.inviteVerification != null &&
+          client.inviteVerification != null, 'fresh visual codes for $host/$guest');
+      expect(owner.inviteVerification, client.inviteVerification);
+      client.approveGroupPeer();
+      expect(client.isSocketOpen, isFalse);
+      owner.approveGroupPeer();
+      await _until(() => client.isSocketOpen, 'bilateral verification completed');
+    }
+
+    final (a, b, c, legacy) = (peers[0], peers[1], peers[2], peers[3]);
+    for (var i = 0; i < 3; i++) {
+      expect(peers[i].startSyntheticLedger(
+        slot: LabLedgerSlot.values[i], code: _P4Socket.experimentCode,
+      ), isTrue);
+      expect(await peers[i].requestDiscovery(), isFalse);
+      expect(peers[i].canStartBackgroundLab, isFalse);
+      expect(peers[i].appendSyntheticLedger(), isTrue);
+    }
+    final expected = <LedgerPoint>{
+      for (final peer in [a, b, c]) peer.syntheticLedgerHistory.single,
+    };
+    bool matches(WifiDirectLabController peer, Set<LedgerPoint> points) {
+      final history = peer.syntheticLedgerHistory;
+      return history.length == points.length && history.every(points.contains);
+    }
+    void addPoint(WifiDirectLabController peer, String author, {bool gap = false}) {
+      expect(peer.appendSyntheticLedger(breakBefore: gap), isTrue);
+      final point = peer.syntheticLedgerHistory.singleWhere((point) =>
+        point.key.stream.originId == author && point.key.pointId > 1);
+      expect(point.key.pointId, gap ? 3 : 2);
+      expect(point.segmentId, gap ? 1 : 0);
+      expect((point.latE7, point.lonE7, point.accuracyDm), (0, 0, 0));
+      expected.add(point);
+    }
+
+    await startOwner(0);
+    await join(0, 1);
+    await join(0, 2);
+    await _until(() => [a, b, c].every((peer) => matches(peer, expected)),
+      'initial three-way union');
+    expect(a.syntheticLedgerContacts.keys, unorderedEquals([LabLedgerSlot.b, LabLedgerSlot.c]));
+    expect(await a.detachSyntheticRadio(), isTrue);
+    await _until(() => b.canStartGroup && c.canStartGroup,
+      'owner detach closes both old links and releases both client leases');
+    expect([a, b, c].every((peer) => matches(peer, expected)), isTrue);
+    await startOwner(0);
+    await join(0, 1);
+    await join(0, 2);
+    expect(c.canSharePosition, isFalse);
+    expect(await c.detachSyntheticRadio(), isTrue);
+    expect(c.syntheticLedgerContacts, isEmpty);
+    await _until(() => a.groupCounts == (2, 2) &&
+      !a.syntheticLedgerContacts.containsKey(LabLedgerSlot.c),
+      'graceful detach retires the old peer while the group remains active');
+    addPoint(c, 'synth-c', gap: true);
+    addPoint(a, 'synth-a');
+    addPoint(b, 'synth-b');
+    final withoutC = expected.where((p) => p.segmentId == 0).toSet();
+    await _until(() => matches(a, withoutC) && matches(b, withoutC),
+      'A and B exchange new points while C is away');
+
+    expect(await b.detachSyntheticRadio(), isTrue);
+    // A remains on the original group and never participates in B–C pairing.
+    await startOwner(1);
+    sockets[2].dropData = true;
+    await join(1, 2);
+    await _until(() => sockets[2].lostData && !c.isSocketOpen, 'DATA write lost');
+    expect(b.syntheticLedgerHistory.any((point) => point.segmentId == 1), isFalse);
+    expect(c.syntheticLedgerHistory.any((point) => point.segmentId == 1), isTrue);
+    expect(await c.detachSyntheticRadio(), isTrue);
+    expect(await b.detachSyntheticRadio(), isTrue);
+    await startOwner(1);
+    await join(1, 2);
+    await _until(() => matches(b, expected) && matches(c, expected),
+      'fresh vector recovers missing DATA and gives C the absent A delta');
+    expect(c.syntheticLedgerContacts.keys.toSet(), {LabLedgerSlot.b});
+    expect(c.syntheticLedgerContacts[LabLedgerSlot.b], {'synth-a', 'synth-b', 'synth-c', 'synth-d'});
+    expect(matches(a, withoutC), isTrue);
+    final revokedNumber = b.groupMembers.single.number;
+
+    expect(await a.detachSyntheticRadio(), isTrue);
+    await join(1, 0);
+    await _until(() => matches(a, expected), 'B relays C delta back to A');
+    expect([for (final peer in [a, b, c]) peer.syntheticLedgerConflicts], [0, 0, 0]);
+
+    await b.removeGroupMember(revokedNumber);
+    await _until(() => c.syntheticLedgerSlot == null, 'authenticated revocation ends C experiment');
+    expect(b.syntheticLedgerHistory.any((p) => p.key.stream.originId == 'synth-c'), isFalse);
+    expect(b.syntheticLedgerContacts, isEmpty);
+    await join(1, 3);
+    expect(await legacy.sendSingleProbe(userConsented: true), isTrue);
+    await _until(() => legacy.acksConfirmedCount == 1, 'opt-out keeps bilateral ACK');
+    expect((sockets[3].sent, sockets[3].received), (0, 0));
+    expect(legacy.syntheticLedgerHistory, isEmpty);
+    expect(sockets.any((socket) => socket.leakedCode), isFalse);
+    expect(peers.any((peer) => peer.exportJsonl().contains(_P4Socket.experimentCode)), isFalse);
+    expect(await b.detachSyntheticRadio(), isTrue);
+    await _until(() => !legacy.isBackgroundLab, 'owner detach notifies the legacy client');
+    expect(a.syntheticLedgerSlot, LabLedgerSlot.a);
+    expect(b.syntheticLedgerSlot, LabLedgerSlot.b);
+    await b.stopAll();
+    expect(b.syntheticLedgerHistory, isEmpty);
+  }, timeout: const Timeout(Duration(minutes: 2)));
+
   for (final action in ['Stop', 'notification', 'lease', 'lifecycle']) {
     test('P4 $action wins while radio release is pending', () async {
-      final bridge = _GroupBridge(38);
+      final bridge = _MultiGroupBridge(38);
       var now = 0;
       final host = WifiDirectLabController(
         platform: bridge,
