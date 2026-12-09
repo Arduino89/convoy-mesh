@@ -9,7 +9,7 @@ timeout 15 adb shell pm grant "$package" android.permission.POST_NOTIFICATIONS
 timeout 15 adb shell cmd location set-location-enabled true
 timeout 15 adb logcat -c
 markers() {
-  timeout 15 adb logcat -d -s flutter | grep -E 'CONVOY_(OUTING|GPS|LAB|INVITE)_ANDROID_' || true
+  timeout 15 adb logcat -d -s flutter | grep -E 'CONVOY_(OUTING|GPS|LAB|INVITE|SHARED)_ANDROID_' || true
 }
 timeout 20 adb shell am start -W -n "$package/com.example.convoy_mesh.MainActivity"
 committed=false
@@ -41,7 +41,7 @@ for _ in {1..40}; do
   fi
   if [[ "$outcome" == *CONVOY_INVITE_ANDROID_PASS* ]]; then
     log=$(timeout 15 adb logcat -d -s flutter)
-    for check in CONVOY_OUTING_ANDROID_COMMITTED CONVOY_OUTING_ANDROID_RESTORED CONVOY_OUTING_ANDROID_SCOPE_PASS CONVOY_OUTING_ANDROID_RECEIPT_PASS CONVOY_GPS_ANDROID_REATTACH_PASS CONVOY_LAB_ANDROID_EVENT_REATTACH_PASS CONVOY_LAB_ANDROID_LEASE_PASS; do
+    for check in CONVOY_SHARED_ANDROID_COMMITTED CONVOY_SHARED_ANDROID_RESTORED CONVOY_OUTING_ANDROID_COMMITTED CONVOY_OUTING_ANDROID_RESTORED CONVOY_OUTING_ANDROID_SCOPE_PASS CONVOY_OUTING_ANDROID_RECEIPT_PASS CONVOY_GPS_ANDROID_REATTACH_PASS CONVOY_LAB_ANDROID_EVENT_REATTACH_PASS CONVOY_LAB_ANDROID_LEASE_PASS; do
       grep -F "$check" <<< "$log"
     done
     printf '%s\n' "$outcome"

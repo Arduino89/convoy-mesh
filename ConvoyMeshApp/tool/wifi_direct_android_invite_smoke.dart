@@ -1,6 +1,9 @@
+import 'dart:typed_data' show Int64List;
+
 import 'package:convoy_mesh/ledger/outing_archive.dart';
 import 'package:convoy_mesh/ledger/outing_ledger.dart';
 import 'package:convoy_mesh/services/location_fusion_service.dart';
+import 'package:convoy_mesh/services/background_runtime_service.dart';
 import 'package:convoy_mesh/wifi_direct_lab/wifi_direct_lab_pairing.dart';
 import 'package:convoy_mesh/wifi_direct_lab/wifi_direct_group_onboarding.dart';
 import 'package:convoy_mesh/wifi_direct_lab/wifi_direct_lab_transport.dart';
@@ -40,6 +43,7 @@ Future<void> main() async {
         archive.append(ledger.latest!);
       }
       await waitForArchive(archive);
+      await _sharedOutingCommit();
       debugPrint('CONVOY_OUTING_ANDROID_COMMITTED');
       return;
     }
@@ -52,6 +56,7 @@ Future<void> main() async {
       throw StateError('Archive restore failed');
     }
     debugPrint('CONVOY_OUTING_ANDROID_RESTORED');
+    await _sharedOutingRestore();
     final nextLedger = OutingLedger(DateTime.utc(2026, 1, 2));
     final nextArchive = OutingArchive.start(nextLedger, () {});
     await waitForArchive(nextArchive);
@@ -293,4 +298,69 @@ Future<void> _checkGpsReattach() async {
     await labEvents.cancel();
     await location.disposeService();
   }
+}
+
+const _sharedOuting = MethodChannel('convoy_mesh/shared_outing');
+
+Future<void> _sharedOutingCommit() async {
+  final runtime = BackgroundRuntimeService.instance;
+  const generation = 'synthetic-smoke';
+  Future<Map<String, Object?>?> start() =>
+      _sharedOuting.invokeMapMethod<String, Object?>('start', {
+        'generation': generation,
+        'mode': 'create',
+        'flags': 3,
+      });
+  try {
+    await start();
+    throw StateError('Shared outing accepted a missing foreground owner');
+  } on PlatformException catch (error) {
+    if (error.code != 'SHARED_OUTING_START_FAILED') rethrow;
+  }
+  final clock = Stopwatch()..start();
+  while (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed &&
+      clock.elapsed < const Duration(seconds: 10)) {
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+  }
+  await runtime.start();
+  if (!runtime.isRunning) throw StateError('Shared foreground owner missing');
+  final initial = await start();
+  if (initial?['member'] != true || initial?['members'] != 1) {
+    throw StateError('Shared genesis unavailable');
+  }
+
+  for (var i = 0; i < 35; i++) {
+    final result = await _sharedOuting
+        .invokeMapMethod<String, Object?>('capture', {
+          'generation': generation,
+          'segment': 1,
+          'time': 100000 + (i >= 34 ? i + 8 : i) * 5000,
+          'latitude': i,
+          'longitude': i * 2,
+          'accuracy': 40,
+        });
+    if (result?['stored'] != i + 1) throw StateError('Lost synthetic point');
+  }
+  debugPrint('CONVOY_SHARED_ANDROID_COMMITTED');
+}
+
+Future<void> _sharedOutingRestore() async {
+  final state = await _sharedOuting.invokeMapMethod<String, Object?>('latest');
+  if (state?['member'] != true || state?['stored'] != 35) {
+    throw StateError(
+      'Shared authority or committed points missing after restart',
+    );
+  }
+  final geometry = await _sharedOuting.invokeMethod<Int64List>('view', {
+    'author': state!['own'],
+  });
+  if (geometry == null ||
+      geometry.length != 105 ||
+      geometry[2] != 0 ||
+      geometry[5] != 1 ||
+      geometry[103] != 68 ||
+      geometry[104] != 0) {
+    throw StateError('Shared archive projection bridged a synthetic gap');
+  }
+  debugPrint('CONVOY_SHARED_ANDROID_RESTORED');
 }

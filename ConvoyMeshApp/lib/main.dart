@@ -9,6 +9,8 @@ import 'design/design_theme.dart';
 import 'design/design_tokens.dart';
 import 'design/shell/designed_app_shell.dart';
 import 'ledger/outing_archive.dart';
+import 'ledger/shared_outing_controller.dart';
+import 'ledger/shared_outing_panel.dart';
 import 'pages/diagnostic_page.dart';
 import 'pages/map_page.dart';
 import 'services/app_lifecycle_coordinator.dart';
@@ -74,9 +76,11 @@ class AppShell extends StatefulWidget {
     super.key,
     this.wifiDirectIntegrated = kConvoyWifiDirectIntegrated,
     this.wifiLabControllerFactory,
+    this.sharedOuting = sharedOutingEnabled,
   });
 
   final bool wifiDirectIntegrated;
+  final bool sharedOuting;
   final WifiDirectLabController Function()? wifiLabControllerFactory;
 
   @override
@@ -91,6 +95,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   bool _wifiLabActive = false;
   bool _wifiLabSwitching = false;
   bool _wifiLabRouteOpen = false;
+  bool _usingShared = false;
+  SharedOutingController? _shared;
   WifiDirectLabController? _wifiLab;
   ({bool canSharePosition, String status})? _retainedLabView;
 
@@ -107,10 +113,19 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     DiagnosticCaptureBridge.instance.attach();
     _runtime.addListener(_changed);
-    _runtime.onUnlock = () => _mesh.refreshNow(reason: 'screen_unlocked');
+    if (widget.sharedOuting) {
+      _shared = SharedOutingController(runtimePulse: _runtime.pulse)..addListener(_changed);
+    }
+    _runtime.onUnlock = () async {
+      if (!_usingShared) await _mesh.refreshNow(reason: 'screen_unlocked');
+    };
     _runtime.onStopped = () async {
       AppLifecycleCoordinator.instance.runtimeActive = false;
-      await _mesh.stopOuting();
+      if (_usingShared) {
+        await _finishSharedOuting();
+      } else {
+        await _mesh.stopOuting();
+      }
       // Diagnostic recording is independent from outing lifetime. Keep it
       // running so one test can span Nearby -> Outing -> Nearby transitions.
       await DiagnosticRecorder.instance.flush();
@@ -135,13 +150,17 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       unawaited(BetaDiagnostics.instance.initialize());
     }
     await DiagnosticRecorder.instance.initialize();
+    final shared = _shared;
+    if (shared != null && !shared.active) {
+      unawaited(shared.restore().catchError((Object _) {}));
+    }
     if (outingArchiveEnabled) {
       unawaited(LocationFusionService.instance.restoreOutingArchive());
     }
     if (widget.wifiDirectIntegrated && mounted) {
       unawaited(LocationFusionService.instance.warmUpForeground(
         stillAllowed: () => mounted && !_busy && !_runtime.isRunning &&
-            !_wifiLabActive && !_wifiLabSwitching &&
+            !_wifiLabActive && !_wifiLabSwitching && !_usingShared &&
             WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
       ).catchError((Object _) {}));
     }
@@ -152,8 +171,13 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   /// It advertises identity/presence only; GPS/background begin with an outing.
   Future<void> _ensureNearby({bool afterLab = false}) async {
     // Resume/permission callbacks must never restart BLE during a Wi-Fi LAB.
-    if (_wifiLabActive || (_wifiLabSwitching && !afterLab)) return;
+    if (_usingShared || _wifiLabActive || (_wifiLabSwitching && !afterLab)) return;
     try {
+      final shared = _shared;
+      if (shared != null && !shared.radioReleased && !await shared.confirmRadioReleased()) {
+        if (mounted) setState(() => _error = 'Android deve ancora rilasciare Wi-Fi Direct.');
+        return;
+      }
       await _runtime.refreshCapabilities();
       final sdk = _runtime.sdkInt ?? 31;
       if (sdk >= 31) {
@@ -180,7 +204,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         );
       }
 
-      if (!mounted || _wifiLabActive || (_wifiLabSwitching && !afterLab) ||
+      if (!mounted || _usingShared || _wifiLabActive || (_wifiLabSwitching && !afterLab) ||
           WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
         return;
       }
@@ -192,7 +216,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
           if (identical(_nearbyStartup, startup)) _nearbyStartup = null;
         }
       }
-      if (!mounted || _wifiLabActive || (_wifiLabSwitching && !afterLab)) return;
+      if (!mounted || _usingShared || _wifiLabActive || (_wifiLabSwitching && !afterLab)) return;
       await _mesh.refreshNow(reason: 'app_open_nearby');
       if (mounted) setState(() => _error = null);
     } catch (e) {
@@ -207,11 +231,15 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         (_wifiLab == null && _index != 2)) {
       return;
     }
+    if (_usingShared) return;
     if (_runtime.isRunning || DiagnosticRecorder.instance.isActive) {
       setState(() => _error =
           'Termina uscita e registrazione Test log prima del Wi-Fi Direct LAB.');
       return;
     }
+    final shared = _shared;
+    if (shared != null && !shared.radioReleased && !await shared.confirmRadioReleased()) return;
+    if (!mounted) return;
     if (_wifiLab == null) {
       setState(() {
         _wifiLabSwitching = true;
@@ -331,6 +359,15 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       _error = null;
     });
     try {
+      final shared = _shared;
+      if (shared != null) {
+        final choice = await chooseOuting(context, canResume: shared.canResume);
+        if (!mounted || choice == null) return;
+        if (choice.mode != null) {
+          await _startSharedOuting(shared, choice);
+          return;
+        }
+      }
       await _ensureNearby();
       final location = await ph.Permission.locationWhenInUse.request();
       if (!location.isGranted) {
@@ -386,12 +423,57 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       await _mesh.refreshNow(reason: 'outing_started');
     } catch (e) {
       AppLifecycleCoordinator.instance.runtimeActive = false;
-      await _mesh.stopOuting();
+      if (_usingShared) {
+        await _finishSharedOuting();
+      } else {
+        await _mesh.stopOuting();
+      }
       await _runtime.stop();
       _error = e.toString();
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<void> _startSharedOuting(SharedOutingController shared, SharedOutingChoice choice) async {
+    _usingShared = true; // Guard resume callbacks before any permission dialog.
+    final loc = LocationFusionService.instance;
+    await _nearbyStartup?.catchError((Object _) {});
+    await _mesh.disposeService();
+    final location = await ph.Permission.locationWhenInUse.request();
+    if (!location.isGranted) throw StateError('Concedi il permesso Posizione.');
+    if (!await shared.requestPermission()) {
+      throw StateError('Wi-Fi Direct non disponibile o permesso Dispositivi vicini non concesso.');
+    }
+    if ((_runtime.sdkInt ?? 33) >= 33) await ph.Permission.notification.request();
+    if (!mounted || WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      throw StateError('Torna in Convoy Mesh per avviare l’uscita.');
+    }
+    await _runtime.start();
+    if (!_runtime.isRunning) throw StateError(_runtime.lastError ?? 'Runtime non attivo');
+    await shared.start(choice.mode!, choice.flags, room: choice.room);
+    if (!_runtime.isRunning || !_usingShared || !mounted) return;
+    loc.onAcceptedOutingPoint = shared.capture;
+    await loc.startOuting();
+  }
+
+  Future<void> _finishSharedOuting({bool keepGpsPreview = false}) async {
+    final loc = LocationFusionService.instance;
+    loc.onAcceptedOutingPoint = null;
+    await _shared?.stop();
+    await loc.finishOuting(keepPreview: keepGpsPreview);
+    _usingShared = false;
+  }
+
+  Future<void> _withdrawSharedConsent() async {
+    if (_busy || !_usingShared) return;
+    try {
+      await _shared?.withdraw();
+    } catch (_) {
+      if (mounted) setState(() => _error = 'Ritiro del consenso da riprovare.');
+      return;
+    }
+    await _stopOuting();
   }
 
   Future<void> _stopOuting() async {
@@ -405,7 +487,11 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     // Nearby and Test log never silently start continuous GPS tracking.
     final keepMapPreview = _index == 1 &&
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
-    await _mesh.stopOuting(keepGpsPreview: keepMapPreview);
+    if (_usingShared) {
+      await _finishSharedOuting(keepGpsPreview: keepMapPreview);
+    } else {
+      await _mesh.stopOuting(keepGpsPreview: keepMapPreview);
+    }
     await _runtime.stop();
     // Deliberately keep foreground nearby discovery alive.
     await _ensureNearby();
@@ -439,11 +525,11 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       }
       return;
     }
-    if (state == AppLifecycleState.resumed && !_runtime.isRunning) {
+    if (state == AppLifecycleState.resumed && !_runtime.isRunning && !_usingShared) {
       unawaited(_ensureNearby());
     }
     if ((state == AppLifecycleState.hidden || state == AppLifecycleState.paused ||
-        state == AppLifecycleState.detached) && !_runtime.isRunning) {
+        state == AppLifecycleState.detached) && !_runtime.isRunning && !_usingShared) {
       // Nearby + map GPS preview are foreground-only. No outing means no
       // background BLE/GPS cost and no foreground service.
       unawaited(LocationFusionService.instance.disposeService());
@@ -462,6 +548,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     _runtime.onStopped = null;
     _wifiLab?.removeListener(_wifiLabChanged);
     _wifiLab?.dispose();
+    if (_usingShared) LocationFusionService.instance.onAcceptedOutingPoint = null;
+    _shared?.removeListener(_changed);
+    _shared?.dispose();
     AppLifecycleCoordinator.instance.dispose();
     super.dispose();
   }
@@ -479,6 +568,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final tokens = ConvoyDesignTokens.maybeOf(context);
+    final shared = _shared;
     return Scaffold(
       body: Column(
         children: [
@@ -493,6 +583,11 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                       style: Theme.of(context).textTheme.labelSmall),
                 ),
               ),
+            ),
+          if (_usingShared && shared != null)
+            SafeArea(
+              bottom: false,
+              child: SharedOutingPanel(outing: shared, onWithdraw: _withdrawSharedConsent),
             ),
           if (_wifiLabActive && !_wifiLabRouteOpen)
             SafeArea(
@@ -524,7 +619,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                   enabled: _index == 0,
                   child: _wifiLabActive || _wifiLabSwitching
                       ? _pausedLiveTab('Radar BLE')
-                      : const BlePage(),
+                      : _usingShared
+                          ? const Center(child: Text('Uscita condivisa · Wi-Fi Direct'))
+                          : const BlePage(),
                 ),
                 TickerMode(
                   enabled: _index == 1,
@@ -536,7 +633,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                               wifiMapVisible: _index == 1 && !_wifiLabRouteOpen,
                             )
                           : _pausedLiveTab('Mappa')
-                      : const MapPage(),
+                      : MapPage(sharedOuting: _usingShared || !_runtime.isRunning ? shared : null),
                 ),
                 TickerMode(
                   enabled: _index == 2,

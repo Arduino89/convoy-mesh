@@ -1,7 +1,7 @@
 package com.example.convoy_mesh
 
 /** Main-looper scope shared by Android callbacks and deferred Flutter events. */
-internal class WifiDirectSession(val id: String) {
+internal class WifiDirectSession(val id: String, val shared: Boolean = false) {
     var isActive = true
         private set
 
@@ -23,6 +23,7 @@ internal class WifiDirectSession(val id: String) {
     var nameDiscoveryRevision = 0
         private set
     var requestedName: String? = null
+    var expectedCode: String? = null
     var hostCode: String? = null
     var advertisedCode: String? = null
 
@@ -82,12 +83,18 @@ internal class WifiDirectSession(val id: String) {
 
     fun receiveGroupCode(address: String, rawCode: String?): Boolean {
         if (!isActive || !nameDiscoveryAllowed || address.isBlank()) return false
-        val code = cleanGroupCode(rawCode) ?: return groupCodes.remove(address) != null
+        val code = cleanCode(rawCode) ?: return groupCodes.remove(address) != null
         if (address !in groupCodes && groupCodes.size >= 32) return false
         return groupCodes.put(address, code) != code
     }
 
+    fun cleanCode(code: String?): String? = if (shared) cleanSharedCode(code) else cleanGroupCode(code)
+
     companion object {
+        private val sharedCode = Regex("(?:[0-9a-f]{16}|inv-[0-9]{2})")
+
+        fun cleanSharedCode(code: String?): String? = code?.takeIf(sharedCode::matches)
+
         fun cleanGroupCode(code: String?): String? =
             code?.takeIf { it.length == 2 && it.all { digit -> digit in '0'..'9' } }
 
@@ -131,6 +138,7 @@ internal class WifiDirectSession(val id: String) {
         nameDiscoveryAllowed = false
         nameRequestRegistered = false
         requestedName = null
+        expectedCode = null
         hostCode = null
         advertisedCode = null
     }

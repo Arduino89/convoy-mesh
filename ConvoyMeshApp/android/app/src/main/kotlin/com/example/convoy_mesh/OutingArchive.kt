@@ -157,19 +157,27 @@ internal object OutingArchiveEnvelope {
     private fun binding(scope: Long, sequence: Long): ByteArray =
         ByteBuffer.allocate(20).putInt(1).putLong(scope).putLong(sequence).array()
 
-    fun seal(key: SecretKey, scope: Long, sequence: Long, payload: ByteArray): ByteArray {
+    fun seal(key: SecretKey, scope: Long, sequence: Long, payload: ByteArray): ByteArray =
+        seal(key, binding(scope, sequence), payload)
+
+    fun seal(key: SecretKey, binding: ByteArray, payload: ByteArray): ByteArray {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key)
         check(cipher.iv.size == 12)
-        cipher.updateAAD(binding(scope, sequence))
+        cipher.updateAAD(binding)
         return cipher.iv + cipher.doFinal(payload)
     }
 
     fun open(key: SecretKey, scope: Long, sequence: Long, envelope: ByteArray): ByteArray {
         require(envelope.size in 29..284)
+        return open(key, binding(scope, sequence), envelope)
+    }
+
+    fun open(key: SecretKey, binding: ByteArray, envelope: ByteArray): ByteArray {
+        require(envelope.size >= 29)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, envelope, 0, 12))
-        cipher.updateAAD(binding(scope, sequence))
+        cipher.updateAAD(binding)
         return cipher.doFinal(envelope, 12, envelope.size - 12)
     }
 }

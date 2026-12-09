@@ -37,7 +37,7 @@ class DesignedMapScaffold extends StatelessWidget {
   final bool keepsArchive;
   final Widget mapChild;
   final VoidCallback onLocate;
-  final ValueChanged<bool> onToggleBasemap;
+  final ValueChanged<bool>? onToggleBasemap;
   final VoidCallback onClearTrail;
   final VoidCallback onChooseDesign;
 

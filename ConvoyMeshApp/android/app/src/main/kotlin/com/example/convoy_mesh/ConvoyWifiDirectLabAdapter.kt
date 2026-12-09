@@ -37,7 +37,7 @@ import io.flutter.plugin.common.MethodChannel
  *
  * Uses Android platform [WifiP2pManager] and [WifiP2pConfig] only.
  * - Lazy initialization: zero receivers or P2P channels are created in Outdoor +20.
- * - Requires Bluetooth OFF and Wi-Fi ON; never starts BLE or [ConvoyForegroundService].
+ * - Isolated LAB requires Bluetooth OFF. Shared Outing reuses P2P under its existing foreground owner.
  * - Never exposes hardware MAC addresses, device names, or group SSIDs/passphrases
  *   to Flutter or logs; discovered peers are mapped in-memory to ephemeral
  *   synthetic slot IDs (`peer-01`, `peer-02`, ...) and cleared on [stopAll].
@@ -53,7 +53,7 @@ class ConvoyWifiDirectLabAdapter(
         const val REQUEST_CODE_WIFI_P2P_PERMISSION = 4109
         private const val CONVOY_NAME_INSTANCE = "convoy-lab"
         private const val CONVOY_NAME_SERVICE = "_convoy-lab._tcp"
-        private const val CONVOY_NAME_DOMAIN = "$CONVOY_NAME_INSTANCE.$CONVOY_NAME_SERVICE.local"
+        private const val SHARED_NAME_SERVICE = "_convoy-outing._tcp"
         private const val CONVOY_NAME_FIELD = "label"
         // Android can replace the adapter before asynchronous release finishes.
         private var pendingCleanup: WifiDirectCleanup? = null
@@ -79,6 +79,7 @@ class ConvoyWifiDirectLabAdapter(
 
     private val inviteKeys = WifiDirectInviteKeys()
     private var backgroundSessionId: String? = null
+    private var sharedSessionId: String? = null
     private var pendingPermissionResult: MethodChannel.Result? = null
 
     private fun createReceiver(session: WifiDirectSession) = object : BroadcastReceiver() {
@@ -129,12 +130,20 @@ class ConvoyWifiDirectLabAdapter(
         activity = null
         pendingPermissionResult?.error("PERMISSION_REQUEST_CANCELLED", null, null)
         pendingPermissionResult = null
-        val id = p2pSession?.id ?: backgroundSessionId ?: return
+        if (sharedSessionId != null && ConvoyForegroundService.isRunning) return
+        val id = p2pSession?.id ?: backgroundSessionId ?: sharedSessionId ?: return
         stopAllInternal(id)
         // The EventChannel belongs to the cached engine. Keep its sink for
         // the route that is still listening across Activity recreation.
         eventSink?.success(mapOf("type" to "p2p_disconnected", "reason" to "activity_detached",
             "session_ended" to true, "session_id" to id))
+    }
+
+    fun stopSharedRuntime() {
+        val id = sharedSessionId ?: return
+        val session = p2pSession
+        if (session?.id == id) endSession(session, "outing_runtime_stopped")
+        else stopAllInternal(id)
     }
 
     override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
@@ -180,6 +189,30 @@ class ConvoyWifiDirectLabAdapter(
                 "createOwnerGroup" -> handleCreateOwnerGroup(call, result)
                 "connectPeer" -> handleConnectPeer(call, result)
                 "advertiseConvoyName" -> handleAdvertiseConvoyName(call, result)
+                "startSharedOutingRadio" -> {
+                    val id = call.argument<String>("sessionId")
+                    pendingCleanup?.let {
+                        it.run()
+                        result.error("P2P_CLEANUP_IN_PROGRESS", null, null)
+                        return
+                    }
+                    val allowed = !id.isNullOrBlank() && ConvoyForegroundService.isRunning &&
+                        checkP2pPreflight(shared = true) == null && p2pSession == null &&
+                        backgroundSessionId == null && sharedSessionId == null && !WifiDirectLabService.isActive
+                    if (allowed) sharedSessionId = id
+                    result.success(allowed)
+                }
+                "closeSharedInvite" -> {
+                    val session = p2pSession
+                    val manager = p2pManager
+                    val channel = p2pChannel
+                    if (session?.shared == true && session.id == call.argument<String>("sessionId") &&
+                        session.hostCode?.startsWith("inv-") == true && manager != null && channel != null
+                    ) {
+                        session.hostCode = null
+                        updateNameAdvertisement(manager, channel, session, null) { result.success(it) }
+                    } else result.success(false)
+                }
                 "startBackgroundLab" -> {
                     val id = call.argument<String>("sessionId")
                     pendingCleanup?.let {
@@ -189,7 +222,7 @@ class ConvoyWifiDirectLabAdapter(
                     }
                     if (id.isNullOrBlank() || activity == null || !canStartBackground() ||
                         checkP2pPreflight() != null || p2pSession != null ||
-                        backgroundSessionId != null || WifiDirectLabService.isActive ||
+                        backgroundSessionId != null || sharedSessionId != null || WifiDirectLabService.isActive ||
                         (Build.VERSION.SDK_INT >= 33 && !hasPermission(Manifest.permission.POST_NOTIFICATIONS))
                     ) {
                         result.success(false)
@@ -334,12 +367,14 @@ class ConvoyWifiDirectLabAdapter(
     @SuppressLint("MissingPermission")
     private fun handleCreateOwnerGroup(call: MethodCall, result: MethodChannel.Result) {
         val id = call.argument<String>("sessionId")
-        val room = WifiDirectSession.cleanGroupCode(call.argument<String>("hostCode"))
-        if (id.isNullOrBlank() || id != backgroundSessionId || room == null) {
+        val shared = id != null && id == sharedSessionId
+        val code = call.argument<String>("hostCode")
+        val room = if (shared) WifiDirectSession.cleanSharedCode(code) else WifiDirectSession.cleanGroupCode(code)
+        if (id.isNullOrBlank() || (!shared && id != backgroundSessionId) || room == null) {
             result.error("P2P_HOST_SESSION_REQUIRED", "Sessione di gruppo LAB non disponibile", null)
             return
         }
-        val preflight = checkP2pPreflight()
+        val preflight = checkP2pPreflight(shared)
         if (preflight != null) {
             result.error(preflight.first, preflight.second, null)
             return
@@ -351,7 +386,7 @@ class ConvoyWifiDirectLabAdapter(
             result.error("P2P_OPERATION_IN_PROGRESS", "Operazione Wi-Fi Direct in corso", null)
             return
         }
-        val session = p2pSession ?: WifiDirectSession(id).also { p2pSession = it }
+        val session = p2pSession ?: WifiDirectSession(id, shared).also { p2pSession = it }
         if (session.wasGroupFormed) {
             requestCurrentConnectionInfo(session)
             result.success(true)
@@ -393,7 +428,12 @@ class ConvoyWifiDirectLabAdapter(
             result.error("INVALID_SESSION", "Sessione Wi-Fi Direct mancante", null)
             return
         }
-        val preflightError = checkP2pPreflight()
+        val shared = sessionId == sharedSessionId
+        if (sharedSessionId != null && !shared) {
+            result.error("P2P_OPERATION_IN_PROGRESS", null, null)
+            return
+        }
+        val preflightError = checkP2pPreflight(shared)
         if (preflightError != null) {
             result.error(preflightError.first, preflightError.second, null)
             return
@@ -402,7 +442,7 @@ class ConvoyWifiDirectLabAdapter(
             result.error("P2P_CLEANUP_IN_PROGRESS", "Attendere la chiusura della sessione precedente", null)
             return
         }
-        val session = p2pSession ?: WifiDirectSession(sessionId).also { p2pSession = it }
+        val session = p2pSession ?: WifiDirectSession(sessionId, shared).also { p2pSession = it }
         if (pendingDiscoverResult != null || pendingNameResult != null ||
             pendingConnectResult != null || session.wasGroupFormed
         ) {
@@ -420,12 +460,20 @@ class ConvoyWifiDirectLabAdapter(
         if (backgroundSessionId == sessionId && session.transportRevision > 0) {
             requestCurrentConnectionInfo(session)
         }
-        session.hostCode = WifiDirectSession.cleanGroupCode(call.argument<String>("hostCode"))
+        val code = session.cleanCode(call.argument<String>("hostCode"))
+        if (session.shared) {
+            session.expectedCode = code
+            if (code == null) {
+                pendingDiscoverResult = null
+                result.error("P2P_SHARED_HINT_REQUIRED", null, null)
+                return
+            }
+        } else session.hostCode = code
         session.beginNameDiscovery()
         val revision = session.nameDiscoveryRevision
         val current = { session.isActive && session.nameDiscoveryAllowed &&
             session.nameDiscoveryRevision == revision && !session.wasGroupFormed }
-        val name = WifiDirectSession.cleanDeclaredName(call.argument<String>("declaredName"))
+        val name = if (shared) null else WifiDirectSession.cleanDeclaredName(call.argument<String>("declaredName"))
 
         fun finish(accepted: Boolean, code: Int? = null) {
             if (pendingDiscoverResult !== result) return
@@ -451,7 +499,7 @@ class ConvoyWifiDirectLabAdapter(
                 if (outcome == "timed_out") {
                     finish(false)
                     endSession(session, "dns_sd_callback_timed_out")
-                } else if (outcome == "accepted" || !current()) {
+                } else if (session.shared || outcome == "accepted" || !current()) {
                     finish(outcome == "accepted")
                 } else {
                     runP2pAction(current, start = { manager.discoverPeers(channel, it) }) { outcome, code ->
@@ -484,7 +532,7 @@ class ConvoyWifiDirectLabAdapter(
             result.error("CONNECT_IN_PROGRESS", "Richiesta Wi-Fi Direct già in corso: attendere o usare Stop", null)
             return
         }
-        val preflightError = checkP2pPreflight()
+        val preflightError = checkP2pPreflight(session.shared)
         if (preflightError != null) {
             emitEvent(
                 session,
@@ -499,7 +547,8 @@ class ConvoyWifiDirectLabAdapter(
             return
         }
         val rawAddress = session.addressForPeer(peerId)
-        if (rawAddress.isNullOrBlank()) {
+        if (rawAddress.isNullOrBlank() || session.shared &&
+            (session.expectedCode == null || session.groupCodeForAddress(rawAddress) != session.expectedCode)) {
             result.error(
                 "PEER_NOT_FOUND",
                 "Peer $peerId non presente nella sessione corrente: ripetere la scoperta",
@@ -535,6 +584,7 @@ class ConvoyWifiDirectLabAdapter(
         // stopPeerDiscovery() can flush supplicant peer state before negotiation.
         val config = WifiP2pConfig().apply {
             deviceAddress = rawAddress
+            if (session.shared) groupOwnerIntent = 0
             wps.setup = WpsInfo.PBC
         }
         try {
@@ -577,7 +627,7 @@ class ConvoyWifiDirectLabAdapter(
     private fun requestCurrentPeers(session: WifiDirectSession) {
         val manager = p2pManager ?: return
         val channel = p2pChannel ?: return
-        if (checkP2pPreflight() != null) return
+        if (checkP2pPreflight(session.shared) != null) return
         try {
             val revision = ++session.peerSnapshotRevision
             manager.requestPeers(channel) { peerList ->
@@ -585,6 +635,8 @@ class ConvoyWifiDirectLabAdapter(
                 val devices = peerList?.deviceList ?: emptyList()
                 val syntheticPeers = devices.mapNotNull { device ->
                     val rawAddress = device.deviceAddress?.trim()?.lowercase(Locale.ROOT).orEmpty()
+                    if (session.shared && (session.expectedCode == null ||
+                        session.groupCodeForAddress(rawAddress) != session.expectedCode)) return@mapNotNull null
                     val nameWasPending = session.declaredNameForAddress(rawAddress) == null
                     val syntheticId = session.peerForAddress(rawAddress) ?: return@mapNotNull null
                     val name = session.declaredNameForAddress(rawAddress)
@@ -796,7 +848,7 @@ class ConvoyWifiDirectLabAdapter(
             val fields = mutableMapOf<String, String>()
             if (name != null) fields[CONVOY_NAME_FIELD] = name
             if (room != null) fields["room"] = room
-            val info = WifiP2pDnsSdServiceInfo.newInstance(CONVOY_NAME_INSTANCE, CONVOY_NAME_SERVICE, fields)
+            val info = WifiP2pDnsSdServiceInfo.newInstance(CONVOY_NAME_INSTANCE, nameService(session), fields)
             runDnsAction(session, "advertisement", current, { manager.addLocalService(channel, info, it) }) { outcome ->
                 if (outcome == "accepted") {
                     advertisedService = info
@@ -861,7 +913,7 @@ class ConvoyWifiDirectLabAdapter(
         try {
             manager.setDnsSdResponseListeners(channel, { _, _, _ -> }) { domain, txt, peer ->
                 if (!current()) return@setDnsSdResponseListeners
-                val matches = domain.trimEnd('.').equals(CONVOY_NAME_DOMAIN, ignoreCase = true)
+                val matches = domain.trimEnd('.').equals("$CONVOY_NAME_INSTANCE.${nameService(session)}.local", ignoreCase = true)
                 val address = peer.deviceAddress?.trim()?.lowercase(Locale.ROOT).orEmpty()
                 val groupChanged = matches && session.receiveGroupCode(address, txt["room"])
                 val mapping = if (matches) session.mapDeclaredName(address, txt[CONVOY_NAME_FIELD]) else null
@@ -876,7 +928,7 @@ class ConvoyWifiDirectLabAdapter(
             if (session.nameRequestRegistered) {
                 query()
             } else {
-                val request = WifiP2pDnsSdServiceRequest.newInstance(CONVOY_NAME_INSTANCE, CONVOY_NAME_SERVICE)
+                val request = WifiP2pDnsSdServiceRequest.newInstance(CONVOY_NAME_INSTANCE, nameService(session))
                 runDnsAction(session, "add_request", current, { manager.addServiceRequest(channel, request, it) }) { outcome ->
                     session.nameRequestRegistered = outcome == "accepted"
                     if (session.nameRequestRegistered) query() else complete(outcome)
@@ -888,12 +940,16 @@ class ConvoyWifiDirectLabAdapter(
         }
     }
 
-    private fun checkP2pPreflight(): Pair<String, String>? {
+    private fun nameService(session: WifiDirectSession) =
+        if (session.shared) SHARED_NAME_SERVICE else CONVOY_NAME_SERVICE
+
+    private fun checkP2pPreflight(shared: Boolean = false): Pair<String, String>? {
+        if (shared && !ConvoyForegroundService.isRunning) return "OUTING_RUNTIME_REQUIRED" to "Uscita terminata"
         val status = buildEnvironmentStatus()
         if (status["wifiDirectFeatureSupported"] != true || status["wifiP2pServiceAvailable"] != true) {
             return "WIFI_DIRECT_UNSUPPORTED" to "Wi-Fi Direct non supportato dal dispositivo (PackageManager)"
         }
-        if (status["bluetoothEnabled"] == true) {
+        if (!shared && status["bluetoothEnabled"] == true) {
             return "BLUETOOTH_MUST_BE_OFF" to "Bluetooth attivo: spegnere il Bluetooth per eseguire il laboratorio Wi-Fi Direct isolato"
         }
         if (status["wifiEnabled"] != true) {
@@ -958,7 +1014,7 @@ class ConvoyWifiDirectLabAdapter(
     }
 
     private fun stopAllInternal(
-        sessionId: String? = p2pSession?.id ?: backgroundSessionId,
+        sessionId: String? = p2pSession?.id ?: backgroundSessionId ?: sharedSessionId,
         result: MethodChannel.Result? = null,
     ) {
         fun reply(released: Boolean) {
@@ -970,13 +1026,15 @@ class ConvoyWifiDirectLabAdapter(
             pending.run(::reply)
             return
         }
-        if (sessionId == null || (p2pSession?.id != sessionId && backgroundSessionId != sessionId)) {
+        if (sessionId == null || (p2pSession?.id != sessionId && backgroundSessionId != sessionId && sharedSessionId != sessionId)) {
             reply(true)
             return
         }
 
+        val shared = sessionId == sharedSessionId
         inviteKeys.clear()
         backgroundSessionId = null
+        sharedSessionId = null
         val hadP2pSession = p2pSession != null || p2pChannel != null
         p2pSession?.invalidate()
         p2pSession = null
@@ -996,7 +1054,7 @@ class ConvoyWifiDirectLabAdapter(
 
         val cleanup = WifiDirectCleanup(sessionId, release = { complete ->
             var radioReleased = false
-            var leaseReleased = false
+            var leaseReleased = shared
             var settled = false
             val deadline = Runnable {
                 settled = true
@@ -1013,7 +1071,7 @@ class ConvoyWifiDirectLabAdapter(
                 if (radioReleased && leaseReleased) finish(true)
             }
 
-            try {
+            if (!shared) try {
                 WifiDirectLabService.stop(app, sessionId) {
                     leaseReleased = true
                     resolve()

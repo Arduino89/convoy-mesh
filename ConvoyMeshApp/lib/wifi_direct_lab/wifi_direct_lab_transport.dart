@@ -182,6 +182,12 @@ class MethodChannelWifiDirectPlatformBridge implements WifiDirectPlatformBridge,
     );
   }
 
+  Future<bool> startSharedOutingRadio(String sessionId) async =>
+      await _method.invokeMethod<bool>('startSharedOutingRadio', {'sessionId': sessionId}) ?? false;
+
+  Future<bool> closeSharedInvite(String sessionId) async =>
+      await _method.invokeMethod<bool>('closeSharedInvite', {'sessionId': sessionId}) ?? false;
+
   @override
   Future<bool> startBackgroundLab(String sessionId) async =>
       await _method.invokeMethod<bool>('startBackgroundLab', {'sessionId': sessionId}) ?? false;
@@ -230,6 +236,7 @@ class TcpWifiDirectSocketTransport implements WifiDirectSocketTransport {
     this.clientConnectTimeout = const Duration(seconds: 3),
     this.clientMaxAttempts = 8,
     this.clientRetryDelay = const Duration(milliseconds: 350),
+    this.maxLineBytes,
   });
 
   static const int defaultLabPort = 41071;
@@ -238,7 +245,8 @@ class TcpWifiDirectSocketTransport implements WifiDirectSocketTransport {
   String? pairedOwnerAddress;
   bool pairedOnly = false;
 
-  int get _wireLimit => WifiDirectSyntheticFrame.maxWireBytes + (pairedOnly ? 70 : 0);
+  final int? maxLineBytes;
+  int get _wireLimit => maxLineBytes ?? (WifiDirectSyntheticFrame.maxWireBytes + (pairedOnly ? 70 : 0));
   final Duration clientConnectTimeout;
   final int clientMaxAttempts;
   final Duration clientRetryDelay;

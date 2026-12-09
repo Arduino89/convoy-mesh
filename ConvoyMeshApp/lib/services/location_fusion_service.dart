@@ -47,6 +47,7 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
   final List<TrackPoint> _track = [];
   List<TrackPoint> get trackPoints => List.unmodifiable(_track);
   OutingLedger? _outingLedger;
+  void Function(LedgerPoint, DateTime)? onAcceptedOutingPoint;
   OutingArchive? _outingArchive;
   int _historyRevision = 0;
   bool outingArchiveRestoreFailed = false;
@@ -529,7 +530,11 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
             accuracyM: point.accuracyM,
             segment: point.segment,
           );
-          if (recorded == true) _outingArchive?.append(ledger!.latest!);
+          if (recorded == true) {
+            final accepted = ledger!.latest!;
+            _outingArchive?.append(accepted);
+            onAcceptedOutingPoint?.call(accepted, point.ts);
+          }
         }
         added = true;
       }
