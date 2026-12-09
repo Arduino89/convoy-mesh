@@ -140,7 +140,23 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   }
 
   void _changed() {
-    if (mounted) setState(() {});
+    if (mounted) {
+      _updateSharedProjection();
+      setState(() {});
+    }
+  }
+
+  void _updateSharedProjection([AppLifecycleState? state]) {
+    _shared?.setProjectionVisible(
+      _index == 1 && !_wifiLabActive && !_wifiLabSwitching &&
+      (_usingShared || !_runtime.isRunning) &&
+      (state ?? WidgetsBinding.instance.lifecycleState) == AppLifecycleState.resumed,
+    );
+  }
+
+  void _selectPage(int index) {
+    setState(() => _index = index);
+    _updateSharedProjection();
   }
 
   Future<void> _boot() async {
@@ -500,6 +516,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    _updateSharedProjection(state);
     unawaited(AppLifecycleCoordinator.instance.onStateChanged(state));
     if (widget.wifiDirectIntegrated && const bool.fromEnvironment('CONVOY_WIFI_DIRECT_POSITIONS')) {
       final diagnostics = BetaDiagnostics.instance;
@@ -652,7 +669,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
           ? DesignedBottomDock(
               tokens: tokens,
               selectedIndex: _index,
-              onSelectIndex: (i) => setState(() => _index = i),
+              onSelectIndex: _selectPage,
               outingActive: _runtime.isRunning,
               busy: _busy || _wifiLabActive || _wifiLabSwitching,
               error: _error,
@@ -698,7 +715,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                 ),
                 NavigationBar(
                   selectedIndex: _index,
-                  onDestinationSelected: (i) => setState(() => _index = i),
+                  onDestinationSelected: _selectPage,
                   destinations: const [
                     NavigationDestination(icon: Icon(Icons.radar), label: 'Radar BLE'),
                     NavigationDestination(icon: Icon(Icons.map), label: 'Mappa'),

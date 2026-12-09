@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math';
+import 'dart:typed_data' show Int64List;
 
 import 'package:convoy_mesh/ledger/outing_ledger.dart';
 import 'package:convoy_mesh/ledger/shared_outing_controller.dart';
@@ -121,6 +122,53 @@ void main() {
     retry.linked();
     expect(retry.nextDelay().inSeconds, inInclusiveRange(2, 3));
   });
+
+  testWidgets(
+    'hidden maps defer geometry copies until the projection is visible',
+    (tester) async {
+      const channel = MethodChannel('shared-outing-view-test');
+      const author = 'synthetic-author';
+      var revision = 1;
+      var viewRequests = 0;
+      final controller = SharedOutingController(
+        channel: channel,
+        runtimePulse: () async {},
+      );
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+        call,
+      ) async {
+        if (call.method == 'view') {
+          viewRequests++;
+          return Int64List.fromList([0, revision, 0]);
+        }
+        return {
+          'scope': 'synthetic',
+          'authors': {author: revision},
+        };
+      });
+      await controller.restore();
+      await tester.pump(const Duration(seconds: 2));
+      expect(viewRequests, 0);
+      controller.setProjectionVisible(true);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(viewRequests, 1);
+      expect(controller.trails[author], [0, 1, 0]);
+      controller.setProjectionVisible(false);
+      revision++;
+      await controller.restore();
+      await tester.pump(const Duration(seconds: 2));
+      expect(viewRequests, 1);
+      controller.setProjectionVisible(true);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(viewRequests, 2);
+      expect(controller.trails[author], [0, 2, 0]);
+      controller.dispose();
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        channel,
+        null,
+      );
+    },
+  );
 
   testWidgets(
     'a solo outing waits for a voluntary invite and drops late frames on Stop',

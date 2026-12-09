@@ -67,6 +67,7 @@ class SharedOutingController extends ChangeNotifier {
   int _serial = 0, _members = 0, _lastRx = 0, _lastTx = 0, _connectedAt = 0;
   int _scanningSince = -1;
   bool _disposed = false, _member = false, _mayInvite = false;
+  bool _projectionVisible = false;
   bool connected = false, approved = false;
   bool _syncIdle = false;
   Map<String, Object?>? direct;
@@ -102,6 +103,17 @@ class SharedOutingController extends ChangeNotifier {
   Future<void> restore() => _queue(() async {
     await _apply(await _call('latest'));
   });
+
+  void setProjectionVisible(bool visible) {
+    if (_projectionVisible == visible) return;
+    _projectionVisible = visible;
+    if (visible) {
+      _scheduleViews();
+    } else {
+      _viewTimer?.cancel();
+      _viewTimer = null;
+    }
+  }
 
   Future<void> start(SharedOutingStart mode, int flags, {String? room}) async {
     if (active) return;
@@ -562,6 +574,10 @@ class SharedOutingController extends ChangeNotifier {
 
   Future<void> _apply(Map<String, Object?> result, {String? radio}) async {
     final scope = result['scope'] as String?;
+    var transitioned =
+        scope != _scope ||
+        _member != (result['member'] == true) ||
+        _mayInvite != (result['invite'] == true);
     if (scope != _scope) {
       trails.clear();
       _views.clear();
@@ -577,7 +593,6 @@ class SharedOutingController extends ChangeNotifier {
     ramAck = result['volatileAck'] as int? ?? ramAck;
     diskAck = result['durableAck'] as int? ?? diskAck;
     revocable = (result['revocable'] as Map?)?.cast<String, String>() ?? {};
-    var transitioned = false;
     if (radio != null && _current(radio)) {
       final wasConnected = connected;
       connected = result['connected'] == true;
@@ -623,13 +638,10 @@ class SharedOutingController extends ChangeNotifier {
             !expected.containsKey(author) ||
             policyChanged && expected[author] != _views[author],
       );
-      _viewTimer ??= Timer(const Duration(milliseconds: 350), () {
-        _viewTimer = null;
-        unawaited(_queue(_refreshViews));
-      });
-      transitioned = true;
+      _scheduleViews();
+      transitioned = transitioned || _projectionVisible;
     }
-    if (transitioned || sas != null || radio == null) _notify();
+    if (transitioned || sas != null) _notify();
     if (radio != null && _current(radio)) {
       for (final frame in (result['frames'] as List? ?? const [])) {
         if (!_current(radio)) break;
@@ -648,10 +660,20 @@ class SharedOutingController extends ChangeNotifier {
     }
   }
 
+  void _scheduleViews() {
+    if (!_projectionVisible || _disposed) return;
+    _viewTimer ??= Timer(const Duration(milliseconds: 350), () {
+      _viewTimer = null;
+      unawaited(_queue(_refreshViews));
+    });
+  }
+
   Future<void> _refreshViews() async {
+    if (!_projectionVisible) return;
     final scope = _scope;
     final expected = Map<String, int>.of(_wantedViews);
     for (final author in expected.keys) {
+      if (!_projectionVisible || _disposed) return;
       if (_views[author] == expected[author] && trails.containsKey(author)) {
         continue;
       }
@@ -659,7 +681,8 @@ class SharedOutingController extends ChangeNotifier {
         final points = await _channel.invokeMethod<Int64List>('view', {
           'author': author,
         });
-        if (!_disposed &&
+        if (_projectionVisible &&
+            !_disposed &&
             scope == _scope &&
             points != null &&
             _wantedViews[author] == expected[author]) {
