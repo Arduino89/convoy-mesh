@@ -66,7 +66,7 @@ class PeerOutingAuthorityTest {
         val archive = grant(owner, b, c, READ or ARCHIVE, first = 2)
         val broadened = grant(owner, b, c, READ, first = 1)
         val limited = grant(owner, b, c, READ, first = 2)
-        for (val invalid in listOf(archive, broadened)) {
+        for (invalid in listOf(archive, broadened)) {
             assertFalse(owner.allows(link, a.public, incarnation, 2,
                 listOf(parent), listOf(parent, invalid), false))
         }
