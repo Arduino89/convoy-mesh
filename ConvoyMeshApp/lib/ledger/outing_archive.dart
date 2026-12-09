@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
@@ -17,6 +18,7 @@ final class OutingArchive {
   static const _writeTimeout = Duration(seconds: 8);
   final void Function() _onChange;
   int? _scope;
+  int _nextSequence = 1;
   Future<void> _tail = Future.value();
   int _pending = 0;
   bool _failed = false;
@@ -27,9 +29,9 @@ final class OutingArchive {
   static OutingArchive start(OutingLedger ledger, void Function() onChange) {
     final archive = OutingArchive._(onChange);
     archive._enqueue(() async {
-      archive._scope = await _channel.invokeMethod<int>('begin', {
-        'data': _encode(ledger.archiveHeader),
-      });
+      archive._scope = await _channel
+          .invokeMethod<int>('begin', {'data': _encode(ledger.archiveHeader)})
+          .timeout(_writeTimeout);
       if (archive._scope == null) throw StateError('Missing archive scope');
     });
     return archive;
@@ -64,7 +66,9 @@ final class OutingArchive {
         header.cast<Object?>(),
         entries.skip(1).map(decode),
       ),
-      archive: OutingArchive._(onChange).._scope = scope,
+      archive: OutingArchive._(onChange)
+        .._scope = scope
+        .._nextSequence = entries.length,
     );
   }
 
@@ -81,12 +85,25 @@ final class OutingArchive {
 
   void _write(List<int> event) {
     final data = _encode(event);
-    _enqueue(
-      () => _channel.invokeMethod<void>('append', {
-        'scope': _scope,
-        'data': data,
-      }),
-    );
+    _enqueue(() async {
+      final sequence = _nextSequence;
+      Future<int?> commit() => _channel
+          .invokeMethod<int>('append', {
+            'scope': _scope,
+            'sequence': sequence,
+            'data': data,
+          })
+          .timeout(_writeTimeout);
+      int? receipt;
+      try {
+        receipt = await commit();
+      } on TimeoutException {
+        // A timeout cannot tell whether SQLite already committed.
+        receipt = await commit();
+      }
+      if (receipt != sequence) throw StateError('Wrong archive receipt');
+      _nextSequence++;
+    });
   }
 
   void _enqueue(Future<void> Function() operation) {
@@ -99,7 +116,7 @@ final class OutingArchive {
     _pending++;
     _tail = _tail.then((_) async {
       try {
-        if (!_failed) await operation().timeout(_writeTimeout);
+        if (!_failed) await operation();
       } catch (_) {
         _failed = true;
       } finally {

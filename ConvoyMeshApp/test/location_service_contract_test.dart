@@ -257,7 +257,7 @@ void main() {
           entries.add(data!);
           if (pending) await blocked.future;
           committed.add(data);
-          return null;
+          return (call.arguments as Map)['sequence'];
         case 'latest':
           return {'scope': 1, 'entries': [...committed]};
         default:

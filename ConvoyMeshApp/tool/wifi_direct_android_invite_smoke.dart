@@ -57,6 +57,26 @@ Future<void> main() async {
     await waitForArchive(nextArchive);
     archived.archive.clear();
     await waitForArchive(archived.archive);
+    const journal = MethodChannel('convoy_mesh/outing_archive');
+    Future<int?> retry(int sequence, String operation) =>
+        journal.invokeMethod<int>('append', {
+          'scope': 1,
+          'sequence': sequence,
+          'data': Uint8List.fromList(operation.codeUnits),
+        });
+    if (await retry(4, '[0]') != 4)
+      throw StateError('Committed receipt not recovered');
+    for (final (sequence, data) in [(4, '[1]'), (6, '[0]')]) {
+      try {
+        await retry(sequence, data);
+        throw StateError('Journal accepted conflict or gap');
+      } on PlatformException catch (error) {
+        if (error.code != 'OUTING_ARCHIVE_UNAVAILABLE') rethrow;
+      }
+    }
+    if (await retry(5, '[0]') != 5)
+      throw StateError('Duplicate retry inserted a row');
+    debugPrint('CONVOY_OUTING_ANDROID_RECEIPT_PASS');
     final latest = await OutingArchive.restore(() {});
     if (latest?.ledger.outingId != nextLedger.outingId ||
         latest?.ledger.count != 0) {

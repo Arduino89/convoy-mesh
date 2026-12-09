@@ -1,5 +1,17 @@
 # Wi-Fi Direct offline LAB — Convoy Mesh
 
+## Ledger P7 e ammissione delegata beta
+
+Cama ha approvato l’ammissione delegata paritetica. Il consenso personale copre relay, delega, accesso storico pre-ammissione e conservazione locale beta. Ogni autore controlla i diritti sui propri punti. Il creatore dell’uscita, l’owner Android, un alias o il codice stanza non sono credenziali.
+
+Il verificatore P7 usa ECDSA P-256 con JCA e hash SHA-256 per le chiavi. Le autorizzazioni hanno dominio e ID uscita distinti dai punti. Il nuovo membro firma la propria adesione e uno sponsor già autorizzato firma l’ammissione. Per ciascun autore, il vettore e il destinatario devono anche presentare catene distinte che autorizzino rispettivamente l’inoltro e la ricezione del punto. Il range di ID, l’incarnazione e i diritti di lettura, relay, delega e archivio possono solo restringersi. Una prova fresca include il destinatario, il peer e il binding del collegamento. Il verificatore rifiuta prove di un’altra uscita, link chiusi o sostituiti, coordinate fuori limite e punti alterati o intestati a un altro autore. Un autore può ritirarsi. Il singolo emittente può revocare i propri grant. Le revoche note bloccano da subito i controlli locali, comprese le catene già in uso. Il modello non può revocare copie remote fuori portata.
+
+Il journal locale P6 ora richiede `(uscita, sequenza)` e restituisce la sequenza solo dopo il commit. Un retry esatto recupera la ricevuta esistente. Payload diversi sulla stessa sequenza e salti di sequenza sono respinti. Dart fa al massimo un retry dopo un timeout di append, con stessi byte e stessa sequenza. Il ripristino riparte dalla sequenza persistita. Il timeout di apertura resta segnalato come errore senza retry implicito. Questo è un ACK locale del journal della propria traccia. Il test Android controlla la ricevuta dopo riavvio del processo.
+
+**Gate B parziale.** Le prove JVM usano ancore di fiducia predisposte, senza ammissione reale dalla UI, e revoche in RAM. La normale Uscita ha ancora bisogno di collegare la verifica della chiave all’incontro Android e di conservare atomicamente consenso, autorità e revoche, con un journal multi-autore. Il pairing LAB corrente vincola il socket e il codice dell’invito. Gli ID locali P6 identificano un’uscita registrata da un telefono. Questi meccanismi da soli non forniscono la fiducia in una chiave membro condivisa. La confidenzialità con scope e il riuso dell’inventario P4 restano da integrare prima di fare transitare record o riconoscere commit di rete. Il verificatore P7 resta fuori dall’I/O applicativo. **C e attivazione HOLD.**
+
+Per il campo a tre telefoni partire dal controllo radio sintetico P4 nella stessa app e verificare separatamente l’Uscita locale con riavvio. Dopo il completamento di B/C, ripetere l’Uscita offline con C separato, B che inoltra A mentre A è assente, rientro e ricomposizione. Provare ammissione di una nuova chiave, storico autorizzato, revoca ricevuta, perdita prima/dopo commit e lacune visibili senza spostare i marker live. Il caso D con delega è coperto a livello di verifica delle prove. I limiti di portata, durata, consumo e 15–20 repliche condivise restano aperti.
+
 ## Ledger P6 nella normale Uscita
 
 ### Continuità della traccia e archivio locale

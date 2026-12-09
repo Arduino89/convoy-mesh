@@ -14,6 +14,44 @@ void main() {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   tearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
+  testWidgets('a lost receipt retries the same committed operation', (
+    tester,
+  ) async {
+    final firstReceipt = Completer<int>();
+    final attempts = <(int, String)>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'begin') return 1;
+      final args = call.arguments as Map;
+      final sequence = args['sequence'] as int;
+      attempts.add((sequence, utf8.decode(args['data'] as Uint8List)));
+      return attempts.length == 1 ? firstReceipt.future : sequence;
+    });
+    final ledger = OutingLedger(start);
+    final archive = OutingArchive.start(ledger, () {});
+    expect(
+      ledger.appendAccepted(
+        measuredAt: start.add(const Duration(seconds: 5)),
+        latitude: 0,
+        longitude: 0,
+        accuracyM: 4,
+        segment: 1,
+      ),
+      isTrue,
+    );
+    archive.append(ledger.latest!);
+    archive.clear();
+    await tester.pump();
+    expect(attempts.map((call) => call.$1), [1]);
+    await tester.pump(const Duration(seconds: 8));
+    expect(attempts.map((call) => call.$1), [1, 1, 2]);
+    expect(attempts[0], attempts[1]);
+    expect(archive.saving, isFalse);
+    expect(archive.failed, isFalse);
+    firstReceipt.complete(1);
+    await tester.pump();
+    expect(attempts, hasLength(3));
+  });
+
   test(
     'saturation keeps the already queued commit prefix and retires the writer',
     () async {
@@ -23,7 +61,7 @@ void main() {
         if (call.method == 'begin') return beginning.future;
         final data = (call.arguments as Map)['data'] as Uint8List;
         committed.add((jsonDecode(utf8.decode(data)) as List)[1] as int);
-        return null;
+        return (call.arguments as Map)['sequence'];
       });
       final ledger = OutingLedger(start);
       final archive = OutingArchive.start(ledger, () {});

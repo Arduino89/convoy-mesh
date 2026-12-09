@@ -71,25 +71,36 @@ internal class OutingArchive(context: Context) {
         }
     }
 
-    private fun append(scope: Long, payload: ByteArray) {
-        require(scope in 1..20 && payload.size in 1..256)
+    private fun append(scope: Long, sequence: Long, payload: ByteArray): Long {
+        require(scope in 1..20 && sequence in 1..6000 && payload.size in 1..256)
         val secret = key
-        transaction {
+        return transaction {
             // A previously consented outing can still have a committed tail
             // in flight when the next outing begins. Write to its own scope.
             check(DatabaseUtils.longForQuery(
                 db, "SELECT count(*) FROM outings WHERE id=?", arrayOf(scope.toString())
             ) == 1L)
+            db.rawQuery(
+                "SELECT entry FROM entries WHERE scope=? AND seq=?",
+                arrayOf(scope.toString(), sequence.toString())
+            ).use { receipt ->
+                if (receipt.moveToFirst()) {
+                    check(OutingArchiveEnvelope.open(secret, scope, sequence, receipt.getBlob(0))
+                        .contentEquals(payload))
+                    return@transaction sequence
+                }
+            }
             val next = 1 + DatabaseUtils.longForQuery(
                 db, "SELECT coalesce(max(seq), 0) FROM entries WHERE scope=?", arrayOf(scope.toString())
             )
             // Room for points and explicit clear markers. No automatic eviction.
-            check(next <= 6000)
+            check(next == sequence)
             db.insertOrThrow("entries", null, ContentValues().apply {
                 put("scope", scope)
                 put("seq", next)
                 put("entry", OutingArchiveEnvelope.seal(secret, scope, next, payload))
             })
+            sequence
         }
     }
 
@@ -126,8 +137,11 @@ internal class OutingArchive(context: Context) {
                 when (call.method) {
                     "begin" -> result.success(begin(requireNotNull(call.argument("data"))))
                     "append" -> {
-                        append(requireNotNull(call.argument<Number>("scope")).toLong(), requireNotNull(call.argument("data")))
-                        result.success(null)
+                        result.success(append(
+                            requireNotNull(call.argument<Number>("scope")).toLong(),
+                            requireNotNull(call.argument<Number>("sequence")).toLong(),
+                            requireNotNull(call.argument("data"))
+                        ))
                     }
                     "latest" -> result.success(latest())
                     else -> result.notImplemented()
