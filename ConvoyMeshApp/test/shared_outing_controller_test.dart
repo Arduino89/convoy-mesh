@@ -12,6 +12,7 @@ class _Radio extends MethodChannelWifiDirectPlatformBridge {
   final acquired = <String>[];
   final released = <String>[];
   final advertised = <String>[];
+  final dialed = <String>[];
   int scans = 0;
   bool blockCleanup = false;
 
@@ -52,6 +53,22 @@ class _Radio extends MethodChannelWifiDirectPlatformBridge {
   }
 
   @override
+  Future<void> connectPeer({
+    required String sessionId,
+    required String peerId,
+    required bool userConsented,
+  }) async {
+    if (!userConsented) throw StateError('Missing prior scope consent');
+    dialed.add(peerId);
+    callbacks.add({
+      'type': 'group_formed',
+      'session_id': sessionId,
+      'role': 'client',
+      'group_owner_host': '192.168.49.1',
+    });
+  }
+
+  @override
   Future<void> stopAll({required String? sessionId, String reason = ''}) async {
     if (blockCleanup) throw PlatformException(code: 'P2P_CLEANUP_INCOMPLETE');
     released.add(sessionId!);
@@ -71,7 +88,22 @@ class _Socket extends TcpWifiDirectSocketTransport {
   }) async => onSocketOpen(port);
 
   @override
+  Future<void> connectAsClient({
+    required String host,
+    required int port,
+    required void Function(int) onSocketOpen,
+    required FutureOr<void> Function(String) onLineReceived,
+    required void Function(String) onSocketDisconnected,
+    required void Function(String, String) onSocketError,
+  }) async => onSocketOpen(port);
+
+  @override
   Future<void> sendJsonLine(String jsonLine) async => sent.add(jsonLine);
+}
+
+class _ListenFirst extends SharedOutingRetry {
+  @override
+  bool hostNext() => false;
 }
 
 void main() {
@@ -143,6 +175,7 @@ void main() {
       await tester.pump();
       expect(accepted, containsPair('longitude', 200));
       expect(accepted, containsPair('time', at.millisecondsSinceEpoch));
+      expect(accepted, containsPair('sourceId', 1));
 
       await controller.invite();
       await tester.pump(const Duration(milliseconds: 1));
@@ -167,6 +200,70 @@ void main() {
       radio.blockCleanup = false;
       expect(await controller.confirmRadioReleased(), isTrue);
       expect(radio.released, radio.acquired);
+      controller.dispose();
+      await radio.callbacks.close();
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        channel,
+        null,
+      );
+    },
+  );
+
+  testWidgets(
+    'known members reconnect with a matching hint and need no new admission',
+    (tester) async {
+      const channel = MethodChannel('shared-outing-recovery-test');
+      const hint = '0011223344556677';
+      const member = {
+        'scope': 'synthetic',
+        'member': true,
+        'members': 2,
+        'hint': hint,
+      };
+      final radio = _Radio();
+      final controller = SharedOutingController(
+        channel: channel,
+        platform: radio,
+        socket: _Socket(),
+        retry: _ListenFirst(),
+        runtimePulse: () async {},
+      );
+      bool? usedAdmission;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+        call,
+      ) async {
+        if (call.method == 'open') {
+          usedAdmission = call.arguments['admission'] as bool?;
+          return {...member, 'connected': true, 'idle': true};
+        }
+        return member;
+      });
+      await controller.start(SharedOutingStart.resume, 0);
+      await tester.pump(const Duration(milliseconds: 1));
+      final original = radio.acquired.single;
+      radio.callbacks.add({
+        'type': 'peers_updated',
+        'session_id': original,
+        'peers': [
+          {'peer_id': 'peer-01', 'group_hint': 'nonscoped'},
+          {'peer_id': 'peer-02', 'group_hint': hint},
+        ],
+      });
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(radio.dialed, ['peer-02']);
+      expect(usedAdmission, isFalse);
+      expect(controller.connected, isTrue, reason: controller.status);
+      expect(controller.sas, isNull);
+      await tester.pump(const Duration(seconds: 45));
+      expect(radio.scans, 1);
+      radio.callbacks.add({'type': 'p2p_disconnected', 'session_id': original});
+      await tester.pump();
+      expect(controller.connected, isFalse);
+      await tester.pump(const Duration(seconds: 4));
+      expect(radio.acquired, hasLength(2));
+      expect(radio.released, [original]);
+      expect(radio.scans, 2);
+      await controller.stop();
       controller.dispose();
       await radio.callbacks.close();
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(

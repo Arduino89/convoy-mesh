@@ -175,68 +175,77 @@ class SharedOutingPanel extends StatelessWidget {
       title: const Text('Uscita condivisa offline'),
       subtitle: Text(outing.status),
       children: [
-        if (outing.canInvite)
-          TextButton(
-            onPressed: outing.invite,
-            child: const Text('Inserisci un nuovo partecipante'),
-          ),
-        if (outing.room case final room?)
-          Text('Codice $room · comunica il codice al partecipante'),
-        if (outing.awaitingInvite)
-          TextButton(
-            onPressed: () => _retry(context),
-            child: const Text('Richiedi ingresso'),
-          ),
-        if (outing.sas case final sas?) ...[
-          Text('Verifica visiva $sas'),
-          const Text(
-            'Confronta il codice sui due telefoni e conferma solo se riconosci la persona.',
-            textAlign: TextAlign.center,
-          ),
-          FilledButton(
-            onPressed: outing.approved ? null : outing.approve,
-            child: Text(
-              outing.approved
-                  ? 'Attendo l’altra conferma'
-                  : (outing.canInvite
-                        ? 'Autorizza partecipante'
-                        : 'Conferma partecipante'),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 224),
+          child: SingleChildScrollView(
+            child: Column(
+              children: [
+                if (outing.canInvite)
+                  TextButton(
+                    onPressed: outing.invite,
+                    child: const Text('Inserisci un nuovo partecipante'),
+                  ),
+                if (outing.room case final room?)
+                  Text('Codice $room · comunica il codice al partecipante'),
+                if (outing.awaitingInvite)
+                  TextButton(
+                    onPressed: () => _retry(context),
+                    child: const Text('Richiedi ingresso'),
+                  ),
+                if (outing.sas case final sas?) ...[
+                  Text('Verifica visiva $sas'),
+                  const Text(
+                    'Confronta il codice sui due telefoni e conferma solo se riconosci la persona.',
+                    textAlign: TextAlign.center,
+                  ),
+                  FilledButton(
+                    onPressed: outing.approved ? null : outing.approve,
+                    child: Text(
+                      outing.approved
+                          ? 'Attendo l’altra conferma'
+                          : (outing.canInvite
+                                ? 'Autorizza partecipante'
+                                : 'Conferma partecipante'),
+                    ),
+                  ),
+                ],
+                if (!outing.awaitingInvite)
+                  TextButton(
+                    onPressed: () async {
+                      if (await _confirm(
+                        context,
+                        'Ritira consenso e lascia l’uscita',
+                        'I membri che ricevono il ritiro smettono di vedere e inoltrare la tua traccia. Le adesioni già autorizzate restano valide.',
+                      )) {
+                        await onWithdraw();
+                      }
+                    },
+                    child: const Text('Ritira consenso'),
+                  ),
+                for (final entry in outing.revocable.entries)
+                  TextButton(
+                    onPressed: () async {
+                      if (await _confirm(
+                        context,
+                        'Revoca ammissione',
+                        'Revocare l’ammissione del membro ${entry.value}?',
+                      )) {
+                        await outing.revoke(entry.key);
+                      }
+                    },
+                    child: Text('Revoca ammissione ${entry.value}'),
+                  ),
+                Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: Text(
+                    'Scansioni ${outing.scans} · ${outing.scanMs ~/ 1000} s · tentativi ${outing.attempts}\n'
+                    'Ultimo rientro ${outing.lastRecoveryMs} ms · RX ${outing.bytesIn} B · TX ${outing.bytesOut} B\n'
+                    'Conferme RAM ${outing.ramAck} · archivio ${outing.diskAck} · punti salvati ${outing.stored}',
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              ],
             ),
-          ),
-        ],
-        if (!outing.awaitingInvite)
-          TextButton(
-            onPressed: () async {
-              if (await _confirm(
-                context,
-                'Ritira consenso e lascia l’uscita',
-                'I membri che ricevono il ritiro smettono di vedere e inoltrare la tua traccia. Le adesioni già autorizzate restano valide.',
-              )) {
-                await onWithdraw();
-              }
-            },
-            child: const Text('Ritira consenso'),
-          ),
-        for (final entry in outing.revocable.entries)
-          TextButton(
-            onPressed: () async {
-              if (await _confirm(
-                context,
-                'Revoca ammissione',
-                'Revocare l’ammissione del membro ${entry.value}?',
-              )) {
-                await outing.revoke(entry.key);
-              }
-            },
-            child: Text('Revoca ammissione ${entry.value}'),
-          ),
-        Padding(
-          padding: const EdgeInsets.all(8),
-          child: Text(
-            'Scansioni ${outing.scans} · ${outing.scanMs ~/ 1000} s · tentativi ${outing.attempts}\n'
-            'Ultimo rientro ${outing.lastRecoveryMs} ms · RX ${outing.bytesIn} B · TX ${outing.bytesOut} B\n'
-            'Conferme RAM ${outing.ramAck} · archivio ${outing.diskAck} · punti salvati ${outing.stored}',
-            textAlign: TextAlign.center,
           ),
         ),
       ],

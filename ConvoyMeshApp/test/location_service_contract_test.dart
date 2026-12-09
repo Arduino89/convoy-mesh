@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:convoy_mesh/ledger/ledger_foundation.dart';
 import 'package:convoy_mesh/services/diagnostic_recorder.dart';
 import 'package:convoy_mesh/services/location_fusion_service.dart';
 import 'package:flutter/services.dart';
@@ -187,10 +188,13 @@ void main() {
   });
 
   contractTest('P5 records accepted outing history on the existing provider', (h) async {
+    final forwarded = <(LedgerPoint, DateTime)>[];
+    h.service.onAcceptedOutingPoint = (point, measuredAt) => forwarded.add((point, measuredAt));
     await h.service.startPreview();
     h.walk(from: 1, until: 26);
     expect(h.service.last!.hasFreshFixAt(h.now), isTrue);
     expect(h.service.outingLedgerStatus, isNull);
+    expect(forwarded, isEmpty);
     await h.service.startOuting();
     expect(h.service.outingLedgerStatus,
       (count: 0, full: false, rejected: 0, active: true));
@@ -202,6 +206,7 @@ void main() {
     final trail = h.service.trackPoints;
     expect(points, isNotEmpty);
     expect(points, hasLength(trail.length));
+    expect(forwarded, hasLength(points.length));
     for (final (i, point) in points.indexed) {
       expect(point.key.pointId, i + 1);
       expect(point.timeOffsetMs, trail[i].ts.difference(
@@ -209,6 +214,7 @@ void main() {
       ).inMilliseconds);
       expect(point.lonE7, (trail[i].lon * 1e7).round());
       expect(point.segmentId, trail[i].segment);
+      expect(forwarded[i], (point, trail[i].ts));
     }
 
     h.service.clearTrack();
@@ -219,9 +225,11 @@ void main() {
     expect(afterClear.key.pointId, greaterThan(points.last.key.pointId));
 
     final frozen = h.service.trackPoints;
+    final forwardedBeforeStop = forwarded.length;
     await h.service.finishOuting(keepPreview: true);
     h.walk(from: 116, until: 141, origin: 161);
     expect(h.service.trackPoints, frozen);
+    expect(forwarded, hasLength(forwardedBeforeStop));
     expect(h.service.outingLedgerStatus?.active, isFalse);
     expect(h.service.outingLedgerSegments!.expand((run) => run), hasLength(frozen.length));
     await h.service.startOuting();

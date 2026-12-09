@@ -209,6 +209,7 @@ class SharedOutingController extends ChangeNotifier {
               'capture',
               args: {
                 'segment': point.segmentId + 1,
+                'sourceId': point.key.pointId,
                 'time': measuredAt.millisecondsSinceEpoch,
                 'latitude': point.latE7,
                 'longitude': point.lonE7,
@@ -340,7 +341,9 @@ class SharedOutingController extends ChangeNotifier {
               }
               _dialing = true;
               _stopScanClock();
-              if (!_admission) _contactDeadline(id, const Duration(seconds: 22));
+              if (!_admission) {
+                _contactDeadline(id, const Duration(seconds: 22));
+              }
               attempts++;
               try {
                 await _platform.connectPeer(
@@ -460,7 +463,10 @@ class SharedOutingController extends ChangeNotifier {
 
   void _contactDeadline(String id, Duration duration) {
     _radioTimer?.cancel();
-    _radioTimer = Timer(duration, () => _lost('Collegamento in attesa', id: id));
+    _radioTimer = Timer(
+      duration,
+      () => _lost('Collegamento in attesa', id: id),
+    );
   }
 
   void _lost(String reason, {String? id}) {
@@ -575,7 +581,9 @@ class SharedOutingController extends ChangeNotifier {
     if (radio != null && _current(radio)) {
       final wasConnected = connected;
       connected = result['connected'] == true;
-      _syncIdle = result['idle'] == true;
+      final idle = result['idle'] == true;
+      if (_syncIdle != idle) transitioned = true;
+      _syncIdle = idle;
       final position = (result['direct'] as Map?)?.cast<String, Object?>();
       if (!mapEquals(direct, position)) transitioned = true;
       direct = position;
@@ -592,6 +600,11 @@ class SharedOutingController extends ChangeNotifier {
         transitioned = true;
       } else if (!connected && wasConnected) {
         status = 'Autorizzazione del collegamento terminata';
+      }
+      if (connected) {
+        status = idle
+            ? 'Membro presente · scambio corrente completato'
+            : 'Membro presente · sincronizzazione in corso';
       }
       if ((!_member && _scope != null) || (wasConnected && !connected)) {
         _lost('Autorizzazione terminata', id: radio);

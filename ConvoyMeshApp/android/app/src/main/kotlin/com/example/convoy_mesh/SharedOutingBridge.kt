@@ -95,7 +95,8 @@ internal class SharedOutingBridge(context: Context, private val ownerRunning: ()
             "capture" -> {
                 val previous = current.authorityRevision
                 current.capture(call.number("segment"), checkNotNull(call.argument<Number>("time")).toLong(),
-                    call.number("latitude"), call.number("longitude"), call.number("accuracy"))
+                    call.number("latitude"), call.number("longitude"), call.number("accuracy"),
+                    call.argument<Number>("sourceId")?.toInt())
                 val session = link
                 if (session == null) emptyList() else {
                     val changes = if (previous != current.authorityRevision) session.authorityChanged() else emptyList()

@@ -220,6 +220,16 @@ class SharedOutingIntegrationTest {
         assertNull(forwarded.b.direct)
     }
 
+    @Test fun acceptedSourceIdsPreserveAnIntentionalGapAcrossTheLink() {
+        val a = Phone().apply { replica.create(flags) }
+        val b = Phone()
+        a.invite(b)
+        assertTrue(a.replica.capture(1, 100000, 10, 10, 40, sourceId = 1))
+        assertTrue(a.replica.capture(1, 105000, 20, 20, 40, sourceId = 3))
+        a.reconnect(b)
+        assertEquals(listOf(1, 3), b.replica.visible(a.key.id).map { it.id }.toList())
+    }
+
     @Test fun allTwentyAuthorsHaveIndependentPointAndAuthorityBudgets() {
         val first = Phone().apply { replica.create(flags) }
         val peers = listOf(first) + List(19) { Phone() }

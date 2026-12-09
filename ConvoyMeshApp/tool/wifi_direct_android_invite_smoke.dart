@@ -334,6 +334,7 @@ Future<void> _sharedOutingCommit() async {
         .invokeMapMethod<String, Object?>('capture', {
           'generation': generation,
           'segment': 1,
+          'sourceId': i + (i >= 12 ? 2 : 1),
           'time': 100000 + (i >= 34 ? i + 8 : i) * 5000,
           'latitude': i,
           'longitude': i * 2,
@@ -358,6 +359,8 @@ Future<void> _sharedOutingRestore() async {
       geometry.length != 105 ||
       geometry[2] != 0 ||
       geometry[5] != 1 ||
+      geometry[38] != 0 ||
+      geometry[41] != 1 ||
       geometry[103] != 68 ||
       geometry[104] != 0) {
     throw StateError('Shared archive projection bridged a synthetic gap');

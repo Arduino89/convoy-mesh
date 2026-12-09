@@ -374,7 +374,7 @@ class ConvoyWifiDirectLabAdapter(
             result.error("P2P_HOST_SESSION_REQUIRED", "Sessione di gruppo LAB non disponibile", null)
             return
         }
-        val preflight = checkP2pPreflight(shared)
+        val preflight = if (shared) checkP2pPreflight(shared = true) else checkP2pPreflight()
         if (preflight != null) {
             result.error(preflight.first, preflight.second, null)
             return
@@ -499,8 +499,10 @@ class ConvoyWifiDirectLabAdapter(
                 if (outcome == "timed_out") {
                     finish(false)
                     endSession(session, "dns_sd_callback_timed_out")
-                } else if (session.shared || outcome == "accepted" || !current()) {
+                } else if (outcome == "accepted" || !current()) {
                     finish(outcome == "accepted")
+                } else if (session.shared) {
+                    finish(false)
                 } else {
                     runP2pAction(current, start = { manager.discoverPeers(channel, it) }) { outcome, code ->
                         finish(outcome == "accepted", code)

@@ -76,6 +76,7 @@ internal class SharedOutingReplica(
     private var issued = restored?.issued ?: emptySet()
     private var reserved = restored?.reserved ?: 0
     private var nextId = reserved + 1
+    private var lastSourceId: Int? = null
     val incarnation = SharedOutingWire.hex(SharedOutingWire.random(16))
     private var active = restored?.active ?: true
     var lastLocal: SharedOutingPoint? = null
@@ -187,23 +188,31 @@ internal class SharedOutingReplica(
     private fun withFloors(current: SharedOutingAuthority): SharedOutingAuthority =
         current.historyGrants(member, nextId).fold(current) { value, event -> value.with(event) }
 
-    fun capture(segment: Int, timeMs: Long, latE7: Int, lonE7: Int, accuracyDm: Int): Boolean {
+    fun capture(segment: Int, timeMs: Long, latE7: Int, lonE7: Int, accuracyDm: Int,
+                sourceId: Int? = null): Boolean {
         if (!isMember()) return false
-        if ((records[member.id]?.size ?: 0) >= maxPointsPerAuthor || nextId > maxPointId) return false
+        val previous = lastSourceId
+        val sourceGap = if (previous != null && sourceId != null) {
+            require(sourceId > previous && sourceId <= maxPointId)
+            sourceId - previous - 1
+        } else 0
+        val id = nextId + sourceGap
+        if ((records[member.id]?.size ?: 0) >= maxPointsPerAuthor || id > maxPointId) return false
         val current = checkNotNull(authority)
         val expanded = withFloors(current)
         // Allocate ids in blocks. A process restart leaves an honest gap and
         // never reuses ids from volatile points or unacknowledged sends.
-        if (nextId > reserved || expanded !== current) {
-            save(expanded, reserved = maxOf(reserved, nextId + 31))
+        if (id > reserved || expanded !== current) {
+            save(expanded, reserved = maxOf(reserved, id + 31))
         }
-        val point = SharedOutingPoint(member.id, incarnation, nextId, segment, timeMs, latE7, lonE7, accuracyDm)
+        val point = SharedOutingPoint(member.id, incarnation, id, segment, timeMs, latE7, lonE7, accuracyDm)
         val signed = point.copy(signature = SharedOutingWire.sign(member.signer, point.body(current.scope)))
-        val durable = current.permits(member.id, member.id, nextId, durable = true)
+        val durable = current.permits(member.id, member.id, id, durable = true)
         if (durable) store.commit(null, listOf(signed), current.scope)
         insert(signed, durable)
         lastLocal = signed
-        nextId++
+        lastSourceId = sourceId
+        nextId = id + 1
         authorRevisions[member.id] = ++revision
         return true
     }
