@@ -64,6 +64,7 @@ class MainActivity : FlutterActivity() {
         registeredEngine = flutterEngine
         FlutterEngineCache.getInstance().put(ConvoyForegroundService.ENGINE_ID, flutterEngine)
         val app = applicationContext
+        OutingArchive(app).register(flutterEngine.dartExecutor.binaryMessenger)
         engineWifiBasemap = WifiLabBasemap(app, { uiResumed }, wifiAdapter::isInternetValidated).apply {
             register(flutterEngine.dartExecutor.binaryMessenger)
         }

@@ -8,6 +8,7 @@ import 'design/design_controller.dart';
 import 'design/design_theme.dart';
 import 'design/design_tokens.dart';
 import 'design/shell/designed_app_shell.dart';
+import 'ledger/outing_archive.dart';
 import 'pages/diagnostic_page.dart';
 import 'pages/map_page.dart';
 import 'services/app_lifecycle_coordinator.dart';
@@ -134,6 +135,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       unawaited(BetaDiagnostics.instance.initialize());
     }
     await DiagnosticRecorder.instance.initialize();
+    if (outingArchiveEnabled) {
+      unawaited(LocationFusionService.instance.restoreOutingArchive());
+    }
     if (widget.wifiDirectIntegrated && mounted) {
       unawaited(LocationFusionService.instance.warmUpForeground(
         stillAllowed: () => mounted && !_busy && !_runtime.isRunning &&
@@ -344,13 +348,36 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         }
       }
       if (sdk >= 33) await ph.Permission.notification.request();
+      var keepArchive = false;
+      if (outingArchiveEnabled && mounted) {
+        keepArchive = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Conservare questa uscita?'),
+            content: const Text(
+              'Puoi conservare la tua traccia in un archivio cifrato su questo telefono '
+              'anche dopo Termina uscita. La sincronizzazione del registro è disattivata.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Solo per questa sessione'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Conserva sul telefono'),
+              ),
+            ],
+          ),
+        ) ?? false;
+      }
       if (!mounted || WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
         throw StateError('Torna in Convoy Mesh e premi Avvia uscita.');
       }
 
       // Promote an existing foreground GPS preview without restarting its
       // provider/filter. LocationFusionService starts a new trail at promotion.
-      await _mesh.startOuting();
+      await _mesh.startOuting(keepArchive: keepArchive);
       await _runtime.start();
       if (!_runtime.isRunning) {
         throw StateError(_runtime.lastError ?? 'Runtime non attivo');

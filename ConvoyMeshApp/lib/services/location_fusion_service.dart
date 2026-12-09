@@ -7,6 +7,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:permission_handler/permission_handler.dart' as ph;
 import 'package:sensors_plus/sensors_plus.dart';
 import '../ledger/ledger_foundation.dart';
+import '../ledger/outing_archive.dart';
 import '../ledger/outing_ledger.dart';
 import '../location/fused_location.dart';
 import '../location/gps_pedestrian_filter.dart';
@@ -46,11 +47,36 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
   final List<TrackPoint> _track = [];
   List<TrackPoint> get trackPoints => List.unmodifiable(_track);
   OutingLedger? _outingLedger;
-  ({int count, bool full})? get outingLedgerStatus {
+  OutingArchive? _outingArchive;
+  int _historyRevision = 0;
+  bool outingArchiveRestoreFailed = false;
+  bool get outingArchiveFailed => _outingArchive?.failed ?? outingArchiveRestoreFailed;
+  bool get outingArchiveSaving => _outingArchive?.saving ?? false;
+  bool get hasOutingArchive => _outingArchive != null;
+  ({int count, bool full, int rejected, bool active})? get outingLedgerStatus {
     final ledger = _outingLedger;
-    return ledger == null ? null : (count: ledger.count, full: ledger.full);
+    return ledger == null ? null : (
+      count: ledger.count, full: ledger.full, rejected: ledger.rejected,
+      active: isRecordingTrack,
+    );
   }
   List<List<LedgerPoint>>? get outingLedgerSegments => _outingLedger?.segments;
+  DateTime? get outingLedgerLastMeasurement => _outingLedger?.lastMeasuredAt;
+
+  Future<void> restoreOutingArchive() async {
+    if (_outingLedger != null) return;
+    final revision = _historyRevision;
+    try {
+      final restored = await OutingArchive.restore(notifyListeners);
+      if (revision != _historyRevision || _outingLedger != null || restored == null) return;
+      _outingLedger = restored.ledger;
+      _outingArchive = restored.archive;
+    } catch (_) {
+      if (revision != _historyRevision) return;
+      outingArchiveRestoreFailed = true;
+    }
+    notifyListeners();
+  }
   PedestrianPositionEstimator _estimator = PedestrianPositionEstimator();
   final PedestrianMotionClassifier _motion = PedestrianMotionClassifier();
   GpsObservation? _raw;
@@ -142,7 +168,7 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
   ValueChanged<LocationProviderIssue?>? _onLabProviderIssue;
   ValueChanged<LabGpsSample>? _onLabSample;
 
-  Future<void> startOuting({bool resetTrack = true}) async {
+  Future<void> startOuting({bool resetTrack = true, bool keepArchive = false}) async {
     if (_disposeOperation case final stopping?) {
       final stop = _stopGeneration;
       await stopping;
@@ -152,22 +178,24 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
       throw StateError('Arresta la localizzazione corrente prima di cambiare modalità.');
     }
     _claimWarmup();
-    return _start(recordTrack: true, resetTrack: resetTrack);
+    return _start(recordTrack: true, resetTrack: resetTrack, keepArchive: keepArchive);
   }
 
   /// Compatibility alias for older callers: a generic start means an outing.
   Future<void> start() => startOuting();
 
-  Future<void> _start({required bool recordTrack, required bool resetTrack}) {
+  Future<void> _start({
+    required bool recordTrack, required bool resetTrack, bool keepArchive = false,
+  }) {
     if (_running) {
       if (_recordTrack == recordTrack) return _startFuture ?? Future.value();
-      if (recordTrack) return _promotePreview(resetTrack: resetTrack);
+      if (recordTrack) return _promotePreview(resetTrack: resetTrack, keepArchive: keepArchive);
       return Future.error(StateError('Arresta la localizzazione corrente prima di cambiare modalità.'));
     }
     _recordTrack = recordTrack;
     _outingStartedAt = recordTrack ? _now().toUtc() : null;
     if (_outingStartedAt case final boundary?) {
-      _outingLedger = OutingLedger(boundary);
+      _beginHistory(boundary, keepArchive: keepArchive);
     }
     if (resetTrack) {
       _track.clear();
@@ -176,7 +204,14 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
     return _startFuture ??= _startInternal();
   }
 
-  Future<void> _promotePreview({required bool resetTrack}) async {
+  void _beginHistory(DateTime boundary, {required bool keepArchive}) {
+    _historyRevision++;
+    final ledger = _outingLedger = OutingLedger(boundary);
+    _outingArchive = keepArchive ? OutingArchive.start(ledger, notifyListeners) : null;
+    outingArchiveRestoreFailed = false;
+  }
+
+  Future<void> _promotePreview({required bool resetTrack, required bool keepArchive}) async {
     final epoch = _generation;
     // Permission/provider startup may still be in flight.
     final startup = _startFuture;
@@ -189,7 +224,7 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
     // Do not emit a synthetic fix or change its source timestamp.
     final boundary = _now().toUtc();
     _outingStartedAt = boundary;
-    _outingLedger = OutingLedger(boundary);
+    _beginHistory(boundary, keepArchive: keepArchive);
     if (resetTrack) {
       _track.clear();
       _segment = 0;
@@ -486,13 +521,15 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
         );
         _track.add(point);
         if (_hasPerm && _serviceEnabled) {
-          _outingLedger?.appendAccepted(
+          final ledger = _outingLedger;
+          final recorded = ledger?.appendAccepted(
             measuredAt: point.ts,
             latitude: point.lat,
             longitude: point.lon,
             accuracyM: point.accuracyM,
             segment: point.segment,
           );
+          if (recorded == true) _outingArchive?.append(ledger!.latest!);
         }
         added = true;
       }
@@ -570,8 +607,10 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   void clearTrack() {
+    _historyRevision++;
     _track.clear();
     _outingLedger?.clear();
+    _outingArchive?.clear();
     notifyListeners();
   }
 
@@ -583,7 +622,6 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
     if (!_recordTrack) return Future.value();
     _recordTrack = false; // Synchronous cutoff: no subsequent fix enters trail.
     _outingStartedAt = null;
-    _outingLedger = null;
     final now = _now().toUtc();
     final supported = _last?.measurementAt?.toUtc();
     final fresh = _last?.hasFreshFixAt(now) ?? false;
@@ -612,7 +650,6 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> _releaseProvider() async {
     _running = false;
-    _outingLedger = null;
     WidgetsBinding.instance.removeObserver(this);
     _resumeOperation = null;
     _onLabProviderStarted = null;

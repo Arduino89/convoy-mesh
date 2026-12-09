@@ -1,5 +1,25 @@
 # Wi-Fi Direct offline LAB — Convoy Mesh
 
+## Ledger P6 nella normale Uscita
+
+### Continuità della traccia e archivio locale
+
+L’Uscita usa lo stesso writer GPS e la stessa mappa del P5. Il registro conserva in memoria il prefisso ammesso dopo Stop e a saturazione. Oltre le 5.760 identità si vedono anche i punti recenti della traccia legacy in un tratto distinto, senza collegarlo al prefisso. I punti eccedenti non entrano nell’archivio. I rifiuti sono contati. Un campione nuovo respinto per contenuto lascia una discontinuità nell’identità, mentre ripetizioni o misure vecchie non inseriscono dati. Il fallback semantico dei marker e la condivisione BLE restano quelli esistenti.
+
+`CONVOY_OUTING_ARCHIVE` è un’opzione di compilazione separata e spenta di default. Quando abilitata, la normale Uscita chiede il consenso alla conservazione della propria traccia sul telefono. Senza consenso resta attiva soltanto la cattura volatile. L’archivio Android usa le transazioni SQLite nello spazio privato esclusa dal backup e AES-256-GCM con chiave Android Keystore non esportata. L’AEAD lega ogni riga alla versione, all’uscita locale e alla sequenza. Non vengono registrati coordinate, chiavi o record nei log del nuovo percorso. La risposta locale attesta il commit SQLite. Nessun ACK tra telefoni è emesso. La cosa visibile dopo il riavvio è il prefisso committato dell’ultima uscita archiviata, con le identità e i segmenti originali. Una nuova Uscita acquisisce nuove identità e l’app non riparte in condivisione al riavvio.
+
+Il limite è di 20 uscite e 6.000 operazioni per uscita, comprendendo i marcatori di rimozione. Il record di punto ha cap RAM 5.760, pari a otto ore a un punto ogni cinque secondi. La coda Dart accetta 32 scritture in volo e attesa, con 8 secondi di scadenza per operazione. A saturazione gli elementi già in coda possono committare e il writer rifiuta ulteriori scritture. Un errore di scrittura stoppa le successive e mostra che l’archivio non è aggiornato. Il registro RAM continua entro il proprio limite. Il prossimo avvio ripristina quello che SQLite ha effettivamente committato. L’archivio gestisce una vista recente, mentre la selezione delle uscite precedenti rimane lavoro successivo. Non esegue eviction, cancellazione automatica o trasferimento in backup.
+
+Il comando di mappa svuota la vista e registra, se l’archivio è attivo, un marcatore autenticato nello stesso journal. Dopo commit i record precedenti restano cifrati ma non ricompaiono nella vista al riavvio. La UI spiega che la copia cifrata resta. Se il marcatore non può essere committato, la UI segnala l’errore e il ripristino mostra l’ultimo stato committato. Non è una cancellazione fisica. Nuovi campioni non riusano le chiavi dei punti rimossi. Il modello protegge le copie locali e rifiuta righe alterate, sostituite di uscita o fuori sequenza. Non attesta rollback contro un avversario con controllo dei file privati e del dispositivo.
+
+### Decisione beta e gate del relay
+
+Cama autorizza la conservazione dell’intera uscita attiva e la conservazione locale anche post-uscita delle copie altrui per le verifiche beta, con esplicito consenso personale. È consentito recuperare lo storico completo dell’uscita, anche precedente all’ammissione, quando l’autore ha acconsentito a quella condivisione e il destinatario è autenticato e autorizzato. L’approvazione del proprietario riguarda la policy beta. Non concede il consenso dei singoli, un accesso dopo revoca o autorità sui dati a chi ha creato l’uscita o a chi è Group Owner Android. Durata, archivio, pulizia e backup definitivi restano revisionabili. [Addendum](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7549023641)
+
+L’archivio implementato riceve solo la propria traccia e non popola la cache delle tracce altrui. Gate B resta HOLD per l’appartenenza autenticata e la revoca paritetica, la prova d’origine inoltrabile, la cifratura dei frame con scope verificato e le transazioni per record ricevuti, consenso e revoca. AES-GCM di disco e HMAC del link non dimostrano l’autore originale di una traccia ricevuta. Gate C resta HOLD fino a questi prerequisiti. L’opzione locale non abilita lo scambio. L’inventario, i delta e le prove A/B/C del P4 sono riusabili senza cambiare i guard a coordinate zero.
+
+Il dimensionamento multi-autore P5 resta il budget di partenza. La capienza P6 per il produttore locale è provata con fixture di otto ore. Le misure di heap, disco, larghezza di banda, latenza e sopravvivenza radio con 15–20 memorie condivise restano aperte. Si può verificare offline l’archivio locale attraverso la normale Uscita, con consenso, Stop, riavvio, perdita GPS e rimozione dalla mappa. Per il collaudo a tre telefoni partire dal controllo P4 sintetico e poi dal percorso Uscita locale. La verifica del recupero A/B/C con tracce condivise, perdita prima dell’ACK, revoca e tratteggio multi-hop segue B/C e il via libera di attivazione.
+
 ## Ledger P5 nella normale Uscita
 
 ### Uscita, registro locale e mappa

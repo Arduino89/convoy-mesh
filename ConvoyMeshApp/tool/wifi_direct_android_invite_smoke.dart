@@ -1,3 +1,5 @@
+import 'package:convoy_mesh/ledger/outing_archive.dart';
+import 'package:convoy_mesh/ledger/outing_ledger.dart';
 import 'package:convoy_mesh/services/location_fusion_service.dart';
 import 'package:convoy_mesh/wifi_direct_lab/wifi_direct_lab_pairing.dart';
 import 'package:convoy_mesh/wifi_direct_lab/wifi_direct_group_onboarding.dart';
@@ -10,6 +12,42 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(const SizedBox.shrink());
   try {
+    final archived = await OutingArchive.restore(() {});
+    if (archived == null) {
+      final start = DateTime.utc(2026, 1, 1);
+      final ledger = OutingLedger(start);
+      final archive = OutingArchive.start(ledger, () {});
+      for (final second in [5, 10, 55]) {
+        if (!ledger.appendAccepted(
+          measuredAt: start.add(Duration(seconds: second)),
+          latitude: 0.00001,
+          longitude: 0.00002,
+          accuracyM: 4,
+          segment: 1,
+        )) {
+          throw StateError('Synthetic archive point refused');
+        }
+        archive.append(ledger.latest!);
+      }
+      final timeout = Stopwatch()..start();
+      while (archive.saving && timeout.elapsed < const Duration(seconds: 10)) {
+        await Future<void>.delayed(const Duration(milliseconds: 25));
+      }
+      if (archive.failed || archive.saving) {
+        throw StateError('Archive commit failed');
+      }
+      debugPrint('CONVOY_OUTING_ANDROID_COMMITTED');
+      return;
+    }
+    final rows = archived.ledger.segments;
+    if (archived.ledger.count != 3 ||
+        rows.length != 2 ||
+        rows.first.length != 2 ||
+        rows.last.single.lonE7 != 200 ||
+        rows.last.single.key.pointId != 3) {
+      throw StateError('Archive restore failed');
+    }
+    debugPrint('CONVOY_OUTING_ANDROID_RESTORED');
     final bridge = MethodChannelWifiDirectPlatformBridge(
       methodChannel: const MethodChannel('convoy_mesh/smoke_invite'),
     );

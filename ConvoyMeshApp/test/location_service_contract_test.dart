@@ -192,7 +192,8 @@ void main() {
     expect(h.service.last!.hasFreshFixAt(h.now), isTrue);
     expect(h.service.outingLedgerStatus, isNull);
     await h.service.startOuting();
-    expect(h.service.outingLedgerStatus, (count: 0, full: false));
+    expect(h.service.outingLedgerStatus,
+      (count: 0, full: false, rejected: 0, active: true));
     expect(h.platform.requestedSettings, hasLength(1));
     h.receive(25, 30, receivedSeconds: 27);
     expect(h.service.outingLedgerStatus!.count, 0);
@@ -221,7 +222,8 @@ void main() {
     await h.service.finishOuting(keepPreview: true);
     h.walk(from: 116, until: 141, origin: 161);
     expect(h.service.trackPoints, frozen);
-    expect(h.service.outingLedgerStatus, isNull);
+    expect(h.service.outingLedgerStatus?.active, isFalse);
+    expect(h.service.outingLedgerSegments!.expand((run) => run), hasLength(frozen.length));
     await h.service.startOuting();
     h.walk(from: 146, until: 176, origin: 203);
     final next = h.service.outingLedgerSegments!.expand((run) => run).first;
@@ -231,7 +233,73 @@ void main() {
     final closing = h.service.disposeService();
     h.receive(181, 250);
     await closing;
-    expect(h.service.outingLedgerStatus, isNull);
+    expect(h.service.outingLedgerStatus?.active, isFalse);
+    expect(h.service.outingLedgerSegments!.expand((run) => run).first, next);
+  });
+
+  contractTest('P6 commits only consented outing points and restores a cleared boundary',
+      (h) async {
+    const channel = MethodChannel('convoy_mesh/outing_archive');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final entries = <Uint8List>[];
+    final committed = <Uint8List>[];
+    final blocked = Completer<void>();
+    var pending = true;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      final data = call.arguments is Map ? (call.arguments as Map)['data'] as Uint8List : null;
+      switch (call.method) {
+        case 'begin':
+          entries.add(data!);
+          committed.add(data);
+          return 1;
+        case 'append':
+          expect((call.arguments as Map)['scope'], 1);
+          entries.add(data!);
+          if (pending) await blocked.future;
+          committed.add(data);
+          return null;
+        case 'latest':
+          return {'scope': 1, 'entries': [...committed]};
+        default:
+          fail('Unexpected archive method');
+      }
+    });
+    final restarted = LocationFusionService.forTest(now: () => h.now);
+    addTearDown(() {
+      restarted.dispose();
+      messenger.setMockMethodCallHandler(channel, null);
+    });
+    await h.service.startPreview();
+    h.walk(from: 1, until: 26);
+    expect(entries, isEmpty);
+    await h.service.startOuting(keepArchive: true);
+    h.walk(from: 31, until: 76, origin: 42);
+    final count = h.service.outingLedgerStatus!.count;
+    expect(count, greaterThan(1));
+    await Future<void>.delayed(Duration.zero);
+    expect(committed, hasLength(1));
+    expect(h.service.outingArchiveSaving, isTrue);
+    await restarted.restoreOutingArchive();
+    expect(restarted.outingLedgerStatus?.count, 0,
+      reason: 'A pending native write cannot be restored as a commit');
+    await h.service.finishOuting(keepPreview: true);
+    h.walk(from: 81, until: 101, origin: 112);
+    expect(h.service.outingLedgerStatus?.count, count);
+    pending = false;
+    blocked.complete();
+    await Future<void>.delayed(Duration.zero);
+    expect(h.service.outingArchiveSaving, isFalse);
+    expect(committed, hasLength(count + 1));
+
+    h.service.clearTrack();
+    await Future<void>.delayed(Duration.zero);
+    expect(h.service.outingLedgerStatus?.count, 0);
+    final postClear = LocationFusionService.forTest(now: () => h.now);
+    addTearDown(postClear.dispose);
+    await postClear.restoreOutingArchive();
+    expect(postClear.outingLedgerStatus?.count, 0);
+    expect(postClear.isRecordingTrack, isFalse);
+    expect(committed, hasLength(count + 2));
   });
 
   contractTest('resume and an enabled broadcast reuse an in-flight recovery', (

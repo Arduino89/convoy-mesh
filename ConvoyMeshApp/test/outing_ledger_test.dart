@@ -35,6 +35,54 @@ void main() {
     expect(OutingLedger(_start).outingId, isNot(ledger.outingId));
   });
 
+  test(
+    'a rejected new observation leaves a visible gap at its exact place',
+    () {
+      final ledger = OutingLedger(_start);
+      expect(_accept(ledger, 5), isTrue);
+      expect(
+        ledger.appendAccepted(
+          measuredAt: _start.add(const Duration(seconds: 10)),
+          latitude: double.nan,
+          longitude: 0,
+          accuracyM: 4,
+          segment: 1,
+        ),
+        isFalse,
+      );
+      expect(_accept(ledger, 15), isTrue);
+      expect(ledger.rejected, 1);
+      expect(ledger.segments.map((run) => run.single.key.pointId), [1, 3]);
+    },
+  );
+
+  test('archive restoration rejects malformed or replayed points', () {
+    final ledger = OutingLedger(_start);
+    const point = [1, 1, 1, 5000, 100, 200, 40];
+    final restored = OutingLedger.restore(ledger.archiveHeader, [point]);
+    expect(restored.outingId, ledger.outingId);
+    expect(restored.stream, ledger.stream);
+    expect(restored.latest!.lonE7, 200);
+    expect(
+      () => OutingLedger.restore(ledger.archiveHeader, [point, point]),
+      throwsFormatException,
+    );
+    expect(
+      () => OutingLedger.restore(ledger.archiveHeader, [
+        point,
+        [1, 2, 1, 6000, 0, 1800000001, 40],
+      ]),
+      throwsFormatException,
+    );
+    final erasedView = OutingLedger.restore(ledger.archiveHeader, [
+      point,
+      [0],
+    ]);
+    expect(erasedView.count, 0);
+    expect(_accept(erasedView, 10), isTrue);
+    expect(erasedView.latest!.key.pointId, 2);
+  });
+
   test('track geometry requires continuous identity, time and segment', () {
     const stream = LedgerStreamId(originId: 'local', incarnationId: 'first');
     LedgerPoint point(

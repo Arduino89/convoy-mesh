@@ -120,10 +120,11 @@ class ConvoyMeshService extends ChangeNotifier {
   /// Compatibility alias: old callers meant a full outing.
   Future<void> start() => startOuting();
 
-  Future<void> startOuting() {
+  Future<void> startOuting({bool keepArchive = false}) {
     if (_outingActive) return Future.value();
     return _outingStartFuture ??=
-        _startOutingInternal().whenComplete(() => _outingStartFuture = null);
+        _startOutingInternal(keepArchive: keepArchive)
+            .whenComplete(() => _outingStartFuture = null);
   }
 
   Future<void> _startNearbyInternal() async {
@@ -180,13 +181,15 @@ class ConvoyMeshService extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> _startOutingInternal() async {
+  Future<void> _startOutingInternal({required bool keepArchive}) async {
     await startNearby();
     if (_outingActive) return;
     _outingActive = true;
     final epoch = _generation;
     try {
-      await LocationFusionService.instance.startOuting(resetTrack: true);
+      await LocationFusionService.instance.startOuting(
+        resetTrack: true, keepArchive: keepArchive,
+      );
       if (!_running || epoch != _generation || !_outingActive) {
         await LocationFusionService.instance.disposeService();
         return;

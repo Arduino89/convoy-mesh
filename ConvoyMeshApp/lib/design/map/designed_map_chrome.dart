@@ -19,6 +19,7 @@ class DesignedMapScaffold extends StatelessWidget {
     required this.onlineBasemap,
     required this.peerCountWithFix,
     required this.hasOwnTrail,
+    this.keepsArchive = false,
     required this.mapChild,
     required this.onLocate,
     required this.onToggleBasemap,
@@ -33,6 +34,7 @@ class DesignedMapScaffold extends StatelessWidget {
   final bool onlineBasemap;
   final int peerCountWithFix;
   final bool hasOwnTrail;
+  final bool keepsArchive;
   final Widget mapChild;
   final VoidCallback onLocate;
   final ValueChanged<bool> onToggleBasemap;
@@ -128,7 +130,7 @@ class DesignedMapScaffold extends StatelessWidget {
                   _DockIconButton(
                     tokens: t,
                     icon: Icons.delete_outline,
-                    tooltip: 'Cancella la mia traccia',
+                    tooltip: keepsArchive ? 'Rimuovi traccia dalla mappa' : 'Cancella la mia traccia',
                     destructive: true,
                     enabled: hasOwnTrail,
                     onTap: () => _confirmClearTrail(context),
@@ -251,12 +253,14 @@ class DesignedMapScaffold extends StatelessWidget {
         title: OutdoorDialogTitle(
           tokens: t,
           icon: Icons.delete_outline,
-          title: 'Cancellare la tua traccia?',
+          title: keepsArchive ? 'Rimuovere la traccia dalla mappa?' : 'Cancellare la tua traccia?',
           tone: OutdoorTone.critical,
         ),
         content: SingleChildScrollView(
           child: Text(
-            'Verranno rimossi i punti della tua traccia visibili in mappa e invalidati eventuali pacchetti HISTORY in coda.',
+            keepsArchive
+                ? 'La traccia verrà rimossa dalla mappa. La copia cifrata del test resta sul telefono.'
+                : 'Verranno rimossi i punti della tua traccia visibili in mappa e invalidati eventuali pacchetti HISTORY in coda.',
             style: t.body(14),
           ),
         ),
@@ -271,7 +275,7 @@ class DesignedMapScaffold extends StatelessWidget {
               foregroundColor: t.onCritical,
             ),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Cancella traccia'),
+            child: Text(keepsArchive ? 'Rimuovi dalla mappa' : 'Cancella traccia'),
           ),
         ],
       ),

@@ -211,7 +211,7 @@ class _MapPageState extends State<_OutdoorMapPage> {
         final tokens = ConvoyDesignTokens.maybeOf(context);
         final selfColor = tokens != null ? tokens.accent : Colors.blue;
         final ledgerStatus = loc.outingLedgerStatus;
-        if (ledgerStatus == null || ledgerStatus.full) {
+        if (ledgerStatus == null) {
           addOwnTrail(mesh.myTrail, selfColor);
         } else {
           for (final segment in loc.outingLedgerSegments!) {
@@ -224,6 +224,15 @@ class _MapPageState extends State<_OutdoorMapPage> {
               strokeWidth: 3,
               color: selfColor.withValues(alpha: 0.5),
             ));
+          }
+          // Beyond the ledger budget, show recent legacy fixes as a separate
+          // run. Never join that run to the immutable prefix.
+          if ((ledgerStatus.full, loc.outingLedgerLastMeasurement)
+              case (true, final latest?)) {
+            addOwnTrail(
+              mesh.myTrail.where((point) => point.ts.isAfter(latest)).toList(),
+              selfColor,
+            );
           }
         }
         if (mePos != null) {
@@ -274,11 +283,19 @@ class _MapPageState extends State<_OutdoorMapPage> {
           GpsVisualMode.stable => '${gpsVisual.label}. Incertezza ±${(me?.accuracyM ?? 0).toStringAsFixed(0)} m.',
           GpsVisualMode.unstable => '${gpsVisual.label}. Incertezza ±${(me?.accuracyM ?? 0).toStringAsFixed(0)} m.',
         };
+        final archiveStatus = switch ((loc.outingArchiveFailed, loc.outingArchiveSaving)) {
+          (true, _) => 'Archivio non aggiornato',
+          (false, true) => 'Salvataggio in corso',
+          _ => null,
+        };
         final historyStatus = ledgerStatus == null
-            ? null
-            : 'Registro locale · ${ledgerStatus.count} punti'
+            ? archiveStatus
+            : '${ledgerStatus.active ? 'Registro locale' : 'Ultima uscita locale'}'
+                ' · ${ledgerStatus.count} punti'
                 '${ledgerStatus.full ? ' · limite raggiunto' : ''}'
-                ' · sincronizzazione non disponibile';
+                '${ledgerStatus.rejected > 0 ? ' · ${ledgerStatus.rejected} esclusi' : ''}'
+                ' · sincronizzazione non disponibile'
+                '${archiveStatus == null ? '' : '\n$archiveStatus'}';
 
         final flutterMap = FlutterMap(
           key: _mapKey,
@@ -341,7 +358,8 @@ class _MapPageState extends State<_OutdoorMapPage> {
             historyStatusText: historyStatus,
             onlineBasemap: _onlineBasemap,
             peerCountWithFix: peerWithFixCount,
-            hasOwnTrail: mesh.myTrail.isNotEmpty,
+            hasOwnTrail: (ledgerStatus?.count ?? 0) > 0 || mesh.myTrail.isNotEmpty,
+            keepsArchive: loc.hasOutingArchive,
             mapChild: flutterMap,
             onLocate: () => _locate(mesh, loc),
             onToggleBasemap: (v) => setState(() => _onlineBasemap = v),
@@ -360,7 +378,9 @@ class _MapPageState extends State<_OutdoorMapPage> {
                 icon: _GpsStatusIcon(state: gpsVisual),
               ),
               IconButton(
-                tooltip: 'Cancella la mia traccia',
+                tooltip: loc.hasOutingArchive
+                    ? 'Rimuovi dalla mappa. La copia cifrata resta.'
+                    : 'Cancella la mia traccia',
                 onPressed: mesh.clearMyTrail,
                 icon: const Icon(Icons.delete_outline),
               ),
