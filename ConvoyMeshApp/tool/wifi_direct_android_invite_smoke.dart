@@ -12,6 +12,16 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(const SizedBox.shrink());
   try {
+    Future<void> waitForArchive(OutingArchive archive) async {
+      final timeout = Stopwatch()..start();
+      while (archive.saving && timeout.elapsed < const Duration(seconds: 10)) {
+        await Future<void>.delayed(const Duration(milliseconds: 25));
+      }
+      if (archive.failed || archive.saving) {
+        throw StateError('Archive commit failed');
+      }
+    }
+
     final archived = await OutingArchive.restore(() {});
     if (archived == null) {
       final start = DateTime.utc(2026, 1, 1);
@@ -29,13 +39,7 @@ Future<void> main() async {
         }
         archive.append(ledger.latest!);
       }
-      final timeout = Stopwatch()..start();
-      while (archive.saving && timeout.elapsed < const Duration(seconds: 10)) {
-        await Future<void>.delayed(const Duration(milliseconds: 25));
-      }
-      if (archive.failed || archive.saving) {
-        throw StateError('Archive commit failed');
-      }
+      await waitForArchive(archive);
       debugPrint('CONVOY_OUTING_ANDROID_COMMITTED');
       return;
     }
@@ -48,6 +52,17 @@ Future<void> main() async {
       throw StateError('Archive restore failed');
     }
     debugPrint('CONVOY_OUTING_ANDROID_RESTORED');
+    final nextLedger = OutingLedger(DateTime.utc(2026, 1, 2));
+    final nextArchive = OutingArchive.start(nextLedger, () {});
+    await waitForArchive(nextArchive);
+    archived.archive.clear();
+    await waitForArchive(archived.archive);
+    final latest = await OutingArchive.restore(() {});
+    if (latest?.ledger.outingId != nextLedger.outingId ||
+        latest?.ledger.count != 0) {
+      throw StateError('Archive commits crossed outing scopes');
+    }
+    debugPrint('CONVOY_OUTING_ANDROID_SCOPE_PASS');
     final bridge = MethodChannelWifiDirectPlatformBridge(
       methodChannel: const MethodChannel('convoy_mesh/smoke_invite'),
     );

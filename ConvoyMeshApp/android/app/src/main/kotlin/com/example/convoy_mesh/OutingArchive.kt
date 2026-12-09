@@ -75,8 +75,11 @@ internal class OutingArchive(context: Context) {
         require(scope in 1..20 && payload.size in 1..256)
         val secret = key
         transaction {
-            val current = DatabaseUtils.longForQuery(db, "SELECT coalesce(max(id), 0) FROM outings", null)
-            check(scope == current)
+            // A previously consented outing can still have a committed tail
+            // in flight when the next outing begins. Write to its own scope.
+            check(DatabaseUtils.longForQuery(
+                db, "SELECT count(*) FROM outings WHERE id=?", arrayOf(scope.toString())
+            ) == 1L)
             val next = 1 + DatabaseUtils.longForQuery(
                 db, "SELECT coalesce(max(seq), 0) FROM entries WHERE scope=?", arrayOf(scope.toString())
             )
