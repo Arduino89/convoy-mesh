@@ -36,8 +36,14 @@ class PeerOutingAuthorityTest {
         val carrier = grant(receiver, a, b, rights)
         val toD = grant(receiver, b, d, READ or ARCHIVE)
         val link = link(receiver, d, b)
-        assertTrue(bView.allows(link(bView, b, d), a.public, incarnation, 1,
+        val dLink = link(bView, b, d)
+        assertTrue(bView.allows(dLink, a.public, incarnation, 1,
             listOf(carrier), listOf(carrier, toD), true, outgoing = true))
+        val dPoint = point().copy(author = d.public)
+        val dConsent = grant(bView, d, b, READ, author = d)
+        assertTrue(bView.accepts(dLink, dPoint, sign(d, bView.pointBody(dPoint)),
+            emptyList(), listOf(dConsent), false))
+        assertFalse(bView.admit(admission(bView, d, key(), false)))
         val point = point()
         val proof = sign(a, receiver.pointBody(point))
         assertFalse(receiver.accepts(link, point, proof, listOf(carrier), emptyList(), true))
@@ -112,10 +118,10 @@ class PeerOutingAuthorityTest {
             sign(to, owner.acceptanceBody(body)))
     }
 
-    private fun grant(owner: PeerOutingAuthority, from: KeyPair, to: KeyPair, rights: Int, first: Int = 1)
+    private fun grant(owner: PeerOutingAuthority, from: KeyPair, to: KeyPair, rights: Int, first: Int = 1, author: KeyPair = a)
         : PeerOutingAuthority.TraceGrant {
         val g = PeerOutingAuthority.TraceGrant(
-            from.public, to.public, a.public, incarnation, first, 20, rights, byteArrayOf())
+            from.public, to.public, author.public, incarnation, first, 20, rights, byteArrayOf())
         return g.copy(signature = sign(from, owner.traceBody(g)))
     }
 

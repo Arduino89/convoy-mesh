@@ -158,7 +158,8 @@ internal class PeerOutingAuthority(
             val subject = keyId(grant.subject)
             if (keyId(grant.issuer) != issuer || keyId(grant.author) != author ||
                 grant.incarnation != incarnation || !visited.add(subject) ||
-                membership(subject) == null || membership(issuer) != true ||
+                membership(subject) == null ||
+                issuer != author && membership(issuer) != true ||
                 rights and DELEGATE == 0 || grant.rights and READ == 0 ||
                 grant.rights and rights != grant.rights ||
                 grant.first < low || grant.last > high || grant.first > grant.last) return false
