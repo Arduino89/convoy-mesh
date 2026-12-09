@@ -1,6 +1,5 @@
 package com.example.convoy_mesh
 
-import java.lang.management.ManagementFactory
 import java.security.KeyPairGenerator
 import java.security.spec.ECGenParameterSpec
 
@@ -31,8 +30,6 @@ object SharedOutingLoadProbe {
             secret.fill(0)
             collector.merge(peer.bundle())
         }
-        val cpu = ManagementFactory.getOperatingSystemMXBean() as com.sun.management.OperatingSystemMXBean
-        val cpuStart = cpu.processCpuTime
         val started = System.nanoTime()
         var bytes = 0L
         var batches = 0
@@ -55,6 +52,7 @@ object SharedOutingLoadProbe {
             }
         }
         check(collector.verified == 19 * 5760)
-        println("point_payload_bytes=$bytes received_batches=$batches verified=${collector.verified} elapsed_ms=${(System.nanoTime() - started)/1000000} process_cpu_ms=${(cpu.processCpuTime-cpuStart)/1000000}")
+        val elapsedMs = (System.nanoTime() - started) / 1_000_000
+        println("point_payload_bytes=$bytes received_batches=$batches verified=${collector.verified} elapsed_ms=$elapsedMs")
     }
 }
