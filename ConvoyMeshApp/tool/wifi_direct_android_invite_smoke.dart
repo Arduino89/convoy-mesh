@@ -64,8 +64,9 @@ Future<void> main() async {
           'sequence': sequence,
           'data': Uint8List.fromList(operation.codeUnits),
         });
-    if (await retry(4, '[0]') != 4)
+    if (await retry(4, '[0]') != 4) {
       throw StateError('Committed receipt not recovered');
+    }
     for (final (sequence, data) in [(4, '[1]'), (6, '[0]')]) {
       try {
         await retry(sequence, data);
@@ -74,8 +75,9 @@ Future<void> main() async {
         if (error.code != 'OUTING_ARCHIVE_UNAVAILABLE') rethrow;
       }
     }
-    if (await retry(5, '[0]') != 5)
+    if (await retry(5, '[0]') != 5) {
       throw StateError('Duplicate retry inserted a row');
+    }
     debugPrint('CONVOY_OUTING_ANDROID_RECEIPT_PASS');
     final latest = await OutingArchive.restore(() {});
     if (latest?.ledger.outingId != nextLedger.outingId ||
