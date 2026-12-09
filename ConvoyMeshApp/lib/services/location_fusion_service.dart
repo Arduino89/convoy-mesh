@@ -6,6 +6,8 @@ import 'package:flutter/widgets.dart' show AppLifecycleState, WidgetsBinding, Wi
 import 'package:geolocator/geolocator.dart';
 import 'package:permission_handler/permission_handler.dart' as ph;
 import 'package:sensors_plus/sensors_plus.dart';
+import '../ledger/ledger_foundation.dart';
+import '../ledger/outing_ledger.dart';
 import '../location/fused_location.dart';
 import '../location/gps_pedestrian_filter.dart';
 import '../location/pedestrian_motion_classifier.dart';
@@ -43,6 +45,12 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
   FusedLocation? get last => _last;
   final List<TrackPoint> _track = [];
   List<TrackPoint> get trackPoints => List.unmodifiable(_track);
+  OutingLedger? _outingLedger;
+  ({int count, bool full})? get outingLedgerStatus {
+    final ledger = _outingLedger;
+    return ledger == null ? null : (count: ledger.count, full: ledger.full);
+  }
+  List<List<LedgerPoint>>? get outingLedgerSegments => _outingLedger?.segments;
   PedestrianPositionEstimator _estimator = PedestrianPositionEstimator();
   final PedestrianMotionClassifier _motion = PedestrianMotionClassifier();
   GpsObservation? _raw;
@@ -158,6 +166,9 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
     }
     _recordTrack = recordTrack;
     _outingStartedAt = recordTrack ? _now().toUtc() : null;
+    if (_outingStartedAt case final boundary?) {
+      _outingLedger = OutingLedger(boundary);
+    }
     if (resetTrack) {
       _track.clear();
       _segment = 0;
@@ -178,6 +189,7 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
     // Do not emit a synthetic fix or change its source timestamp.
     final boundary = _now().toUtc();
     _outingStartedAt = boundary;
+    _outingLedger = OutingLedger(boundary);
     if (resetTrack) {
       _track.clear();
       _segment = 0;
@@ -465,13 +477,23 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
               result.lon!,
             );
       if (distance >= minStepForTrack(result.accuracyM!)) {
-        _track.add(TrackPoint(
+        final point = TrackPoint(
           lat: result.lat!,
           lon: result.lon!,
           ts: result.supportedAt!,
           accuracyM: result.accuracyM!,
           segment: _segment,
-        ));
+        );
+        _track.add(point);
+        if (_hasPerm && _serviceEnabled) {
+          _outingLedger?.appendAccepted(
+            measuredAt: point.ts,
+            latitude: point.lat,
+            longitude: point.lon,
+            accuracyM: point.accuracyM,
+            segment: point.segment,
+          );
+        }
         added = true;
       }
     }
@@ -549,6 +571,7 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
 
   void clearTrack() {
     _track.clear();
+    _outingLedger?.clear();
     notifyListeners();
   }
 
@@ -560,6 +583,7 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
     if (!_recordTrack) return Future.value();
     _recordTrack = false; // Synchronous cutoff: no subsequent fix enters trail.
     _outingStartedAt = null;
+    _outingLedger = null;
     final now = _now().toUtc();
     final supported = _last?.measurementAt?.toUtc();
     final fresh = _last?.hasFreshFixAt(now) ?? false;
@@ -588,6 +612,7 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> _releaseProvider() async {
     _running = false;
+    _outingLedger = null;
     WidgetsBinding.instance.removeObserver(this);
     _resumeOperation = null;
     _onLabProviderStarted = null;

@@ -15,6 +15,7 @@ class DesignedMapScaffold extends StatelessWidget {
     required this.tokens,
     required this.gpsVisual,
     required this.gpsStatusText,
+    this.historyStatusText,
     required this.onlineBasemap,
     required this.peerCountWithFix,
     required this.hasOwnTrail,
@@ -28,6 +29,7 @@ class DesignedMapScaffold extends StatelessWidget {
   final ConvoyDesignTokens tokens;
   final GpsVisualState gpsVisual;
   final String gpsStatusText;
+  final String? historyStatusText;
   final bool onlineBasemap;
   final int peerCountWithFix;
   final bool hasOwnTrail;
@@ -73,6 +75,7 @@ class DesignedMapScaffold extends StatelessWidget {
                       tokens: t,
                       gpsVisual: gpsVisual,
                       gpsStatusText: gpsStatusText,
+                      historyStatusText: historyStatusText,
                       peerCountWithFix: peerCountWithFix,
                       onTap: onLocate,
                     ),
@@ -372,6 +375,7 @@ class _GpsStatusPill extends StatelessWidget {
     required this.tokens,
     required this.gpsVisual,
     required this.gpsStatusText,
+    required this.historyStatusText,
     required this.peerCountWithFix,
     required this.onTap,
   });
@@ -379,6 +383,7 @@ class _GpsStatusPill extends StatelessWidget {
   final ConvoyDesignTokens tokens;
   final GpsVisualState gpsVisual;
   final String gpsStatusText;
+  final String? historyStatusText;
   final int peerCountWithFix;
   final VoidCallback onTap;
 
@@ -435,6 +440,8 @@ class _GpsStatusPill extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: t.body(12, color: t.inkMuted),
                   ),
+                  if (historyStatusText case final status?)
+                    Text(status, style: t.body(12, color: t.inkMuted)),
                 ],
               ),
             ),

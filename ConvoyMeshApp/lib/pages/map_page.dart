@@ -14,6 +14,7 @@ import '../design/design_tokens.dart';
 import '../design/map/designed_map_chrome.dart';
 import '../ledger/lab_history.dart';
 import '../ledger/ledger_foundation.dart';
+import '../ledger/outing_ledger.dart';
 import '../location/gps_visual_state.dart';
 import '../services/convoy_mesh_service.dart';
 import '../services/location_fusion_service.dart';
@@ -130,12 +131,25 @@ class _MapPageState extends State<_OutdoorMapPage> {
           ));
         }
 
+        bool canJoinLegacyPoints(PeerPoint a, PeerPoint b) {
+          final gap = b.ts.difference(a.ts);
+          return a.segment == b.segment &&
+              gap > Duration.zero &&
+              gap <= const Duration(milliseconds: OutingLedger.maxLineGapMs) &&
+              (a.lon - b.lon).abs() <= 180;
+        }
+
         void addOwnTrail(List<PeerPoint> points, Color colour) {
-          final segments = <int, List<LatLng>>{};
+          final segments = <List<LatLng>>[];
+          PeerPoint? previous;
           for (final p in points) {
-            segments.putIfAbsent(p.segment, () => []).add(LatLng(p.lat, p.lon));
+            if (previous == null || !canJoinLegacyPoints(previous, p)) {
+              segments.add([]);
+            }
+            segments.last.add(LatLng(p.lat, p.lon));
+            previous = p;
           }
-          for (final segment in segments.values) {
+          for (final segment in segments) {
             if (segment.length >= 2) {
               lines.add(Polyline(
                 points: segment,
@@ -176,11 +190,9 @@ class _MapPageState extends State<_OutdoorMapPage> {
           for (var i = 1; i < points.length; i++) {
             final a = points[i - 1];
             final b = points[i];
-            final timeGap = b.ts.difference(a.ts);
             // Missing HISTORY packets must remain a visible gap, not a made-up
             // straight line spanning a long period with no observations.
-            if (timeGap.isNegative || timeGap > const Duration(seconds: 30)) continue;
-            if (a.segment != b.segment && !a.recovered && !b.recovered) continue;
+            if (!canJoinLegacyPoints(a, b)) continue;
             final start = LatLng(a.lat, a.lon);
             final end = LatLng(b.lat, b.lon);
             final recovered = a.recovered || b.recovered;
@@ -198,7 +210,22 @@ class _MapPageState extends State<_OutdoorMapPage> {
 
         final tokens = ConvoyDesignTokens.maybeOf(context);
         final selfColor = tokens != null ? tokens.accent : Colors.blue;
-        addOwnTrail(mesh.myTrail, selfColor);
+        final ledgerStatus = loc.outingLedgerStatus;
+        if (ledgerStatus == null || ledgerStatus.full) {
+          addOwnTrail(mesh.myTrail, selfColor);
+        } else {
+          for (final segment in loc.outingLedgerSegments!) {
+            if (segment.length < 2) continue;
+            lines.add(Polyline(
+              points: [
+                for (final point in segment)
+                  LatLng(point.latE7 / 1e7, point.lonE7 / 1e7),
+              ],
+              strokeWidth: 3,
+              color: selfColor.withValues(alpha: 0.5),
+            ));
+          }
+        }
         if (mePos != null) {
           circle(mePos, me!.accuracyM, selfColor, myFresh);
           markers.add(Marker(
@@ -247,6 +274,11 @@ class _MapPageState extends State<_OutdoorMapPage> {
           GpsVisualMode.stable => '${gpsVisual.label}. Incertezza ±${(me?.accuracyM ?? 0).toStringAsFixed(0)} m.',
           GpsVisualMode.unstable => '${gpsVisual.label}. Incertezza ±${(me?.accuracyM ?? 0).toStringAsFixed(0)} m.',
         };
+        final historyStatus = ledgerStatus == null
+            ? null
+            : 'Registro locale · ${ledgerStatus.count} punti'
+                '${ledgerStatus.full ? ' · limite raggiunto' : ''}'
+                ' · sincronizzazione non disponibile';
 
         final flutterMap = FlutterMap(
           key: _mapKey,
@@ -306,6 +338,7 @@ class _MapPageState extends State<_OutdoorMapPage> {
             tokens: tokens,
             gpsVisual: gpsVisual,
             gpsStatusText: gpsText,
+            historyStatusText: historyStatus,
             onlineBasemap: _onlineBasemap,
             peerCountWithFix: peerWithFixCount,
             hasOwnTrail: mesh.myTrail.isNotEmpty,
@@ -357,6 +390,11 @@ class _MapPageState extends State<_OutdoorMapPage> {
                   style: const TextStyle(fontSize: 12),
                 ),
               ),
+              if (historyStatus != null)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Text(historyStatus, style: const TextStyle(fontSize: 12)),
+                ),
               Expanded(child: flutterMap),
             ],
           ),

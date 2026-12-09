@@ -186,6 +186,54 @@ void main() {
     }
   });
 
+  contractTest('P5 records accepted outing history on the existing provider', (h) async {
+    await h.service.startPreview();
+    h.walk(from: 1, until: 26);
+    expect(h.service.last!.hasFreshFixAt(h.now), isTrue);
+    expect(h.service.outingLedgerStatus, isNull);
+    await h.service.startOuting();
+    expect(h.service.outingLedgerStatus, (count: 0, full: false));
+    expect(h.platform.requestedSettings, hasLength(1));
+    h.receive(25, 30, receivedSeconds: 27);
+    expect(h.service.outingLedgerStatus!.count, 0);
+    h.walk(from: 31, until: 76, origin: 42);
+    final points = h.service.outingLedgerSegments!.expand((run) => run).toList();
+    final trail = h.service.trackPoints;
+    expect(points, isNotEmpty);
+    expect(points, hasLength(trail.length));
+    for (final (i, point) in points.indexed) {
+      expect(point.key.pointId, i + 1);
+      expect(point.timeOffsetMs, trail[i].ts.difference(
+        _Harness.epoch.add(const Duration(seconds: 26)),
+      ).inMilliseconds);
+      expect(point.lonE7, (trail[i].lon * 1e7).round());
+      expect(point.segmentId, trail[i].segment);
+    }
+
+    h.service.clearTrack();
+    expect(h.service.outingLedgerStatus!.count, 0);
+    h.walk(from: 81, until: 111, origin: 112);
+    final afterClear = h.service.outingLedgerSegments!.expand((run) => run).first;
+    expect(afterClear.stream, points.first.stream);
+    expect(afterClear.key.pointId, greaterThan(points.last.key.pointId));
+
+    final frozen = h.service.trackPoints;
+    await h.service.finishOuting(keepPreview: true);
+    h.walk(from: 116, until: 141, origin: 161);
+    expect(h.service.trackPoints, frozen);
+    expect(h.service.outingLedgerStatus, isNull);
+    await h.service.startOuting();
+    h.walk(from: 146, until: 176, origin: 203);
+    final next = h.service.outingLedgerSegments!.expand((run) => run).first;
+    expect(next.stream, isNot(points.first.stream));
+    expect(next.key.pointId, 1);
+    expect(h.platform.requestedSettings, hasLength(1));
+    final closing = h.service.disposeService();
+    h.receive(181, 250);
+    await closing;
+    expect(h.service.outingLedgerStatus, isNull);
+  });
+
   contractTest('resume and an enabled broadcast reuse an in-flight recovery', (
     h,
   ) async {
@@ -659,6 +707,10 @@ void main() {
     final after = h.service.trackPoints.skip(before.length).toList();
     expect(after, isNotEmpty);
     expect(after.every((p) => p.segment == oldSegment + 1), isTrue);
+    expect(
+      h.service.outingLedgerSegments!.map((run) => run.first.segmentId),
+      [oldSegment, oldSegment + 1],
+    );
     expect(
       after.every(
         (p) => p.ts.isAfter(_Harness.epoch.add(const Duration(seconds: 120))),

@@ -1,5 +1,44 @@
 # Wi-Fi Direct offline LAB — Convoy Mesh
 
+## Ledger P5 nella normale Uscita
+
+### Uscita, registro locale e mappa
+
+**Avvia uscita**, la mappa Outdoor e **Termina uscita** restano il percorso. AppShell coordina il foreground service Android, ConvoyMeshService separa l’uscita BLE dalla presenza Nearby e LocationFusionService possiede l’acquisizione e il confine della traccia. Il registro locale nasce a quel confine. Riceve soltanto il punto appena ammesso alla traccia corrente. Anteprima, Nearby, campioni live-only, provider LAB e marker non scrivono nel registro. Il registro vive in RAM durante l’uscita, fuori dal ciclo di vita BLE o del socket. Il cambio di provider o la perdita di un peer non creano una nuova replica. Stop chiude la replica temporanea e mantiene la traccia legacy prevista al termine dell’uscita. Il comando esistente di cancellazione della propria traccia svuota anche il registro locale e non riusa chiavi. Un nuovo avvio dopo la perdita del processo crea identità nuove. Non è un ripristino dello storico.
+
+Il registro riusa `LedgerPoint`, chiavi autore/incarnazione/punto e `ReferenceLedger`. Usa un ID di uscita locale casuale, misura relativa all’inizio e segmenti provenienti dallo stesso writer GPS. Le identità restano stabili nell’uscita corrente. Coordinate E7 e accuratezza in decimetri sono valori storici, senza effetto sull’estimatore o sulla freschezza dei marker. La mappa Outdoor mostra i propri segmenti, il contatore locale e l’indisponibilità della sincronizzazione. Spezza gli archi su cambio di autore, incarnazione, segmento, ID mancante, tempo incoerente o salto di longitudine. Al limite RAM segnala la saturazione e torna alla proiezione della traccia legacy che continua a registrare. La mappa Wi-Fi LAB segue già la propria proiezione LP35 e resta nel percorso diagnostico.
+
+La mappa Outdoor mantiene autore, colore e tratteggio del recuperato BLE esistente, separato dal marker live. Il controllo dei segmenti si applica anche agli archi tratteggiati. I pacchetti HISTORY legacy non portano chiavi storiche né segmenti del mittente e il ricevente conserva quindi il limite di questa approssimazione. Per il futuro relay P5, un arco ricevuto può essere tratteggiato quando contiene un punto ammesso per la prima volta da una riconciliazione storica. L’ammissione e il metadato locale devono essere committati insieme. Replay e riavvio dovranno preservarlo. I ricevitori che avevano già il punto possono conservarne lo stile. Queste regole future richiedono record verificati e storage protetto.
+
+### Gate del relay
+
+| Controllo | Evidenza e decisione residua |
+|---|---|
+| Trasporto | Wi-Fi Direct TCP è il primo candidato perché P4 ha già provato delta multi-autore, cambio di ruolo e ripresa su un altro vettore. L’invito G1 e AES-GCM LAB danno elementi riusabili per un collegamento. BLE HISTORY porta solo traccia propria e ACK di trasporto, LP35 ha un contratto bilaterale e non autorizza il relay. |
+| Appartenenza e consenso | Serve una policy paritetica per associare identità stabile e chiave a un membro, autorizzare il rientro senza il creatore e definire l’effetto locale della revoca offline. Il codice stanza e la verifica SAS identificano un incontro, senza concedere diritti per autore o accesso al passato. Fino a decisione esplicita, i nuovi membri non ricevono lo storico. Il consenso dovrà coprire separatamente la propria traccia e l’inoltro ai membri autorizzati. |
+| Autorialità e scope | Serve prova d’origine verificabile sulle chiavi e sul contenuto canonico vincolati all’uscita. Prima di inventario, inserimento, conflitto e rendering il ricevente dovrà verificare vettore, destinatario, autore e scope. HMAC del link e digest di inventario non possono coprire l’identità dell’autore dopo il relay. Riusare primitive di piattaforma dopo la decisione di appartenenza. |
+| Durabilità | Il repository usa preferenze per impostazioni e memoria per queste tracce. Serve uno storage locale protetto con transazione per record, metadato recovered e stato di revoca. Un ACK durevole dovrà seguire il commit, con replay e restore fail-closed. Gestione delle chiavi, retention post-uscita, pulizia dei dati altrui e policy backup richiedono approvazione. |
+
+Il codice P5 attuale ha un unico ingresso dal writer GPS e nessun ingresso da peer, HAVE, DATA, codec reale, flag di attivazione, persistenza o ACK durevole. I guard a coordinate zero dei codec sintetici restano in uso. Il pilot non collega il registro a log, PostHog o nuovi canali egress. Il Gate B resta HOLD per appartenenza/consenso, prova d’origine e storage protetto. Il Gate C dipende da queste verifiche. La normale condivisione bilaterale continua a seguire le sue regole già esistenti.
+
+### Budget da verificare su Android
+
+Un campione ogni 5 secondi per 4–8 ore dà 2.880–5.760 identità per autore. La cadenza osservata può essere inferiore, perché il filtro ammette solo punti utili. Il limite del registro locale P5 è 5.760 record in RAM e non scade per età durante l’uscita. I seguenti valori dimensionano una futura copia completa, ipotizzando 128 byte/record per storage canonico firmato e 256 byte/record come budget iniziale in RAM. Indici, transazioni, duplicati in volo, framing e overhead Dart/Android vanno misurati. I valori non sono misure di heap, disco o traffico.
+
+| Autori | Record 4–8 h | Storage ipotizzato | RAM a 8 h | Payload iniziale per partecipante a 8 h |
+|---:|---:|---:|---:|---:|
+| 3 | 8.640–17.280 | 1,11–2,21 MB | 4,42 MB | 1,47 MB |
+| 15 | 43.200–86.400 | 5,53–11,06 MB | 22,12 MB | 10,32 MB |
+| 20 | 57.600–115.200 | 7,37–14,75 MB | 29,49 MB | 14,01 MB |
+
+Il payload è la stima del ricevimento iniziale di tutti gli autori tranne sé, prima di controllo, ritrasmissioni e topologia. Dopo una partizione il budget dipende dal delta e dai contatti, da verificare sulla capacità reale. La fixture genera 20 produttori locali in parallelo logico e verifica l’ammissione fino al limite. Non è una misura radio né una prova di unione di 20 repliche.
+
+### Collaudo progressivo a tre telefoni offline
+
+1. Dopo review e consegna privata autorizzata, usare il controllo diagnostico P4 sotto per misurare formazione e rilascio del gruppo Wi-Fi Direct a tre telefoni con soli punti sintetici. Registrare esiti e contatori locali.
+2. Nella stessa app aprire **Avvia uscita** e mappa su A, B e C. Con input sintetico consentito, togliere la portata a C, recuperare il provider se necessario, lasciare lo schermo spento e verificare che cresca il solo registro locale e che le lacune rimangano visibili. Provare **Termina uscita**, ritorno all’anteprima e nuovo avvio. In questo checkpoint lo scambio del registro deve risultare indisponibile.
+3. Solo dopo B/C e attivazione approvata, usare il consenso esplicito nella stessa Uscita, verificare copie iniziali, separare A, consentire a C di incontrare B e verificare il delta di A tramite B. Ripetere invertendo ordine e vettore, interrompendo DATA prima del commit e facendo rientrare A tramite un altro membro. Confrontare identità, segmenti, colore e tratteggio senza modificare marker o presenza. Verificare revoca, accesso storico dei nuovi ingressi, riavvio, schermo spento e Stop, conservando solo contatori minimizzati.
+
 ## Ledger P4 LAB — distacco radio e replica sintetica
 
 L'esperimento è esplicito, spento all'apertura e indipendente dal ruolo Android. Ogni telefono conserva in RAM la propria replica per un massimo di 30 minuti dal primo opt-in, con quattro slot e 32 identità per autore. Genera un punto sintetico al minuto anche senza collegamento, entro il cap. I comandi manuali aggiungono un punto oppure saltano un ID e avanzano di segmento. I punti hanno coordinate e accuratezza zero. I totali descrivono lo storico locale. «Collegamenti P3» e scope descrivono soltanto i peer verificati direttamente.
