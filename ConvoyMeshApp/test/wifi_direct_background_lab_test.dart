@@ -2087,6 +2087,27 @@ void main() {
         'wifi_enabled': false,
       });
       await _until(() => owner.groupCounts == (3, 2), 'one client offline');
+      final outageEvents = (await diagnostics[ownerBridge.identity]!.exportJsonl())
+          .split('\n')
+          .skip(beforeWifiOff + 1)
+          .map((line) => (jsonDecode(line)['properties'] as Map))
+          .where((row) => row['peer_slot'] == firstNumber)
+          .toList();
+      final socketLosses = outageEvents.where((row) => row['source'] == 'socket');
+      final streamErrors = outageEvents.where(
+        (row) => row['state'] == 'error' && row['reason'] == 'SOCKET_STREAM_ERROR',
+      );
+      // The stream error callback can close the established link before EOF.
+      // Accept that path only with its raw error on the same connection.
+      expect(socketLosses, contains(predicate<Map>((row) {
+        return const {
+          'remote_socket_closed', 'socket_stream_error', 'ledger_write_failed',
+          'position_seal_failed', 'peer_proof_send_failed',
+        }.contains(row['reason']) ||
+            (row['reason'] == 'socket_setup_failed' && streamErrors.any(
+              (error) => (error['seq_no'] as int) < (row['seq_no'] as int),
+            ));
+      }, 'socket loss for the established client')));
       final beforeOutage = owner.peerPositionTrack(firstNumber).length;
       expect(beforeOutage, greaterThan(1));
       expect(
@@ -2227,15 +2248,6 @@ void main() {
         ),
         isTrue,
       );
-      final socketLosses = recoveryEvents.skip(beforeWifiOff).where(
-        (row) => row['source'] == 'socket' && row['peer_slot'] == firstNumber,
-      );
-      // TCP may report a failed read/write before the EOF callback when the
-      // independent client disables its radio during an in-flight frame.
-      expect(socketLosses.map((row) => row['reason']), contains(anyOf(
-        'remote_socket_closed', 'socket_stream_error', 'ledger_write_failed',
-        'position_seal_failed', 'peer_proof_send_failed',
-      )));
       expect(
         recoveryEvents.where(
           (row) =>
