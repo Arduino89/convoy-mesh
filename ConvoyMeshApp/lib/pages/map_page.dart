@@ -344,9 +344,8 @@ class _MapPageState extends State<_OutdoorMapPage> {
         final direct = privateView && shared?.connected == true ? shared?.direct : null;
         if (direct != null) {
           final author = direct['author'] as String;
-          final time = DateTime.fromMillisecondsSinceEpoch(direct['time'] as int);
-          final age = now.difference(time).inSeconds;
-          if (age >= -5 && age <= 30) {
+          final age = (direct['ageMs'] as int) ~/ 1000;
+          if (age >= 0 && age <= 30) {
             final position = LatLng((direct['latitude'] as int) / 1e7, (direct['longitude'] as int) / 1e7);
             final colour = Color(ConvoyMeshService.colorForUser(int.parse(author.substring(0, 7), radix: 16)));
             circle(position, (direct['accuracy'] as int) / 10, colour, age <= 15);

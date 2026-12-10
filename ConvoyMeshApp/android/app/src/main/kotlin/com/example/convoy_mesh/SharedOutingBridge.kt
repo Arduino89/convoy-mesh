@@ -9,7 +9,8 @@ import io.flutter.plugin.common.StandardMethodCodec
 /** Serial Android worker: Keystore, SQLite and session authentication never
  * run on the UI looper. The foreground service remains the lifecycle owner. */
 internal class SharedOutingBridge(context: Context, private val ownerRunning: () -> Boolean) {
-    private val store = SharedOutingArchive(context)
+    private val clock = SharedOutingClock(elapsedMillis = android.os.SystemClock::elapsedRealtime)
+    private val store = SharedOutingArchive(context, clock)
     private var replica: SharedOutingReplica? = null
     private var link: SharedOutingLink? = null
     private var flags = 0
@@ -45,13 +46,13 @@ internal class SharedOutingBridge(context: Context, private val ownerRunning: ()
                 when (call.text("mode")) {
                     "resume" -> {
                         replica = store.latest()
-                        check(replica?.isMember() == true)
+                        check(replica?.isMember() == true || replica?.pendingWithdrawal() != null)
                     }
                     "create", "join" -> {
                         val options = call.number("flags")
                         require(options in 0..15)
                         flags = options and SharedOutingAuthority.allRights
-                        replica = SharedOutingReplica(store.newMember(), options and 8 != 0, store)
+                        replica = SharedOutingReplica(store.newMember(), options and 8 != 0, store, clock = clock)
                         if (call.text("mode") == "create") checkNotNull(replica).create(flags)
                     }
                     else -> error("Invalid outing start")
@@ -131,14 +132,18 @@ internal class SharedOutingBridge(context: Context, private val ownerRunning: ()
         "own" to replica?.member?.id,
         "hint" to replica?.discoveryHint(),
         "member" to replica?.isMember(),
+        "withdrawalPending" to (replica?.pendingWithdrawal() != null),
         "invite" to replica?.mayInvite(),
         "sas" to link?.sas,
         "connected" to (link?.authenticated == true),
         "idle" to (link?.idle == true),
-        "direct" to link?.direct?.let { point -> mapOf(
-            "author" to point.author, "latitude" to point.latE7, "longitude" to point.lonE7,
-            "accuracy" to point.accuracyDm, "time" to point.timeMs,
-        ) },
+        "peer" to link?.connectedPeer,
+        "direct" to clock.elapsedMillis().let { now -> link?.direct(now)?.let { fix ->
+            val point = fix.point
+            mapOf("author" to point.author, "id" to point.id,
+                "latitude" to point.latE7, "longitude" to point.lonE7,
+                "accuracy" to point.accuracyDm, "ageMs" to fix.ageAt(now))
+        } },
         "authors" to replica?.viewRevisions(),
         "authorityRevision" to replica?.authorityRevision,
         "members" to replica?.authority?.memberIds()?.size,

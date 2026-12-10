@@ -78,6 +78,7 @@ class _Radio extends MethodChannelWifiDirectPlatformBridge {
 
 class _Socket extends TcpWifiDirectSocketTransport {
   final sent = <String>[];
+  FutureOr<void> Function(String)? peerLine;
 
   @override
   Future<void> startGroupOwnerServer({
@@ -96,7 +97,10 @@ class _Socket extends TcpWifiDirectSocketTransport {
     required FutureOr<void> Function(String) onLineReceived,
     required void Function(String) onSocketDisconnected,
     required void Function(String, String) onSocketError,
-  }) async => onSocketOpen(port);
+  }) async {
+    peerLine = onLineReceived;
+    onSocketOpen(port);
+  }
 
   @override
   Future<void> sendJsonLine(String jsonLine) async => sent.add(jsonLine);
@@ -282,6 +286,8 @@ void main() {
       ) async {
         if (call.method == 'open') {
           usedAdmission = call.arguments['admission'] as bool?;
+        }
+        if (call.method == 'open' || call.method == 'pulse') {
           return {...member, 'connected': true, 'idle': true};
         }
         return member;
@@ -320,4 +326,142 @@ void main() {
       );
     },
   );
+
+  test('two members keep the link and repeated meetings lengthen rotation', () {
+    final rotation = SharedOutingRotation()..linked('peer-B');
+    expect(rotation.shouldYield(2, 3600000, idle: true), isFalse);
+    expect(rotation.shouldYield(3, 180000, idle: true), isTrue);
+    expect(rotation.shouldYield(3, 299999, idle: false), isFalse);
+    expect(rotation.shouldYield(3, 300000, idle: false), isTrue);
+    rotation.linked('peer-B');
+    expect(rotation.shouldYield(3, 300000, idle: false), isFalse);
+    expect(rotation.shouldYield(3, 600000, idle: false), isTrue);
+    rotation.linked('peer-C');
+    expect(rotation.shouldYield(3, 300000, idle: false), isTrue);
+  });
+
+  testWidgets('a busy verified pair yields a third-member opportunity', (
+    tester,
+  ) async {
+    const channel = MethodChannel('shared-outing-rotation-test');
+    const hint = '0011223344556677';
+    const member = {
+      'scope': 'synthetic',
+      'member': true,
+      'members': 3,
+      'hint': hint,
+    };
+    final radio = _Radio();
+    final socket = _Socket();
+    var elapsed = 0;
+    var pulses = 0;
+    final controller = SharedOutingController(
+      channel: channel,
+      platform: radio,
+      socket: socket,
+      retry: _ListenFirst(),
+      elapsedMillis: () => elapsed,
+      runtimePulse: () async {},
+    );
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+      call,
+    ) async {
+      if (call.method == 'pulse') pulses++;
+      if (['open', 'pulse', 'receive'].contains(call.method)) {
+        return {
+          ...member,
+          'connected': true,
+          'peer': 'peer-B',
+          'idle': false,
+          'direct': {
+            'author': 'peer-B',
+            'id': 1,
+            'latitude': 0,
+            'longitude': 0,
+            'accuracy': 20,
+            'ageMs': 0,
+          },
+        };
+      }
+      return member;
+    });
+    await controller.start(SharedOutingStart.resume, 0);
+    await tester.pump(const Duration(milliseconds: 1));
+    final original = radio.acquired.single;
+    radio.callbacks.add({
+      'type': 'peers_updated',
+      'session_id': original,
+      'peers': [
+        {'peer_id': 'peer-02', 'group_hint': hint},
+      ],
+    });
+    await tester.pump(const Duration(milliseconds: 1));
+    expect(controller.connected, isTrue);
+    expect(controller.direct?['ageMs'], 0);
+    for (var tick = 1; tick <= 20; tick++) {
+      elapsed = tick * 15000;
+      await socket.peerLine!('AQ==');
+      await tester.pump(const Duration(seconds: 15));
+      if (tick == 3) expect(controller.direct, isNull);
+    }
+    expect(pulses, 19);
+    expect(controller.rotations, 1);
+    expect(radio.released, [original]);
+    await tester.pump(const Duration(seconds: 4));
+    expect(radio.scans, 2);
+    await controller.stop();
+    controller.dispose();
+    await radio.callbacks.close();
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      channel,
+      null,
+    );
+  });
+
+  testWidgets('an isolated withdrawal resumes as one bounded contact window', (
+    tester,
+  ) async {
+    const channel = MethodChannel('shared-outing-withdrawal-window-test');
+    final radio = _Radio();
+    final methods = <String>[];
+    final controller = SharedOutingController(
+      channel: channel,
+      platform: radio,
+      socket: _Socket(),
+      retry: _ListenFirst(),
+      runtimePulse: () async {},
+    );
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+      call,
+    ) async {
+      methods.add(call.method);
+      return {
+        'scope': 'synthetic',
+        'members': 1,
+        'hint': '0011223344556677',
+        'withdrawalPending': true,
+      };
+    });
+    await controller.restore();
+    expect(controller.canDeliverWithdrawal, isTrue);
+    expect(controller.canResume, isFalse);
+    await controller.start(SharedOutingStart.resume, 0);
+    await tester.pump(const Duration(milliseconds: 1));
+    expect(controller.deliveringWithdrawal, isTrue);
+    expect(radio.scans, 1);
+    expect(controller.connected || controller.canInvite, isFalse);
+    await tester.pump(const Duration(seconds: 60));
+    await tester.pump();
+    expect(controller.active, isFalse);
+    expect(controller.canDeliverWithdrawal, isTrue);
+    expect(radio.released, radio.acquired);
+    expect(methods, contains('finish'));
+    expect(methods, isNot(contains('capture')));
+    controller.dispose();
+    await radio.callbacks.close();
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      channel,
+      null,
+    );
+  });
 }

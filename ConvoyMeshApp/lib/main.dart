@@ -114,7 +114,11 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     DiagnosticCaptureBridge.instance.attach();
     _runtime.addListener(_changed);
     if (widget.sharedOuting) {
-      _shared = SharedOutingController(runtimePulse: _runtime.pulse)..addListener(_changed);
+      _shared = SharedOutingController(runtimePulse: _runtime.pulse)
+        ..onWithdrawalContactEnded = () {
+          unawaited(_stopOuting());
+        }
+        ..addListener(_changed);
     }
     _runtime.onUnlock = () async {
       if (!_usingShared) await _mesh.refreshNow(reason: 'screen_unlocked');
@@ -377,7 +381,10 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     try {
       final shared = _shared;
       if (shared != null) {
-        final choice = await chooseOuting(context, canResume: shared.canResume);
+        final choice = await chooseOuting(context,
+          canResume: shared.canResume,
+          canDeliverWithdrawal: shared.canDeliverWithdrawal,
+        );
         if (!mounted || choice == null) return;
         if (choice.mode != null) {
           await _startSharedOuting(shared, choice);
@@ -468,7 +475,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     await _runtime.start();
     if (!_runtime.isRunning) throw StateError(_runtime.lastError ?? 'Runtime non attivo');
     await shared.start(choice.mode!, choice.flags, room: choice.room);
-    if (!_runtime.isRunning || !_usingShared || !mounted) return;
+    if (!_runtime.isRunning || !_usingShared || !mounted || shared.deliveringWithdrawal) return;
     loc.onAcceptedOutingPoint = shared.capture;
     await loc.startOuting();
   }
@@ -516,6 +523,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _shared?.clearDirect();
     _updateSharedProjection(state);
     unawaited(AppLifecycleCoordinator.instance.onStateChanged(state));
     if (widget.wifiDirectIntegrated && const bool.fromEnvironment('CONVOY_WIFI_DIRECT_POSITIONS')) {

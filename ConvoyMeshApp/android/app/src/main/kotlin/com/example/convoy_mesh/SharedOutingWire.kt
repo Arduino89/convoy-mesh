@@ -97,7 +97,7 @@ internal class SharedOutingHandshake(
 ) {
     private val exchange = WifiDirectGroupKey()
     private val local = SharedOutingWire.pack {
-        writeByte(8); writeBoolean(host); writeBoolean(admission)
+        writeByte(9); writeBoolean(host); writeBoolean(admission)
         write(SharedOutingWire.random(16))
         write(identity.encoded); write(exchange.publicKey)
         writeBoolean(scope != null)
@@ -118,7 +118,7 @@ internal class SharedOutingHandshake(
         require(expected?.contentEquals(SharedOutingWire.hash(remote)) == true)
         completed = true
         val offer = SharedOutingWire.read(remote, 220) {
-            require(readUnsignedByte() == 8 && readBoolean() != host)
+            require(readUnsignedByte() == 9 && readBoolean() != host)
             val asking = readBoolean()
             SharedOutingWire.run {
                 fixed(16)

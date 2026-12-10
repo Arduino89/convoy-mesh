@@ -29,9 +29,12 @@ class SharedOutingIntegrationTest {
             initialize(ECGenParameterSpec("secp256r1")); generateKeyPair()
         }.let { SharedOutingAuthority.MemberKeys(it.public, it.private) }
         val journal = Journal()
-        var replica = SharedOutingReplica(key, flags and SharedOutingAuthority.archive != 0, journal)
+        var wall = 1_000_000L
+        var elapsed = 40_000L
+        val clock = SharedOutingClock({ wall }, { elapsed })
+        var replica = SharedOutingReplica(key, flags and SharedOutingAuthority.archive != 0, journal, clock = clock)
         fun reboot() {
-            replica = SharedOutingReplica(key, replica.archive, journal, journal.state, journal.disk.values)
+            replica = SharedOutingReplica(key, replica.archive, journal, journal.state, journal.disk.values, clock)
         }
         fun point(n: Int = 0) = check(replica.capture(1, 100000L + n * 5000,
             11_000_000 + n, -22_000_000 - n, 40))
@@ -57,9 +60,10 @@ class SharedOutingIntegrationTest {
                 queue(if (recipient === a) b else a, output)
             }
         }
-        fun begin() {
-            queue(b, listOf(a.start())); queue(a, listOf(b.start())); drive()
+        fun begin(until: () -> Boolean = { true }) {
+            queue(b, listOf(a.start())); queue(a, listOf(b.start())); drive(until)
         }
+        fun close() { a.close(); b.close() }
         fun approve() {
             assertNotNull(a.sas)
             assertEquals(a.sas, b.sas)
@@ -128,10 +132,13 @@ class SharedOutingIntegrationTest {
         val b = Phone()
         val c = Phone()
         val d = Phone()
+        val e = Phone()
         a.invite(b); a.invite(c); b.reconnect(c); b.invite(d)
+        d.invite(e).close()
         d.point()
         c.reconnect(d)
         assertEquals(1, c.count(d))
+        assertTrue(c.replica.isMember(e.key.id))
         val ticket = b.replica.authority!!.membership(d.key.id)!!.ticket
         b.replica.revoke(ticket)
         b.reconnect(c)
@@ -139,6 +146,7 @@ class SharedOutingIntegrationTest {
         revoked.begin()
         assertFalse(revoked.b.authenticated)
         assertEquals(0, c.count(d))
+        assertFalse(c.replica.isMember(e.key.id))
         d.reboot()
         assertFalse(d.replica.isMember())
         assertFalse(d.replica.capture(1, 123000, 0, 0, 0))
@@ -186,7 +194,9 @@ class SharedOutingIntegrationTest {
         a.invite(b)
         val live = a.reconnect(b)
         val frame = live.a.presence().single()
-        assertTrue(live.b.receive(frame).isEmpty())
+        val reply = live.b.receive(frame)
+        assertEquals(1, reply.size)
+        assertTrue(live.a.receive(reply.single()).isEmpty())
         assertThrows(javax.crypto.AEADBadTagException::class.java) { live.b.receive(frame) }
         val next = a.reconnect(b)
         assertThrows(javax.crypto.AEADBadTagException::class.java) { next.b.receive(frame) }
@@ -206,18 +216,18 @@ class SharedOutingIntegrationTest {
         val a = Phone().apply { replica.create(flags) }
         val b = Phone()
         // Receiver B may consent to its own archive while declining peer copies.
-        b.replica = SharedOutingReplica(b.key, false, b.journal)
+        b.replica = SharedOutingReplica(b.key, false, b.journal, clock = b.clock)
         val c = Phone()
         a.invite(b); a.invite(c)
-        assertTrue(a.replica.capture(1, System.currentTimeMillis(), 0, 0, 40))
+        assertTrue(a.replica.capture(1, a.wall, 0, 0, 40))
         val direct = a.reconnect(b)
         assertEquals(1, direct.a.volatileReceipts)
         assertEquals(0, b.journal.disk.size)
-        assertEquals(a.key.id, direct.b.direct?.author)
+        assertEquals(a.key.id, direct.b.direct()?.point?.author)
         val forwarded = b.reconnect(c)
         assertEquals(1, c.count(a))
         assertEquals(1, c.journal.disk.size)
-        assertNull(forwarded.b.direct)
+        assertNull(forwarded.b.direct())
     }
 
     @Test fun acceptedSourceIdsPreserveAnIntentionalGapAcrossTheLink() {
@@ -228,6 +238,141 @@ class SharedOutingIntegrationTest {
         assertTrue(a.replica.capture(1, 105000, 20, 20, 40, sourceId = 3))
         a.reconnect(b)
         assertEquals(listOf(1, 3), b.replica.visible(a.key.id).map { it.id }.toList())
+    }
+
+    @Test fun liveUsesTheOriginAgeEvenWithBacklogDuplicateAndClockJumps() {
+        val a = Phone().apply { replica.create(flags) }
+        val b = Phone().apply { wall += 60_000 }
+        val c = Phone().apply { wall -= 60_000 }
+        a.invite(b); a.invite(c)
+        repeat(67) { a.point(it) }
+        assertTrue(a.replica.capture(1, a.wall, 0, 1, 40))
+        val first = Contact(a, b, false)
+        first.begin { first.b.direct() == null }
+        assertNotNull(first.b.direct())
+        assertTrue(b.count(a) < 68)
+        first.close()
+        a.reconnect(b).close()
+        val known = a.reconnect(b)
+        assertEquals(0, known.a.dataSent)
+        assertEquals(0L, known.b.direct()!!.ageAt(b.elapsed))
+        val ahead = a.reconnect(c)
+        assertNotNull(ahead.b.direct())
+        ahead.close()
+
+        b.wall -= 240_000
+        b.elapsed += 4_000
+        assertEquals(4000L, known.b.direct()!!.ageAt(b.elapsed))
+        val delayed = known.a.receive(known.b.presence().single()).single()
+        b.elapsed += 5_001
+        known.b.receive(delayed)
+        assertNull(known.b.direct())
+
+        // An author's clock change cannot refresh their earlier fix.
+        a.wall -= 120_000
+        a.elapsed += 31_000
+        known.queue(known.a, known.b.presence()); known.drive()
+        assertNull(known.b.direct())
+        assertTrue(a.replica.capture(1, a.wall - 100, 0, 2, 40))
+        known.queue(known.a, known.b.presence()); known.drive()
+        assertNull(known.b.direct())
+        a.elapsed += 1_000
+        a.wall += 1_000
+        assertTrue(a.replica.capture(1, a.wall, 0, 3, 40))
+        known.queue(known.a, known.b.presence()); known.drive()
+        assertEquals(3, known.b.direct()!!.point.lonE7)
+        a.reboot()
+        assertNull(a.reconnect(b).b.direct())
+    }
+
+    @Test fun aPagePerEncounterAdvancesAllAuthorsWhileCaptureContinues() {
+        val (b, a) = List(2) { Phone() }.sortedBy { it.key.id }
+        a.replica.create(a.flags)
+        val c = Phone()
+        a.invite(b); a.invite(c)
+        b.reconnect(c).close()
+        repeat(90) { a.point(it); b.point(it) }
+        a.reconnect(b).close()
+        repeat(8) { encounter ->
+            b.point(100 + encounter)
+            val short = Contact(b, c, false)
+            short.begin { short.a.durableReceipts == 0 }
+            short.close()
+        }
+        assertEquals(90, c.count(a))
+        assertTrue(c.count(b) >= 90)
+    }
+
+    @Test fun lateRowsReopenOnlyTheRelevantCursorAndDisputedPointsStayHidden() {
+        val a = Phone().apply { replica.create(flags) }
+        val b = Phone()
+        val c = Phone()
+        a.invite(b); a.invite(c); b.reconnect(c).close()
+        a.point(1); a.point(2)
+        val rows = a.replica.visible(a.key.id).toList()
+        b.replica.receive(a.key.id, listOf(rows.last()), a.key.id)
+        val contact = b.reconnect(c)
+        assertEquals(listOf(2), c.replica.visible(a.key.id).map { it.id }.toList())
+        b.replica.receive(a.key.id, listOf(rows.first()), a.key.id)
+        contact.queue(contact.b, contact.a.pump()); contact.drive()
+        assertEquals(listOf(1, 2), c.replica.visible(a.key.id).map { it.id }.toList())
+        val revision = rows.first().copy(latE7 = rows.first().latE7 + 1)
+        val variant = revision.copy(signature = SharedOutingWire.sign(a.key.signer, revision.body(a.replica.scope!!)))
+        b.replica.receive(a.key.id, listOf(variant), a.key.id)
+        contact.queue(contact.b, contact.a.pump()); contact.drive()
+        assertEquals(listOf(2), c.replica.visible(a.key.id).map { it.id }.toList())
+    }
+
+    @Test fun aNewReceiverProcessRestartsInventoryForFormerlyVolatileRows() {
+        val a = Phone().apply { replica.create(flags); repeat(36) { point(it) } }
+        val b = Phone(flags = SharedOutingAuthority.relay or SharedOutingAuthority.history)
+        a.invite(b).close()
+        assertEquals(36, b.count(a))
+        assertTrue(b.journal.disk.isEmpty())
+        val steady = a.reconnect(b)
+        assertEquals(0, steady.a.dataSent)
+        steady.close()
+        b.reboot()
+        assertEquals(0, b.count(a))
+        assertEquals(36, a.reconnect(b).a.dataSent)
+        assertEquals(36, b.count(a))
+    }
+
+    @Test fun isolatedWithdrawalAfterRebootSendsOnlyItsSignedEventAndSurvivesLostReceipt() {
+        val a = Phone().apply { replica.create(flags) }
+        val b = Phone()
+        val c = Phone()
+        val d = Phone()
+        a.invite(b); a.invite(c); b.reconnect(c).close()
+        b.invite(d)
+        b.point()
+        b.reconnect(c).close()
+        assertEquals(1, c.count(b))
+        b.replica.withdraw()
+        b.replica.finish()
+        b.reboot()
+        assertNotNull(b.replica.discoveryHint())
+        assertFalse(b.replica.isMember())
+        assertFalse(b.replica.capture(1, b.wall, 0, 0, 0))
+
+        val first = Contact(b, c, false)
+        first.begin { c.replica.isMember(b.key.id) }
+        assertEquals(0, c.count(b))
+        assertNotNull(b.replica.pendingWithdrawal())
+        assertEquals(0, first.a.dataSent + first.b.dataSent)
+        first.close()
+        c.reboot()
+        b.reboot()
+        val again = Contact(c, b, false)
+        again.begin()
+        assertFalse(again.a.authenticated || again.b.authenticated)
+        assertNull(again.a.direct()); assertNull(again.b.direct())
+        assertEquals(0, again.a.dataSent + again.b.dataSent)
+        b.reboot()
+        assertNull(b.replica.pendingWithdrawal())
+        assertNull(b.replica.discoveryHint())
+        assertFalse(b.replica.isMember())
+        assertTrue(c.replica.isMember(d.key.id))
     }
 
     @Test fun allTwentyAuthorsHaveIndependentPointAndAuthorityBudgets() {

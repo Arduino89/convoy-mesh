@@ -13,6 +13,7 @@ typedef SharedOutingChoice = ({
 Future<SharedOutingChoice?> chooseOuting(
   BuildContext context, {
   required bool canResume,
+  bool canDeliverWithdrawal = false,
 }) async {
   final mode = await showModalBottomSheet<String>(
     context: context,
@@ -31,9 +32,13 @@ Future<SharedOutingChoice?> chooseOuting(
             title: const Text('Richiedi ingresso'),
             onTap: () => Navigator.pop(context, 'join'),
           ),
-          if (canResume)
+          if (canResume || canDeliverWithdrawal)
             ListTile(
-              title: const Text('Riprendi l’uscita condivisa'),
+              title: Text(
+                canDeliverWithdrawal
+                    ? 'Consegna il ritiro del consenso'
+                    : 'Riprendi l’uscita condivisa',
+              ),
               onTap: () => Navigator.pop(context, 'resume'),
             ),
         ],
@@ -209,7 +214,7 @@ class SharedOutingPanel extends StatelessWidget {
                     ),
                   ),
                 ],
-                if (!outing.awaitingInvite)
+                if (!outing.awaitingInvite && !outing.deliveringWithdrawal)
                   TextButton(
                     onPressed: () async {
                       if (await _confirm(
@@ -238,7 +243,7 @@ class SharedOutingPanel extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.all(8),
                   child: Text(
-                    'Scansioni ${outing.scans} · ${outing.scanMs ~/ 1000} s · tentativi ${outing.attempts}\n'
+                    'Scansioni ${outing.scans} · ${outing.scanMs ~/ 1000} s · tentativi ${outing.attempts} · rotazioni ${outing.rotations}\n'
                     'Ultimo rientro ${outing.lastRecoveryMs} ms · RX ${outing.bytesIn} B · TX ${outing.bytesOut} B\n'
                     'Conferme RAM ${outing.ramAck} · archivio ${outing.diskAck} · punti salvati ${outing.stored}',
                     textAlign: TextAlign.center,

@@ -131,6 +131,21 @@ internal class SharedOutingAuthority private constructor(
         }.encode()
     }
 
+    fun withdrawalFor(author: String): ByteArray? = events.values.firstOrNull {
+        withdrawalIssuer(it) == author
+    }?.encode()
+
+    fun withWithdrawal(encoded: ByteArray, author: String): SharedOutingAuthority {
+        require(withdrawalIssuer(decodeEvent(encoded)) == author && author in keys)
+        return with(encoded)
+    }
+
+    private fun withdrawalIssuer(event: Event): String? =
+        if (event.unsigned[17].toInt() != withdrawal) null else fields(event) { _, issuer ->
+            fixed(available())
+            issuer
+        }
+
     fun revocableBy(issuer: String): Map<String, String> = admissions.values.asSequence()
         .filter { it.issuer == issuer && (issuer to it.id) !in revoked }
         .associate { it.id to PeerOutingAuthority.keyId(it.subject).take(8) }

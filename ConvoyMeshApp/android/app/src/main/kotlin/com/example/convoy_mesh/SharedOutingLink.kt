@@ -20,6 +20,9 @@ internal class SharedOutingLink(
     private var peerProof = false
     private var known = false
     private var localDigest: ByteArray? = null
+    private var terminal = replica.pendingWithdrawal() != null
+    private var remoteTerminal = false
+    private var withdrawalSent = false
     private var localApproved = false
     private var peerApproved = false
     private var offerSent = false
@@ -29,9 +32,14 @@ internal class SharedOutingLink(
     private var pendingOffer: Page? = null
     private var pendingWant: Page? = null
     private var pendingDigest: Pair<String, ByteArray>? = null
-    private val cursor = mutableMapOf<String, Int>()
+    private var peerEpoch: String? = null
+    private var progress: SharedOutingProgress? = null
+    private var lastOfferAuthor: String? = null
     private var sentBatch = 0
-    private var lastDirect: SharedOutingPoint? = null
+    private var lastDirect: SharedOutingFix? = null
+    private var liveAvailable = false
+    private var liveSequence = 0
+    private var liveSentAt: Long? = null
     var sas: String? = null
         private set
     var authenticated = false
@@ -48,12 +56,13 @@ internal class SharedOutingLink(
         private set
     var dataSent = 0
         private set
-    val direct: SharedOutingPoint? get() = lastDirect?.takeIf {
-        maySync() && checkNotNull(replica.authority).permits(it.author, replica.member.id, it.id) &&
-            System.currentTimeMillis() - it.timeMs in -5000..30000
+    fun direct(now: Long = replica.clock.elapsedMillis()): SharedOutingFix? = lastDirect?.takeIf {
+        liveAvailable && maySync() && checkNotNull(replica.authority).canForward(peerId, peerId, replica.member.id, it.point.id) &&
+            it.ageAt(now) in 0..SharedOutingFix.maxAgeMs
     }
     val idle: Boolean get() = authenticated && pendingOffer == null && pendingWant == null &&
         pendingDigest == null && incomingBundle == null
+    val connectedPeer get() = if (authenticated) peerId else null
     private val peerId get() = PeerOutingAuthority.keyId(checkNotNull(cipher).peer)
 
     private data class Page(val author: String, val refs: List<SharedPointRef>)
@@ -89,10 +98,15 @@ internal class SharedOutingLink(
             else replica.scope == null && link.peerScope != null)
         return listOf(secure(proof) {
             blob(link.proof)
+            write(SharedOutingWire.bytes(replica.incarnation, 16))
             if (known) {
-                val digest = checkNotNull(replica.authority).digest
-                localDigest = digest
-                write(replica.proof(link, true)); write(digest)
+                write(replica.proof(link, true))
+                writeBoolean(terminal)
+                if (!terminal) {
+                    val digest = checkNotNull(replica.authority).digest
+                    localDigest = digest
+                    write(digest)
+                }
             }
         })
     }
@@ -119,12 +133,21 @@ internal class SharedOutingLink(
     fun pump(): List<ByteArray> {
         if (closed || !authenticated || !replica.isMember() || !replica.isMember(peerId) ||
             pendingOffer != null) return emptyList()
-        for (author in replica.authors()) {
-            val after = cursor[author] ?: 0
+        val contact = replica.progress(peerId, checkNotNull(peerEpoch))
+        progress = contact
+        val authors = replica.authors()
+        if (authors.isEmpty()) return emptyList()
+        val start = authors.indexOf(lastOfferAuthor ?: contact.lastFirstAuthor) + 1
+        for (offset in authors.indices) {
+            val author = authors[(start + offset) % authors.size]
+            val after = contact.cursor[author] ?: 0
             val refs = replica.offers(author, after, peerId, SharedOutingReplica.batchSize)
             if (refs.isEmpty()) continue
             val page = Page(author, refs)
             pendingOffer = page
+            if (lastOfferAuthor == null) contact.lastFirstAuthor = author
+            lastOfferAuthor = author
+            contact.offer(author, refs.last().id)
             val digest = SharedOutingWire.hash(packRefs(refs))
             return listOf(secure(summary) {
                 writeAuthor(author); writeInt(after); writeInt(refs.last().id)
@@ -134,13 +157,40 @@ internal class SharedOutingLink(
         return emptyList()
     }
 
-    fun presence(): List<ByteArray> = if (!closed && authenticated &&
-        replica.isMember() && replica.isMember(peerId)) listOf(secure(pulse)) else emptyList()
+    // The existing 15s foreground tick services the request and a single
+    // pending sequence. Its full local round trip bounds transit uncertainty.
+    fun presence(): List<ByteArray> {
+        if (closed || !maySync()) return emptyList()
+        liveSentAt = replica.clock.elapsedMillis()
+        return listOf(secure(pulse) { writeInt(++liveSequence) })
+    }
+
+    private fun startSync() = (if (liveSequence == 0) presence() else emptyList()) + pump()
+
+    private fun confirmPage() {
+        val page = checkNotNull(pendingOffer)
+        progress?.confirm(page.author)
+        pendingOffer = null
+        sentBatch = 0
+    }
 
     fun authorityChanged(): List<ByteArray> {
         if (closed || !bundleReceived) return emptyList()
+        if (replica.pendingWithdrawal() != null) {
+            terminal = true
+            authenticated = false
+            return withdrawalFrame()
+        }
         authenticated = replica.isMember() && replica.isMember(peerId)
         return bundleFrames(replica.bundle())
+    }
+
+    private fun withdrawalFrame(): List<ByteArray> {
+        if (remoteTerminal || withdrawalSent || replica.authority?.membership(peerId) == null)
+            return emptyList()
+        val event = replica.pendingWithdrawal() ?: return emptyList()
+        withdrawalSent = true
+        return listOf(secure(withdrawal) { blob(event) })
     }
 
     /** Checks whether a changed authority invalidated an in-flight batch. */
@@ -151,20 +201,24 @@ internal class SharedOutingLink(
         when (type) {
             proof -> {
                 require(!peerProof && link.verifiesPeer(blob(72)))
+                peerEpoch = SharedOutingWire.hex(fixed(16))
                 val digest = if (known) {
                     require(MessageDigest.isEqual(replica.proof(link, false), fixed(32)))
-                    fixed(32)
+                    remoteTerminal = readBoolean()
+                    if (remoteTerminal) null else fixed(32)
                 } else null
                 require(available() == 0)
                 peerProof = true
                 if (!known) {
                     sas = link.sas
                     emptyList()
+                } else if (terminal || remoteTerminal) {
+                    if (terminal) withdrawalFrame() else emptyList()
                 } else if (MessageDigest.isEqual(localDigest, digest)) {
                     bundleReceived = true
                     authenticated = replica.isMember() && replica.isMember(peerId)
                     val changed = !MessageDigest.isEqual(checkNotNull(replica.authority).digest, digest)
-                    (if (changed) bundleFrames(replica.bundle()) else emptyList()) + pump()
+                    (if (changed) bundleFrames(replica.bundle()) else emptyList()) + startSync()
                 } else bundleFrames(replica.bundle())
             }
             approved -> {
@@ -174,6 +228,10 @@ internal class SharedOutingLink(
             }
             bundle -> {
                 require(peerProof && (known || localApproved && peerApproved))
+                if (terminal || remoteTerminal) {
+                    fixed(available())
+                    return emptyList()
+                }
                 val last = readBoolean()
                 val remaining = fixed(available())
                 require(remaining.isNotEmpty())
@@ -198,7 +256,7 @@ internal class SharedOutingLink(
                     }
                     val changes = if (previousRevision != replica.revision) bundleFrames(replica.bundle())
                         else emptyList()
-                    changes + pump()
+                    changes + startSync()
                 }
             }
             invitation -> {
@@ -211,7 +269,7 @@ internal class SharedOutingLink(
                 joinBundle = null; sas = null
                 bundleReceived = true
                 authenticated = replica.isMember() && replica.isMember(peerId)
-                bundleFrames(replica.bundle()) + pump()
+                bundleFrames(replica.bundle()) + startSync()
             }
             summary -> {
                 val author = readAuthor()
@@ -231,9 +289,7 @@ internal class SharedOutingLink(
             unchanged -> {
                 require(available() == 0)
                 if (!maySync()) return emptyList()
-                val page = checkNotNull(pendingOffer)
-                cursor[page.author] = page.refs.last().id
-                pendingOffer = null
+                confirmPage()
                 pump()
             }
             listRequest -> {
@@ -268,16 +324,11 @@ internal class SharedOutingLink(
                 sentBatch = points.size
                 listOf(secure(data) {
                     writeAuthor(author); writeByte(points.size)
-                    val recent = replica.lastLocal
-                    val live = recent?.takeIf { author == replica.member.id &&
-                        System.currentTimeMillis() - it.timeMs in 0..30000 &&
-                        points.any { point -> point.id == it.id && point.digest == it.digest } }
-                    writeInt(live?.id ?: 0)
                     points.forEach { it.writeTo(this) }
                 })
             }
             data -> {
-                val author = readAuthor(); val count = readUnsignedByte(); val directId = readInt()
+                val author = readAuthor(); val count = readUnsignedByte()
                 require(count in 1..SharedOutingReplica.batchSize)
                 if (!maySync()) {
                     fixed(available())
@@ -288,10 +339,6 @@ internal class SharedOutingLink(
                 val points = List(count) { SharedOutingPoint.readFrom(this, author) }
                 require(points.map { SharedPointRef(it.id, it.digest) } == requested.refs && available() == 0)
                 val (ram, durable) = replica.receive(author, points, peerId)
-                if (author == peerId && directId > 0) {
-                    val point = points.singleOrNull { it.id == directId }
-                    if (point != null && (lastDirect?.id ?: 0) < directId) lastDirect = point
-                }
                 pendingWant = null
                 listOf(secure(ack) { writeByte(ram); writeByte(durable) })
             }
@@ -300,14 +347,63 @@ internal class SharedOutingLink(
                 require(available() == 0)
                 if (!maySync()) return emptyList()
                 require(sentBatch in 1..SharedOutingReplica.batchSize && ram + disk <= sentBatch)
-                val page = checkNotNull(pendingOffer)
                 volatileReceipts += ram; durableReceipts += disk
-                cursor[page.author] = page.refs.last().id
-                pendingOffer = null; sentBatch = 0
+                confirmPage()
                 pump()
             }
             pulse -> {
+                val sequence = readInt()
+                require(sequence > 0 && available() == 0)
+                if (!maySync()) return emptyList()
+                val now = replica.clock.elapsedMillis()
+                val fix = replica.directFix(peerId, now)
+                listOf(secure(live) {
+                    writeInt(sequence)
+                    writeInt(fix?.ageAt(now)?.toInt() ?: -1)
+                    fix?.point?.writeTo(this)
+                })
+            }
+            live -> {
+                val sequence = readInt()
+                val sourceAge = readInt().toLong()
+                require(sequence in 1..liveSequence && sourceAge in -1..SharedOutingFix.maxAgeMs)
+                val point = if (sourceAge < 0) null else SharedOutingPoint.readFrom(this, peerId)
                 require(available() == 0)
+                if (!maySync() || sequence != liveSequence) return emptyList()
+                val requestedAt = liveSentAt ?: return emptyList()
+                liveSentAt = null
+                val now = replica.clock.elapsedMillis()
+                val transit = now - requestedAt
+                liveAvailable = point != null && transit in 0..maxLiveRoundTripMs &&
+                    sourceAge + transit <= SharedOutingFix.maxAgeMs
+                if (point == null || !liveAvailable) return emptyList()
+                val authority = checkNotNull(replica.authority)
+                val previous = lastDirect
+                val samePoint = previous?.let { it.point.id == point.id && it.point.digest == point.digest } == true
+                require(authority.canForward(peerId, peerId, replica.member.id, point.id) &&
+                    (samePoint || SharedOutingWire.verifies(link.peer, point.body(authority.scope), point.signature)))
+                val measured = now - sourceAge - transit
+                if (previous == null || previous.point.id < point.id) lastDirect = SharedOutingFix(point, measured)
+                else if (samePoint)
+                    lastDirect = SharedOutingFix(point, minOf(measured, previous.measuredOnClock))
+                emptyList()
+            }
+            withdrawal -> {
+                val event = blob(1500)
+                require(available() == 0 && !terminal && peerProof &&
+                    (remoteTerminal || maySync()) && replica.acceptsWithdrawal(peerId))
+                replica.receiveWithdrawal(peerId, event)
+                remoteTerminal = true
+                authenticated = false
+                listOf(secure(withdrawalReceipt) {
+                    write(SharedOutingWire.bytes(SharedOutingAuthority.ticket(event), 32))
+                })
+            }
+            withdrawalReceipt -> {
+                val event = SharedOutingWire.hex(fixed(32))
+                require(available() == 0 && terminal && withdrawalSent &&
+                    replica.authority?.membership(peerId) != null)
+                replica.confirmWithdrawal(event)
                 emptyList()
             }
             else -> error("Unknown outing frame")
@@ -364,5 +460,9 @@ internal class SharedOutingLink(
         private const val data = 10
         private const val ack = 11
         private const val pulse = 12
+        private const val live = 13
+        private const val withdrawal = 14
+        private const val withdrawalReceipt = 15
+        private const val maxLiveRoundTripMs = 5_000L
     }
 }

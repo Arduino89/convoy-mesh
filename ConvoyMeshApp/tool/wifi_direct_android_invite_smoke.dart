@@ -302,6 +302,16 @@ Future<void> _checkGpsReattach() async {
 
 const _sharedOuting = MethodChannel('convoy_mesh/shared_outing');
 
+Future<void> _startSharedSmokeRuntime(BackgroundRuntimeService runtime) async {
+  final clock = Stopwatch()..start();
+  while (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed &&
+      clock.elapsed < const Duration(seconds: 10)) {
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+  }
+  await runtime.start();
+  if (!runtime.isRunning) throw StateError('Shared foreground owner missing');
+}
+
 Future<void> _sharedOutingCommit() async {
   final runtime = BackgroundRuntimeService.instance;
   const generation = 'synthetic-smoke';
@@ -317,13 +327,7 @@ Future<void> _sharedOutingCommit() async {
   } on PlatformException catch (error) {
     if (error.code != 'SHARED_OUTING_START_FAILED') rethrow;
   }
-  final clock = Stopwatch()..start();
-  while (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed &&
-      clock.elapsed < const Duration(seconds: 10)) {
-    await Future<void>.delayed(const Duration(milliseconds: 100));
-  }
-  await runtime.start();
-  if (!runtime.isRunning) throw StateError('Shared foreground owner missing');
+  await _startSharedSmokeRuntime(runtime);
   final initial = await start();
   if (initial?['member'] != true || initial?['members'] != 1) {
     throw StateError('Shared genesis unavailable');
@@ -366,4 +370,42 @@ Future<void> _sharedOutingRestore() async {
     throw StateError('Shared archive projection bridged a synthetic gap');
   }
   debugPrint('CONVOY_SHARED_ANDROID_RESTORED');
+
+  final runtime = BackgroundRuntimeService.instance;
+  await _startSharedSmokeRuntime(runtime);
+  const generation = 'synthetic-withdrawal';
+  final args = {'generation': generation};
+  try {
+    await _sharedOuting.invokeMapMethod<String, Object?>('start', {
+      ...args,
+      'mode': 'resume',
+      'flags': 0,
+    });
+    final withdrawn = await _sharedOuting.invokeMapMethod<String, Object?>(
+      'withdraw',
+      args,
+    );
+    if (withdrawn?['withdrawalPending'] != true ||
+        withdrawn?['member'] != false) {
+      throw StateError('Isolated withdrawal was not recorded');
+    }
+    await _sharedOuting.invokeMapMethod<String, Object?>('finish', args);
+    final restored = await _sharedOuting.invokeMapMethod<String, Object?>(
+      'latest',
+    );
+    final hidden = await _sharedOuting.invokeMethod<Int64List>('view', {
+      'author': restored?['own'],
+    });
+    if (restored?['withdrawalPending'] != true ||
+        restored?['member'] != false ||
+        restored?['stored'] != 35 ||
+        hidden == null ||
+        hidden.isNotEmpty) {
+      throw StateError('Withdrawal journal or scope could not be restored');
+    }
+    debugPrint('CONVOY_SHARED_ANDROID_WITHDRAWAL_PASS');
+  } finally {
+    await _sharedOuting.invokeMapMethod<String, Object?>('finish', args);
+    await runtime.stop();
+  }
 }

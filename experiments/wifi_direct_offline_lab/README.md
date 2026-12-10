@@ -1,5 +1,29 @@
 # Wi-Fi Direct offline LAB — Convoy Mesh
 
+## Ledger P9 per il collaudo privato
+
+P9 conserva l’Uscita condivisa P8 e il flag `CONVOY_SHARED_OUTING` spento di default. Il protocollo di collegamento dichiara la versione 9. Formato dei punti, primitive crittografiche, journal cifrato, acquisizione GPS e percorso di prova fisica riusano P8.
+
+### Freschezza e servizio
+
+La posizione diretta usa una richiesta sequenziata all’autenticazione e sul tick esistente da 15 s. La risposta può usare il fix proprio anche quando il punto è già presente sul ricevente o separato dalla pagina di storico in corso. L’età nasce sul telefono dell’autore all’acquisizione e avanza col suo tempo monotono. Un salto dell’orologio rilevato scarta il primo campione live successivo. Il ricevente aggiunge l’intero tempo di andata e ritorno come margine conservativo. La risposta scade oltre 5 s di andata e ritorno o 30 s di età totale. Le ripetizioni preservano la scadenza precedente. La mappa usa l’età monotona e scarta la posizione diretta al rientro dell’app in primo piano in attesa di un nuovo riscontro valido. Le tracce inoltrate mantengono la rappresentazione storica.
+
+Le pagine lavorano a rotazione fra autori. Ogni nuovo contatto parte dal successivo rispetto alla prima pagina del contatto precedente. Un avanzamento confermato è riutilizzabile finché il ricevente conserva la stessa incarnazione di processo e l’autorità locale resta la stessa. Un inserimento tardivo riapre il cursore dell’autore dal relativo ID, anche se la pagina era in attesa di ricevuta. Ritrasmissione dopo perdita di ricevuta e ripristino dopo perdita della RAM si risolvono con il confronto esatto degli inventari già adottato per P8. Due soli membri registrati tengono il collegamento. In presenza di altri membri noti, una coppia può cedere dopo 3 minuti se inattiva o dopo 5 minuti anche con traffico. Rivedere lo stesso peer raddoppia la finestra fino a quattro volte. I limiti sono budget software campionati sul tick e il pannello conta le rotazioni. L’effettivo incontro successivo dipende da Android e dalla portata.
+
+Il record firmato conserva il limite di 116 B. Il DATA perde 4 B per pagina. Una richiesta live pesa 22 B binari e una risposta con punto al massimo 142 B, prima di Base64, TCP e ritrasmissioni. La prova di autenticazione cresce di 17 B per il ritorno noto. Il tick riusato serve la presenza e la freschezza anche durante il backlog.
+
+### Consegna del ritiro
+
+Il ritiro in isolamento viene salvato nel journal firmato. **Consegna il ritiro del consenso** riusa il punto di ripresa e apre espressamente una finestra di contatto fino a 60 s. Durante la consegna l’app scambia il solo evento firmato con un destinatario ammesso dall’autorità locale e attende la sua ricevuta dopo commit. La ricevuta viene salvata anche sul mittente. Il contatto scade o si chiude dopo la ricevuta. Il ritiro preserva il filtro di accesso anche dopo riavvio e mantiene i discendenti validi dell’ammissione preesistente. La revoca mirata di un’ammissione invalida invece i percorsi che dipendono da quella delega. La finestra è ripetibile dopo perdita della ricevuta. La conoscenza dell’autorità è quella disponibile in locale, la copia cifrata resta su disco e il ritiro può rimanere locale finché manca un contatto ammesso.
+
+### Evidenze locali
+
+La controprova su P8 usa otto contatti chiusi dopo la prima ricevuta utile e produzione continua dell’autore col primo ID. Il secondo autore aveva 0 punti ricevuti su 90. La stessa fixture P9 consegna tutti i 90 punti. Nel caso P8 di ricevuta persa dopo commit, il confronto sul nuovo processo ha ancora recuperato 43 punti mancanti su 75. Due esecuzioni locali hanno misurato circa 10,86 kB binari P8 e 10,98 kB P9 in quel recupero, inclusi i frame live. Sul contatto successivo invariato i byte binari sono scesi da circa 2,69 kB a 1,16 kB, grazie al cursore confermato. Le lunghezze delle firme possono variare di qualche byte. Le quantità provengono dal trasporto in memoria.
+
+### Verifica sul campo
+
+Riusa il protocollo P8 sui medesimi telefoni, GPS, condizioni, durata, schermo e ruolo. Oltre a tempo di primo rientro, percentuale dei rientri, durata scansioni, risvegli e consumo, annota quali autori avanzano durante contatti brevi e quante rotazioni permettono di incontrare un terzo membro. Ripeti il ritiro prima isolato e poi con un membro già noto. La revisione indipendente di Jarvis precede il via libera di Cama per il collaudo privato. [Mandato P9](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7587498896) · [Review P8](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7575220225)
+
 ## Ledger P8 nell’Uscita condivisa offline
 
 La candidata si apre dal normale comando **Avvia uscita**, con `CONVOY_SHARED_OUTING` a compilazione e spento di default. L’Uscita ordinaria usa il proprio foreground service e lo stesso writer GPS. La modalità condivisa sospende scan e advertising BLE, riusa trasporto e callback Wi‑Fi Direct sotto il foreground service ordinario. La mappa condivisa è locale. Il profilo Outdoor +41 e il controllo sintetico P4 restano i riferimenti di confronto.

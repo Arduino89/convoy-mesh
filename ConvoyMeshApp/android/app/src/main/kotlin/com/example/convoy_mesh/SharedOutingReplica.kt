@@ -57,9 +57,43 @@ internal data class SharedOutingState(
     val reserved: Int,
     val archive: Boolean,
     val active: Boolean = true,
+    val withdrawalDelivered: Boolean = false,
 )
 
 internal data class SharedPointRef(val id: Int, val digest: String)
+
+internal class SharedOutingClock(
+    val wallMillis: () -> Long = System::currentTimeMillis,
+    val elapsedMillis: () -> Long = { System.nanoTime() / 1_000_000 },
+)
+
+internal data class SharedOutingFix(val point: SharedOutingPoint, val measuredOnClock: Long) {
+    fun ageAt(now: Long) = now - measuredOnClock
+    companion object { const val maxAgeMs = 30_000L }
+}
+
+/** Confirmed progress belongs to the receiver's current process, not its identity alone. */
+internal class SharedOutingProgress(val epoch: String, val authorityRevision: Long) {
+    val cursor = mutableMapOf<String, Int>()
+    var lastFirstAuthor: String? = null
+    private var offeredAuthor: String? = null
+    private var offeredThrough = 0
+
+    fun offer(author: String, through: Int) {
+        offeredAuthor = author
+        offeredThrough = through
+    }
+    fun confirm(author: String) {
+        check(author == offeredAuthor)
+        cursor[author] = offeredThrough
+        offeredAuthor = null
+    }
+    fun invalidate(author: String, id: Int) {
+        val after = id - 1
+        cursor[author]?.let { if (it > after) cursor[author] = after }
+        if (offeredAuthor == author) offeredThrough = minOf(offeredThrough, after)
+    }
+}
 
 internal class SharedOutingReplica(
     val member: SharedOutingAuthority.MemberKeys,
@@ -67,6 +101,7 @@ internal class SharedOutingReplica(
     private val store: SharedOutingStore,
     restored: SharedOutingState? = null,
     restoredPoints: Iterable<SharedOutingPoint> = emptyList(),
+    val clock: SharedOutingClock = SharedOutingClock(),
 ) {
     var authority = restored?.let { SharedOutingAuthority.restore(it.authority, it.scope) }
         private set
@@ -79,8 +114,24 @@ internal class SharedOutingReplica(
     private var lastSourceId: Int? = null
     val incarnation = SharedOutingWire.hex(SharedOutingWire.random(16))
     private var active = restored?.active ?: true
-    var lastLocal: SharedOutingPoint? = null
-        private set
+    private var withdrawalDelivered = restored?.withdrawalDelivered ?: false
+    private var lastLocalFix: SharedOutingFix? = null
+    private var lastClockOffset: Long? = null
+    private val contacts = linkedMapOf<String, SharedOutingProgress>()
+
+    fun progress(peer: String, epoch: String): SharedOutingProgress {
+        require(isMember() && isMember(peer))
+        contacts[peer]?.takeIf { it.epoch == epoch && it.authorityRevision == authorityRevision }?.let { return it }
+        val fresh = SharedOutingProgress(epoch, authorityRevision)
+        contacts.keys.retainAll(checkNotNull(authority).memberIds())
+        contacts[peer] = fresh
+        return fresh
+    }
+
+    fun directFix(recipient: String, now: Long): SharedOutingFix? = lastLocalFix?.takeIf {
+        isMember() && isMember(recipient) && it.ageAt(now) in 0..SharedOutingFix.maxAgeMs &&
+            checkNotNull(authority).canForward(member.id, member.id, recipient, it.point.id)
+    }
     private data class Slot(val variants: MutableMap<String, SharedOutingPoint>, val durable: MutableSet<String>)
     private val records = sortedMapOf<String, TreeMap<Int, Slot>>()
     var revision = 0L
@@ -105,8 +156,10 @@ internal class SharedOutingReplica(
         issued: Set<String> = this.issued,
         reserved: Int = this.reserved,
         active: Boolean = this.active,
+        withdrawalDelivered: Boolean = this.withdrawalDelivered,
     ) {
-        val state = SharedOutingState(authority.scope, secret.copyOf(), authority.bundle(), issued, reserved, archive, active)
+        val state = SharedOutingState(authority.scope, secret.copyOf(), authority.bundle(), issued, reserved,
+            archive, active, withdrawalDelivered)
         store.commit(state, emptyList(), state.scope)
         val changed = this.authority == null || !state.authority.contentEquals(this.authority?.bundle())
         this.authority = authority
@@ -114,6 +167,7 @@ internal class SharedOutingReplica(
         this.secret?.fill(0)
         this.secret = state.secret.copyOf()
         this.issued = issued; this.reserved = reserved; this.active = active
+        this.withdrawalDelivered = withdrawalDelivered
         if (changed) {
             visibilityEpoch = ++revision
             authorityRevision++
@@ -127,7 +181,7 @@ internal class SharedOutingReplica(
     }
     fun isMember(id: String = member.id) = active && authority?.membership(id) != null
     fun mayInvite() = isMember() && authority?.membership(member.id)?.sponsor == true
-    fun discoveryHint(): String? = secret?.takeIf { isMember() }?.let {
+    fun discoveryHint(): String? = secret?.takeIf { isMember() || pendingWithdrawal() != null }?.let {
         SharedOutingWire.hex(SharedOutingWire.hmac(it, "Convoy shared outing discovery v1".encodeToByteArray()).copyOf(8))
     }
     fun proof(cipher: SharedOutingCipher, outgoing: Boolean) = cipher.groupProof(checkNotNull(secret), outgoing)
@@ -167,6 +221,27 @@ internal class SharedOutingReplica(
         val current = checkNotNull(authority)
         save(current.with(current.withdraw(member, issued)))
     }
+    fun pendingWithdrawal(): ByteArray? =
+        if (withdrawalDelivered || isMember()) null else authority?.withdrawalFor(member.id)
+
+    fun acceptsWithdrawal(author: String): Boolean {
+        val current = authority ?: return false
+        return isMember() && (current.membership(author) != null || current.withdrawalFor(author) != null)
+    }
+
+    fun receiveWithdrawal(author: String, encoded: ByteArray) {
+        require(acceptsWithdrawal(author))
+        val current = checkNotNull(authority)
+        val updated = current.withWithdrawal(encoded, author)
+        if (updated !== current) save(updated)
+    }
+
+    fun confirmWithdrawal(eventId: String) {
+        val event = checkNotNull(pendingWithdrawal())
+        require(SharedOutingAuthority.ticket(event) == eventId)
+        save(checkNotNull(authority), withdrawalDelivered = true)
+    }
+
     fun revoke(ticket: String) {
         check(isMember())
         val current = checkNotNull(authority)
@@ -182,6 +257,8 @@ internal class SharedOutingReplica(
             author.values.removeAll { it.variants.isEmpty() }
             if (author.isEmpty()) iterator.remove()
         }
+        lastLocalFix = null
+        contacts.clear()
         visibilityEpoch = ++revision
     }
 
@@ -191,6 +268,12 @@ internal class SharedOutingReplica(
     fun capture(segment: Int, timeMs: Long, latE7: Int, lonE7: Int, accuracyDm: Int,
                 sourceId: Int? = null): Boolean {
         if (!isMember()) return false
+        val elapsed = clock.elapsedMillis()
+        val wall = clock.wallMillis()
+        val offset = wall - elapsed
+        val sourceAge = wall - timeMs
+        val continuous = lastClockOffset?.let { kotlin.math.abs(offset - it) <= 2_000 } ?: true
+        lastClockOffset = offset
         val previous = lastSourceId
         val sourceGap = if (previous != null && sourceId != null) {
             require(sourceId > previous && sourceId <= maxPointId)
@@ -210,7 +293,8 @@ internal class SharedOutingReplica(
         val durable = current.permits(member.id, member.id, id, durable = true)
         if (durable) store.commit(null, listOf(signed), current.scope)
         insert(signed, durable)
-        lastLocal = signed
+        lastLocalFix = if (continuous && sourceAge in 0..SharedOutingFix.maxAgeMs)
+            SharedOutingFix(signed, elapsed - sourceAge) else null
         lastSourceId = sourceId
         nextId = id + 1
         authorRevisions[member.id] = ++revision
@@ -311,6 +395,7 @@ internal class SharedOutingReplica(
     private fun insert(point: SharedOutingPoint, durable: Boolean) {
         val slot = records.getOrPut(point.author) { TreeMap() }.getOrPut(point.id) { Slot(linkedMapOf(), mutableSetOf()) }
         slot.variants[point.digest] = point
+        contacts.values.forEach { it.invalidate(point.author, point.id) }
         if (durable && slot.durable.add(point.digest)) stored++
     }
 

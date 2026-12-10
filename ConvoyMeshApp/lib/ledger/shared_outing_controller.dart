@@ -30,6 +30,23 @@ class SharedOutingRetry {
   void linked() => _misses = 0;
 }
 
+/// A quiet contact can yield early. Repeated encounters with the same peer
+/// lengthen the lease when no other member has been found.
+class SharedOutingRotation {
+  String? _lastPeer;
+  int _leaseScale = 1;
+
+  void linked(String peer) {
+    _leaseScale = peer == _lastPeer ? min(4, _leaseScale * 2) : 1;
+    _lastPeer = peer;
+  }
+
+  bool shouldYield(int members, int contactMs, {required bool idle}) =>
+      members > 2 &&
+      (contactMs >= 300000 * _leaseScale ||
+          idle && contactMs >= 180000 * _leaseScale);
+}
+
 /// Owns the contact and projection of the native shared replica. The shell
 /// owns GPS and the existing foreground runtime. No shared callback starts
 /// either service or starts a permission prompt in the background.
@@ -39,6 +56,7 @@ class SharedOutingController extends ChangeNotifier {
     MethodChannelWifiDirectPlatformBridge? platform,
     WifiDirectSocketTransport? socket,
     SharedOutingRetry? retry,
+    int Function()? elapsedMillis,
     required this.runtimePulse,
   }) : _channel = channel,
        _platform = platform ?? MethodChannelWifiDirectPlatformBridge(),
@@ -48,7 +66,8 @@ class SharedOutingController extends ChangeNotifier {
              maxLineBytes: 21900,
              clientMaxAttempts: 3,
            )..pairedOnly = true),
-       _retry = retry ?? SharedOutingRetry();
+       _retry = retry ?? SharedOutingRetry(),
+       _elapsedMillis = elapsedMillis;
 
   final MethodChannel _channel;
   final MethodChannelWifiDirectPlatformBridge _platform;
@@ -56,21 +75,41 @@ class SharedOutingController extends ChangeNotifier {
   final SharedOutingRetry _retry;
   final Future<void> Function() runtimePulse;
   final _clock = Stopwatch()..start();
+  final int Function()? _elapsedMillis;
+  int get _elapsed => _elapsedMillis?.call() ?? _clock.elapsedMilliseconds;
+  final _rotation = SharedOutingRotation();
   static const _port = 41072;
 
   Future<void> _tail = Future.value();
   StreamSubscription<Map<String, Object?>>? _events;
-  Timer? _radioTimer, _runtimeTimer, _viewTimer;
+  Timer? _radioTimer, _runtimeTimer, _viewTimer, _deliveryTimer;
+  bool _withdrawalPending = false;
+  bool deliveringWithdrawal = false;
+  void Function()? onWithdrawalContactEnded;
   String? _generation, _radio, _hint, _scope, _own, _match, _room;
   bool _host = false, _admission = false, _dialing = false;
   bool _discoveryReady = false, _socketArmed = false;
-  int _serial = 0, _members = 0, _lastRx = 0, _lastTx = 0, _connectedAt = 0;
+  int _serial = 0, _members = 0, _lastRx = 0, _connectedAt = 0;
   int _scanningSince = -1;
   bool _disposed = false, _member = false, _mayInvite = false;
   bool _projectionVisible = false;
   bool connected = false, approved = false;
   bool _syncIdle = false;
-  Map<String, Object?>? direct;
+  Map<String, Object?>? _direct;
+  int _directMeasuredAt = 0;
+  Map<String, Object?>? get direct {
+    final fix = _direct;
+    final age = _elapsed - _directMeasuredAt;
+    return fix == null || age > 30000 ? null : {...fix, 'ageMs': age};
+  }
+
+  void clearDirect() {
+    if (_direct == null) return;
+    _direct = null;
+    _notify();
+  }
+
+  int rotations = 0;
   String? _cleanupId;
   bool get radioReleased => _cleanupId == null && _radio == null;
   String? sas;
@@ -88,6 +127,7 @@ class SharedOutingController extends ChangeNotifier {
   bool get active => _generation != null;
   bool get canInvite => active && _mayInvite;
   bool get canResume => !active && _member;
+  bool get canDeliverWithdrawal => !active && _withdrawalPending && _members > 0;
   bool get privateMap => active || _scope != null;
   bool owns(String author) => author == _own;
   bool get awaitingInvite => active && _scope == null;
@@ -132,6 +172,15 @@ class SharedOutingController extends ChangeNotifier {
         ),
       );
       if (run != _generation) return;
+      deliveringWithdrawal =
+          mode == SharedOutingStart.resume &&
+          result['withdrawalPending'] == true;
+      if (deliveringWithdrawal) {
+        _deliveryTimer = Timer(
+          const Duration(seconds: 60),
+          () => _endWithdrawalContact(run),
+        );
+      }
       await _apply(result);
       _events ??= _platform.events.listen(
         _onRadioEvent,
@@ -238,6 +287,14 @@ class SharedOutingController extends ChangeNotifier {
     );
   }
 
+  void _endWithdrawalContact(String run) {
+    if (_generation != run || !deliveringWithdrawal) return;
+    _deliveryTimer?.cancel();
+    unawaited(stop().whenComplete(() {
+      if (!_disposed) onWithdrawalContactEnded?.call();
+    }));
+  }
+
   Future<void> stop() async {
     final run = _generation;
     if (run == null) return;
@@ -245,6 +302,8 @@ class SharedOutingController extends ChangeNotifier {
         null; // Reject late GPS, socket events and writes immediately.
     _runtimeTimer?.cancel();
     _radioTimer?.cancel();
+    _deliveryTimer?.cancel();
+    deliveringWithdrawal = false;
     final close = _socket.close();
     try {
       await _queue(() async {
@@ -267,7 +326,7 @@ class SharedOutingController extends ChangeNotifier {
 
   void _resumeKnown(Duration delay) {
     final code = _hint;
-    if (!active || code == null || _members < 2) {
+    if (!active || code == null || _members < (deliveringWithdrawal ? 1 : 2)) {
       status = active && _scope == null
           ? 'In attesa di una nuova richiesta'
           : 'Registro locale · apri un invito per aggiungere partecipanti';
@@ -314,7 +373,7 @@ class SharedOutingController extends ChangeNotifier {
               await _platform.createOwnerGroup(id, code, null);
             } else {
               scans++;
-              _scanningSince = _clock.elapsedMilliseconds;
+              _scanningSince = _elapsed;
               await _platform.discoverGroupPeers(
                 sessionId: id,
                 declaredName: null,
@@ -415,7 +474,7 @@ class SharedOutingController extends ChangeNotifier {
     _queue(() async {
       if (!_current(id)) return;
       if (!_admission) _contactDeadline(id, const Duration(seconds: 12));
-      _lastRx = _lastTx = _clock.elapsedMilliseconds;
+      _lastRx = _elapsed;
       status = 'Verifica del collegamento';
       await _onContactCommand(
         'open',
@@ -435,7 +494,7 @@ class SharedOutingController extends ChangeNotifier {
       framesIn++;
       bytesIn += line.length + 1;
       await _onContactCommand('receive', id, args: {'frame': frame});
-      if (_current(id)) _lastRx = _clock.elapsedMilliseconds;
+      if (_current(id)) _lastRx = _elapsed;
     } catch (_) {
       if (_current(id)) await _retryAfter('Collegamento rifiutato');
     }
@@ -457,16 +516,17 @@ class SharedOutingController extends ChangeNotifier {
 
   Future<void> _heartbeat() async {
     if (!active || !connected || _radio == null) return;
-    final now = _clock.elapsedMilliseconds;
+    final now = _elapsed;
     if (now - _lastRx >= 105000) {
       await _retryAfter('Collegamento scaduto');
-    } else if (_members > 2 &&
-        _syncIdle &&
-        now - _connectedAt >= 180000 &&
-        now - _lastTx >= 2000) {
-      // A quiet pair yields a bounded opportunity to other known members.
+    } else if (_rotation.shouldYield(
+      _members,
+      now - _connectedAt,
+      idle: _syncIdle,
+    )) {
+      rotations++;
       await _retryAfter('Ricerca degli altri membri');
-    } else if (now - _lastTx >= 42000) {
+    } else {
       await _onContactCommand('pulse', _radio!);
     }
   }
@@ -493,13 +553,13 @@ class SharedOutingController extends ChangeNotifier {
 
   Future<void> _retryAfter(String reason) async {
     if (connected) {
-      final now = _lostAt = _clock.elapsedMilliseconds;
+      final now = _lostAt = _elapsed;
       if (now - _connectedAt >= 45000) _retry.linked();
     }
     await _releaseContact();
     if (!active) return;
     final hint = _hint;
-    if (hint == null || _members < 2) {
+    if (hint == null || _members < (deliveringWithdrawal ? 1 : 2)) {
       status = _scope == null
           ? 'Richiesta chiusa · riprova con un invito aperto'
           : reason;
@@ -513,7 +573,7 @@ class SharedOutingController extends ChangeNotifier {
 
   void _stopScanClock() {
     if (_scanningSince < 0) return;
-    scanMs += _clock.elapsedMilliseconds - _scanningSince;
+    scanMs += _elapsed - _scanningSince;
     _scanningSince = -1;
   }
 
@@ -523,7 +583,7 @@ class SharedOutingController extends ChangeNotifier {
     _radioTimer?.cancel();
     _stopScanClock();
     connected = approved = _admission = false;
-    direct = null;
+    _direct = null;
     _syncIdle = false;
     _room = sas = null;
     await _socket.close();
@@ -586,6 +646,7 @@ class SharedOutingController extends ChangeNotifier {
     _own = result['own'] as String?;
     _hint = result['hint'] as String?;
     _member = result['member'] == true;
+    _withdrawalPending = result['withdrawalPending'] == true;
     _mayInvite = result['invite'] == true;
     _members = result['members'] as int? ?? 0;
     stored = result['stored'] as int? ?? 0;
@@ -599,13 +660,27 @@ class SharedOutingController extends ChangeNotifier {
       final idle = result['idle'] == true;
       if (_syncIdle != idle) transitioned = true;
       _syncIdle = idle;
-      final position = (result['direct'] as Map?)?.cast<String, Object?>();
-      if (!mapEquals(direct, position)) transitioned = true;
-      direct = position;
+      final rawPosition = (result['direct'] as Map?)?.cast<String, Object?>();
+      final position = rawPosition == null
+          ? null
+          : Map<String, Object?>.of(rawPosition);
+      final age = position?.remove('ageMs') as int?;
+      final wasFresh = direct != null;
+      final observed = _elapsed - (age ?? 0);
+      if (position != null && age != null) {
+        _directMeasuredAt = mapEquals(_direct, position)
+            ? min(_directMeasuredAt, observed)
+            : observed;
+      }
+      if (!mapEquals(_direct, position) || wasFresh != (position != null)) {
+        transitioned = true;
+      }
+      _direct = position;
       sas = result['sas'] as String?;
       if (connected && !wasConnected) {
-        final now = _clock.elapsedMilliseconds;
+        final now = _elapsed;
         _connectedAt = now;
+        if (result['peer'] case final String peer) _rotation.linked(peer);
         final lost = _lostAt;
         if (lost != null) lastRecoveryMs = now - lost;
         _lostAt = null;
@@ -621,7 +696,8 @@ class SharedOutingController extends ChangeNotifier {
             ? 'Membro presente · scambio corrente completato'
             : 'Membro presente · sincronizzazione in corso';
       }
-      if ((!_member && _scope != null) || (wasConnected && !connected)) {
+      if ((!deliveringWithdrawal && !_member && _scope != null) ||
+          (wasConnected && !connected)) {
         _lost('Autorizzazione terminata', id: radio);
       }
     }
@@ -641,6 +717,10 @@ class SharedOutingController extends ChangeNotifier {
       _scheduleViews();
       transitioned = transitioned || _projectionVisible;
     }
+    if (deliveringWithdrawal && !_withdrawalPending && active) {
+      final run = _generation!;
+      scheduleMicrotask(() => _endWithdrawalContact(run));
+    }
     if (transitioned || sas != null) _notify();
     if (radio != null && _current(radio)) {
       for (final frame in (result['frames'] as List? ?? const [])) {
@@ -649,7 +729,6 @@ class SharedOutingController extends ChangeNotifier {
         await _socket.sendJsonLine(line).timeout(const Duration(seconds: 4));
         framesOut++;
         bytesOut += line.length + 1;
-        _lastTx = _clock.elapsedMilliseconds;
       }
       if (transitioned && connected && _host && _admission) {
         _admission = false;

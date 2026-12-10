@@ -16,7 +16,7 @@ import java.security.spec.ECGenParameterSpec
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 
-internal class SharedOutingArchive(context: Context) : SharedOutingStore {
+internal class SharedOutingArchive(context: Context, private val clock: SharedOutingClock) : SharedOutingStore {
     private val file = File(context.noBackupFilesDir, "shared-outing-v1.db")
     private val keyStore by lazy { KeyStore.getInstance("AndroidKeyStore").apply { load(null) } }
     private val encryptionKey by lazy {
@@ -121,7 +121,7 @@ internal class SharedOutingArchive(context: Context) : SharedOutingStore {
                         yield(point)
                     }
                 }
-                SharedOutingReplica(member, state.archive, this, state, entries.asIterable())
+                SharedOutingReplica(member, state.archive, this, state, entries.asIterable(), clock)
             }
         }
     }
@@ -141,7 +141,7 @@ internal class SharedOutingArchive(context: Context) : SharedOutingStore {
         writeUTF(alias); write(state.secret); writeBoolean(state.archive); writeBoolean(state.active)
         writeInt(state.reserved); writeByte(state.issued.size)
         state.issued.sorted().forEach { write(SharedOutingWire.bytes(it, 32)) }
-        writeInt(state.authority.size); write(state.authority)
+        writeInt(state.authority.size); write(state.authority); writeBoolean(state.withdrawalDelivered)
     }
 
     private fun decodeState(scope: String, data: ByteArray): Pair<SharedOutingState, String> =
@@ -153,6 +153,8 @@ internal class SharedOutingArchive(context: Context) : SharedOutingStore {
             val count = readUnsignedByte(); require(count <= 32)
             val issued = List(count) { SharedOutingWire.hex(fixed(32)) }.toSet()
             val size = readInt(); require(size in 1..SharedOutingAuthority.maxBundle)
-            SharedOutingState(scope, secret, fixed(size), issued, reserved, archive, active) to alias
+            val authority = fixed(size)
+            val delivered = if (available() == 0) false else readBoolean()
+            SharedOutingState(scope, secret, authority, issued, reserved, archive, active, delivered) to alias
         }
 }
