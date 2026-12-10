@@ -499,9 +499,9 @@ jobs:
           target: google_apis
           arch: x86_64
           emulator-boot-timeout: 600
-          # Use software GLES on this headless runner. The Vulkan-backed
-          # configuration showed a bad color buffer and lost the AVD.
-          emulator-options: -no-window -gpu swiftshader -feature -Vulkan -noaudio -no-boot-anim -camera-back none -no-snapshot
+          # Match the software GLES backend used by the API 35 invite smoke.
+          # Keep Vulkan disabled on the headless Outdoor runner.
+          emulator-options: -no-window -gpu swiftshader_indirect -feature -Vulkan -noaudio -no-boot-anim -camera-back none -no-snapshot
           disable-animations: true
           script: |
             # This AVD helper previously covered Convoy's permission dialog with an ANR.
