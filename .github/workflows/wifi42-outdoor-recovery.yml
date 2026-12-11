@@ -84,7 +84,12 @@ jobs:
           python3 tools/apk_payload_sha256.py "$APK" > outdoor-evidence/payload.sha256
           test -c /dev/kvm
           sudo chmod a+rw /dev/kvm
-          adb start-server
+          sdk=${ANDROID_HOME:-$ANDROID_SDK_ROOT}
+          if [[ ! -x "$sdk/platform-tools/adb" ]]; then
+            "$sdk/cmdline-tools/latest/bin/sdkmanager" --install platform-tools
+          fi
+          "$sdk/platform-tools/adb" start-server
+          echo "$sdk/platform-tools" >> "$GITHUB_PATH"
           free -m
       - name: Exercise Wi-Fi LAB and Outdoor on API 35
         uses: ReactiveCircus/android-emulator-runner@v2
