@@ -151,7 +151,16 @@ jq -e --arg source "$SOURCE_COMMIT" --arg run "$GITHUB_RUN_ID" --arg attempt "$G
    ($version < 41 or (.cloud_gate_mode == $mode and .cloud_gate_comment == $comment and .wifi_positions_enabled == true)) and
    .package == "com.example.convoy_mesh.outdoor" and .certificate_sha256 == env.EXPECTED_CERT and
    (.diagnostics_cloud_available == ($version < 42)) and .legacy_cloud_configured == false and .upgrade_egress_denied == true and
-   ($version < 42 or (.shared_outing_enabled == true and .downgrade_rejected == true))' "$receipt" >/dev/null
+   ($version < 42 or (
+     .shared_outing_enabled == true and .downgrade_rejected == true and
+     .ci_conclusion == "failure" and .ci_failed_step == "Exercise Wi-Fi LAB and Outdoor on API 35" and
+     .outdoor_recovery_run == env.OUTDOOR_RECOVERY_RUN and
+     .outdoor_recovery_attempt == (env.OUTDOOR_RECOVERY_ATTEMPT | tonumber) and
+     .outdoor_recovery_job == (env.OUTDOOR_RECOVERY_JOB | tonumber) and
+     .outdoor_recovery_workflow_sha == env.OUTDOOR_RECOVERY_WORKFLOW_SHA and
+     .payload_sha256 == env.EXPECTED_PAYLOAD_SHA256 and
+     (.pre_sign_apk_sha256 | type == "string" and test("^[0-9a-f]{64}$") and . != env.EXPECTED_CERT)
+   ))' "$receipt" >/dev/null
 cd "$private/site"
 parts_dir="dist/beta$version-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
 mkdir -p "$parts_dir"

@@ -1,0 +1,12 @@
+{
+  "source_sha": "3912b6781467cc5b0ead907c8cab5064f0428fa4",
+  "run": "48713085293",
+  "ci_attempt": 1,
+  "outdoor_recovery_run": "48721537522",
+  "outdoor_recovery_attempt": 1,
+  "outdoor_recovery_workflow_sha": "3bda0740ec49bd5937cf7bb9cf27c8bff367470c",
+  "expected_payload_sha256": "36303269f7d5d0538c415c7490c2c3216b5e4cfabfe31064c0ac621a81e20c5c",
+  "owner_authorized": false,
+  "cloud_gate_comment": null,
+  "cloud_mode": "cloud-off-42"
+}
