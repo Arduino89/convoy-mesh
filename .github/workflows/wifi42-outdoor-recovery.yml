@@ -1,0 +1,101 @@
+name: Wi-Fi +42 Release Outdoor recovery
+on:
+  push:
+    branches: [experiment/wifi-direct-offline-lab-20261121]
+    paths: ['.github/workflows/wifi42-outdoor-recovery.yml']
+permissions:
+  contents: read
+
+jobs:
+  outdoor:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      SOURCE_COMMIT: 3912b6781467cc5b0ead907c8cab5064f0428fa4
+      APK: candidate-source/ConvoyMeshApp/build/app/outputs/flutter-apk/app-release.apk
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.SOURCE_COMMIT }}
+          path: candidate-source
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.47.4'
+          cache: true
+      - name: Build exact private-42 Release
+        working-directory: candidate-source/ConvoyMeshApp
+        env:
+          ORG_GRADLE_PROJECT_convoyExperimental: 'true'
+        run: |
+          set -euo pipefail
+          flutter pub get --enforce-lockfile
+          bash ../../tools/wifi40_release_build.sh private-42
+          bash android/gradlew --project-dir android --stop
+      - name: Verify Release identity and record input APK
+        run: |
+          set -euo pipefail
+          mkdir -p outdoor-evidence
+          tools=$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)
+          "$tools/apksigner" verify --verbose --print-certs "$APK" > outdoor-evidence/signature.txt
+          "$tools/aapt" dump badging "$APK" > outdoor-evidence/badging.txt
+          "$tools/zipalign" -c -P 16 4 "$APK"
+          grep -Fq "package: name='com.example.convoy_mesh.outdoor' versionCode='42' versionName='0.7.7-outdoor'" outdoor-evidence/badging.txt
+          grep -Fxq "native-code: 'arm64-v8a' 'armeabi-v7a' 'x86_64'" outdoor-evidence/badging.txt
+          ! grep -Fxq application-debuggable outdoor-evidence/badging.txt
+          sha256sum "$APK" > outdoor-evidence/apk.sha256
+          python3 tools/apk_payload_sha256.py "$APK" > outdoor-evidence/payload.sha256
+          test -c /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          adb start-server
+          free -m
+      - name: Exercise Wi-Fi LAB and Outdoor on API 35
+        uses: ReactiveCircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          emulator-boot-timeout: 600
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -memory 2304 -cores 2
+          disable-animations: true
+          script: |
+            sha256sum --check outdoor-evidence/apk.sha256
+            bash candidate-source/tools/android_require_root.sh
+            adb shell am force-stop com.google.android.googlesdksetup
+            OUTDOOR_RELEASE_SMOKE=true EXPECTED_WIFI_POSITION_FLAG=true EXPECTED_SHARED_OUTING=true EXPECTED_OUTDOOR_VERSION=0.7.7-outdoor+42 EXPECTED_BUILD_COMMIT="$SOURCE_COMMIT" bash candidate-source/tools/android_smoke.sh "$APK" com.example.convoy_mesh.outdoor
+      - name: Record verified Outdoor APK
+        run: |
+          set -euo pipefail
+          sha256sum --check outdoor-evidence/apk.sha256
+          grep -q '^PASS:' emulator-artifacts/result.txt
+          grep -q '^PASS: P9 Release' emulator-artifacts/shared-outing.txt
+          jq -n --arg source "$SOURCE_COMMIT" --arg workflow "$GITHUB_SHA" --arg run "$GITHUB_RUN_ID" \
+            --argjson attempt "$GITHUB_RUN_ATTEMPT" \
+            --arg apk "$(cut -d' ' -f1 outdoor-evidence/apk.sha256)" \
+            --arg payload "$(cat outdoor-evidence/payload.sha256)" \
+            '{source_sha:$source,workflow_sha:$workflow,run:$run,attempt:$attempt,profile:"private-42",api:35,apk_sha256:$apk,payload_sha256:$payload}' > outdoor-evidence/receipt.json
+          cat outdoor-evidence/receipt.json
+      - name: Capture AVD and host diagnostics
+        if: always()
+        run: |
+          mkdir -p outdoor-evidence
+          { free -m; adb devices -l; cat /sys/fs/cgroup/memory.events; } > outdoor-evidence/runner.txt 2>&1 || true
+          sudo dmesg --color=never | grep -Ei 'killed process|oom-kill|segfault|out of memory' > outdoor-evidence/kernel.txt || true
+      - name: Upload smoke evidence only
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: convoy-wifi42-outdoor-evidence
+          path: |
+            outdoor-evidence/
+            emulator-artifacts/
+          if-no-files-found: error
+          retention-days: 7
