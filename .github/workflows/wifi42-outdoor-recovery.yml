@@ -13,6 +13,8 @@ jobs:
     env:
       SOURCE_COMMIT: 3912b6781467cc5b0ead907c8cab5064f0428fa4
       APK: candidate-source/ConvoyMeshApp/build/app/outputs/flutter-apk/app-release.apk
+      GRADLE_CACHE_KEY: setup-java-Linux-x64-gradle-02bcd05eaad84ee987d7a87bccc3875dcb1dac3a807ee435b04be3a3fd788b52
+      GRADLE_WRAPPER_CACHE_KEY: setup-java-Linux-x64-gradle-wrapper-fbf071ce82cad004b581d08622861b1e904a10cbf4c44b65a3f525e54d0e5390
     steps:
       - uses: actions/checkout@v7
         with:
@@ -26,6 +28,30 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Restore reviewed Gradle dependencies
+        id: gradle-cache
+        uses: actions/cache/restore@668228422ae6a00e4ad889ee87cd7109ec5666a7 # v5.0.4
+        with:
+          # Match setup-java's absolute path in the archive version hash.
+          path: /home/runner/.gradle/caches
+          key: ${{ env.GRADLE_CACHE_KEY }}
+          fail-on-cache-miss: true
+      - name: Restore reviewed Gradle wrapper
+        id: gradle-wrapper-cache
+        uses: actions/cache/restore@668228422ae6a00e4ad889ee87cd7109ec5666a7 # v5.0.4
+        with:
+          path: /home/runner/.gradle/wrapper
+          key: ${{ env.GRADLE_WRAPPER_CACHE_KEY }}
+          fail-on-cache-miss: true
+      - name: Require both exact Gradle cache hits
+        env:
+          GRADLE_CACHE_HIT: ${{ steps.gradle-cache.outputs.cache-hit }}
+          GRADLE_WRAPPER_CACHE_HIT: ${{ steps.gradle-wrapper-cache.outputs.cache-hit }}
+        run: |
+          if [[ "$GRADLE_CACHE_HIT" != true || "$GRADLE_WRAPPER_CACHE_HIT" != true ]]; then
+            echo '::error::Both reviewed Gradle caches must restore with exact keys'
+            exit 1
+          fi
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -50,7 +76,10 @@ jobs:
           "$tools/zipalign" -c -P 16 4 "$APK"
           grep -Fq "package: name='com.example.convoy_mesh.outdoor' versionCode='42' versionName='0.7.7-outdoor'" outdoor-evidence/badging.txt
           grep -Fxq "native-code: 'arm64-v8a' 'armeabi-v7a' 'x86_64'" outdoor-evidence/badging.txt
-          ! grep -Fxq application-debuggable outdoor-evidence/badging.txt
+          grep -Fxq "application-label:'Convoy Outdoor LAB'" outdoor-evidence/badging.txt
+          min_sdk=$(sed -n "s/^sdkVersion:'\([0-9][0-9]*\)'$/\1/p" outdoor-evidence/badging.txt)
+          [[ "$min_sdk" =~ ^[0-9]+$ && "$min_sdk" -le 29 ]]
+          if grep -Fxq application-debuggable outdoor-evidence/badging.txt; then exit 1; fi
           sha256sum "$APK" > outdoor-evidence/apk.sha256
           python3 tools/apk_payload_sha256.py "$APK" > outdoor-evidence/payload.sha256
           test -c /dev/kvm
