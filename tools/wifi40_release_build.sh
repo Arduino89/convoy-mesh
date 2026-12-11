@@ -13,6 +13,12 @@ case "${1:?public-test or protected}" in
     test "$version" = "0.7.7-outdoor+$code"
     flags=(--dart-define=CONVOY_POSTHOG_TEMPORARILY_DISABLED=true)
     ;;
+  private-42)
+    test "$version" = "0.7.7-outdoor+42"
+    flags=(--dart-define=CONVOY_SHARED_OUTING=true
+      --dart-define=CONVOY_DIAG_AUTO_CLOUD=false
+      --dart-define=CONVOY_POSTHOG_TEMPORARILY_DISABLED=true)
+    ;;
   protected|protected-41)
     code=40
     if [[ "$1" == protected-41 ]]; then code=41; fi

@@ -231,6 +231,31 @@ count_matches() {
   grep -c "$pattern" "$file" 2>/dev/null || true
 }
 
+check_shared_outing() {
+  timeout 15 adb shell pm grant "$PACKAGE" android.permission.NEARBY_WIFI_DEVICES
+  assert_no_runtime shared-before-choice
+  wait_and_tap_text 'Avvia uscita' shared-chooser
+  wait_and_tap_text 'Avvia uscita condivisa offline' shared-create
+  grep -Fq 'Avvia uscita Outdoor' "$OUT/ui-shared-create.xml"
+  grep -Fq 'Richiedi ingresso' "$OUT/ui-shared-create.xml"
+  assert_no_runtime shared-before-consent
+  wait_and_tap_text 'Avvia' shared-confirm
+  wait_for_runtime shared-active
+  wait_and_tap_text 'Uscita attiva • Termina uscita' shared-stop
+  wait_and_tap_text 'Avvia uscita' shared-after-stop
+  assert_no_runtime shared-stopped
+  timeout 15 adb shell input keyevent KEYCODE_BACK
+  echo 'PASS: P9 Release shows both Outdoor modes, starts shared only after explicit choice and stops its runtime.' | tee "$OUT/shared-outing.txt"
+}
+
+if [[ "$APK" == --installed-shared-outing ]]; then
+  test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 35
+  adb shell am force-stop "$PACKAGE"
+  launch_app_process installed-shared-outing
+  check_shared_outing
+  exit
+fi
+
 if [[ "${OUTDOOR_RELEASE_SMOKE:-}" == true ]]; then
   # The Release APK is not debuggable. Only this disposable emulator grants
   # the harness access to the synthetic Test log it writes itself.
@@ -412,6 +437,9 @@ PY
 
 # Explicitly start an outing through the real UI. Only now must FGS appear.
 wait_and_tap_text 'Avvia uscita' start-outing
+if [[ "${EXPECTED_SHARED_OUTING:-}" == true ]]; then
+  wait_and_tap_text 'Avvia uscita Outdoor' start-legacy-outing
+fi
 wait_for_runtime outing
 assert_runtime outing
 timeout 15 adb exec-out screencap -p > "$OUT/outing-screen.png"
@@ -610,6 +638,9 @@ timeout 15 adb logcat -d --pid="$PID" > "$OUT/app-logcat.txt"
 if grep -E 'FATAL EXCEPTION|Fatal signal|Unhandled Exception|EXCEPTION CAUGHT BY' "$OUT/app-logcat.txt"; then
   echo 'App exception detected' >&2
   exit 1
+fi
+if [[ "${EXPECTED_SHARED_OUTING:-}" == true ]]; then
+  check_shared_outing
 fi
 printf '%s\n' 'PASS: exact APK/build stamp and clean-install location request passed; preview acquired without FGS/trail and did not leak into Outing; diagnostic started in Nearby and survived Outing stop; explicit Outing promoted to FGS; foreground Map retains GPS provider without restarting after Outing stop; process/owner survived verified screen-off; fresh GPS fixes and local trail grew while screen was off; resumed without detected app exception.' > "$OUT/result.txt"
 printf '%s\n' 'NOT TESTED: very slow walking with quiet/unavailable IMU, real BLE peer-to-peer, real GNSS error, IMU motion, forced Doze, OEM energy policies, battery endurance, real multi-device HISTORY ACK loss/retry; dropout/segment correctness is a separate synthetic unit-test gate.' >> "$OUT/result.txt"
