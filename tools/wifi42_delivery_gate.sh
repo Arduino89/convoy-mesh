@@ -4,9 +4,9 @@ set -euo pipefail
 # This gate is invoked only by the protected +42 workflow after environment approval.
 repo=Arduino89/convoy-mesh
 branch=experiment/wifi-direct-offline-lab-20261121
-source=b1c804897f0eadebde1012c278264bc2a6f92a5d
-run=48709752494
-job=149729780086
+source=3912b6781467cc5b0ead907c8cab5064f0428fa4
+run=48713085293
+job=149740935077
 attempt=1
 mode=cloud-off-42
 request=.github/convoy-wifi42-signing-request.json
@@ -37,5 +37,5 @@ gh api "repos/$repo/actions/runs/$run/attempts/$attempt/jobs" |
          "Exercise Android MethodChannel invite on API 35"] -
         [.steps[] | select(.status == "completed" and .conclusion == "success") | .name]) | length == 0))' >/dev/null
 
-printf 'source=%s\nci_run=%s\nci_attempt=%s\ncloud_mode=%s\ncloud_comment=%s\n' \
-  "$source" "$run" "$attempt" "$mode" "$comment" >> "${GITHUB_OUTPUT:?}"
+printf 'source=%s\nci_run=%s\nci_attempt=%s\nci_job=%s\ncloud_mode=%s\ncloud_comment=%s\n' \
+  "$source" "$run" "$attempt" "$job" "$mode" "$comment" >> "${GITHUB_OUTPUT:?}"

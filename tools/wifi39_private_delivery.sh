@@ -205,7 +205,7 @@ page_text = page_text.replace(base_hash, digest)
 page_text = page_text.replace(f"+{base}", f"+{version}").replace(f"dalla +{int(base) - 1}", f"dalla +{base}").replace(old_apk, new_apk)
 if version == "42":
     page_text = page_text.replace(
-        '</main>', '<p><a href="/beta41/">Versione di riferimento +41</a></p>\n</main>'
+        '</main>', '<p><a href="/beta41/index.html">Versione di riferimento +41</a></p>\n</main>'
     )
 page_text = re.sub(r"\d+,\d+ MB", f"{int(size) / 1_000_000:.1f} MB".replace(".", ","), page_text)
 page.write_text(re.sub(r'src="download\.js(?:\?v=[^"]+)?"', f'src="download.js?v={version}"', page_text))

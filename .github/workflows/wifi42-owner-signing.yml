@@ -166,7 +166,7 @@ jobs:
           target: google_apis
           arch: x86_64
           emulator-boot-timeout: 600
-          emulator-options: -no-window -gpu swiftshader_indirect -feature -Vulkan -noaudio -no-boot-anim -camera-back none -no-snapshot
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
           disable-animations: true
           script: |
             adb shell am force-stop com.google.android.googlesdksetup
@@ -175,9 +175,11 @@ jobs:
             UPGRADE_RELEASE_BASELINE=true UPGRADE_RELEASE_CANDIDATE=true EXPECTED_PRIVATE_DIAGNOSTICS=true EXPECTED_WIFI_POSITION_FLAG=true bash tools/android_wifi23_signed_upgrade.sh "$RUNNER_TEMP/convoy-wifi42-private/Convoy-Outdoor-Beta-41.apk" Convoy-Outdoor-Beta-42.apk 41 42
       - name: Record verified final APK provenance
         env:
+          GH_TOKEN: ${{ github.token }}
           SOURCE_COMMIT: ${{ steps.gate.outputs.source }}
           CI_RUN: ${{ steps.gate.outputs.ci_run }}
           CI_ATTEMPT: ${{ steps.gate.outputs.ci_attempt }}
+          CI_JOB: ${{ steps.gate.outputs.ci_job }}
           CLOUD_MODE: ${{ steps.gate.outputs.cloud_mode }}
           CLOUD_COMMENT: ${{ steps.gate.outputs.cloud_comment }}
         run: |
@@ -193,11 +195,15 @@ jobs:
           done
           grep -Fxq 'PRIVATE_DIAGNOSTICS=cloud_off_local_consent_preserved_egress_denied' evidence/private-diagnostics.txt
           sha256sum --check signed-42.sha256
+          signing_job=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs" |
+            jq -er '.jobs | map(select(.name == "sign-and-upgrade" and .status == "in_progress")) |
+              select(length == 1) | .[0].id | numbers')
           jq -n --arg source "$SOURCE_COMMIT" --arg ci "$CI_RUN" --arg run "$GITHUB_RUN_ID" \
             --argjson ci_attempt "$CI_ATTEMPT" --arg cloud_mode "$CLOUD_MODE" --arg cloud_comment "$CLOUD_COMMENT" \
+            --argjson ci_job "$CI_JOB" --argjson signing_job "$signing_job" \
             --arg attempt "$GITHUB_RUN_ATTEMPT" --arg pkg "$PACKAGE" --arg cert "$EXPECTED_CERT" \
             --arg sha "$(cut -d' ' -f1 signed-42.sha256)" --argjson size "$(stat -c%s Convoy-Outdoor-Beta-42.apk)" \
-            '{source_sha:$source,ci_run:$ci,ci_attempt:$ci_attempt,cloud_gate_mode:$cloud_mode,cloud_gate_comment:$cloud_comment,signing_run:$run,attempt:$attempt,package:$pkg,version_name:"0.7.7-outdoor",version_code:42,build_type:"release",abis:["arm64-v8a","armeabi-v7a","x86_64"],certificate_sha256:$cert,apk_sha256:$sha,apk_bytes:$size,upgrade_api:35,wifi_positions_enabled:true,shared_outing_enabled:true,downgrade_rejected:true,diagnostics_cloud_available:false,legacy_cloud_configured:false,upgrade_egress_denied:true}' \
+            '{source_sha:$source,ci_run:$ci,ci_attempt:$ci_attempt,ci_job:$ci_job,cloud_gate_mode:$cloud_mode,cloud_gate_comment:$cloud_comment,signing_run:$run,attempt:$attempt,signing_job:$signing_job,package:$pkg,version_name:"0.7.7-outdoor",version_code:42,build_type:"release",abis:["arm64-v8a","armeabi-v7a","x86_64"],certificate_sha256:$cert,apk_sha256:$sha,apk_bytes:$size,upgrade_api:35,wifi_positions_enabled:true,shared_outing_enabled:true,downgrade_rejected:true,diagnostics_cloud_available:false,legacy_cloud_configured:false,upgrade_egress_denied:true}' \
             | tee signed-42-receipt.json
       - name: Upload provenance only
         uses: actions/upload-artifact@v7

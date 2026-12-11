@@ -2,9 +2,19 @@
 set -euo pipefail
 port=38039
 if [[ $# == 0 || "${1:-}" == listeners ]]; then
-  test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 35
-  adb root
-  timeout 30 adb wait-for-device
+  if [[ "${1:-}" == listeners ]]; then
+    bash "$(dirname "$0")/android_require_root.sh"
+    test "$(timeout 10 adb shell getprop ro.build.version.sdk | tr -d '\r')" = 35
+    qemu=$(timeout 10 adb shell getprop ro.kernel.qemu | tr -d '\r')
+    if [[ "$qemu" != 1 ]]; then
+      qemu=$(timeout 10 adb shell getprop ro.boot.qemu | tr -d '\r')
+    fi
+    test "$qemu" = 1
+  else
+    test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 35
+    adb root
+    timeout 30 adb wait-for-device
+  fi
   # Guest-side fail-closed isolation before either APK is installed or run.
   # Only loopback and the emulator's out-of-band ADB channel are needed.
   for firewall in iptables ip6tables; do

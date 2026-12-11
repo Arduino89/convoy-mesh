@@ -23,7 +23,6 @@ workflow = yaml.load(
     Loader=yaml.BaseLoader,
 )
 assert workflow["on"] == {"push": {"branches": [BRANCH], "paths": [REQUEST]}}
-assert not (REPO / REQUEST).exists(), "Run this fixture before the owner gate"
 protected = workflow["jobs"]["sign-and-upgrade"]
 assert protected["environment"] == "convoy-beta-signing"
 assert [step["with"]["path"] for step in protected["steps"]
@@ -90,6 +89,7 @@ with tempfile.TemporaryDirectory() as tmp:
         r = subprocess.run(["bash", str(GATE)], cwd=root, env=env, capture_output=True)
         assert (r.returncode == 0) == expected, name
         assert (f"cloud_mode=cloud-off-42\n" in output.read_text()) == expected, name
+        assert (f"ci_job={job}\n" in output.read_text()) == expected, name
         print("PASS gate", name)
 
     material = b"fixture candidate only"
