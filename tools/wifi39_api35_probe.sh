@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 port=38039
-if [[ $# == 0 ]]; then
+if [[ $# == 0 || "${1:-}" == listeners ]]; then
   test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 35
   adb root
   timeout 30 adb wait-for-device
@@ -14,6 +14,10 @@ if [[ $# == 0 ]]; then
   for address in 127.0.0.1 ::1; do
     adb shell "nohup /system/bin/toybox nc -L -s $address -p $port /system/bin/echo convoy-probe >/dev/null 2>&1 </dev/null &"
   done
+  if [[ "${1:-}" == listeners ]]; then
+    mkdir -p probe-evidence
+    exit
+  fi
   export UPGRADE_EGRESS_PROBE="$PWD/tools/wifi39_api35_probe.sh"
   export EXPECTED_PRIVATE_DIAGNOSTICS=true EXPECTED_WIFI_POSITION_FLAG=true
   bash tools/android_wifi23_signed_upgrade.sh "$RUNNER_TEMP/convoy-api35-probe/38.apk" "$RUNNER_TEMP/convoy-api35-probe/39.apk" 38 39
@@ -22,13 +26,18 @@ if [[ $# == 0 ]]; then
 fi
 
 phase=$1 package=$2 uid=$3
-test "$(adb shell run-as "$package" id -u | tr -d '\r')" = "$uid"
+if [[ "${UPGRADE_RELEASE_BASELINE:-}" == true ]]; then
+  identity=(su "$uid")
+else
+  identity=(run-as "$package")
+fi
+test "$(adb shell "${identity[@]}" id -u | tr -d '\r')" = "$uid"
 for address in 127.0.0.1 ::1; do
   # Verify the same listener is live even when the app UID is blocked.
   server=$(timeout 8 adb shell /system/bin/toybox nc -w 2 -W 2 "$address" "$port")
   [[ "$server" == *convoy-probe* ]]
   status=0
-  response=$(timeout 8 adb shell run-as "$package" /system/bin/toybox nc -w 2 -W 2 "$address" "$port" 2>&1) || status=$?
+  response=$(timeout 8 adb shell "${identity[@]}" /system/bin/toybox nc -w 2 -W 2 "$address" "$port" 2>&1) || status=$?
   case "$phase" in
     reachable) [[ "$status" == 0 && "$response" == *convoy-probe* ]] ;;
     blocked-*)

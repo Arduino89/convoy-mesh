@@ -23,6 +23,14 @@ case "$version" in
     test "${CLOUD_MODE:?}" = pending-owner-exception-41
     [[ "${CLOUD_COMMENT:?}" =~ ^[1-9][0-9]*$ ]]
     ;;
+  42)
+    base_version=41 base_bytes=59842984 base_run=47943909107 base_attempt=1
+    base_source=08c81c23f2accd226269d15f80c63e4ff5873d08 ci_run=${CI_RUN:?}
+    [[ "$ci_run" =~ ^[1-9][0-9]*$ && "${CI_ATTEMPT:?}" =~ ^[1-9][0-9]*$ ]]
+    test "${BASE_HASH:?}" = 58c3f9940d2f56a3156b71bfc8500e626e3819044f54efdd52d14a7cb0b05c54
+    test "${CLOUD_MODE:?}" = cloud-off-42
+    [[ "${CLOUD_COMMENT:?}" =~ ^[1-9][0-9]*$ ]]
+    ;;
   *) exit 2 ;;
 esac
 private="${RUNNER_TEMP:?}/convoy-wifi$version-private"
@@ -120,6 +128,7 @@ if [[ ${1:?operation required} == prepare ]]; then
      .signing_run == $run and .attempt == $attempt and .upgrade_api == 35' dist/receipt.json >/dev/null
   base_apk="$private/Convoy-Outdoor-Beta-$base_version.apk"
   cat "dist/beta$base_version-$base_run-$base_attempt"/part-* > "$base_apk"
+  test "$(stat -c%s "$base_apk")" = "$base_bytes"
   printf '%s  %s\n' "$BASE_HASH" "$base_apk" | sha256sum --check -
   exit
 fi
@@ -136,12 +145,13 @@ printf '%s  %s\n' "$expected_hash" "$apk" | sha256sum --check -
 test "$(stat -c%s "$apk")" = "$expected_size"
 jq -e --arg source "$SOURCE_COMMIT" --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" \
   --argjson version "$version" --arg ci "$ci_run" \
-  --arg mode "${CLOUD_MODE:-}" --arg comment "${CLOUD_COMMENT:-}" \
-  '.source_sha == $source and .signing_run == $run and .attempt == $attempt and .version_code == $version and .upgrade_api == 35 and .ci_run == $ci and .ci_attempt == 1 and
+  --arg mode "${CLOUD_MODE:-}" --arg comment "${CLOUD_COMMENT:-}" --argjson ci_attempt "${CI_ATTEMPT:-1}" \
+  '.source_sha == $source and .signing_run == $run and .attempt == $attempt and .version_code == $version and .upgrade_api == 35 and .ci_run == $ci and .ci_attempt == $ci_attempt and
    ($version < 40 or (.build_type == "release" and .abis == ["arm64-v8a","armeabi-v7a","x86_64"])) and
-   ($version != 41 or (.cloud_gate_mode == $mode and .cloud_gate_comment == $comment and .wifi_positions_enabled == true)) and
+   ($version < 41 or (.cloud_gate_mode == $mode and .cloud_gate_comment == $comment and .wifi_positions_enabled == true)) and
    .package == "com.example.convoy_mesh.outdoor" and .certificate_sha256 == env.EXPECTED_CERT and
-   .diagnostics_cloud_available == true and .legacy_cloud_configured == false and .upgrade_egress_denied == true' "$receipt" >/dev/null
+   (.diagnostics_cloud_available == ($version < 42)) and .legacy_cloud_configured == false and .upgrade_egress_denied == true and
+   ($version < 42 or (.shared_outing_enabled == true and .downgrade_rejected == true))' "$receipt" >/dev/null
 cd "$private/site"
 parts_dir="dist/beta$version-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
 mkdir -p "$parts_dir"
@@ -170,8 +180,33 @@ digest, size, directory, base_hash, version, base = sys.argv[1:]
 page = Path("dist/index.html")
 old_apk = f"Convoy-Outdoor-Beta-{base}.apk"
 new_apk = f"Convoy-Outdoor-Beta-{version}.apk"
-page_text = page.read_text().replace(base_hash, digest)
+page_text = page.read_text()
+if version == "42":
+    # Keep both the existing parts and a separate, authenticated download page.
+    # A nested service-worker scope lets the +41 and +42 streams coexist.
+    assert base_hash in page_text
+    rollback = Path("dist/beta41")
+    rollback.mkdir(exist_ok=False)
+    (rollback / "index.html").write_text(
+        page_text.replace('"/download/', '"/beta41/download/')
+    )
+    old_script = Path("dist/download.js").read_text()
+    (rollback / "download.js").write_text(
+        old_script.replace("fetch('beta", "fetch('/beta")
+        .replace("/apk-download-worker.js", "/beta41/apk-download-worker.js")
+        .replace('"/download/', '"/beta41/download/')
+    )
+    worker_text = Path("dist/apk-download-worker.js").read_text()
+    (rollback / "apk-download-worker.js").write_text(
+        worker_text.replace("'/download/'", "'/beta41/download/'")
+    )
+    (rollback / "receipt.json").write_bytes(Path("dist/receipt.json").read_bytes())
+page_text = page_text.replace(base_hash, digest)
 page_text = page_text.replace(f"+{base}", f"+{version}").replace(f"dalla +{int(base) - 1}", f"dalla +{base}").replace(old_apk, new_apk)
+if version == "42":
+    page_text = page_text.replace(
+        '</main>', '<p><a href="/beta41/">Versione di riferimento +41</a></p>\n</main>'
+    )
 page_text = re.sub(r"\d+,\d+ MB", f"{int(size) / 1_000_000:.1f} MB".replace(".", ","), page_text)
 page.write_text(re.sub(r'src="download\.js(?:\?v=[^"]+)?"', f'src="download.js?v={version}"', page_text))
 script = Path("dist/download.js")
@@ -201,6 +236,7 @@ script.write_text(text)
 PY
 cp "$receipt" dist/receipt.json
 git add dist/index.html dist/download.js dist/receipt.json
+if [[ "$version" == 42 ]]; then git add dist/beta41; fi
 if [[ -f dist/apk-download-worker.js ]]; then git add dist/apk-download-worker.js; fi
 git commit --quiet -m "Prepare owner-private signed Outdoor +$version download"
 if ! sites_git push --quiet origin HEAD:refs/heads/main; then
@@ -215,5 +251,11 @@ fi
 test "$(git rev-parse HEAD)" = "$(git rev-parse FETCH_HEAD)"
 test "$(for part in "${parts[@]}"; do git show "FETCH_HEAD:$part"; done | sha256sum | cut -d' ' -f1)" = "$expected_hash"
 test "$(git show FETCH_HEAD:dist/receipt.json | sha256sum | cut -d' ' -f1)" = "$(sha256sum "$receipt" | cut -d' ' -f1)"
+if [[ "$version" == 42 ]]; then
+  test "$(git show FETCH_HEAD:dist/beta41/receipt.json | jq -er .apk_sha256)" = "$BASE_HASH"
+  base_parts="dist/beta$base_version-$base_run-$base_attempt"
+  test "$(git ls-tree -r --name-only FETCH_HEAD -- "$base_parts" |
+    while read -r part; do git show "FETCH_HEAD:$part"; done | sha256sum | cut -d' ' -f1)" = "$BASE_HASH"
+fi
 unset GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0 GIT_CONFIG_KEY_1 GIT_CONFIG_VALUE_1
 printf 'Private Site source prepared at %s\n' "$(git rev-parse HEAD)"

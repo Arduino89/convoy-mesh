@@ -7,8 +7,10 @@ candidate_version=${4:-23}
 [[ "$base_version" =~ ^[0-9]+$ && "$candidate_version" =~ ^[0-9]+$ && "$candidate_version" -gt "$base_version" ]]
 PACKAGE=com.example.convoy_mesh.outdoor
 release_baseline=${UPGRADE_RELEASE_BASELINE:-false}
+private_p9=false
+if [[ "$base_version:$candidate_version" == 41:42 ]]; then private_p9=true; fi
 if [[ "$release_baseline" == true ]]; then
-  test "$base_version:$candidate_version" = 40:41
+  [[ "$base_version:$candidate_version" == 40:41 || "$private_p9" == true ]]
   test "${UPGRADE_RELEASE_CANDIDATE:-}:${EXPECTED_PRIVATE_DIAGNOSTICS:-}:${EXPECTED_WIFI_POSITION_FLAG:-}" = true:true:true
   test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 35
   qemu=$(adb shell getprop ro.kernel.qemu | tr -d '\r')
@@ -90,7 +92,7 @@ fi
 if [[ "$release_baseline" == true ]]; then
   installed=$(adb shell pm list packages "$PACKAGE" | tr -d '\r')
   if grep -Fxq "package:$PACKAGE" <<< "$installed"; then
-    echo 'The +41 upgrade test requires a clean emulator' >&2
+    echo 'The Release upgrade test requires a clean emulator' >&2
     exit 1
   fi
 fi
@@ -125,8 +127,8 @@ cmp evidence/prefs-before.xml evidence/prefs-base.xml
 cmp evidence/marker-before.txt evidence/marker-base.txt
 assert_version "$base_version"
 if [[ "${EXPECTED_PRIVATE_DIAGNOSTICS:-}" == true ]]; then
-  # The real build token is present. Deny IPv4 and IPv6 egress for the app
-  # UID before its first launch, even if Android still reports valid Internet.
+  # Deny IPv4 and IPv6 egress for the app UID before its first launch,
+  # even if Android still reports valid Internet.
   adb root >/dev/null
   timeout 30 adb wait-for-device
   test_uid=$(package_uid)
@@ -235,15 +237,27 @@ PYTHON
   printf '%s\n' 'GPS_POSITION_FLAG=true' | tee evidence/wifi-position-flag.txt
 fi
 if [[ "${EXPECTED_PRIVATE_DIAGNOSTICS:-}" == true ]]; then
+  diagnostics_label='Consenso attivo solo per la raccolta locale'
+  diagnostics_result=cloud_available_local_consent_preserved_egress_denied
+  if [[ "$private_p9" == true ]]; then
+    diagnostics_label='Tester attivo: synthetic-upgrade'
+    diagnostics_result=cloud_off_local_consent_preserved_egress_denied
+  fi
   for attempt in {1..12}; do
-    if dump_upgrade_ui && grep -Fq 'Consenso attivo solo per la raccolta locale' evidence/wifi-position-flag.xml; then
+    if dump_upgrade_ui && grep -Fq "$diagnostics_label" evidence/wifi-position-flag.xml; then
       break
     fi
     # Test log is scrollable and the diagnostic card is below the LAB header.
     read -r width height < <(adb shell wm size | tail -1 | awk -F '[ x]+' '{print $(NF-1),$NF}')
     adb shell input swipe "$((width / 2))" "$((height * 3 / 4))" "$((width / 2))" "$((height / 3))" 350
   done
-  grep -Fq 'Consenso attivo solo per la raccolta locale' evidence/wifi-position-flag.xml
+  grep -Fq "$diagnostics_label" evidence/wifi-position-flag.xml
+  if [[ "$private_p9" == true ]]; then
+    if grep -Fq 'Sincronizza ora' evidence/wifi-position-flag.xml; then
+      echo 'Cloud sync is available in the private P9 profile' >&2
+      exit 1
+    fi
+  fi
   read_candidate_data "$diag/consent.json" > evidence/local-consent-after.json
   cmp evidence/local-consent-before.json evidence/local-consent-after.json
   if [[ "$release_baseline" == true ]]; then
@@ -255,7 +269,10 @@ if [[ "${EXPECTED_PRIVATE_DIAGNOSTICS:-}" == true ]]; then
   if [[ -n "${UPGRADE_EGRESS_PROBE:-}" ]]; then
     bash "$UPGRADE_EGRESS_PROBE" blocked-after "$PACKAGE" "$app_uid"
   fi
-  printf '%s\n' 'PRIVATE_DIAGNOSTICS=cloud_available_local_consent_preserved_egress_denied' > evidence/private-diagnostics.txt
+  printf 'PRIVATE_DIAGNOSTICS=%s\n' "$diagnostics_result" > evidence/private-diagnostics.txt
+fi
+if [[ "$private_p9" == true ]]; then
+  bash tools/android_smoke.sh --installed-shared-outing "$PACKAGE"
 fi
 if adb install -r "$base" > evidence/downgrade.txt 2>&1; then
   echo "::error::Downgrade incorrectly accepted"; exit 1

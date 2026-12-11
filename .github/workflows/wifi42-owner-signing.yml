@@ -1,0 +1,223 @@
+# Inert review template. Activate only after a separate owner authorization.
+name: Wi-Fi +42 protected signing and update
+on:
+  push:
+    branches: [experiment/wifi-direct-offline-lab-20261121]
+    paths: ['.github/convoy-wifi42-signing-request.json']
+permissions:
+  actions: read
+  contents: read
+  issues: read
+concurrency:
+  group: convoy-wifi42-owner-signing
+jobs:
+  sign-and-upgrade:
+    if: github.repository == 'Arduino89/convoy-mesh'
+    environment: convoy-beta-signing
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      EXPECTED_CERT: dd058e998369d9e3b46ae91e60177b95a31aa096a6ed04b9f7ba29142480f965
+      BASE_HASH: 58c3f9940d2f56a3156b71bfc8500e626e3819044f54efdd52d14a7cb0b05c54
+      PACKAGE: com.example.convoy_mesh.outdoor
+      OUTDOOR_DELIVERY_VERSION: "42"
+      GRADLE_CACHE_KEY: setup-java-Linux-x64-gradle-02bcd05eaad84ee987d7a87bccc3875dcb1dac3a807ee435b04be3a3fd788b52
+      GRADLE_WRAPPER_CACHE_KEY: setup-java-Linux-x64-gradle-wrapper-fbf071ce82cad004b581d08622861b1e904a10cbf4c44b65a3f525e54d0e5390
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Require the successful CI for the exact reviewed source
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tools/wifi42_delivery_gate.sh
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.gate.outputs.source }}
+          path: candidate-source
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Require the reviewed Gradle cache entries
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          require_cache() {
+            local key=$1 id=$2 version=$3
+            gh api --method GET "repos/$GITHUB_REPOSITORY/actions/caches" -f "key=$key" --paginate |
+              jq -se --arg key "$key" --arg ref "$GITHUB_REF" --argjson id "$id" --arg version "$version" '
+                [.[].actions_caches[] | select(.key == $key and .version == $version)] |
+                length == 1 and (.[0] | .id == $id and .ref == $ref and .size_in_bytes > 0)
+              ' >/dev/null || {
+                echo "::error::Reviewed Gradle cache unavailable or ambiguous: $key"
+                return 1
+              }
+          }
+          # Dependencies saved by CI 47867389880/1; wrapper restored by that same job.
+          require_cache "$GRADLE_CACHE_KEY" 11723945211 737c28244852a198222b369105e76acb7dc832e9466ecd37795cbc118173ec98
+          require_cache "$GRADLE_WRAPPER_CACHE_KEY" 10891421612 d53a6e82396c03cae2c3f19cb61dbb678b47909354588ff96d1738df1a753ff4
+      - name: Restore reviewed Gradle dependencies
+        id: gradle-cache
+        uses: actions/cache/restore@668228422ae6a00e4ad889ee87cd7109ec5666a7 # v5.0.4
+        with:
+          # Match setup-java's absolute path in the archive version hash.
+          path: /home/runner/.gradle/caches
+          key: ${{ env.GRADLE_CACHE_KEY }}
+          fail-on-cache-miss: true
+      - name: Restore reviewed Gradle wrapper
+        id: gradle-wrapper-cache
+        uses: actions/cache/restore@668228422ae6a00e4ad889ee87cd7109ec5666a7 # v5.0.4
+        with:
+          path: /home/runner/.gradle/wrapper
+          key: ${{ env.GRADLE_WRAPPER_CACHE_KEY }}
+          fail-on-cache-miss: true
+      - name: Require both exact Gradle cache hits
+        env:
+          GRADLE_CACHE_HIT: ${{ steps.gradle-cache.outputs.cache-hit }}
+          GRADLE_WRAPPER_CACHE_HIT: ${{ steps.gradle-wrapper-cache.outputs.cache-hit }}
+        run: |
+          if [[ "$GRADLE_CACHE_HIT" != true || "$GRADLE_WRAPPER_CACHE_HIT" != true ]]; then
+            echo '::error::Both reviewed Gradle caches must restore with exact keys'
+            exit 1
+          fi
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.47.4'
+          cache: false
+      - name: Build the private +42 signing input from the reviewed source
+        working-directory: candidate-source/ConvoyMeshApp
+        env:
+          SOURCE_COMMIT: ${{ steps.gate.outputs.source }}
+        run: |
+          set -euo pipefail
+          flutter pub get --enforce-lockfile
+          bash ../../tools/wifi40_release_build.sh private-42
+      - name: Authorize private Sites transfer and recover the verified +41 baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WIFI23_RECIPIENT_PEM: ${{ secrets.CONVOY_WIFI23_RECIPIENT_PEM }}
+          SOURCE_COMMIT: ${{ steps.gate.outputs.source }}
+          CI_RUN: ${{ steps.gate.outputs.ci_run }}
+          CI_ATTEMPT: ${{ steps.gate.outputs.ci_attempt }}
+          CLOUD_MODE: ${{ steps.gate.outputs.cloud_mode }}
+          CLOUD_COMMENT: ${{ steps.gate.outputs.cloud_comment }}
+        run: bash tools/wifi39_private_delivery.sh prepare
+      - name: Sign with the pinned owner certificate and validate both APKs
+        env:
+          KEYSTORE_BASE64: ${{ secrets.CONVOY_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.CONVOY_KEYSTORE_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          : "${KEYSTORE_BASE64:?}" "${KEYSTORE_PASSWORD:?}"
+          temp=$(mktemp -d "$RUNNER_TEMP/convoy-wifi42.XXXXXX")
+          trap 'rm -rf -- "$temp"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$temp/owner.p12"
+          unset KEYSTORE_BASE64
+          tools=$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)
+          jar="$tools/lib/apksigner.jar"
+          javac -cp "$jar" -d "$temp" tools/ConvoyApkCertificate.java
+          verify() { java -cp "$jar:$temp" ConvoyApkCertificate "$1" "$EXPECTED_CERT"; }
+          identity() {
+            "$tools/aapt" dump badging "$1" > "$temp/badging"
+            grep -Fq "package: name='$PACKAGE' versionCode='$2' versionName='0.7.7-outdoor'" "$temp/badging"
+          }
+          base="$RUNNER_TEMP/convoy-wifi42-private/Convoy-Outdoor-Beta-41.apk"
+          release=candidate-source/ConvoyMeshApp/build/app/outputs/flutter-apk/app-release.apk
+          identity "$base" 41
+          if grep -Fxq application-debuggable "$temp/badging"; then
+            echo 'Baseline is debuggable'
+            exit 1
+          fi
+          "$tools/zipalign" -c -P 16 4 "$base"
+          verify "$base"
+          identity "$release" 42
+          "$tools/apksigner" verify "$release"
+          "$tools/zipalign" -c -P 16 4 "$release"
+          if verify "$release" >/dev/null 2>&1; then echo 'Signing input already carries the owner certificate'; exit 1; fi
+          keytool -exportcert -keystore "$temp/owner.p12" -storetype PKCS12 -alias convoy-beta \
+            -storepass:env KEYSTORE_PASSWORD -file "$temp/owner.der"
+          printf '%s  %s\n' "$EXPECTED_CERT" "$temp/owner.der" | sha256sum --check -
+          "$tools/apksigner" sign --ks "$temp/owner.p12" --ks-type PKCS12 --ks-key-alias convoy-beta \
+            --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD --out Convoy-Outdoor-Beta-42.apk "$release"
+          "$tools/zipalign" -c -P 16 4 Convoy-Outdoor-Beta-42.apk
+          identity Convoy-Outdoor-Beta-42.apk 42
+          if grep -Fxq application-debuggable "$temp/badging"; then
+            echo 'Candidate is debuggable'
+            exit 1
+          fi
+          grep -Fxq "native-code: 'arm64-v8a' 'armeabi-v7a' 'x86_64'" "$temp/badging"
+          verify Convoy-Outdoor-Beta-42.apk
+          sha256sum Convoy-Outdoor-Beta-42.apk > signed-42.sha256
+      - name: Enable KVM
+        run: |
+          test -c /dev/kvm
+          sudo chmod a+rw /dev/kvm
+      - name: Require signed in-place update on Android 35
+        uses: ReactiveCircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          emulator-boot-timeout: 600
+          emulator-options: -no-window -gpu swiftshader_indirect -feature -Vulkan -noaudio -no-boot-anim -camera-back none -no-snapshot
+          disable-animations: true
+          script: |
+            adb shell am force-stop com.google.android.googlesdksetup
+            bash tools/wifi39_api35_probe.sh listeners
+            export UPGRADE_EGRESS_PROBE="$PWD/tools/wifi39_api35_probe.sh"
+            UPGRADE_RELEASE_BASELINE=true UPGRADE_RELEASE_CANDIDATE=true EXPECTED_PRIVATE_DIAGNOSTICS=true EXPECTED_WIFI_POSITION_FLAG=true bash tools/android_wifi23_signed_upgrade.sh "$RUNNER_TEMP/convoy-wifi42-private/Convoy-Outdoor-Beta-41.apk" Convoy-Outdoor-Beta-42.apk 41 42
+      - name: Record verified final APK provenance
+        env:
+          SOURCE_COMMIT: ${{ steps.gate.outputs.source }}
+          CI_RUN: ${{ steps.gate.outputs.ci_run }}
+          CI_ATTEMPT: ${{ steps.gate.outputs.ci_attempt }}
+          CLOUD_MODE: ${{ steps.gate.outputs.cloud_mode }}
+          CLOUD_COMMENT: ${{ steps.gate.outputs.cloud_comment }}
+        run: |
+          set -euo pipefail
+          grep -q '^PASS:' evidence/result.txt
+          grep -Fxq 'GPS_POSITION_FLAG=true' evidence/wifi-position-flag.txt
+          grep -q '^PASS: P9 Release' emulator-artifacts/shared-outing.txt
+          grep -Fq INSTALL_FAILED_VERSION_DOWNGRADE evidence/downgrade.txt
+          for phase in reachable blocked-before blocked-after; do
+            for endpoint in 127.0.0.1 ::1; do
+              grep -Fq "phase=$phase endpoint=$endpoint " probe-evidence/egress.txt
+            done
+          done
+          grep -Fxq 'PRIVATE_DIAGNOSTICS=cloud_off_local_consent_preserved_egress_denied' evidence/private-diagnostics.txt
+          sha256sum --check signed-42.sha256
+          jq -n --arg source "$SOURCE_COMMIT" --arg ci "$CI_RUN" --arg run "$GITHUB_RUN_ID" \
+            --argjson ci_attempt "$CI_ATTEMPT" --arg cloud_mode "$CLOUD_MODE" --arg cloud_comment "$CLOUD_COMMENT" \
+            --arg attempt "$GITHUB_RUN_ATTEMPT" --arg pkg "$PACKAGE" --arg cert "$EXPECTED_CERT" \
+            --arg sha "$(cut -d' ' -f1 signed-42.sha256)" --argjson size "$(stat -c%s Convoy-Outdoor-Beta-42.apk)" \
+            '{source_sha:$source,ci_run:$ci,ci_attempt:$ci_attempt,cloud_gate_mode:$cloud_mode,cloud_gate_comment:$cloud_comment,signing_run:$run,attempt:$attempt,package:$pkg,version_name:"0.7.7-outdoor",version_code:42,build_type:"release",abis:["arm64-v8a","armeabi-v7a","x86_64"],certificate_sha256:$cert,apk_sha256:$sha,apk_bytes:$size,upgrade_api:35,wifi_positions_enabled:true,shared_outing_enabled:true,downgrade_rejected:true,diagnostics_cloud_available:false,legacy_cloud_configured:false,upgrade_egress_denied:true}' \
+            | tee signed-42-receipt.json
+      - name: Upload provenance only
+        uses: actions/upload-artifact@v7
+        with:
+          name: convoy-wifi42-signed-provenance
+          path: signed-42-receipt.json
+          if-no-files-found: error
+      - name: Transfer the verified APK to the existing private Site source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WIFI23_RECIPIENT_PEM: ${{ secrets.CONVOY_WIFI23_RECIPIENT_PEM }}
+          SOURCE_COMMIT: ${{ steps.gate.outputs.source }}
+          CI_RUN: ${{ steps.gate.outputs.ci_run }}
+          CI_ATTEMPT: ${{ steps.gate.outputs.ci_attempt }}
+          CLOUD_MODE: ${{ steps.gate.outputs.cloud_mode }}
+          CLOUD_COMMENT: ${{ steps.gate.outputs.cloud_comment }}
+        run: bash tools/wifi39_private_delivery.sh stage Convoy-Outdoor-Beta-42.apk signed-42-receipt.json
+      - name: Clear runner-local transfer material
+        if: always()
+        run: |
+          rm -rf -- "$RUNNER_TEMP/convoy-wifi42-private"
+          rm -f -- Convoy-Outdoor-Beta-42.apk
+          rm -rf -- candidate-source/ConvoyMeshApp/build
