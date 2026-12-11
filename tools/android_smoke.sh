@@ -259,9 +259,7 @@ fi
 if [[ "${OUTDOOR_RELEASE_SMOKE:-}" == true ]]; then
   # The Release APK is not debuggable. Only this disposable emulator grants
   # the harness access to the synthetic Test log it writes itself.
-  adb root
-  timeout 30 adb wait-for-device
-  test "$(adb shell id -u | tr -d '\r')" = 0
+  bash "$(dirname "$0")/android_require_root.sh"
 fi
 timeout 90 adb install -r "$APK" | tee "$OUT/install.txt"
 grep -q 'Success' "$OUT/install.txt"

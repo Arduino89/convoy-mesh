@@ -500,8 +500,7 @@ jobs:
           arch: x86_64
           emulator-boot-timeout: 600
           # Match the software GLES backend used by the API 35 invite smoke.
-          # Keep Vulkan disabled on the headless Outdoor runner.
-          emulator-options: -no-window -gpu swiftshader_indirect -feature -Vulkan -noaudio -no-boot-anim -camera-back none -no-snapshot
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
           disable-animations: true
           script: |
             # This AVD helper previously covered Convoy's permission dialog with an ANR.
