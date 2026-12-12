@@ -1,6 +1,10 @@
+import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:permission_handler/permission_handler.dart' as ph;
@@ -8,37 +12,119 @@ import 'package:permission_handler/permission_handler.dart' as ph;
 import '../design/design_direction_picker.dart';
 import '../design/design_tokens.dart';
 import '../design/map/designed_map_chrome.dart';
+import '../ledger/lab_history.dart';
+import '../ledger/ledger_foundation.dart';
+import '../ledger/outing_ledger.dart';
+import '../ledger/shared_outing_controller.dart';
 import '../location/gps_visual_state.dart';
 import '../services/convoy_mesh_service.dart';
 import '../services/location_fusion_service.dart';
+import '../wifi_direct_lab/wifi_direct_lab_controller.dart';
 
-class MapPage extends StatefulWidget {
-  const MapPage({super.key});
+part 'wifi_basemap.dart';
+part 'wifi_position_map.dart';
+
+class MapPage extends StatelessWidget {
+  const MapPage({super.key, this.wifiLab, this.wifiMapVisible = true, this.sharedOuting});
+
+  final WifiDirectLabController? wifiLab;
+  final bool wifiMapVisible;
+  final SharedOutingController? sharedOuting;
 
   @override
-  State<MapPage> createState() => _MapPageState();
+  Widget build(BuildContext context) {
+    final lab = wifiLab;
+    return lab == null
+        ? _OutdoorMapPage(sharedOuting: sharedOuting)
+        : _WifiPositionMap(key: ObjectKey(lab), lab: lab, visible: wifiMapVisible);
+  }
 }
 
-class _MapPageState extends State<MapPage> {
+class _OutdoorMapPage extends StatefulWidget {
+  const _OutdoorMapPage({this.sharedOuting});
+
+  final SharedOutingController? sharedOuting;
+
+  @override
+  State<_OutdoorMapPage> createState() => _MapPageState();
+}
+
+class _MapPageState extends State<_OutdoorMapPage> {
   final _map = MapController();
   // Both styles host the same live map, even though their chrome differs.
   // Reparent its state in the same frame instead of remounting the camera.
   final _mapKey = GlobalKey();
-  late final Listenable _mergedListenable;
+  late Listenable _mergedListenable;
+  final _sharedLines = <String, (Object, Color, List<Polyline>)>{};
   bool _centered = false, _onlineBasemap = true, _centerOnNextFresh = false;
 
   @override
   void initState() {
     super.initState();
+    _bindMap();
+  }
+
+  @override
+  void didUpdateWidget(covariant _OutdoorMapPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.sharedOuting != oldWidget.sharedOuting) {
+      _sharedLines.clear();
+      _bindMap();
+    }
+  }
+
+  void _bindMap() {
     _mergedListenable = Listenable.merge([
       ConvoyMeshService.instance,
       LocationFusionService.instance,
+      widget.sharedOuting,
     ]);
+  }
+
+  List<Polyline> _projectShared(SharedOutingController shared, Color ownColor) {
+    _sharedLines.removeWhere((author, _) => !shared.trails.containsKey(author));
+    for (final entry in shared.trails.entries) {
+      final own = shared.owns(entry.key);
+      final colour = own ? ownColor : Color(ConvoyMeshService.colorForUser(
+        int.parse(entry.key.substring(0, 7), radix: 16),
+      ));
+      final coords = entry.value;
+      final cached = _sharedLines[entry.key];
+      if (cached != null && identical(cached.$1, coords) && cached.$2 == colour) {
+        continue;
+      }
+      final lines = <Polyline>[];
+      var run = <LatLng>[];
+      void flush() {
+        if (run.length > 1) {
+          lines.add(Polyline(
+            points: run,
+            color: colour.withValues(alpha: 0.7),
+            strokeWidth: own ? 3 : 2.5,
+            isDotted: !own,
+          ));
+        }
+      }
+      for (var i = 0; i + 2 < coords.length; i += 3) {
+        if (coords[i + 2] == 0) {
+          flush();
+          run = [];
+        } else if (run.length == 256) {
+          final boundary = run.last;
+          flush();
+          run = [boundary];
+        }
+        run.add(LatLng(coords[i] / 1e7, coords[i + 1] / 1e7));
+      }
+      flush();
+      _sharedLines[entry.key] = (coords, colour, lines);
+    }
+    return _sharedLines.values.expand((entry) => entry.$3).toList();
   }
 
   Future<void> _locate(ConvoyMeshService mesh, LocationFusionService loc) async {
     _centerOnNextFresh = true;
-    if (!mesh.isOutingActive) {
+    if (!mesh.isOutingActive && widget.sharedOuting?.active != true) {
       final permission = await ph.Permission.locationWhenInUse.request();
       if (!permission.isGranted) {
         _centerOnNextFresh = false;
@@ -49,6 +135,7 @@ class _MapPageState extends State<MapPage> {
         }
         return;
       }
+      if (!mounted) return;
       await loc.startPreview();
     }
 
@@ -75,6 +162,9 @@ class _MapPageState extends State<MapPage> {
       animation: _mergedListenable,
       builder: (context, _) {
         final me = mesh.myLast;
+        final shared = widget.sharedOuting;
+        final privateView = shared?.privateMap == true;
+        final onlineBasemap = _onlineBasemap && !privateView;
         final now = DateTime.now();
         final mePos = me?.lat != null && me?.lon != null ? LatLng(me!.lat!, me.lon!) : null;
         final myFresh = me?.hasFreshFixAt(now) ?? false;
@@ -104,12 +194,25 @@ class _MapPageState extends State<MapPage> {
           ));
         }
 
+        bool canJoinLegacyPoints(PeerPoint a, PeerPoint b) {
+          final gap = b.ts.difference(a.ts);
+          return a.segment == b.segment &&
+              gap > Duration.zero &&
+              gap <= const Duration(milliseconds: OutingLedger.maxLineGapMs) &&
+              (a.lon - b.lon).abs() <= 180;
+        }
+
         void addOwnTrail(List<PeerPoint> points, Color colour) {
-          final segments = <int, List<LatLng>>{};
+          final segments = <List<LatLng>>[];
+          PeerPoint? previous;
           for (final p in points) {
-            segments.putIfAbsent(p.segment, () => []).add(LatLng(p.lat, p.lon));
+            if (previous == null || !canJoinLegacyPoints(previous, p)) {
+              segments.add([]);
+            }
+            segments.last.add(LatLng(p.lat, p.lon));
+            previous = p;
           }
-          for (final segment in segments.values) {
+          for (final segment in segments) {
             if (segment.length >= 2) {
               lines.add(Polyline(
                 points: segment,
@@ -150,11 +253,9 @@ class _MapPageState extends State<MapPage> {
           for (var i = 1; i < points.length; i++) {
             final a = points[i - 1];
             final b = points[i];
-            final timeGap = b.ts.difference(a.ts);
             // Missing HISTORY packets must remain a visible gap, not a made-up
             // straight line spanning a long period with no observations.
-            if (timeGap.isNegative || timeGap > const Duration(seconds: 30)) continue;
-            if (a.segment != b.segment && !a.recovered && !b.recovered) continue;
+            if (!canJoinLegacyPoints(a, b)) continue;
             final start = LatLng(a.lat, a.lon);
             final end = LatLng(b.lat, b.lon);
             final recovered = a.recovered || b.recovered;
@@ -172,7 +273,32 @@ class _MapPageState extends State<MapPage> {
 
         final tokens = ConvoyDesignTokens.maybeOf(context);
         final selfColor = tokens != null ? tokens.accent : Colors.blue;
-        addOwnTrail(mesh.myTrail, selfColor);
+        final ledgerStatus = loc.outingLedgerStatus;
+        final sharedLines = privateView ? _projectShared(shared!, selfColor) : const <Polyline>[];
+        if (!privateView && ledgerStatus == null) {
+          addOwnTrail(mesh.myTrail, selfColor);
+        } else if (!privateView && ledgerStatus != null) {
+          for (final segment in loc.outingLedgerSegments!) {
+            if (segment.length < 2) continue;
+            lines.add(Polyline(
+              points: [
+                for (final point in segment)
+                  LatLng(point.latE7 / 1e7, point.lonE7 / 1e7),
+              ],
+              strokeWidth: 3,
+              color: selfColor.withValues(alpha: 0.5),
+            ));
+          }
+          // Beyond the ledger budget, show recent legacy fixes as a separate
+          // run. Never join that run to the immutable prefix.
+          if ((ledgerStatus.full, loc.outingLedgerLastMeasurement)
+              case (true, final latest?)) {
+            addOwnTrail(
+              mesh.myTrail.where((point) => point.ts.isAfter(latest)).toList(),
+              selfColor,
+            );
+          }
+        }
         if (mePos != null) {
           circle(mePos, me!.accuracyM, selfColor, myFresh);
           markers.add(Marker(
@@ -190,7 +316,7 @@ class _MapPageState extends State<MapPage> {
         }
 
         var peerWithFixCount = 0;
-        for (final p in mesh.peers.values) {
+        for (final p in privateView ? const <PeerState>[] : mesh.peers.values) {
           final colour = Color(ConvoyMeshService.colorForUser(p.userId));
           addPeerTrail(p.trail, colour);
           if (!p.hasFix) continue;
@@ -215,12 +341,43 @@ class _MapPageState extends State<MapPage> {
           ));
         }
 
+        final direct = privateView && shared?.connected == true ? shared?.direct : null;
+        if (direct != null) {
+          final author = direct['author'] as String;
+          final age = (direct['ageMs'] as int) ~/ 1000;
+          if (age >= 0 && age <= 30) {
+            final position = LatLng((direct['latitude'] as int) / 1e7, (direct['longitude'] as int) / 1e7);
+            final colour = Color(ConvoyMeshService.colorForUser(int.parse(author.substring(0, 7), radix: 16)));
+            circle(position, (direct['accuracy'] as int) / 10, colour, age <= 15);
+            markers.add(Marker(
+              point: position, width: 140, height: 60,
+              child: _marker(tokens, colour, 'Membro diretto · ${math.max(0, age)} s', age <= 15),
+            ));
+            peerWithFixCount++;
+          }
+        }
+
         final gpsText = switch (gpsVisual.mode) {
           GpsVisualMode.off => 'GPS non agganciato. Tocca il mirino per cercare la posizione.',
           GpsVisualMode.searching => 'Ricerca GPS in corso…',
           GpsVisualMode.stable => '${gpsVisual.label}. Incertezza ±${(me?.accuracyM ?? 0).toStringAsFixed(0)} m.',
           GpsVisualMode.unstable => '${gpsVisual.label}. Incertezza ±${(me?.accuracyM ?? 0).toStringAsFixed(0)} m.',
         };
+        final archiveStatus = switch ((loc.outingArchiveFailed, loc.outingArchiveSaving)) {
+          (true, _) => 'Archivio non aggiornato',
+          (false, true) => 'Salvataggio in corso',
+          _ => null,
+        };
+        final historyStatus = privateView
+            ? '${shared!.status}\nTracce degli altri membri puntinate · presenza separata'
+            : ledgerStatus == null
+            ? archiveStatus
+            : '${ledgerStatus.active ? 'Registro locale' : 'Ultima uscita locale'}'
+                ' · ${ledgerStatus.count} punti'
+                '${ledgerStatus.full ? ' · limite raggiunto' : ''}'
+                '${ledgerStatus.rejected > 0 ? ' · ${ledgerStatus.rejected} esclusi' : ''}'
+                ' · sincronizzazione non disponibile'
+                '${archiveStatus == null ? '' : '\n$archiveStatus'}';
 
         final flutterMap = FlutterMap(
           key: _mapKey,
@@ -231,15 +388,17 @@ class _MapPageState extends State<MapPage> {
             backgroundColor: tokens != null ? Colors.transparent : const Color(0xFFE0E0E0),
           ),
           children: [
-            if (_onlineBasemap)
+            if (onlineBasemap)
               TileLayer(
                 urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                 userAgentPackageName: 'com.example.convoy_mesh',
               ),
             if (circles.isNotEmpty) CircleLayer(circles: circles),
             if (lines.isNotEmpty) PolylineLayer(polylines: lines),
+            if (sharedLines.isNotEmpty)
+              PolylineLayer(polylines: sharedLines, polylineCulling: true),
             if (markers.isNotEmpty) MarkerLayer(markers: markers),
-            if (_onlineBasemap)
+            if (onlineBasemap)
               Align(
                 alignment: Alignment.bottomRight,
                 child: Padding(
@@ -280,12 +439,14 @@ class _MapPageState extends State<MapPage> {
             tokens: tokens,
             gpsVisual: gpsVisual,
             gpsStatusText: gpsText,
-            onlineBasemap: _onlineBasemap,
+            historyStatusText: historyStatus,
+            onlineBasemap: onlineBasemap,
             peerCountWithFix: peerWithFixCount,
-            hasOwnTrail: mesh.myTrail.isNotEmpty,
+            hasOwnTrail: !privateView && ((ledgerStatus?.count ?? 0) > 0 || mesh.myTrail.isNotEmpty),
+            keepsArchive: loc.hasOutingArchive,
             mapChild: flutterMap,
             onLocate: () => _locate(mesh, loc),
-            onToggleBasemap: (v) => setState(() => _onlineBasemap = v),
+            onToggleBasemap: privateView ? null : (v) => setState(() => _onlineBasemap = v),
             onClearTrail: mesh.clearMyTrail,
             onChooseDesign: () => showDesignDirectionPicker(context),
           );
@@ -300,8 +461,10 @@ class _MapPageState extends State<MapPage> {
                 onPressed: () => _locate(mesh, loc),
                 icon: _GpsStatusIcon(state: gpsVisual),
               ),
-              IconButton(
-                tooltip: 'Cancella la mia traccia',
+              if (!privateView) IconButton(
+                tooltip: loc.hasOutingArchive
+                    ? 'Rimuovi dalla mappa. La copia cifrata resta.'
+                    : 'Cancella la mia traccia',
                 onPressed: mesh.clearMyTrail,
                 icon: const Icon(Icons.delete_outline),
               ),
@@ -321,8 +484,8 @@ class _MapPageState extends State<MapPage> {
                 subtitle: const Text(
                   'Senza rete restano coordinate, marker e tracce; non sono mappe offline scaricate.',
                 ),
-                value: _onlineBasemap,
-                onChanged: (v) => setState(() => _onlineBasemap = v),
+                value: onlineBasemap,
+                onChanged: privateView ? null : (v) => setState(() => _onlineBasemap = v),
               ),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -331,6 +494,11 @@ class _MapPageState extends State<MapPage> {
                   style: const TextStyle(fontSize: 12),
                 ),
               ),
+              if (historyStatus != null)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Text(historyStatus, style: const TextStyle(fontSize: 12)),
+                ),
               Expanded(child: flutterMap),
             ],
           ),
@@ -339,55 +507,56 @@ class _MapPageState extends State<MapPage> {
     );
   }
 
-  Widget _marker(
-    ConvoyDesignTokens? tokens,
-    Color colour,
-    String label,
-    bool fresh, {
-    bool isSelf = false,
-  }) {
-    if (tokens != null) {
-      return DesignedMapMarker(
-        tokens: tokens,
-        colour: colour,
-        label: label,
-        fresh: fresh,
-        isSelf: isSelf,
-      );
-    }
-    return Opacity(
-      opacity: fresh ? 1 : 0.55,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 30,
-            height: 30,
-            decoration: BoxDecoration(
-              color: colour,
-              shape: BoxShape.circle,
-              border: Border.all(color: Colors.white, width: 2),
-            ),
-            child: const Icon(Icons.person, color: Colors.white, size: 18),
-          ),
-          const SizedBox(height: 2),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-            decoration: BoxDecoration(
-              color: Colors.black54,
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Colors.white, fontSize: 10),
-            ),
-          ),
-        ],
-      ),
+}
+
+Widget _marker(
+  ConvoyDesignTokens? tokens,
+  Color colour,
+  String label,
+  bool fresh, {
+  bool isSelf = false,
+}) {
+  if (tokens != null) {
+    return DesignedMapMarker(
+      tokens: tokens,
+      colour: colour,
+      label: label,
+      fresh: fresh,
+      isSelf: isSelf,
     );
   }
+  return Opacity(
+    opacity: fresh ? 1 : 0.55,
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 30,
+          height: 30,
+          decoration: BoxDecoration(
+            color: colour,
+            shape: BoxShape.circle,
+            border: Border.all(color: Colors.white, width: 2),
+          ),
+          child: const Icon(Icons.person, color: Colors.white, size: 18),
+        ),
+        const SizedBox(height: 2),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+          decoration: BoxDecoration(
+            color: Colors.black54,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: Colors.white, fontSize: 10),
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 class _GpsStatusIcon extends StatefulWidget {

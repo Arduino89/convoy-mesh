@@ -1,13 +1,19 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../design/design_direction_picker.dart';
 import '../design/design_tokens.dart';
 import '../design/diagnostic/designed_diagnostic_header.dart';
 import '../design/outdoor_components.dart';
 import '../services/background_runtime_service.dart';
+import '../services/beta_diagnostics.dart';
 import '../services/convoy_mesh_service.dart';
 import '../services/diagnostic_capture_bridge.dart';
 import '../services/diagnostic_recorder.dart';
+import '../services/detailed_diagnostic_upload.dart';
 import '../services/diagnostic_test_context.dart';
 import 'detailed_diagnostic_upload_card.dart';
 import 'manual_ping_card.dart';
@@ -18,11 +24,16 @@ class DiagnosticPage extends StatefulWidget {
     this.deviceIdOverride,
     this.deviceNameOverride,
     this.captureNowOverride,
+    this.onOpenWifiDirectLab,
+    this.allowRecording = true,
   });
 
   final int? deviceIdOverride;
   final String? deviceNameOverride;
   final VoidCallback? captureNowOverride;
+  /// Optional entry into the isolated Wi-Fi Direct LAB; absent in normal builds.
+  final VoidCallback? onOpenWifiDirectLab;
+  final bool allowRecording;
 
   @override
   State<DiagnosticPage> createState() => _DiagnosticPageState();
@@ -45,6 +56,11 @@ class _DiagnosticPageState extends State<DiagnosticPage> {
     'Dopo uno stop o un riavvio puoi condividere l’ultimo file senza rifare il test.',
   ];
 
+  final _betaCode = TextEditingController();
+  bool get _hasBetaDiagnostics =>
+      widget.onOpenWifiDirectLab != null &&
+      const bool.fromEnvironment('CONVOY_WIFI_DIRECT_POSITIONS');
+
   String _environment = 'unknown';
   String _selfMovement = 'unknown';
   String _peersMovement = 'unknown';
@@ -60,7 +76,12 @@ class _DiagnosticPageState extends State<DiagnosticPage> {
     final recorder = DiagnosticRecorder.instance;
     final runtime = BackgroundRuntimeService.instance;
     final mesh = _hasDeviceOverrides ? null : ConvoyMeshService.instance;
-    return Listenable.merge([recorder, runtime, if (mesh != null) mesh]);
+    return Listenable.merge([
+      recorder,
+      runtime,
+      if (mesh != null) mesh,
+      if (_hasBetaDiagnostics) BetaDiagnostics.instance,
+    ]);
   }
 
   @override
@@ -74,9 +95,119 @@ class _DiagnosticPageState extends State<DiagnosticPage> {
     super.didUpdateWidget(oldWidget);
     final hadOverrides = oldWidget.deviceIdOverride != null &&
         oldWidget.deviceNameOverride != null;
-    if (hadOverrides != _hasDeviceOverrides) {
+    if (hadOverrides != _hasDeviceOverrides ||
+        oldWidget.onOpenWifiDirectLab != widget.onOpenWifiDirectLab) {
       _mergedListenable = _buildListenable();
     }
+  }
+
+  @override
+  void dispose() {
+    _betaCode.dispose();
+    super.dispose();
+  }
+
+  Widget _betaCard(ConvoyDesignTokens? tokens) {
+    final beta = BetaDiagnostics.instance;
+    void message(String text) =>
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+    return _card(tokens, [
+      const Text('Diagnostica privata gruppo Wi-Fi',
+          style: TextStyle(fontWeight: FontWeight.bold)),
+      const Text(
+        'Registra il GPS di questo telefono, la traccia personale e misure '
+        'tecniche del gruppo durante l’uso. Le coordinate dei partecipanti '
+        'restano escluse. I dati locali restano fino a 7 giorni, entro il '
+        'limite della coda. La revoca elimina la coda locale.',
+      ),
+      if (beta.canUpload)
+        const Text('Con il tuo consenso i dati vengono inviati in automatico '
+            'a PostHog EU quando Android convalida Internet. La revoca '
+            'interrompe nuovi invii. La cancellazione da PostHog va richiesta al titolare.')
+      else
+        const Text('Questa build consente raccolta ed esportazione locale.'),
+      if (beta.storageError)
+        const Text('Archivio in errore. Raccolta e invio sospesi.'),
+      if (!beta.collecting) ...[
+        TextField(
+          controller: _betaCode,
+          decoration: const InputDecoration(labelText: 'Pseudonimo tester'),
+          textCapitalization: TextCapitalization.none,
+          autocorrect: false,
+          maxLength: 24,
+        ),
+        OutlinedButton(
+          onPressed: !beta.available || beta.storageError ? null : () {
+            if (beta.enable(_betaCode.text, upload: false)) {
+              _betaCode.clear();
+            } else {
+              message('Usa 2–24 lettere minuscole, numeri, trattini o underscore.');
+            }
+          },
+          child: const Text('Acconsento alla raccolta locale'),
+        ),
+        if (beta.canUpload)
+          FilledButton(
+            onPressed: !beta.available || beta.storageError ? null : () {
+              if (beta.enable(_betaCode.text, upload: true)) {
+                _betaCode.clear();
+              } else {
+                message('Usa un codice tester valido.');
+              }
+            },
+            child: const Text('Acconsento anche all’invio automatico a PostHog EU'),
+          ),
+      ] else ...[
+        if (beta.canUpload && !beta.uploadAllowed)
+          const Text('Consenso attivo solo per la raccolta locale. Per scegliere '
+              'l’invio automatico, esporta i dati che vuoi conservare, revoca '
+              'il consenso locale e configura di nuovo il tester.'),
+        Text('${beta.retained} eventi locali · ${beta.dropped} eventi non inviati rimossi'),
+        Text('Tester attivo: ${beta.tester}'),
+        if (beta.uploadAllowed) ...[
+          Text('${beta.pending} eventi in coda · ${beta.rejected} respinti'),
+          if (beta.sendPaused case final reason?)
+            Text(reason == BetaBatchResult.quota
+                ? 'Sincronizzazione sospesa per quota PostHog.'
+                : 'Sincronizzazione sospesa per credenziali PostHog.'),
+          OutlinedButton(
+            onPressed: !beta.canUpload || beta.pending == 0
+                ? null : () => beta.sync(retryPaused: true),
+            child: const Text('Sincronizza ora'),
+          ),
+        ],
+        OutlinedButton(
+          onPressed: beta.retained == 0 ? null : () async {
+            final content = await beta.exportJsonl();
+            if (content.isEmpty || !mounted) return;
+            final file = XFile.fromData(Uint8List.fromList(utf8.encode(content)),
+                mimeType: 'application/x-ndjson');
+            await SharePlus.instance.share(ShareParams(
+              title: 'Diagnostica privata Convoy Mesh',
+              files: [file],
+              fileNameOverrides: ['convoy-diagnostica-privata-v2.jsonl'],
+            ));
+          },
+          child: const Text('Esporta diagnostica privata'),
+        ),
+      ],
+      if (beta.collecting || beta.storageError)
+        TextButton(
+          onPressed: () async {
+            final alreadyDispatched = beta.requestMayHaveBeenSent;
+            final revoked = await beta.revoke();
+            if (!mounted) return;
+            if (revoked) {
+              message(alreadyDispatched
+                  ? 'Consenso revocato. Alcuni eventi possono essere già arrivati a PostHog.'
+                  : 'Consenso revocato e archivio locale eliminato.');
+            } else {
+              message('Revoca locale da verificare. Invio sospeso.');
+            }
+          },
+          child: const Text('Revoca e cancella i dati locali'),
+        ),
+    ]);
   }
 
   Map<String, Object> _contextData() => DiagnosticTestContext.context(
@@ -164,6 +295,15 @@ class _DiagnosticPageState extends State<DiagnosticPage> {
           appBar: AppBar(
             title: Text(t != null ? t.copy.diagnosticTitle : 'Test diagnostico'),
             actions: [
+              if (widget.onOpenWifiDirectLab != null)
+                IconButton(
+                  key: const Key('diag-open-wifi-lab-btn'),
+                  tooltip: const bool.fromEnvironment('CONVOY_WIFI_DIRECT_POSITIONS')
+                      ? 'Apri gruppo Wi-Fi Direct con GPS'
+                      : 'Apri Wi-Fi Direct LAB (solo probe sintetici)',
+                  icon: const Icon(Icons.wifi_tethering_outlined),
+                  onPressed: widget.onOpenWifiDirectLab,
+                ),
               IconButton(
                 key: const Key('diag-open-design-btn'),
                 tooltip: 'Personalizza Outdoor Premium o torna a Originale',
@@ -262,7 +402,7 @@ class _DiagnosticPageState extends State<DiagnosticPage> {
                   ),
                 ] else ...[
                   FilledButton.icon(
-                    onPressed: ready
+                    onPressed: ready && widget.allowRecording
                         ? () async {
                             recorder.start(deviceId: id, deviceName: name);
                             recorder.record(
@@ -595,6 +735,7 @@ class _DiagnosticPageState extends State<DiagnosticPage> {
                   key: ValueKey('upload-${recorder.lastFileName}'),
                   jsonl: recorder.lastContent!,
                 ),
+              if (_hasBetaDiagnostics) _betaCard(t),
               const ManualPingCard(),
               _card(t, [
                 if (t == null) ...[

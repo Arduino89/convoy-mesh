@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -Eeuo pipefail
 APK=${1:?APK path required}
 PACKAGE=${2:-com.example.convoy_mesh}
 ACTIVITY=com.example.convoy_mesh.MainActivity
@@ -18,6 +18,7 @@ collect() {
   timeout 15 adb exec-out screencap -p > "$OUT/final-screen.png"
 }
 trap collect EXIT
+trap 'printf "Smoke failed at line %s: %s\n" "$LINENO" "$BASH_COMMAND" >&2; tail -15 "$OUT/readiness.txt" >&2 || true' ERR
 runtime_ready() {
   local name=$1
   timeout 15 adb shell dumpsys activity services "$PACKAGE" > "$OUT/services-$name.txt" || return 1
@@ -111,28 +112,42 @@ wait_and_tap_text() {
     timeout 15 adb shell uiautomator dump /sdcard/convoy-ui.xml >/dev/null 2>&1 || true
     timeout 15 adb shell cat /sdcard/convoy-ui.xml > "$OUT/ui-$name.xml" 2>/dev/null || true
     local bounds
-    bounds=$(python3 - "$OUT/ui-$name.xml" "$text" <<'PY'
+    bounds=$(python3 - "$OUT/ui-$name.xml" "$text" "$name" <<'PY'
 import re, sys, xml.etree.ElementTree as ET
-path, wanted = sys.argv[1], sys.argv[2]
+path, wanted, step = sys.argv[1:]
 try:
     root = ET.parse(path).getroot()
 except Exception:
     raise SystemExit(1)
-for node in root.iter('node'):
+nodes = list(root.iter('node'))
+# Play Services can cover the test route just after globally disabling Location.
+# Dismiss only that exact warning and leave Location off for the LAB assertion.
+system_warning = step == 'open-integrated-wifi' and any(
+    node.get('package') == 'com.google.android.gms' and node.get('text') == 'No location access'
+    for node in nodes
+)
+for node in nodes:
     text = node.attrib.get('text', '')
     desc = node.attrib.get('content-desc', '')
-    if text == wanted or desc == wanted or desc.startswith(wanted + '\n'):
+    dismiss = system_warning and node.get('package') == 'com.google.android.gms' and text == 'Close'
+    target = not system_warning and (text == wanted or desc == wanted or desc.startswith(wanted + '\n'))
+    if dismiss or target:
         m = re.fullmatch(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]', node.attrib.get('bounds',''))
         if m:
             x1,y1,x2,y2 = map(int,m.groups())
-            print((x1+x2)//2, (y1+y2)//2)
+            print('dismiss' if dismiss else 'target', (x1+x2)//2, (y1+y2)//2)
             raise SystemExit(0)
 raise SystemExit(1)
 PY
 ) || true
     if [ -n "$bounds" ]; then
-      read -r x y <<< "$bounds"
+      local action x y
+      read -r action x y <<< "$bounds"
       timeout 15 adb shell input tap "$x" "$y"
+      if [[ "$action" == 'dismiss' ]]; then
+        printf '%s\n' "DISMISS: Android location warning at $x,$y" >> "$OUT/readiness.txt"
+        continue
+      fi
       printf '%s\n' "TAP: $text at $x,$y" >> "$OUT/readiness.txt"
       return 0
     fi
@@ -191,14 +206,23 @@ PY2
 
 capture_diag() {
   local name=$1
-  timeout 15 adb shell run-as "$PACKAGE" find . -type f > "$OUT/diag-files-$name.txt"
+  if [[ "${OUTDOOR_RELEASE_SMOKE:-}" == true ]]; then
+    timeout 15 adb shell find "/data/user/0/$PACKAGE/files" -type f > "$OUT/diag-files-$name.txt"
+  else
+    timeout 15 adb shell run-as "$PACKAGE" find . -type f > "$OUT/diag-files-$name.txt"
+  fi
   local path
   path=$(tr -d '\r' < "$OUT/diag-files-$name.txt" | grep -E 'convoy-test-.*\.jsonl$' | tail -n 1 || true)
   if [ -z "$path" ]; then
     echo "Diagnostic JSONL not found: $name" >&2
     return 1
   fi
-  timeout 15 adb shell run-as "$PACKAGE" cat "$path" > "$OUT/diag-$name.jsonl"
+  if [[ "${OUTDOOR_RELEASE_SMOKE:-}" == true ]]; then
+    [[ "$path" == "/data/user/0/$PACKAGE/files/"* ]]
+    timeout 15 adb shell cat "$path" > "$OUT/diag-$name.jsonl"
+  else
+    timeout 15 adb shell run-as "$PACKAGE" cat "$path" > "$OUT/diag-$name.jsonl"
+  fi
   test -s "$OUT/diag-$name.jsonl"
 }
 count_matches() {
@@ -207,8 +231,73 @@ count_matches() {
   grep -c "$pattern" "$file" 2>/dev/null || true
 }
 
+check_shared_outing() {
+  timeout 15 adb shell pm grant "$PACKAGE" android.permission.NEARBY_WIFI_DEVICES
+  assert_no_runtime shared-before-choice
+  wait_and_tap_text 'Avvia uscita' shared-chooser
+  wait_and_tap_text 'Avvia uscita condivisa offline' shared-create
+  grep -Fq 'Avvia uscita Outdoor' "$OUT/ui-shared-create.xml"
+  grep -Fq 'Richiedi ingresso' "$OUT/ui-shared-create.xml"
+  assert_no_runtime shared-before-consent
+  wait_and_tap_text 'Avvia' shared-confirm
+  wait_for_runtime shared-active
+  wait_and_tap_text 'Uscita attiva • Termina uscita' shared-stop
+  wait_and_tap_text 'Avvia uscita' shared-after-stop
+  assert_no_runtime shared-stopped
+  timeout 15 adb shell input keyevent KEYCODE_BACK
+  echo 'PASS: P9 Release shows both Outdoor modes, starts shared only after explicit choice and stops its runtime.' | tee "$OUT/shared-outing.txt"
+}
+
+if [[ "$APK" == --installed-shared-outing ]]; then
+  test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 35
+  adb shell am force-stop "$PACKAGE"
+  launch_app_process installed-shared-outing
+  check_shared_outing
+  exit
+fi
+
+if [[ "${OUTDOOR_RELEASE_SMOKE:-}" == true ]]; then
+  # The Release APK is not debuggable. Only this disposable emulator grants
+  # the harness access to the synthetic Test log it writes itself.
+  bash "$(dirname "$0")/android_require_root.sh"
+fi
 timeout 90 adb install -r "$APK" | tee "$OUT/install.txt"
 grep -q 'Success' "$OUT/install.txt"
+if [[ "$PACKAGE" == "com.example.convoy_mesh.wifilab" ]]; then
+  timeout 15 adb shell pm grant "$PACKAGE" android.permission.NEARBY_WIFI_DEVICES >/dev/null 2>&1 || true
+  for permission in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION BLUETOOTH_SCAN BLUETOOTH_CONNECT BLUETOOTH_ADVERTISE; do
+    timeout 15 adb shell pm revoke "$PACKAGE" "android.permission.$permission" >/dev/null 2>&1 || true
+  done
+  timeout 15 adb shell cmd bluetooth_manager disable >/dev/null 2>&1 || true
+  timeout 15 adb shell input keyevent KEYCODE_WAKEUP
+  timeout 15 adb shell wm dismiss-keyguard
+  timeout 15 adb logcat -c
+
+  launch_app_process wifilab-first-run
+  sleep 4
+  assert_no_runtime wifilab-boot
+  timeout 15 adb exec-out screencap -p > "$OUT/wifilab-screen.png"
+  timeout 15 adb shell uiautomator dump /sdcard/convoy-wifilab-ui.xml >/dev/null 2>&1 || true
+  timeout 15 adb shell cat /sdcard/convoy-wifilab-ui.xml > "$OUT/ui-wifilab.xml" 2>/dev/null || true
+  grep -Fq 'Convoy Wi-Fi Direct LAB' "$OUT/ui-wifilab.xml"
+  if grep -Eq 'Radar BLE|Avvia uscita' "$OUT/ui-wifilab.xml"; then
+    echo 'Wi-Fi Direct LAB unexpectedly mounted AppShell/BLE UI' >&2
+    exit 1
+  fi
+  timeout 15 adb shell dumpsys package "$PACKAGE" > "$OUT/wifilab-permissions.txt"
+  if grep -Eq 'android\.permission\.ACCESS_(FINE|COARSE)_LOCATION: granted=true' "$OUT/wifilab-permissions.txt"; then
+    echo 'Wi-Fi Direct LAB unexpectedly requested or received location permission on API 35' >&2
+    exit 1
+  fi
+  timeout 15 adb logcat -d --pid="$PID" > "$OUT/app-logcat.txt"
+  if grep -E 'FATAL EXCEPTION|Fatal signal|Unhandled Exception|EXCEPTION CAUGHT BY' "$OUT/app-logcat.txt"; then
+    echo 'App exception detected in Wi-Fi Direct LAB' >&2
+    exit 1
+  fi
+  printf '%s\n' 'PASS: Wi-Fi Direct Offline Lab APK installed as com.example.convoy_mesh.wifilab; launched isolated WifiDirectOfflineLabApp with Bluetooth off, zero location permission granted on API 35, zero ConvoyForegroundService runtime, zero AppShell/BLE startup, and zero app exceptions.' > "$OUT/result.txt"
+  printf '%s\n' 'NOT TESTED: physical two-phone Wi-Fi Direct radio discovery, group formation, range (10..150 m), OEM P2P behavior, and screen-off battery impact require two real Android handsets.' >> "$OUT/result.txt"
+  exit 0
+fi
 # Grant Bluetooth first but deliberately leave location ungranted. Nearby itself
 # must request location on a clean Android 12+ install because Convoy uses BLE
 # observations as proximity/location evidence and does not declare neverForLocation.
@@ -231,9 +320,76 @@ timeout 15 adb shell dumpsys package "$PACKAGE" > "$OUT/location-permission.txt"
 grep -Eq 'android\.permission\.ACCESS_(FINE|COARSE)_LOCATION: granted=true' "$OUT/location-permission.txt"
 assert_no_runtime nearby
 timeout 15 adb exec-out screencap -p > "$OUT/nearby-screen.png"
+if [[ "${OUTDOOR_RELEASE_SMOKE:-}" == true ]]; then
+  timeout 15 adb shell uiautomator dump /sdcard/convoy-home.xml >/dev/null
+  timeout 15 adb shell cat /sdcard/convoy-home.xml > "$OUT/ui-home-version.xml"
+  grep -Fq "$EXPECTED_OUTDOOR_VERSION" "$OUT/ui-home-version.xml"
+fi
 
 # A diagnostic session may begin BEFORE an outing and must span the transition.
 wait_and_tap_text 'Test log' open-test-log
+# The integrated branch uses the same Outdoor package; the Wi-Fi LAB is a
+# separate route, not a second installed app or an always-running transport.
+if [[ "$PACKAGE" == "com.example.convoy_mesh.outdoor" && ( "${EXPECTED_OUTDOOR_VERSION:-}" == "0.7.7-outdoor+39" || "${OUTDOOR_RELEASE_SMOKE:-}" == true ) ]]; then
+  timeout 15 adb shell cmd location set-location-enabled false
+  if [[ "${EXPECTED_WIFI_POSITION_FLAG:-}" == true ]]; then
+    wait_and_tap_text 'Apri gruppo Wi-Fi Direct con GPS' open-integrated-wifi
+  else
+    wait_and_tap_text 'Apri Wi-Fi Direct LAB (solo probe sintetici)' open-integrated-wifi
+  fi
+  sleep 3
+  assert_no_runtime wifi-lab-open
+  for try in {1..5}; do
+    if timeout 15 adb shell uiautomator dump /sdcard/convoy-integrated-lab.xml >/dev/null &&
+      timeout 15 adb shell cat /sdcard/convoy-integrated-lab.xml > "$OUT/ui-integrated-wifi.xml" &&
+      grep -Fq 'Convoy Wi-Fi Direct LAB' "$OUT/ui-integrated-wifi.xml"; then
+      break
+    fi
+    sleep 1
+  done
+  grep -Fq 'Convoy Wi-Fi Direct LAB' "$OUT/ui-integrated-wifi.xml"
+  grep -Fq 'Crea gruppo' "$OUT/ui-integrated-wifi.xml"
+  grep -Fq 'Unisciti al gruppo' "$OUT/ui-integrated-wifi.xml"
+  if grep -Fq 'Richiedi permesso P2P' "$OUT/ui-integrated-wifi.xml"; then
+    echo 'Technical controls visible before opening advanced diagnostics' >&2
+    exit 1
+  fi
+  if grep -Fq 'Torna a Convoy mantenendo il gruppo' "$OUT/ui-integrated-wifi.xml"; then
+    echo 'Retention offered without a Wi-Fi Direct group' >&2
+    exit 1
+  fi
+  read -r width height < <(timeout 15 adb shell wm size | tr -d '\r' |
+    awk -F '[: x]+' '/ size:/ {width=$(NF-1); height=$NF} END {print width, height}')
+  location_ui=$OUT/ui-wifi-lab-location-off.xml
+  for try in {1..5}; do
+    if timeout 15 adb shell uiautomator dump /sdcard/convoy-lab-location.xml >/dev/null &&
+      timeout 15 adb shell cat /sdcard/convoy-lab-location.xml > "$location_ui"; then
+      if grep -Fq 'Impostazioni Posizione' "$location_ui"; then break; fi
+      timeout 15 adb shell input swipe "$((width / 2))" "$((height * 68 / 100))" \
+        "$((width / 2))" "$((height * 40 / 100))" 500
+    fi
+  done
+  grep -Fq 'Impostazioni Posizione' "$location_ui"
+  timeout 15 adb shell cmd location set-location-enabled true
+  echo "PASS: LAB explains disabled Android Location Mode with a settings action on API 35"
+  timeout 15 adb shell input keyevent KEYCODE_HOME
+  sleep 2
+  assert_no_runtime wifi-lab-background
+  timeout 15 adb shell dumpsys activity services "$PACKAGE" > "$OUT/wifi-lab-services.txt"
+  if grep -Fq 'WifiDirectLabService' "$OUT/wifi-lab-services.txt"; then
+    echo 'Wi-Fi Direct background service started without explicit consent' >&2
+    exit 1
+  fi
+  launch_app_process wifi-lab-resumed
+  assert_no_runtime wifi-lab-resumed
+  wait_and_tap_text 'Torna a Convoy' return-integrated-outdoor
+  sleep 3
+  assert_no_runtime wifi-lab-return
+  timeout 15 adb shell uiautomator dump /sdcard/convoy-return-outdoor.xml >/dev/null 2>&1 || true
+  timeout 15 adb shell cat /sdcard/convoy-return-outdoor.xml > "$OUT/ui-return-outdoor.xml"
+  grep -Fq 'Test diagnostico' "$OUT/ui-return-outdoor.xml"
+  echo "PASS: LAB returned through Android Home/resume and closed without foreground runtime"
+fi
 # The start control is deliberately before the explanatory text. Do NOT
 # swipe here: a previous unconditional swipe hid the button above the
 # viewport in actual emulator UI dumps. Capture the pre-tap view to
@@ -279,6 +435,9 @@ PY
 
 # Explicitly start an outing through the real UI. Only now must FGS appear.
 wait_and_tap_text 'Avvia uscita' start-outing
+if [[ "${EXPECTED_SHARED_OUTING:-}" == true ]]; then
+  wait_and_tap_text 'Avvia uscita Outdoor' start-legacy-outing
+fi
 wait_for_runtime outing
 assert_runtime outing
 timeout 15 adb exec-out screencap -p > "$OUT/outing-screen.png"
@@ -416,17 +575,40 @@ sleep 4
 capture_diag before-outing-stop
 STOP_BASE_LINES=$(wc -l < "$OUT/diag-before-outing-stop.jsonl")
 wait_and_tap_text 'Uscita attiva • Termina uscita' stop-outing
-# The foreground map must stay on the SAME GPS stream; request one new real
-# emulator callback after the boundary, not a made-up software freshness tick.
-timeout 10 adb emu geo fix 10.0 45.0012 >> "$OUT/gps-injection.txt" 2>&1
+# Wait for the real handoff before injecting a new provider observation.
+# An injection immediately after the tap can arrive while Outing still owns
+# the stream; the identical coordinate can also be coalesced by Android.
+if [[ "$PACKAGE" == 'com.example.convoy_mesh.outdoor' ]]; then
+  for attempt in {1..5}; do
+    capture_diag awaiting-outing-stop
+    tail -n +$((STOP_BASE_LINES + 1)) "$OUT/diag-awaiting-outing-stop.jsonl" > "$OUT/diag-awaiting-stop-tail.jsonl"
+    if grep -q '"reason":"outing_to_preview"' "$OUT/diag-awaiting-stop-tail.jsonl"; then break; fi
+    sleep 1
+  done
+  grep -q '"reason":"outing_to_preview"' "$OUT/diag-awaiting-stop-tail.jsonl"
+fi
+timeout 10 adb emu geo fix 10.0 45.00126 >> "$OUT/gps-injection.txt" 2>&1
 sleep 5
 assert_no_runtime after-outing-stop
-capture_diag after-outing-stop
-if grep -q '"category":"session","event":"stop"' "$OUT/diag-after-outing-stop.jsonl"; then
-  echo 'Diagnostic session was coupled to Termina uscita' >&2
-  exit 1
-fi
-tail -n +$((STOP_BASE_LINES + 1)) "$OUT/diag-after-outing-stop.jsonl" > "$OUT/diag-after-stop-tail.jsonl"
+# The runtime snapshot runs on its own five-second timer. Wait for the
+# post-stop snapshot instead of assuming it has already been persisted.
+for attempt in {1..5}; do
+  capture_diag after-outing-stop
+  if grep -q '"category":"session","event":"stop"' "$OUT/diag-after-outing-stop.jsonl"; then
+    echo 'Diagnostic session was coupled to Termina uscita' >&2
+    exit 1
+  fi
+  tail -n +$((STOP_BASE_LINES + 1)) "$OUT/diag-after-outing-stop.jsonl" > "$OUT/diag-after-stop-tail.jsonl"
+  if grep -q '"outing_active":false' "$OUT/diag-after-stop-tail.jsonl"; then
+    if [[ "$PACKAGE" != 'com.example.convoy_mesh.outdoor' ]] ||
+      awk '/"reason":"outing_to_preview"/ {handoff=1}
+           handoff && /"category":"gps","event":"fix"/ && /"fresh":true/ {seen=1}
+           END {exit !seen}' "$OUT/diag-after-stop-tail.jsonl"; then
+      break
+    fi
+  fi
+  sleep 2
+done
 grep -q '"outing_active":false' "$OUT/diag-after-stop-tail.jsonl"
 if [[ "$PACKAGE" == 'com.example.convoy_mesh.outdoor' ]]; then
   python3 - "$OUT/diag-before-outing-stop.jsonl" "$OUT/diag-after-outing-stop.jsonl" <<'PY'
@@ -440,7 +622,9 @@ assert len(handoff) == 1, 'WARM_STOP_HANDOFF: expected one visible-map outing->p
 t = handoff[0]
 assert t['data']['record_track'] is False and t['data']['fresh'] is True, 'WARM_STOP_FRESH: fresh original source fix must survive stop'
 assert not [r for r in tail if r['category']=='gps' and r['event']=='position_request'], 'WARM_STOP_RESTART: GPS provider must not be restarted'
-fixes = [r['data'] for r in tail if r['category']=='gps' and r['event']=='fix']
+# The pre-tap capture precedes UI lookup and input. The mode transition is
+# emitted when the service switches off track recording.
+fixes = [r['data'] for r in tail if r['event_index'] > t['event_index'] and r['category']=='gps' and r['event']=='fix']
 assert fixes and any(f['fresh'] for f in fixes), 'WARM_STOP_FRESH: new physical provider callback required'
 assert all(f['record_track'] is False and f['track_added'] is False for f in fixes), 'WARM_STOP_TRAIL: after-stop fixes must not extend outing'
 assert not [r for r in tail if r['category']=='runtime' and r['event']=='foreground_service_started'], 'WARM_STOP_FOREGROUND: stopped outing must not restart FGS'
@@ -452,6 +636,9 @@ timeout 15 adb logcat -d --pid="$PID" > "$OUT/app-logcat.txt"
 if grep -E 'FATAL EXCEPTION|Fatal signal|Unhandled Exception|EXCEPTION CAUGHT BY' "$OUT/app-logcat.txt"; then
   echo 'App exception detected' >&2
   exit 1
+fi
+if [[ "${EXPECTED_SHARED_OUTING:-}" == true ]]; then
+  check_shared_outing
 fi
 printf '%s\n' 'PASS: exact APK/build stamp and clean-install location request passed; preview acquired without FGS/trail and did not leak into Outing; diagnostic started in Nearby and survived Outing stop; explicit Outing promoted to FGS; foreground Map retains GPS provider without restarting after Outing stop; process/owner survived verified screen-off; fresh GPS fixes and local trail grew while screen was off; resumed without detected app exception.' > "$OUT/result.txt"
 printf '%s\n' 'NOT TESTED: very slow walking with quiet/unavailable IMU, real BLE peer-to-peer, real GNSS error, IMU motion, forced Doze, OEM energy policies, battery endurance, real multi-device HISTORY ACK loss/retry; dropout/segment correctness is a separate synthetic unit-test gate.' >> "$OUT/result.txt"

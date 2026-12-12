@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:convoy_mesh/ledger/ledger_foundation.dart';
 import 'package:convoy_mesh/services/diagnostic_recorder.dart';
 import 'package:convoy_mesh/services/location_fusion_service.dart';
 import 'package:flutter/services.dart';
@@ -14,9 +15,12 @@ class _LocationPlatform extends GeolocatorPlatform {
   final positions = StreamController<Position>.broadcast(sync: true);
   final statuses = StreamController<ServiceStatus>.broadcast(sync: true);
   final requestedSettings = <LocationSettings>[];
+  bool serviceEnabled = true;
+  Future<bool> Function()? readServiceEnabled;
 
   @override
-  Future<bool> isLocationServiceEnabled() async => true;
+  Future<bool> isLocationServiceEnabled() async =>
+      readServiceEnabled?.call() ?? serviceEnabled;
 
   @override
   Stream<ServiceStatus> getServiceStatusStream() => statuses.stream;
@@ -123,6 +127,345 @@ void main() {
     });
   }
 
+  contractTest('foreground warmup checks permission and service without a prompt', (h) async {
+    h.platform.serviceEnabled = false;
+    await h.service.warmUpForeground(stillAllowed: () => true);
+    expect(h.platform.requestedSettings, isEmpty);
+    h.platform.serviceEnabled = true;
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(permissionChannel, (call) async {
+      expect(call.method, 'checkPermissionStatus');
+      return 0;
+    });
+    await h.service.warmUpForeground(stillAllowed: () => true);
+    expect(h.platform.requestedSettings, isEmpty);
+  });
+
+  contractTest('foreground warmup keeps a fresh local fix and promotes one provider', (h) async {
+    await h.service.warmUpForeground(stillAllowed: () => false);
+    expect(h.platform.requestedSettings, isEmpty);
+    await h.service.warmUpForeground(stillAllowed: () => true);
+    for (final second in [1, 6, 11]) {
+      h.receive(second, 0);
+    }
+    final ready = h.service.last!;
+    expect(ready.hasFreshFixAt(h.now), isTrue);
+    expect(h.service.trackPoints, isEmpty);
+    await h.service.startOuting();
+    expect(h.service.last!.measurementAt, ready.measurementAt);
+    expect(h.platform.requestedSettings, hasLength(1));
+    expect(h.service.trackPoints, isEmpty);
+  });
+
+  contractTest('running GPS resubscribes only for a recreated Activity', (
+    h,
+  ) async {
+    const channel = MethodChannel('convoy_mesh/system');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    var generation = 1;
+    messenger.setMockMethodCallHandler(channel, (_) async => generation);
+    try {
+      await h.service.startPreview(privateLab: true);
+      expect(h.platform.requestedSettings, hasLength(1));
+      await h.service.onActivityResumed();
+      expect(h.platform.requestedSettings, hasLength(1));
+      generation++;
+      await Future.wait([
+        h.service.onActivityResumed(),
+        h.service.onActivityResumed(),
+      ]);
+      expect(h.platform.requestedSettings, hasLength(2));
+      h.receive(1, 0);
+      expect(h.service.last?.rawLat, 0);
+      await h.service.disposeService();
+      generation++;
+      await h.service.onActivityResumed();
+      expect(h.platform.requestedSettings, hasLength(2));
+    } finally {
+      messenger.setMockMethodCallHandler(channel, null);
+    }
+  });
+
+  contractTest('P5 records accepted outing history on the existing provider', (h) async {
+    final forwarded = <(LedgerPoint, DateTime)>[];
+    h.service.onAcceptedOutingPoint = (point, measuredAt) => forwarded.add((point, measuredAt));
+    await h.service.startPreview();
+    h.walk(from: 1, until: 26);
+    expect(h.service.last!.hasFreshFixAt(h.now), isTrue);
+    expect(h.service.outingLedgerStatus, isNull);
+    expect(forwarded, isEmpty);
+    await h.service.startOuting();
+    expect(h.service.outingLedgerStatus,
+      (count: 0, full: false, rejected: 0, active: true));
+    expect(h.platform.requestedSettings, hasLength(1));
+    h.receive(25, 30, receivedSeconds: 27);
+    expect(h.service.outingLedgerStatus!.count, 0);
+    h.walk(from: 31, until: 76, origin: 42);
+    final points = h.service.outingLedgerSegments!.expand((run) => run).toList();
+    final trail = h.service.trackPoints;
+    expect(points, isNotEmpty);
+    expect(points, hasLength(trail.length));
+    expect(forwarded, hasLength(points.length));
+    for (final (i, point) in points.indexed) {
+      expect(point.key.pointId, i + 1);
+      expect(point.timeOffsetMs, trail[i].ts.difference(
+        _Harness.epoch.add(const Duration(seconds: 26)),
+      ).inMilliseconds);
+      expect(point.lonE7, (trail[i].lon * 1e7).round());
+      expect(point.segmentId, trail[i].segment);
+      expect(forwarded[i], (point, trail[i].ts));
+    }
+
+    h.service.clearTrack();
+    expect(h.service.outingLedgerStatus!.count, 0);
+    h.walk(from: 81, until: 111, origin: 112);
+    final afterClear = h.service.outingLedgerSegments!.expand((run) => run).first;
+    expect(afterClear.stream, points.first.stream);
+    expect(afterClear.key.pointId, greaterThan(points.last.key.pointId));
+
+    final frozen = h.service.trackPoints;
+    final forwardedBeforeStop = forwarded.length;
+    await h.service.finishOuting(keepPreview: true);
+    h.walk(from: 116, until: 141, origin: 161);
+    expect(h.service.trackPoints, frozen);
+    expect(forwarded, hasLength(forwardedBeforeStop));
+    expect(h.service.outingLedgerStatus?.active, isFalse);
+    expect(h.service.outingLedgerSegments!.expand((run) => run), hasLength(frozen.length));
+    await h.service.startOuting();
+    h.walk(from: 146, until: 176, origin: 203);
+    final next = h.service.outingLedgerSegments!.expand((run) => run).first;
+    expect(next.stream, isNot(points.first.stream));
+    expect(next.key.pointId, 1);
+    expect(h.platform.requestedSettings, hasLength(1));
+    final closing = h.service.disposeService();
+    h.receive(181, 250);
+    await closing;
+    expect(h.service.outingLedgerStatus?.active, isFalse);
+    expect(h.service.outingLedgerSegments!.expand((run) => run).first, next);
+  });
+
+  contractTest('P6 commits only consented outing points and restores a cleared boundary',
+      (h) async {
+    const channel = MethodChannel('convoy_mesh/outing_archive');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final entries = <Uint8List>[];
+    final committed = <Uint8List>[];
+    final blocked = Completer<void>();
+    var pending = true;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      final data = call.arguments is Map ? (call.arguments as Map)['data'] as Uint8List : null;
+      switch (call.method) {
+        case 'begin':
+          entries.add(data!);
+          committed.add(data);
+          return 1;
+        case 'append':
+          expect((call.arguments as Map)['scope'], 1);
+          entries.add(data!);
+          if (pending) await blocked.future;
+          committed.add(data);
+          return (call.arguments as Map)['sequence'];
+        case 'latest':
+          return {'scope': 1, 'entries': [...committed]};
+        default:
+          fail('Unexpected archive method');
+      }
+    });
+    final restarted = LocationFusionService.forTest(now: () => h.now);
+    addTearDown(() {
+      restarted.dispose();
+      messenger.setMockMethodCallHandler(channel, null);
+    });
+    await h.service.startPreview();
+    h.walk(from: 1, until: 26);
+    expect(entries, isEmpty);
+    await h.service.startOuting(keepArchive: true);
+    h.walk(from: 31, until: 76, origin: 42);
+    final count = h.service.outingLedgerStatus!.count;
+    expect(count, greaterThan(1));
+    await Future<void>.delayed(Duration.zero);
+    expect(committed, hasLength(1));
+    expect(h.service.outingArchiveSaving, isTrue);
+    await restarted.restoreOutingArchive();
+    expect(restarted.outingLedgerStatus?.count, 0,
+      reason: 'A pending native write cannot be restored as a commit');
+    await h.service.finishOuting(keepPreview: true);
+    h.walk(from: 81, until: 101, origin: 112);
+    expect(h.service.outingLedgerStatus?.count, count);
+    pending = false;
+    blocked.complete();
+    await Future<void>.delayed(Duration.zero);
+    expect(h.service.outingArchiveSaving, isFalse);
+    expect(committed, hasLength(count + 1));
+
+    h.service.clearTrack();
+    await Future<void>.delayed(Duration.zero);
+    expect(h.service.outingLedgerStatus?.count, 0);
+    final postClear = LocationFusionService.forTest(now: () => h.now);
+    addTearDown(postClear.dispose);
+    await postClear.restoreOutingArchive();
+    expect(postClear.outingLedgerStatus?.count, 0);
+    expect(postClear.isRecordingTrack, isFalse);
+    expect(committed, hasLength(count + 2));
+  });
+
+  contractTest('resume and an enabled broadcast reuse an in-flight recovery', (
+    h,
+  ) async {
+    await h.service.startPreview();
+    h.platform.positions.addError(StateError('Provider disconnected'));
+    expect(h.service.hasActivePositionStream, isFalse);
+    await h.service.onActivityResumed();
+    expect(h.service.hasActivePositionStream, isTrue);
+    expect(h.service.positionProviderIssue, LocationProviderIssue.streamError);
+    h.platform.statuses.add(ServiceStatus.enabled);
+    await h.service.onActivityResumed();
+    expect(h.platform.requestedSettings, hasLength(2));
+    h.receive(1, 0);
+    expect(h.service.positionProviderIssue, isNull);
+  });
+
+  contractTest('GPS can reopen while the previous provider is being released', (
+    h,
+  ) async {
+    await h.service.startPreview();
+    await Future.wait([h.service.disposeService(), h.service.startPreview()]);
+    expect(h.platform.requestedSettings, hasLength(2));
+    h.receive(1, 0);
+    expect(h.service.last?.rawLat, 0);
+  });
+
+  contractTest('a second stop cancels a start queued during provider release', (
+    h,
+  ) async {
+    await h.service.startPreview();
+    final firstStop = h.service.disposeService();
+    final queuedStart = h.service.startPreview();
+    final queuedOuting = h.service.startOuting();
+    await Future.wait([
+      firstStop,
+      queuedStart,
+      queuedOuting,
+      h.service.disposeService(),
+    ]);
+    expect(h.platform.requestedSettings, hasLength(1));
+    expect(h.service.last?.gpsDecision, 'stopped');
+    await h.service.startPreview();
+    expect(h.platform.requestedSettings, hasLength(2));
+  });
+
+  contractTest('a running private preview cannot be reused by Outdoor', (
+    h,
+  ) async {
+    final samples = <Duration>[];
+    await h.service.startPreview(
+      privateLab: true,
+      onLabSample: (sample) => samples.add(sample.age),
+    );
+    await expectLater(h.service.startPreview(), throwsStateError);
+    await expectLater(h.service.startOuting(), throwsStateError);
+    h.receive(1, 0);
+    expect(samples, [Duration.zero]);
+    expect(h.service.trackPoints, isEmpty);
+    expect(h.platform.requestedSettings, hasLength(1));
+  });
+
+  contractTest('a rejected LAB start leaves the Outdoor outing intact', (
+    h,
+  ) async {
+    final recorder = DiagnosticRecorder.instance;
+    recorder.start(deviceId: 123, deviceName: 'Synthetic service test');
+    await h.service.startOuting();
+    await expectLater(
+      h.service.startPreview(
+        privateLab: true,
+        onLabSample: (_) => fail('LAB received an Outdoor sample'),
+      ),
+      throwsStateError,
+    );
+    h.walk(from: 5, until: 60);
+    expect(h.service.trackPoints, isNotEmpty);
+    expect(h.platform.requestedSettings, hasLength(1));
+    recorder.stop(reason: 'synthetic_complete');
+    expect(recorder.lastContent, contains('"raw_lat":0.0'));
+  });
+
+  contractTest(
+    'resume recovers a re-enabled location service without a broadcast',
+    (h) async {
+      await h.service.startOuting();
+      h.platform.serviceEnabled = false;
+      h.platform.positions.addError(const LocationServiceDisabledException());
+      await h.service.onActivityResumed();
+      expect(h.service.last?.serviceEnabled, isFalse);
+      expect(h.platform.requestedSettings, hasLength(1));
+      h.platform.serviceEnabled = true;
+      await h.service.onActivityResumed();
+      expect(h.platform.requestedSettings, hasLength(2));
+      h.receive(1, 0);
+      expect(h.service.last?.rawLat, 0);
+      expect(h.service.last?.serviceEnabled, isTrue);
+      expect(h.service.isRecordingTrack, isTrue);
+    },
+  );
+
+  contractTest('a resume query cannot override a newer location off event', (
+    h,
+  ) async {
+    await h.service.startPreview();
+    h.platform.positions.addError(const LocationServiceDisabledException());
+    final queried = Completer<void>();
+    final result = Completer<bool>();
+    h.platform.readServiceEnabled = () {
+      queried.complete();
+      return result.future;
+    };
+    final resume = h.service.onActivityResumed();
+    await queried.future;
+    h.platform.statuses.add(ServiceStatus.disabled);
+    result.complete(true);
+    await resume;
+    expect(h.platform.requestedSettings, hasLength(1));
+    expect(h.service.last?.serviceEnabled, isFalse);
+    expect(h.service.last?.gpsDecision, 'location_off');
+  });
+
+  contractTest('location disabled on the GPS stream is an off state', (
+    h,
+  ) async {
+    final issues = <LocationProviderIssue?>[];
+    await h.service.startPreview(
+      privateLab: true,
+      onLabProviderIssue: issues.add,
+    );
+    h.platform.positions.addError(const LocationServiceDisabledException());
+    expect(h.service.last?.serviceEnabled, isFalse);
+    expect(h.service.last?.gpsDecision, 'location_off');
+    expect(issues, isEmpty);
+    h.platform.statuses.add(ServiceStatus.enabled);
+    await Future<void>.delayed(Duration.zero);
+    expect(h.platform.requestedSettings, hasLength(2));
+    h.receive(1, 0);
+    expect(h.service.last?.rawLat, 0);
+    expect(h.service.last?.serviceEnabled, isTrue);
+  });
+
+  contractTest(
+    'a failing provider has only one repair for concurrent resumes',
+    (h) async {
+      await h.service.startPreview();
+      h.platform.positions.addError(StateError('provider reset'));
+      await Future.wait([
+        h.service.onActivityResumed(),
+        h.service.onActivityResumed(),
+      ]);
+      expect(h.platform.requestedSettings, hasLength(2));
+      h.receive(1, 0);
+      expect(h.service.last?.rawLat, 0);
+    },
+  );
+
   contractTest(
     'preview uses unchanged Android request and never writes a trail',
     (h) async {
@@ -147,7 +490,9 @@ void main() {
     },
   );
 
-  contractTest('warm preview promotion keeps provider and source fix', (h) async {
+  contractTest('warm preview promotion keeps provider and source fix', (
+    h,
+  ) async {
     await h.service.startPreview();
     h.walk(from: 0, until: 60);
     final before = h.service.last!;
@@ -160,16 +505,25 @@ void main() {
     } catch (e) {
       fail('GPS_WARM_PROMOTION: $e');
     }
-    expect(h.platform.requestedSettings, hasLength(1),
-        reason: 'GPS_WARM_PROMOTION: provider must not restart');
-    expect(identical(h.service.last, before), isTrue,
-        reason: 'GPS_WARM_PROMOTION: no new or restamped fix');
+    expect(
+      h.platform.requestedSettings,
+      hasLength(1),
+      reason: 'GPS_WARM_PROMOTION: provider must not restart',
+    );
+    expect(
+      identical(h.service.last, before),
+      isTrue,
+      reason: 'GPS_WARM_PROMOTION: no new or restamped fix',
+    );
     expect(h.service.last!.hasFreshFixAt(h.now), isTrue);
     expect(h.service.isRecordingTrack, isTrue);
     expect(h.service.trackPoints, isEmpty);
     h.receive(62, 86.8, receivedSeconds: 66);
-    expect(h.service.trackPoints, isEmpty,
-        reason: 'Delayed pre-outing position must not enter the new trail');
+    expect(
+      h.service.trackPoints,
+      isEmpty,
+      reason: 'Delayed pre-outing position must not enter the new trail',
+    );
     h.walk(from: 70, until: 105, origin: 98);
     expect(h.service.trackPoints, isNotEmpty);
     expect(h.service.trackPoints.every((p) => p.ts.isAfter(boundary)), isTrue);
@@ -202,17 +556,18 @@ void main() {
     expect(h.platform.requestedSettings, hasLength(1));
   });
 
-  contractTest('outing waits for in-flight preview start without a second stream', (
-    h,
-  ) async {
-    final preview = h.service.startPreview();
-    final outing = h.service.startOuting();
-    await Future.wait([preview, outing]);
-    expect(h.service.isRecordingTrack, isTrue);
-    expect(h.platform.requestedSettings, hasLength(1));
-    expect(h.service.last!.lat, isNull);
-    expect(h.service.trackPoints, isEmpty);
-  });
+  contractTest(
+    'outing waits for in-flight preview start without a second stream',
+    (h) async {
+      final preview = h.service.startPreview();
+      final outing = h.service.startOuting();
+      await Future.wait([preview, outing]);
+      expect(h.service.isRecordingTrack, isTrue);
+      expect(h.platform.requestedSettings, hasLength(1));
+      expect(h.service.last!.lat, isNull);
+      expect(h.service.trackPoints, isEmpty);
+    },
+  );
 
   contractTest('warm outing stop preserves preview, frozen trail and fix', (
     h,
@@ -227,29 +582,48 @@ void main() {
     expect(h.platform.requestedSettings, hasLength(1));
 
     await h.service.finishOuting(keepPreview: true);
-    expect(h.service.isRecordingTrack, isFalse,
-        reason: 'WARM_STOP_NO_TRACK: an outing stop must close history');
-    expect(identical(before, h.service.last), isTrue,
-        reason: 'WARM_STOP_GPS_RESTART: preview must keep source fix and filter');
-    expect(h.service.last!.hasFreshFixAt(h.now), isTrue,
-        reason: 'WARM_STOP_GPS_RESTART: no GPS re-acquisition');
+    expect(
+      h.service.isRecordingTrack,
+      isFalse,
+      reason: 'WARM_STOP_NO_TRACK: an outing stop must close history',
+    );
+    expect(
+      identical(before, h.service.last),
+      isTrue,
+      reason: 'WARM_STOP_GPS_RESTART: preview must keep source fix and filter',
+    );
+    expect(
+      h.service.last!.hasFreshFixAt(h.now),
+      isTrue,
+      reason: 'WARM_STOP_GPS_RESTART: no GPS re-acquisition',
+    );
     expect(h.platform.requestedSettings, hasLength(1));
     h.walk(from: 80, until: 120, origin: 112);
     expect(h.service.last!.hasFreshFixAt(h.now), isTrue);
-    expect(h.service.trackPoints, hasLength(oldTrail.length),
-        reason: 'WARM_STOP_NO_TRACK: preview points cannot extend outing');
+    expect(
+      h.service.trackPoints,
+      hasLength(oldTrail.length),
+      reason: 'WARM_STOP_NO_TRACK: preview points cannot extend outing',
+    );
     expect(h.service.trackPoints.last.ts, oldLast);
 
     await h.service.startOuting();
-    expect(h.platform.requestedSettings, hasLength(1),
-        reason: 'Warm next outing must reuse preview');
-    expect(h.service.trackPoints, isEmpty,
-        reason: 'New outing cannot inherit previous outing history');
+    expect(
+      h.platform.requestedSettings,
+      hasLength(1),
+      reason: 'Warm next outing must reuse preview',
+    );
+    expect(
+      h.service.trackPoints,
+      isEmpty,
+      reason: 'New outing cannot inherit previous outing history',
+    );
     h.walk(from: 125, until: 185, origin: 175);
     expect(h.service.trackPoints, isNotEmpty);
     expect(
-      h.service.trackPoints.every((p) =>
-        p.ts.isAfter(_Harness.epoch.add(const Duration(seconds: 120)))),
+      h.service.trackPoints.every(
+        (p) => p.ts.isAfter(_Harness.epoch.add(const Duration(seconds: 120))),
+      ),
       isTrue,
     );
   });
@@ -267,12 +641,17 @@ void main() {
     expect(h.service.last!.measurementAt, supported);
     expect(h.platform.requestedSettings, hasLength(1));
     await h.service.startPreview();
-    expect(h.platform.requestedSettings, hasLength(2),
-        reason: 'Off-map stop should require an explicit new preview request');
+    expect(
+      h.platform.requestedSettings,
+      hasLength(2),
+      reason: 'Off-map stop should require an explicit new preview request',
+    );
     expect(h.service.last!.hasFreshFixAt(h.now), isFalse);
   });
 
-  contractTest('stopping Test log alone preserves active GPS and trail', (h) async {
+  contractTest('stopping Test log alone preserves active GPS and trail', (
+    h,
+  ) async {
     await h.service.startOuting();
     h.walk(from: 0, until: 45);
     final previous = h.service.last!;
@@ -404,6 +783,10 @@ void main() {
     final after = h.service.trackPoints.skip(before.length).toList();
     expect(after, isNotEmpty);
     expect(after.every((p) => p.segment == oldSegment + 1), isTrue);
+    expect(
+      h.service.outingLedgerSegments!.map((run) => run.first.segmentId),
+      [oldSegment, oldSegment + 1],
+    );
     expect(
       after.every(
         (p) => p.ts.isAfter(_Harness.epoch.add(const Duration(seconds: 120))),

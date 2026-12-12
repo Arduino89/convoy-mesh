@@ -1,5 +1,40 @@
 # Convoy Mesh
 
+App Android/Flutter per camminate e trekking di gruppo in aree con scarsa connettività: scambio offline di posizioni GNSS via BLE e sperimentazione Wi-Fi Direct. Nessun adattamento alle strade o ipotesi automobilistica. Non è uno strumento di soccorso certificato.
+
+## Stato operativo — 7 dicembre 2026
+
+**Outdoor +40 — beta privata firmata e consegnata; prossimo gate: collaudo dinamico su due telefoni.**
+
+- Ramo operativo: `experiment/wifi-direct-offline-lab-20261121`, [PR #10](https://github.com/Arduino89/convoy-mesh/pull/10) aperta, draft, non integrata. Ripartire da [CONTINUITY.md](CONTINUITY.md), non da main o dalle versioni storiche sottostanti.
+- Sorgente compilato: [`66e4965`](https://github.com/Arduino89/convoy-mesh/commit/66e4965dd26b994498bc25b988604c34b44230ff). [CI 47680868857/1](https://github.com/Arduino89/convoy-mesh/actions/runs/47680868857/job/146181346975): 319 test Flutter riportati, analisi con 22 rilievi informativi preesistenti, Kotlin, build Release e due smoke API 35 nel job build; job emulatore separato saltato.
+- [Run protetto 47694099505/1](https://github.com/Arduino89/convoy-mesh/actions/runs/47694099505/job/146222999902): firma permanente e aggiornamento in-place +39→+40 verificati su API 35 con dati, permessi, consenso locale e blocco egress. [Ricevuta di consegna](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7463985204) con identità completa, dimensione e hash dell'APK.
+- [Checkpoint di campo del 7 dicembre](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7467206450): prima prova statica su due telefoni e readback diagnostico coerente; non certifica la traccia in movimento, portata radio, consumi o recupero in condizioni reali.
+- PostHog: cancellazione selettiva sintetica **PENDING**. Eccezione proprietario limitata alla sola +40, non estesa a build successive; nessun ampliamento del beta autorizzato.
+
+### Download e aggiornamento
+
+Usare esclusivamente il [canale privato Outdoor autenticato](https://convoy-outdoor-beta-23.arduino89.chatgpt.site) già autorizzato, verificando versione/build e [ricevuta](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7463985204). Package `com.example.convoy_mesh.outdoor`, versionCode 40, Release universale firmata, 59.650.129 byte. La +39 resta conservata come riferimento di recupero; non presumere che Android consenta il downgrade in-place. Non disinstallare né cancellare dati senza decisione esplicita e salvataggio dei dati desiderati.
+
+Il link pubblico `experimental-latest` riguarda il precedente esperimento pedonale, **non** la beta Outdoor corrente. Non usarlo per il collaudo +40. Nessuna nuova build, firma o pubblicazione è richiesta da questo aggiornamento documentale.
+
+### Contratti e prossimi passi
+
+- [CONTINUITY.md](CONTINUITY.md): mappa di ripartenza e prove correnti.
+- [Contratto Wi-Fi Direct LAB](experiments/wifi_direct_offline_lab/README.md): protocollo, consenso, isolamento e limiti sperimentali. Il LAB attuale usa collegamenti client-capogruppo; non dimostra inoltro generale multi-hop o funzionamento simultaneo BLE + Wi-Fi Direct.
+- [Contratto diagnostico](docs/diagnostic-study-contract.md): raccolta, code, privacy, sincronizzazione e consegna protetta. Le tracce reali e i log con coordinate restano privati.
+- Gate immediato: cammino lento e normale, curve, soste, schermo spento, perdita/ripresa del collegamento e Stop su +40; verificare freschezza, traccia locale/remota, manifest e recupero reciproco. Non inventare segmenti nei buchi di storia.
+- Roadmap successiva, non mandato di implementazione: modalità Dual BLE + Wi-Fi Direct; [contapassi Android](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7462200976) come ulteriore evidenza, non veto assoluto; scalabilità telemetrica e analisi automatica per sessione/telefono/gruppo/build. Verifica cancellazione PostHog separata. Nessun nuovo sviluppo senza decisione Cama.
+
+## Archivio storico — fino al 21 novembre 2026
+
+Le sezioni seguenti sono conservate integralmente per ricostruire decisioni, prove e istruzioni delle rispettive versioni. Non sono istruzioni operative per la +40: eventuali diciture “current”, “pending”, link pubblici o indicazioni di installazione si riferiscono al loro checkpoint originario. Per lo stato attuale prevalgono le fonti sopra.
+
+<details>
+<summary>Espandi README storico (esperimento pedonale, diagnostica, firma iniziale e Outdoor +20)</summary>
+
+**Ramo Wi-Fi Direct LAB separato (2026-11-21):** [contratto e gate sperimentale](experiments/wifi_direct_offline_lab/README.md). Esperimento con Bluetooth spento, senza Internet, scambio sintetico e ACK fra due Android. Da implementare e provare; nessun effetto sulla +20 firmata, nessuna prova telefono né rete mesh dichiarata.
+
 Android/Flutter for **walking and hiking groups in low-connectivity areas**: offline BLE exchanges and GNSS coordinates. No vehicle assumptions or road snapping. Not a replacement for mountain-safety precautions.
 
 ## Download on both phones
@@ -25,6 +60,11 @@ Cama requested normal Android in-place updates for every subsequent delivered be
 **Owner provisioning update:** owner reports creating the PKCS12 key and entering two environment secrets. Pinned public SHA-256 `dd058e998369d9e3b46ae91e60177b95a31aa096a6ed04b9f7ba29142480f965`. Dedicated branch-only workflow `.github/workflows/outdoor-beta-signing.yml` uses environment `convoy-beta-signing` (owner must verify required reviewers and branch restrictions), signs only exact successful +18/+19 inputs, tests update in a separate secret-free emulator job, then exposes a final +19 artifact only on success. Still pending actual approval, secret access, certificate verification, upgrade gate and independent review. Never publish the beta via the old release link.
 
 ## Current work
+
+### Roadmap Convoy offline
+
+Dopo la verifica dello scambio posizioni Wi-Fi Direct, il prodotto dovrà supportare messaggi offline al gruppo, a un destinatario o a più partecipanti selezionati. Un messaggio potrà restare in attesa quando il destinatario è irraggiungibile e riprendere su un percorso autorizzato. Gli stati di attesa, invio e consegna saranno distinti per destinatario. Identità, autorizzazioni, deduplicazione e recupero esistenti sono candidati al riuso. La riservatezza dei destinatari selezionati e l’eventuale inoltro tra partecipanti richiedono un progetto successivo. La topologia Wi-Fi Direct del LAB oggi collega ciascun client al capogruppo.
+
 
 **Outgoing GPS warm handoff candidate +20 (2026-11-21).** Consent-based +19 PostHog log (21 retained/21 sent, 0 exclusions and drops, 21 seconds) confirms an Outing stop at elapsed 14.141 s, runtime FGS stopped 14.308 s and a fresh preview provider request at 16.083 s; the later fix remained acquiring before Test log stop. This is expected in previous code: `ConvoyMeshService.stopOuting` unconditionally disposes GPS. The separate Test log stop only stops diagnostics and has no GPS disposal code. Choice: reuse current GPS service/map page, minimal state ownership change. When Termina uscita is pressed while Map is visible and app resumed, demote Outing to foreground-only GPS preview without new provider, track points, or FGS; preserve original measurement time and frozen trail. When off Map or background, stop GPS as before. 3 regression cases and a signed-beta version +20; emulator verifies actual new GPS callback after stop, no request/FGS/trail. Initial acquisition speed remains unproven by this ~21 s partial-outing log; no changes to GPS filter thresholds/cadence or BLE. CI and review pending. +19 signed remains recommended until +20 signed by same owner key and verified with in-place update; no public release or auto-upload.
 
@@ -105,3 +145,5 @@ Private logs can be replayed locally with `dart run tool/replay_diagnostics.dart
 - `ConvoyMeshApp/test/`, `tools/android_smoke.sh`, `.github/workflows/android-debug.yml`: automated evidence.
 
 Work only in `Arduino89/convoy-mesh`. Do not touch Cama-Enterprise, Sagre, NUC/Bridge or shared-worker state.
+
+</details>

@@ -385,6 +385,8 @@ class DetailedDiagnosticUploadAttemptStore extends ChangeNotifier {
   }
 }
 
+enum BetaBatchResult { accepted, retry, quota, credentials, rejected, tooLarge }
+
 /// One HTTPS POST, no persisting, queue, retry or SDK tracking.
 class DetailedDiagnosticUploadSender {
   static const String _token = String.fromEnvironment(
@@ -403,6 +405,74 @@ class DetailedDiagnosticUploadSender {
       throw const FormatException('Token di progetto non valido');
     }
     return {'token': token, 'batch': candidate.events};
+  }
+
+  /// The beta spool owns eligibility, retry and acknowledgement persistence.
+  /// A response accepted here is still subject to independent readback.
+  static Future<BetaBatchResult> sendBetaBatch(
+    List<Map<String, Object?>> rows,
+    String token,
+    bool Function() permitted,
+    Future<bool> Function() validatedInternet, {
+    Uri? loopback,
+  }) async {
+    if (temporarilyDisabled || !permitted()) return BetaBatchResult.retry;
+    if (!ManualPingService.validProjectToken(token)) return BetaBatchResult.credentials;
+    if (loopback != null &&
+        (loopback.scheme != 'http' || loopback.host != '127.0.0.1' ||
+            loopback.userInfo.isNotEmpty)) {
+      throw ArgumentError('The test endpoint must be loopback HTTP');
+    }
+    final bytes = utf8.encode(jsonEncode({'token': token, 'batch': rows}));
+    if (bytes.length > DetailedDiagnosticUpload.maxRequestBytes) {
+      return BetaBatchResult.rejected;
+    }
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
+    if (loopback != null) client.findProxy = (_) => 'DIRECT';
+    try {
+      final request = await client.postUrl(loopback ?? Uri.parse(DetailedDiagnosticUpload.endpoint))
+          .timeout(const Duration(seconds: 12));
+      request.followRedirects = false;
+      if (!permitted() || !await validatedInternet() || !permitted()) {
+        request.abort();
+        return BetaBatchResult.retry;
+      }
+      request.headers.contentType = ContentType.json;
+      request.contentLength = bytes.length;
+      request.add(bytes);
+      final response = await request.close().timeout(const Duration(seconds: 20));
+      final code = response.statusCode;
+      if (code == 401 || code == 403) return BetaBatchResult.credentials;
+      if (code == 402) return BetaBatchResult.quota;
+      final jsonResponse = response.headers.contentType?.mimeType == 'application/json';
+      if (code == 413) return BetaBatchResult.tooLarge;
+      if (jsonResponse && (code == 400 || code == 422)) {
+        return BetaBatchResult.rejected;
+      }
+      if (code != 200) return BetaBatchResult.retry;
+      final data = await response.fold<List<int>>(<int>[], (body, chunk) {
+        if (body.length + chunk.length > 8192) {
+          throw const FormatException('Ingestion acknowledgement too large');
+        }
+        return body..addAll(chunk);
+      }).timeout(const Duration(seconds: 12));
+      final status = jsonDecode(utf8.decode(data));
+      if (status is! Map) return BetaBatchResult.retry;
+      final quota = status['quota_limited'];
+      final hasQuota = switch (quota) {
+        null || false => false,
+        final List resources => resources.isNotEmpty,
+        final String value => value.isNotEmpty,
+        _ => true,
+      };
+      if (hasQuota) return BetaBatchResult.quota;
+      return status['status'] == 'Ok' || status['status'] == 1
+          ? BetaBatchResult.accepted : BetaBatchResult.retry;
+    } catch (_) {
+      return BetaBatchResult.retry;
+    } finally {
+      client.close(force: true);
+    }
   }
 
   /// HTTP success does not prove PostHog stored the events. Use upload_id for

@@ -3,6 +3,7 @@ package com.example.convoy_mesh
 import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.content.Intent
+import android.os.PowerManager
 import android.os.Build
 import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
@@ -14,20 +15,62 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     companion object {
         private var registeredEngine: FlutterEngine? = null
-        private var uiResumed = false
+        private var engineWifiAdapter: ConvoyWifiDirectLabAdapter? = null
+        private var engineWifiBasemap: WifiLabBasemap? = null
+        @Volatile private var uiResumed = false
+        private var locationActivityGeneration = 0
     }
+    private var wifiDirectLabAdapter: ConvoyWifiDirectLabAdapter? = null
+
     override fun provideFlutterEngine(context: Context): FlutterEngine? =
         FlutterEngineCache.getInstance().get(ConvoyForegroundService.ENGINE_ID)
     override fun shouldDestroyEngineWithHost(): Boolean = false
     override fun onResume() { super.onResume(); uiResumed = true }
-    override fun onPause() { uiResumed = false; super.onPause() }
+    override fun onPause() {
+        uiResumed = false
+        engineWifiBasemap?.close()
+        super.onPause()
+    }
+    override fun onDestroy() {
+        wifiDirectLabAdapter?.detachHost(this)
+        wifiDirectLabAdapter = null
+        super.onDestroy()
+    }
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        if (wifiDirectLabAdapter?.onRequestPermissionsResult(requestCode, permissions, grantResults) == true) {
+            return
+        }
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
-        if (registeredEngine === flutterEngine) return
+        locationActivityGeneration++
+        val newEngine = registeredEngine !== flutterEngine
+        val wifiAdapter = if (newEngine) {
+            ConvoyWifiDirectLabAdapter(applicationContext) { uiResumed }.also {
+                engineWifiAdapter = it
+                it.registerChannels(flutterEngine.dartExecutor.binaryMessenger)
+            }
+        } else checkNotNull(engineWifiAdapter)
+        wifiAdapter.attachHost(this)
+        wifiDirectLabAdapter = wifiAdapter
+
+        if (!newEngine) return
         super.configureFlutterEngine(flutterEngine)
         registeredEngine = flutterEngine
         FlutterEngineCache.getInstance().put(ConvoyForegroundService.ENGINE_ID, flutterEngine)
         val app = applicationContext
+        OutingArchive(app).register(flutterEngine.dartExecutor.binaryMessenger)
+        SharedOutingBridge(app) { ConvoyForegroundService.isRunning }
+            .register(flutterEngine.dartExecutor.binaryMessenger)
+        ConvoyForegroundService.onRuntimeStopped = wifiAdapter::stopSharedRuntime
+        engineWifiBasemap = WifiLabBasemap(app, { uiResumed }, wifiAdapter::isInternetValidated).apply {
+            register(flutterEngine.dartExecutor.binaryMessenger)
+        }
         val nativeAdvertiser = ConvoyBleAdvertiser(app)
         EventChannel(flutterEngine.dartExecutor.binaryMessenger, "convoy_mesh/filtered_scan")
             .setStreamHandler(ConvoyBleScanner(app))
@@ -41,6 +84,7 @@ class MainActivity : FlutterActivity() {
                             result.success(true)
                         }
                         "startForegroundRuntime" -> {
+                            check(!WifiDirectLabService.isActive) { "Prima chiudere il Wi-Fi Direct LAB" }
                             check(uiResumed) { "Aprire Convoy Mesh per avviare l'uscita" }
                             val intent = Intent(app, ConvoyForegroundService::class.java)
                             if (Build.VERSION.SDK_INT >= 26) app.startForegroundService(intent) else app.startService(intent)
@@ -64,6 +108,16 @@ class MainActivity : FlutterActivity() {
                         "stopNativeAdvertising" -> {
                             nativeAdvertiser.stop()
                             result.success(true)
+                        }
+                        "locationActivityGeneration" -> result.success(locationActivityGeneration)
+                        "diagnosticInternetValidated" -> result.success(wifiAdapter.isInternetValidated())
+                        "diagnosticPowerState" -> {
+                            val power = checkNotNull(app.getSystemService(PowerManager::class.java))
+                            result.success(mapOf(
+                                "screen_interactive" to power.isInteractive,
+                                "power_save" to power.isPowerSaveMode,
+                                "battery_exempt" to power.isIgnoringBatteryOptimizations(app.packageName),
+                            ))
                         }
                         "getDiagnosticDirectory" -> {
                             val directory = java.io.File(app.filesDir, "convoy-diagnostics")

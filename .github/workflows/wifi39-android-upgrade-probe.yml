@@ -1,0 +1,64 @@
+name: Outdoor +38 to +39 synthetic API 35 upgrade
+on:
+  push:
+    branches: [experiment/wifi-direct-offline-lab-20261121]
+    paths: ['experiments/wifi_direct_offline_lab/api35-upgrade-probe.request']
+permissions:
+  contents: read
+jobs:
+  upgrade:
+    if: github.repository == 'Arduino89/convoy-mesh'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Confirm synthetic-only request and KVM
+        run: |
+          set -euo pipefail
+          grep -Fxq 'synthetic-api35-upgrade-only' experiments/wifi_direct_offline_lab/api35-upgrade-probe.request
+          test -c /dev/kvm
+          sudo chmod a+rw /dev/kvm
+      - uses: actions/checkout@v7
+        with:
+          ref: c196f999fccd5e4f49fa4edab71505a5aad0b064
+          path: probe-base
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          ref: 3f11e72c23f607e52ee0c824463af0d07634bd19
+          path: probe-candidate
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.47.4'
+          cache: false
+      - name: Build exact test APK pair and verify common ephemeral certificate
+        run: bash tools/wifi39_api35_build_pair.sh
+      - name: Run isolated Android API 35 upgrade and dual-stack probes
+        uses: ReactiveCircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          emulator-boot-timeout: 600
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
+          disable-animations: true
+          script: bash tools/wifi39_api35_probe.sh
+      - name: Upload minimized text evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: outdoor-api35-synthetic-text
+          path: probe-evidence/*.txt
+          retention-days: 7
+          if-no-files-found: ignore
+      - name: Delete test APKs and transient files
+        if: always()
+        run: rm -rf -- "$RUNNER_TEMP/convoy-api35-probe" probe-base probe-candidate evidence

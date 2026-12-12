@@ -1,0 +1,5 @@
+synthetic-api35-upgrade-only
+retry: Maven Central HTTP 429
+retry: respect included Flutter build repository mode
+retry: retain default Gradle Plugin Portal
+retry: x86-64 build and explicit APK identity diagnostics
