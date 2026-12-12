@@ -8,5 +8,6 @@
   "expected_payload_sha256": "36303269f7d5d0538c415c7490c2c3216b5e4cfabfe31064c0ac621a81e20c5c",
   "owner_authorized": true,
   "cloud_gate_comment": "7624386115",
-  "cloud_mode": "cloud-off-42"
+  "cloud_mode": "cloud-off-42",
+  "supersedes_signing_job": 150518001652
 }

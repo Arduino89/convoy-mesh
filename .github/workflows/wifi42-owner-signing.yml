@@ -189,20 +189,52 @@ jobs:
           "$sdk/platform-tools/adb" start-server
           echo "$sdk/platform-tools" >> "$GITHUB_PATH"
       - name: Require signed in-place update on Android 35
+        id: signed_upgrade
+        continue-on-error: true
+        timeout-minutes: 18
         uses: ReactiveCircus/android-emulator-runner@v2
-        with:
+        with: &wifi42_android35
           api-level: 35
           target: google_apis
           arch: x86_64
-          emulator-boot-timeout: 600
+          emulator-boot-timeout: 360
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -memory 2304 -cores 2
           disable-animations: true
-          script: |
-            sha256sum --check signed-42.sha256
-            adb shell am force-stop com.google.android.googlesdksetup
-            bash tools/wifi39_api35_probe.sh listeners
-            export UPGRADE_EGRESS_PROBE="$PWD/tools/wifi39_api35_probe.sh"
-            UPGRADE_RELEASE_BASELINE=true UPGRADE_RELEASE_CANDIDATE=true EXPECTED_PRIVATE_DIAGNOSTICS=true EXPECTED_WIFI_POSITION_FLAG=true bash tools/android_wifi23_signed_upgrade.sh "$RUNNER_TEMP/convoy-wifi42-private/Convoy-Outdoor-Beta-41.apk" Convoy-Outdoor-Beta-42.apk 41 42
+          script: bash tools/wifi42_signed_upgrade_smoke.sh
+      - name: Classify signed upgrade failure
+        id: classify_upgrade
+        if: ${{ !cancelled() && (steps.signed_upgrade.outcome == 'failure' || steps.signed_upgrade.outcome == 'cancelled') }}
+        run: |
+          set -euo pipefail
+          probe="$RUNNER_TEMP/convoy42-upgrade"
+          # The action can lose the emulator before starting the test script.
+          if [[ -f "$probe/started" && ! -f "$probe/adb-lost" ]]; then
+            echo 'Signed upgrade failed with an available device. Preserve the failure.'
+            exit 1
+          fi
+          echo 'Retry once on a clean emulator with the same signed APK.'
+          sha256sum --check signed-42.sha256
+          timeout 8 adb -s emulator-5554 emu kill || true
+          mv -f "$probe" "$probe-first" 2>/dev/null || true
+          for directory in evidence probe-evidence emulator-artifacts; do
+            if [[ -d "$directory" ]]; then
+              mv -- "$directory" "$RUNNER_TEMP/wifi42-first-$directory"
+            fi
+          done
+      - name: Recover signed upgrade on a fresh Android 35 emulator
+        id: retry_signed_upgrade
+        if: steps.classify_upgrade.outcome == 'success'
+        timeout-minutes: 18
+        uses: ReactiveCircus/android-emulator-runner@v2
+        with: *wifi42_android35
+      - name: Require verified signed upgrade outcome
+        env:
+          FIRST_OUTCOME: ${{ steps.signed_upgrade.outcome }}
+          RETRY_OUTCOME: ${{ steps.retry_signed_upgrade.outcome }}
+        run: |
+          set -euo pipefail
+          [[ "$FIRST_OUTCOME" == success || "$RETRY_OUTCOME" == success ]]
+          sha256sum --check signed-42.sha256
       - name: Record verified final APK provenance
         env:
           GH_TOKEN: ${{ github.token }}

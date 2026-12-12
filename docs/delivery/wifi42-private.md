@@ -12,6 +12,12 @@ La +41 ha dimensione 59.842.984 B e SHA-256 `58c3f9940d2f56a3156b71bfc8500e626e3
 
 Se serve tornare al comportamento precedente, usare **Avvia uscita Outdoor** sulla +42 per continuare in BLE mantenendo dati e installazione. Per reinstallare la versione +41 dopo un downgrade rifiutato, conservare prima i dati esportabili con **Esporta diagnostica privata**. La disinstallazione può rimuovere dati locali e chiavi dell’app. L’esportazione diagnostica è un file per consultazione e il ripristino dell’archivio cifrato dopo disinstallazione resta da verificare. La scelta di reinstallare è manuale e va fatta solo quando l’archivio locale è stato valutato.
 
+## Proposta per le prossime beta
+
+1. Verificare in anticipo risoluzione e cache Gradle, identità della baseline e disponibilità del canale privato. Eseguire lo smoke su un runner API 35 dedicato, con controlli ADB e timeout distinti per boot, installazione e test. Conservare log e risultati di ogni fase.
+2. Vincolare le prove allo SHA-256 del contenuto Release. Dopo l’approvazione proprietaria, verificare firma permanente e aggiornamento sul binario firmato. Conservare in un’area privata del canale esistente il binario verificato con la sua ricevuta, entrambi identificati per hash.
+3. Rendere ripetibile la sola pubblicazione privata a partire da quella ricevuta. Rinnovare l’accesso a Sites all’ingresso di ciascuna fase che lo usa e aggiornare la pagina soltanto dopo la verifica dei frammenti. Verificare il download autenticato e mantenere la beta precedente disponibile.
+
 ## Collaudo dopo la consegna
 
 1. Iniziare nel P4 sintetico. Passare a prove brevi su due o tre telefoni consenzienti e usarne un quarto per la delega. Verificare ingresso volontario con SAS, creatore assente dal collegamento, separazione e rientro di un membro noto, schermo spento, differenza tra posizione fresca e storico, ritiro effettuato in isolamento e poi consegnato esplicitamente, e Stop.

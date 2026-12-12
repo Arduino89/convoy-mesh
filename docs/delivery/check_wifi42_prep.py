@@ -71,6 +71,8 @@ assert example == {
 installed_request = REPO / REQUEST
 if installed_request.exists():
     actual_req = json.loads(installed_request.read_text())
+    superseded = actual_req.pop("supersedes_signing_job", None)
+    assert superseded is None or type(superseded) is int and superseded > 0
     assert actual_req["owner_authorized"] is True
     assert re.fullmatch(r"[1-9][0-9]*", str(actual_req["cloud_gate_comment"] or ""))
     assert actual_req == (
@@ -784,3 +786,45 @@ with tempfile.TemporaryDirectory() as tmp:
         )
         assert (res.returncode == 0) == r_ok, r_label
     print("PASS Site stage keeps separate +41 page, receipt, stream and validates +42 dual receipt")
+
+# Distinguish an unavailable emulator from application or APK failures.
+steps = protected["steps"]
+classify = next(step for step in steps if step.get("id") == "classify_upgrade")["run"]
+require = next(step for step in steps if step.get("name") == "Require verified signed upgrade outcome")["run"]
+smoke = REPO / "tools/wifi42_signed_upgrade_smoke.sh"
+for case, status, retry in (
+    ("pass", 0, False),
+    ("adb-offline", 1, True),
+    ("assertion", 5, False),
+    ("checksum", 1, False),
+):
+    with tempfile.TemporaryDirectory() as work:
+        root = Path(work)
+        adb = root / "adb"
+        adb.write_text('#!/bin/sh\nif [ "$TEST_CASE" = adb-offline ]; then exit 1; fi\necho 1\n')
+        adb.chmod(0o755)
+        tools = root / "tools"
+        tools.mkdir()
+        (tools / "android_require_root.sh").write_text('test "$TEST_CASE" != adb-offline\n')
+        (tools / "wifi39_api35_probe.sh").write_text("exit 0\n")
+        (tools / "android_wifi23_signed_upgrade.sh").write_text(
+            'if [ "$TEST_CASE" = assertion ]; then exit 5; fi\n'
+            'test "$UPGRADE_RELEASE_BASELINE:$UPGRADE_RELEASE_CANDIDATE:'
+            '$EXPECTED_PRIVATE_DIAGNOSTICS:$EXPECTED_WIFI_POSITION_FLAG" = true:true:true:true\n'
+        )
+        apk = root / "Convoy-Outdoor-Beta-42.apk"
+        apk.write_bytes(b"fixture")
+        digest = hashlib.sha256(b"fixture").hexdigest() if case != "checksum" else "0" * 64
+        (root / "signed-42.sha256").write_text(f"{digest}  {apk.name}\n")
+        env = dict(os.environ, PATH=f"{root}:{os.environ['PATH']}", RUNNER_TEMP=work, TEST_CASE=case)
+        result = subprocess.run(["bash", str(smoke)], cwd=root, env=env, capture_output=True)
+        assert result.returncode == status, case
+        assert (root / "convoy42-upgrade/adb-lost").exists() == retry, case
+        if status:
+            recovery = subprocess.run(["bash", "-c", classify], cwd=root, env=env, capture_output=True)
+            assert (recovery.returncode == 0) == retry, case
+        verdict_env = dict(env, FIRST_OUTCOME="failure" if status else "success",
+                           RETRY_OUTCOME="success" if retry else "skipped")
+        verdict = subprocess.run(["bash", "-c", require], cwd=root, env=verdict_env, capture_output=True)
+        assert (verdict.returncode == 0) == (not status or retry), case
+        print("PASS signed upgrade recovery:", case)
