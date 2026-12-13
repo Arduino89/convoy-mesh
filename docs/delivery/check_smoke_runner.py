@@ -149,15 +149,21 @@ with tempfile.TemporaryDirectory() as tmp:
         stub.write_text("#!/bin/sh\n" + script + "\n")
         stub.chmod(0o755)
     (root / "pubspec.yaml").write_text("version: 0.7.7-outdoor+44\n")
-    for reference in ("", "bad", "0"*64, fingerprint):
+    for supplied, reference, allowed in (
+        (token, "", True), (token, fingerprint, True),
+        (token, "bad", False), (token, "0"*64, False),
+        ("", "", False), ("invalid", "", False),
+        ("phc_synthetic_invalid_for_release", "", False),
+    ):
+        (root / "invoked").unlink(missing_ok=True)
         result = subprocess.run(
             ["bash", str(Path("tools/wifi40_release_build.sh").resolve()), "private-p9-eu-330212"],
             cwd=root, capture_output=True, text=True,
             env=dict(PATH=tmp+":"+os.environ["PATH"], RUNNER_TEMP=tmp, SOURCE_COMMIT="fixture",
-                     EXPECTED_VERSION_CODE="44", CONVOY_LAB_POSTHOG_TOKEN=token,
+                     EXPECTED_VERSION_CODE="44", CONVOY_LAB_POSTHOG_TOKEN=supplied,
                      CONVOY_EU_330212_TOKEN_SHA256=reference))
-        assert (result.returncode == 0) == (reference == fingerprint)
-        assert (root / "invoked").exists() == (reference == fingerprint)
+        assert (result.returncode == 0) == allowed
+        assert (root / "invoked").exists() == allowed
         assert not list(root.glob("convoy-wifi40-defines.*"))
         assert all(v not in result.stdout+result.stderr for v in (token, fingerprint))
-print("PASS EU token reference, missing, malformed, mismatch and exact match with stub")
+print("PASS EU token validation and optional independent reference (7 stub cases)")

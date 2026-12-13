@@ -39,11 +39,11 @@ case "${1:?public-test or protected}" in
     test "$version" = "0.7.7-outdoor+$code"
     [[ "${CONVOY_LAB_POSTHOG_TOKEN:-}" =~ ^phc_[A-Za-z0-9_-]{16,200}$ &&
       "$CONVOY_LAB_POSTHOG_TOKEN" != phc_synthetic_* ]]
-    if [[ "$1" == private-p9-eu-330212 ]]; then
+    if [[ "$1" == private-p9-eu-330212 && -n "${CONVOY_EU_330212_TOKEN_SHA256:-}" ]]; then
       # Independent owner reference, never computed from the candidate as its own authority.
       if [[ ! "${CONVOY_EU_330212_TOKEN_SHA256:-}" =~ ^[0-9a-f]{64}$ ]] ||
          [[ "$(printf %s "$CONVOY_LAB_POSTHOG_TOKEN" | sha256sum)" != "$CONVOY_EU_330212_TOKEN_SHA256  -" ]]; then
-        echo "Missing or mismatched EU 330212 ingestion reference" >&2
+        echo "Invalid or mismatched EU 330212 ingestion reference" >&2
         exit 1
       fi
       unset CONVOY_EU_330212_TOKEN_SHA256

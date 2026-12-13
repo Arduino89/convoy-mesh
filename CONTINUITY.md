@@ -2,6 +2,10 @@
 
 ## STATUS
 
+**+44 · review del solo delta.** [Rettifica](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7677789181) su `d2b5ef8`. Superato il blocco amministrativo precedente. Riuso di `CONVOY_LAB_POSTHOG_TOKEN` come nei workflow protetti +39/+40/+41. Riferimento indipendente facoltativo, se presente vincolante. Senza riferimento un eventuale cambio di progetto del token non è rilevabile dal formato. Isolamento IPv4/IPv6, consenso, profilo EU, custodia e gate invariati. Dopo review Jarvis usare lo SHA del delta per la Candidate unica. Nessuna modifica ai secret o alle request in questo checkpoint.
+
+### Storico precedente alla rettifica
+
 **+44 · HOLD prima della Candidate.** [Mandato](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7677708760), sorgente approvato `1c3345b77dad5a451eb2c6d4f6f8b9bb1d587044` da mantenere anche dopo questo checkpoint documentale. GitHub nega alla integrazione la chiave pubblica per scrivere il secret di ambiente (HTTP 403). Nessuna lettura del token o verifica reale. Cama/Work deve predisporre il solo riferimento indipendente descritto sotto. Riprendere con prepare-candidate +44 profilo `private-p9-eu-330212` dopo conferma e preflight cache. Request entrambe +43, zero artifact Candidate +44, baseline +43 run 49089248745/1 artifact 16665868388 non scaduto al controllo. Nessuna attivazione.
 
 **+44 · review correttiva · Candidate HOLD.** [Jarvis](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7676027374) su `2443875`. Smoke Outdoor con blocco esterno nel guest prima dell’installazione, verifica attiva IPv4/IPv6 per UID prima del lancio e dopo il test. Harness invite separato senza token. Il proprietario deve predisporre in `convoy-beta-signing` il riferimento `CONVOY_EU_330212_TOKEN_SHA256` (SHA-256 esadecimale minuscolo dei byte esatti del token di ingestione verificato direttamente nel progetto EU 330212, senza newline, indipendente dal valore da controllare). Nessun valore in PR. Metadata GitHub 403. Controllo sintetico con ADB e Flutter simulati PASS, verifica reale protetta ancora da eseguire dopo review. Nessuna attivazione.
