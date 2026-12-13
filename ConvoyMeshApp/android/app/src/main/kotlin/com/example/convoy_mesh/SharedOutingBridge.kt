@@ -150,6 +150,10 @@ internal class SharedOutingBridge(context: Context, private val ownerRunning: ()
         "revocable" to replica?.issuedForRevocation(),
         "stored" to replica?.stored,
         "verified" to replica?.verified,
+        "offers" to link?.offeredPages,
+        "requested" to link?.requestedPoints,
+        "received" to link?.receivedPoints,
+        "sent" to link?.dataSent,
         "volatileAck" to link?.volatileReceipts,
         "durableAck" to link?.durableReceipts,
     )

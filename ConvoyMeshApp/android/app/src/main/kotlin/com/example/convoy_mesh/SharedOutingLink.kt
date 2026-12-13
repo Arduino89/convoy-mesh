@@ -54,6 +54,13 @@ internal class SharedOutingLink(
         private set
     var volatileReceipts = 0
         private set
+    // Contact-local diagnostics only. Never encoded on the wire.
+    var offeredPages = 0
+        private set
+    var requestedPoints = 0
+        private set
+    var receivedPoints = 0
+        private set
     var dataSent = 0
         private set
     fun direct(now: Long = replica.clock.elapsedMillis()): SharedOutingFix? = lastDirect?.takeIf {
@@ -145,6 +152,7 @@ internal class SharedOutingLink(
             if (refs.isEmpty()) continue
             val page = Page(author, refs)
             pendingOffer = page
+            offeredPages++
             if (lastOfferAuthor == null) contact.lastFirstAuthor = author
             lastOfferAuthor = author
             contact.offer(author, refs.last().id)
@@ -310,6 +318,7 @@ internal class SharedOutingLink(
                 val missing = replica.missing(author, refs, peerId)
                 if (missing.isEmpty()) return listOf(secure(unchanged))
                 pendingWant = Page(author, missing)
+                requestedPoints += missing.size
                 listOf(secure(want) { writeAuthor(author); write(packRefs(missing)) })
             }
             want -> {
@@ -339,6 +348,7 @@ internal class SharedOutingLink(
                 val points = List(count) { SharedOutingPoint.readFrom(this, author) }
                 require(points.map { SharedPointRef(it.id, it.digest) } == requested.refs && available() == 0)
                 val (ram, durable) = replica.receive(author, points, peerId)
+                receivedPoints += count
                 pendingWant = null
                 listOf(secure(ack) { writeByte(ram); writeByte(durable) })
             }

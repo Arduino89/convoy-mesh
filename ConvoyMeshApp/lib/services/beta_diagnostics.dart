@@ -12,7 +12,10 @@ import 'detailed_diagnostic_upload.dart';
 import 'manual_ping_service.dart';
 import 'diagnostic_recorder.dart';
 
+part 'p9_diagnostics.dart';
+
 enum BetaDiagnosticEvent {
+  p9Window('p9_window'),
   sessionStart('session_start'),
   sessionSummary('session_summary'),
   lifecycle('lifecycle'),
@@ -25,11 +28,10 @@ enum BetaDiagnosticEvent {
   final String wireName;
 }
 
-typedef BetaDiagnosticSend =
-    Future<BetaBatchResult> Function(
-      List<Map<String, Object?>> rows,
-      bool Function() permitted,
-    );
+typedef BetaDiagnosticSend = Future<BetaBatchResult> Function(
+  List<Map<String, Object?>> rows,
+  bool Function() permitted,
+);
 
 typedef _DiagnosticRow = (int, Map<String, Object?>, String);
 
@@ -111,6 +113,7 @@ class BetaDiagnostics extends ChangeNotifier {
   String? _tester;
   String? _distinct;
   DateTime? _consentSince;
+  bool _p9Consent = false;
   bool _uploadConsent = false;
   bool _revocationPending = false;
   bool _storageError = false;
@@ -162,6 +165,7 @@ class BetaDiagnostics extends ChangeNotifier {
   bool coversPositionAt(DateTime at) =>
       collecting && _consentSince != null && at.isAfter(_consentSince!);
 
+  bool get p9Allowed => collecting && _p9Consent;
   bool get uploadAllowed => _uploadConsent;
   bool get storageError => _storageError;
   bool get requestMayHaveBeenSent => _everDispatched;
@@ -242,6 +246,7 @@ class BetaDiagnostics extends ChangeNotifier {
           _tester = tester;
           _distinct = opaqueId(id, tester);
           _generation = generation;
+          _p9Consent = saved['p9_counters'] == true;
           _uploadConsent = saved['upload'] == true;
           _expire();
           // A prior process may have committed the tombstone before deleting
@@ -394,7 +399,7 @@ class BetaDiagnostics extends ChangeNotifier {
     }
   }
 
-  bool enable(String tester, {required bool upload}) {
+  bool enable(String tester, {required bool upload, bool p9Counters = false}) {
     tester = tester.trim().toLowerCase();
     if (!available ||
         _loading ||
@@ -412,12 +417,14 @@ class BetaDiagnostics extends ChangeNotifier {
         'generation': generation,
         'tester': tester,
         'upload': upload,
+        'p9_counters': p9Counters,
         'started_utc': since.toIso8601String(),
       });
       _generation = generation;
       _consentSince = since;
       _tester = tester;
       _distinct = opaqueId(_installation!, tester);
+      _p9Consent = p9Counters;
       _uploadConsent = upload;
       _everDispatched = false;
       _arm();
@@ -447,6 +454,12 @@ class BetaDiagnostics extends ChangeNotifier {
     _tester = null;
     _distinct = null;
     _consentSince = null;
+    if (_transport == 'wifi_direct_p9') {
+      _transport = 'local_only';
+      _group = null;
+      _role = 'standalone';
+    }
+    _p9Consent = false;
     _uploadConsent = false;
     _session = null;
     _elapsed.stop();
@@ -510,7 +523,7 @@ class BetaDiagnostics extends ChangeNotifier {
   Future<void> observeAndroidState(String state) async {
     final generation = _generation;
     final session = _session;
-    if (!collecting || _transport != 'wifi_direct') return;
+    if (!collecting || (!wifiSession && _transport != 'wifi_direct_p9')) return;
     try {
       final values = await _system
           .invokeMapMethod<String, bool>('diagnosticPowerState')
@@ -535,9 +548,8 @@ class BetaDiagnostics extends ChangeNotifier {
   void _expire() {
     final cutoff = _now().subtract(retention);
     while (_rows.isNotEmpty &&
-        DateTime.parse(
-          _rows.first.$2['timestamp']! as String,
-        ).isBefore(cutoff)) {
+        DateTime.parse(_rows.first.$2['timestamp']! as String)
+            .isBefore(cutoff)) {
       _evict(_LossKind.expired);
     }
   }
@@ -623,7 +635,11 @@ class BetaDiagnostics extends ChangeNotifier {
   /// Call sites must construct observations explicitly; raw diagnostic logs
   /// from the LAB or legacy collector never cross this boundary.
   void record(BetaDiagnosticEvent event, Map<String, Object?> fields) {
-    if (!collecting) return;
+    if (!collecting ||
+        _transport == 'wifi_direct_p9' &&
+            event != BetaDiagnosticEvent.lifecycle) {
+      return;
+    }
     if (_session == null) _begin();
     _append(event, fields);
   }
@@ -635,7 +651,7 @@ class BetaDiagnostics extends ChangeNotifier {
     required List<List<int>> selfGeometry,
     required Map<String, int> counts,
   }) {
-    if (!collecting) return;
+    if (!collecting || _transport == 'wifi_direct_p9') return;
     if (_session == null) _begin();
     final signature = jsonEncode(counts);
     final countsChanged = _trackCounts[peerSlot] != signature;
@@ -695,7 +711,10 @@ class BetaDiagnostics extends ChangeNotifier {
       r'$geoip_disable': true,
       'schema_version': 2,
       'diag_channel': 'private_beta_auto',
-      'tester_id': _tester,
+      if (_transport == 'wifi_direct_p9')
+        'protocol_version': 9
+      else
+        'tester_id': _tester,
       'distinct_id': _distinct,
       'consent_gen': _generation,
       'session_id': _session,
@@ -749,7 +768,8 @@ class BetaDiagnostics extends ChangeNotifier {
     _trim();
   }
 
-  static const _allowlist = {
+  static final _allowlist = {
+    BetaDiagnosticEvent.p9Window: P9Metric.values.map((e) => e.name).toSet(),
     BetaDiagnosticEvent.sessionSummary: {
       'final',
       'total_seq_events',
@@ -894,9 +914,8 @@ class BetaDiagnostics extends ChangeNotifier {
             buffer.writeln(rows[index++].$3);
           } while (index < rows.length && rows[index].$1 ~/ _slabRows == slab);
           final data = buffer.toString();
-          await _file(
-            '$generation.$slab.jsonl',
-          ).writeAsString(data, mode: FileMode.append, flush: true);
+          await _file('$generation.$slab.jsonl')
+              .writeAsString(data, mode: FileMode.append, flush: true);
           if (!current()) return;
           _slabs.add(slab);
           _bytesWritten += data.length;

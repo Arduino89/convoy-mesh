@@ -47,6 +47,7 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
   final List<TrackPoint> _track = [];
   List<TrackPoint> get trackPoints => List.unmodifiable(_track);
   OutingLedger? _outingLedger;
+  void Function(int ageMs, bool fresh)? onP9Fix;
   void Function(LedgerPoint, DateTime)? onAcceptedOutingPoint;
   OutingArchive? _outingArchive;
   int _historyRevision = 0;
@@ -485,6 +486,7 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
       moving: _motion.moving,
       motionReliable: _motionReliable,
     );
+    onP9Fix?.call(received.difference(observation.at).inMilliseconds, result.isFreshAt(received));
     _onLabSample?.call((
       preview: result,
       motionScore: _motion.score,

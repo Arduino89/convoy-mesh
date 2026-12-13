@@ -1,4 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
+
+import 'package:convoy_mesh/services/beta_diagnostics.dart';
+import 'package:convoy_mesh/services/diagnostic_recorder.dart';
+
 import 'dart:math';
 import 'dart:typed_data' show Int64List;
 
@@ -327,6 +332,84 @@ void main() {
     },
   );
 
+  testWidgets(
+    'P9 admission failure, SAS, Stop and rejoin emit only coded evidence',
+    (tester) async {
+      const channel = MethodChannel('p9-diagnostic-test');
+      final manual = DiagnosticRecorder.forTest()
+        ..start(deviceId: 1, deviceName: 'fixture');
+      final beta = BetaDiagnostics(validatedInternet: () async => false);
+      final radio = _Radio();
+      final controller = SharedOutingController(
+        channel: channel,
+        platform: radio,
+        socket: _Socket(),
+        runtimePulse: () async {},
+        diagnostics: P9Diagnostics(beta, manual),
+      );
+      const host = {
+        'scope': 'synthetic',
+        'member': true,
+        'members': 1,
+        'invite': true,
+      };
+      var fail = true;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+        call,
+      ) async {
+        if (call.method == 'open') {
+          if (fail) throw PlatformException(code: 'not-for-export');
+          return {...host, 'sas': '471239'};
+        }
+        if (call.method == 'approve') return {...host, 'connected': true};
+        return host;
+      });
+      await controller.start(SharedOutingStart.create, 0);
+      await controller.invite();
+      await tester.pump(const Duration(milliseconds: 5));
+      expect(controller.connected, false);
+      fail = false;
+      await controller.invite();
+      await tester.pump(const Duration(milliseconds: 5));
+      await controller.approve();
+      expect(controller.connected, true);
+      await controller.stop();
+      await controller.stop();
+      await controller.start(SharedOutingStart.resume, 0);
+      await controller.stop();
+      manual.stop();
+      final rows = LineSplitter.split(manual.lastContent!)
+          .map(jsonDecode)
+          .where((r) => r['category'] == 'p9')
+          .map((r) => r['data'])
+          .toList();
+      expect(rows, hasLength(2));
+      for (final key in [
+        'rejected',
+        'sasShown',
+        'confirmed',
+        'admitted',
+        'stop',
+      ]) {
+        expect(rows.first[key], 1, reason: key);
+      }
+      expect(rows.last['stop'], 1);
+      expect(rows.last.containsKey('admitted'), false);
+      expect(
+        jsonEncode(rows),
+        isNot(matches('471239|synthetic|not-for-export|inv-')),
+      );
+      controller.dispose();
+      await radio.callbacks.close();
+      beta.dispose();
+      manual.dispose();
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        channel,
+        null,
+      );
+    },
+  );
+
   test('two members keep the link and repeated meetings lengthen rotation', () {
     final rotation = SharedOutingRotation()..linked('peer-B');
     expect(rotation.shouldYield(2, 3600000, idle: true), isFalse);
@@ -353,6 +436,9 @@ void main() {
     };
     final radio = _Radio();
     final socket = _Socket();
+    final manual = DiagnosticRecorder.forTest()
+      ..start(deviceId: 1, deviceName: 'fixture');
+    final beta = BetaDiagnostics(validatedInternet: () async => false);
     var elapsed = 0;
     var pulses = 0;
     final controller = SharedOutingController(
@@ -360,6 +446,7 @@ void main() {
       platform: radio,
       socket: socket,
       retry: _ListenFirst(),
+      diagnostics: P9Diagnostics(beta, manual),
       elapsedMillis: () => elapsed,
       runtimePulse: () async {},
     );
@@ -372,6 +459,11 @@ void main() {
           ...member,
           'connected': true,
           'peer': 'peer-B',
+          'offers': 2,
+          'requested': 7,
+          'received': pulses >= 3 ? 7 : 0,
+          'volatileAck': 4,
+          'durableAck': 3,
           'idle': false,
           'direct': {
             'author': 'peer-B',
@@ -410,6 +502,29 @@ void main() {
     await tester.pump(const Duration(seconds: 4));
     expect(radio.scans, 2);
     await controller.stop();
+    await controller.stop();
+    manual.stop();
+    final rows = LineSplitter.split(manual.lastContent!)
+        .map((e) => jsonDecode(e) as Map)
+        .where((r) => r['category'] == 'p9')
+        .map((r) => r['data'] as Map)
+        .toList();
+    // The four-minute manual limit remains independent of the five-minute outing.
+    expect(rows.length, 15);
+    expect(rows.any((r) => r.containsKey('rotation')), isFalse);
+    expect(rows.first['directFresh'], 1);
+    expect(rows[1]['directFresh'], 0);
+    expect(rows[1]['linked'], 1);
+    expect(rows[2]['directAgeMs'], -1);
+    expect(rows.first['requested'], 7);
+    expect(rows[3]['received'], 7);
+    for (final key in ['offers', 'volatileAck', 'durableAck']) {
+      expect(rows.where((r) => r.containsKey(key)), hasLength(1));
+    }
+    expect(jsonEncode(rows), isNot(contains('peer-B')));
+    expect(beta.retained, 0);
+    beta.dispose();
+    manual.dispose();
     controller.dispose();
     await radio.callbacks.close();
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(

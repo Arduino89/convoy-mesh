@@ -6,6 +6,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../services/beta_diagnostics.dart';
 import '../wifi_direct_lab/wifi_direct_group_onboarding.dart';
 import '../wifi_direct_lab/wifi_direct_lab_transport.dart';
 import 'ledger_foundation.dart';
@@ -57,6 +58,7 @@ class SharedOutingController extends ChangeNotifier {
     WifiDirectSocketTransport? socket,
     SharedOutingRetry? retry,
     int Function()? elapsedMillis,
+    this.diagnostics,
     required this.runtimePulse,
   }) : _channel = channel,
        _platform = platform ?? MethodChannelWifiDirectPlatformBridge(),
@@ -68,6 +70,28 @@ class SharedOutingController extends ChangeNotifier {
            )..pairedOnly = true),
        _retry = retry ?? SharedOutingRetry(),
        _elapsedMillis = elapsedMillis;
+
+  final P9Diagnostics? diagnostics;
+  void _sample({bool end = false}) {
+    final d = diagnostics;
+    if (d == null) return;
+    if (d.recording) {
+      final age = connected ? (direct?['ageMs'] as int?) : null;
+      d.gauge(P9Metric.linked, connected ? 1 : 0);
+      d.gauge(P9Metric.rxAgeMs, connected ? _elapsed - _lastRx : -1);
+      d.gauge(P9Metric.directAgeMs, age ?? -1);
+      d.gauge(P9Metric.directFresh, age != null && age ~/ 1000 <= 15 ? 1 : 0);
+      d.gauge(P9Metric.syncIdle, _syncIdle ? 1 : 0);
+      d.gauge(P9Metric.stored, stored);
+      d.gauge(P9Metric.verified, verified);
+      d.gauge(P9Metric.projected, trails.length);
+      d.gauge(
+        P9Metric.vertices,
+        trails.values.fold<int>(0, (n, line) => n + line.length ~/ 3),
+      );
+    }
+    d.window(_elapsed, _scope, end: end);
+  }
 
   final MethodChannel _channel;
   final MethodChannelWifiDirectPlatformBridge _platform;
@@ -127,11 +151,19 @@ class SharedOutingController extends ChangeNotifier {
   bool get active => _generation != null;
   bool get canInvite => active && _mayInvite;
   bool get canResume => !active && _member;
-  bool get canDeliverWithdrawal => !active && _withdrawalPending && _members > 0;
+  bool get canDeliverWithdrawal =>
+      !active && _withdrawalPending && _members > 0;
   bool get privateMap => active || _scope != null;
   bool owns(String author) => author == _own;
   bool get awaitingInvite => active && _scope == null;
   String? get room => _admission && _host ? _room : null;
+
+  void beginDiagnostics() => diagnostics?.begin(_elapsed);
+
+  void failedStartup() {
+    diagnostics?.count(P9Metric.startError);
+    if (!active) diagnostics?.window(_elapsed, null, end: true);
+  }
 
   Future<bool> requestPermission() async {
     final env = await _platform.requestRequiredPermission();
@@ -161,6 +193,7 @@ class SharedOutingController extends ChangeNotifier {
         !WifiDirectGroupOnboarding.validRoom(room ?? '')) {
       throw ArgumentError('Codice di ingresso non valido');
     }
+    diagnostics?.begin(_elapsed);
     final run = _generation =
         'outing-${DateTime.now().microsecondsSinceEpoch}-${++_serial}';
     try {
@@ -189,6 +222,7 @@ class SharedOutingController extends ChangeNotifier {
       _runtimeTimer = Timer.periodic(const Duration(seconds: 15), (_) {
         // Pulse is independent of ready socket writes and SQLite.
         unawaited(runtimePulse());
+        _sample();
         unawaited(_queue(_heartbeat));
       });
       if (mode == SharedOutingStart.join) {
@@ -202,6 +236,7 @@ class SharedOutingController extends ChangeNotifier {
         _resumeKnown(Duration.zero);
       }
     } catch (_) {
+      diagnostics?.count(P9Metric.startError);
       await stop();
       rethrow;
     }
@@ -235,6 +270,7 @@ class SharedOutingController extends ChangeNotifier {
 
   Future<void> approve() => _queue(() async {
     if (sas == null || approved || _radio == null || !active) return;
+    diagnostics?.count(P9Metric.confirmed);
     approved = true;
     _notify();
     await _onContactCommand('approve', _radio!);
@@ -253,6 +289,7 @@ class SharedOutingController extends ChangeNotifier {
     await _queue(() async {
       if (active && _member) {
         await _apply(await _call('withdraw'), radio: _radio);
+        diagnostics?.count(P9Metric.withdrawn);
       }
     });
     await stop();
@@ -265,6 +302,7 @@ class SharedOutingController extends ChangeNotifier {
       _queue(() async {
         if (_generation != run || !_member) return;
         try {
+          diagnostics?.count(P9Metric.captured);
           await _apply(
             await _call(
               'capture',
@@ -280,6 +318,7 @@ class SharedOutingController extends ChangeNotifier {
             radio: _radio,
           );
         } on PlatformException {
+          diagnostics?.count(P9Metric.captureError);
           status = 'Registro condiviso non aggiornato';
           _notify();
         }
@@ -290,9 +329,11 @@ class SharedOutingController extends ChangeNotifier {
   void _endWithdrawalContact(String run) {
     if (_generation != run || !deliveringWithdrawal) return;
     _deliveryTimer?.cancel();
-    unawaited(stop().whenComplete(() {
-      if (!_disposed) onWithdrawalContactEnded?.call();
-    }));
+    unawaited(
+      stop().whenComplete(() {
+        if (!_disposed) onWithdrawalContactEnded?.call();
+      }),
+    );
   }
 
   Future<void> stop() async {
@@ -318,8 +359,10 @@ class SharedOutingController extends ChangeNotifier {
       _wantedViews = {};
       _views.clear();
       trails.clear();
+      diagnostics?.count(P9Metric.finishError);
       status = 'Verifica chiusura del registro';
     } finally {
+      _sample(end: true);
       _notify();
     }
   }
@@ -349,6 +392,8 @@ class SharedOutingController extends ChangeNotifier {
         _queue(() async {
           if (!active) return;
           final id = _radio = '${_generation!}-${++_serial}';
+          diagnostics?.contactStarted();
+          diagnostics?.count(P9Metric.radioStart);
           _host = host;
           _admission = admission;
           _match = code;
@@ -370,8 +415,10 @@ class SharedOutingController extends ChangeNotifier {
             );
             if (host) {
               attempts++;
+              diagnostics?.count(P9Metric.create);
               await _platform.createOwnerGroup(id, code, null);
             } else {
+              diagnostics?.count(P9Metric.discover);
               scans++;
               _scanningSince = _elapsed;
               await _platform.discoverGroupPeers(
@@ -417,6 +464,7 @@ class SharedOutingController extends ChangeNotifier {
               }
               attempts++;
               try {
+                diagnostics?.count(P9Metric.dial);
                 await _platform.connectPeer(
                   sessionId: id,
                   peerId: peer['peer_id'] as String,
@@ -436,6 +484,7 @@ class SharedOutingController extends ChangeNotifier {
               return;
             }
             _stopScanClock();
+            diagnostics?.count(P9Metric.formed);
             _socketArmed = true;
             final transport = _socket;
             if (_host) {
@@ -475,6 +524,7 @@ class SharedOutingController extends ChangeNotifier {
       if (!_current(id)) return;
       if (!_admission) _contactDeadline(id, const Duration(seconds: 12));
       _lastRx = _elapsed;
+      diagnostics?.count(P9Metric.socketOpen);
       status = 'Verifica del collegamento';
       await _onContactCommand(
         'open',
@@ -491,6 +541,7 @@ class SharedOutingController extends ChangeNotifier {
         throw const FormatException('Frame troppo grande');
       }
       final frame = base64Decode(line);
+      diagnostics?.count(P9Metric.rx);
       framesIn++;
       bytesIn += line.length + 1;
       await _onContactCommand('receive', id, args: {'frame': frame});
@@ -552,6 +603,19 @@ class SharedOutingController extends ChangeNotifier {
   }
 
   Future<void> _retryAfter(String reason) async {
+    diagnostics?.count(switch (reason) {
+      'Wi-Fi Direct in attesa' => P9Metric.radioError,
+      'Connessione Wi-Fi Direct in attesa' => P9Metric.connectError,
+      'Collegamento interrotto' => P9Metric.disconnected,
+      'Wi-Fi Direct disattivato' => P9Metric.disabled,
+      'Ricerca degli altri membri' => P9Metric.rotation,
+      'Finestra Wi-Fi Direct terminata' ||
+      'Collegamento in attesa' ||
+      'Collegamento scaduto' => P9Metric.timeout,
+      'Collegamento rifiutato' ||
+      'Autorizzazione terminata' => P9Metric.rejected,
+      _ => P9Metric.socketLost,
+    });
     if (connected) {
       final now = _lostAt = _elapsed;
       if (now - _connectedAt >= 45000) _retry.linked();
@@ -568,6 +632,7 @@ class SharedOutingController extends ChangeNotifier {
     }
     status = 'Registro locale · riconnessione in attesa';
     _notify();
+    diagnostics?.count(P9Metric.retry);
     _resumeKnown(_retry.nextDelay());
   }
 
@@ -582,6 +647,7 @@ class SharedOutingController extends ChangeNotifier {
     _radio = null;
     _radioTimer?.cancel();
     _stopScanClock();
+    if (connected) diagnostics?.count(P9Metric.linkDown);
     connected = approved = _admission = false;
     _direct = null;
     _syncIdle = false;
@@ -607,8 +673,10 @@ class SharedOutingController extends ChangeNotifier {
     if (id == null) return;
     try {
       await _platform.stopAll(sessionId: id, reason: 'shared_contact_closed');
+      diagnostics?.count(P9Metric.cleanup);
       _cleanupId = null;
     } catch (_) {
+      diagnostics?.count(P9Metric.cleanupPending);
       status = 'Android deve ancora rilasciare il gruppo';
     }
   }
@@ -655,6 +723,10 @@ class SharedOutingController extends ChangeNotifier {
     diskAck = result['durableAck'] as int? ?? diskAck;
     revocable = (result['revocable'] as Map?)?.cast<String, String>() ?? {};
     if (radio != null && _current(radio)) {
+      diagnostics?.observeLink(result);
+      if (sas == null && result['sas'] != null) {
+        diagnostics?.count(P9Metric.sasShown);
+      }
       final wasConnected = connected;
       connected = result['connected'] == true;
       final idle = result['idle'] == true;
@@ -675,10 +747,18 @@ class SharedOutingController extends ChangeNotifier {
       if (!mapEquals(_direct, position) || wasFresh != (position != null)) {
         transitioned = true;
       }
+      if (position != null && !mapEquals(_direct, position)) {
+        diagnostics?.count(P9Metric.directUpdates);
+      }
       _direct = position;
       sas = result['sas'] as String?;
       if (connected && !wasConnected) {
         final now = _elapsed;
+        diagnostics?.count(P9Metric.linkUp);
+        if (_admission) diagnostics?.count(P9Metric.admitted);
+        if (_lostAt != null) {
+          diagnostics?.gauge(P9Metric.recoveryMs, now - _lostAt!);
+        }
         _connectedAt = now;
         if (result['peer'] case final String peer) _rotation.linked(peer);
         final lost = _lostAt;
@@ -689,6 +769,7 @@ class SharedOutingController extends ChangeNotifier {
         status = 'Membro verificato · presenza sul collegamento';
         transitioned = true;
       } else if (!connected && wasConnected) {
+        diagnostics?.count(P9Metric.linkDown);
         status = 'Autorizzazione del collegamento terminata';
       }
       if (connected) {
@@ -727,6 +808,7 @@ class SharedOutingController extends ChangeNotifier {
         if (!_current(radio)) break;
         final line = base64Encode(frame as Uint8List);
         await _socket.sendJsonLine(line).timeout(const Duration(seconds: 4));
+        diagnostics?.count(P9Metric.tx);
         framesOut++;
         bytesOut += line.length + 1;
       }
@@ -769,6 +851,7 @@ class SharedOutingController extends ChangeNotifier {
           _views[author] = expected[author]!;
         }
       } on PlatformException {
+        diagnostics?.count(P9Metric.viewError);
         trails.remove(author);
       }
     }

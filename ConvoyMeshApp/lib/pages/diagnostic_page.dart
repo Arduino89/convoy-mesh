@@ -116,7 +116,9 @@ class _DiagnosticPageState extends State<DiagnosticPage> {
           style: TextStyle(fontWeight: FontWeight.bold)),
       const Text(
         'Registra il GPS di questo telefono, la traccia personale e misure '
-        'tecniche del gruppo durante l’uso. Le coordinate dei partecipanti '
+        'tecniche del gruppo durante l’uso. Dalla prossima Uscita condivisa P9 '
+        'registra automaticamente solo contatori, tempi e un identificativo '
+        'pseudonimo del gruppo, senza coordinate. Le coordinate dei partecipanti '
         'restano escluse. I dati locali restano fino a 7 giorni, entro il '
         'limite della coda. La revoca elimina la coda locale.',
       ),
@@ -138,7 +140,7 @@ class _DiagnosticPageState extends State<DiagnosticPage> {
         ),
         OutlinedButton(
           onPressed: !beta.available || beta.storageError ? null : () {
-            if (beta.enable(_betaCode.text, upload: false)) {
+            if (beta.enable(_betaCode.text, upload: false, p9Counters: true)) {
               _betaCode.clear();
             } else {
               message('Usa 2–24 lettere minuscole, numeri, trattini o underscore.');
@@ -149,7 +151,7 @@ class _DiagnosticPageState extends State<DiagnosticPage> {
         if (beta.canUpload)
           FilledButton(
             onPressed: !beta.available || beta.storageError ? null : () {
-              if (beta.enable(_betaCode.text, upload: true)) {
+              if (beta.enable(_betaCode.text, upload: true, p9Counters: true)) {
                 _betaCode.clear();
               } else {
                 message('Usa un codice tester valido.');
@@ -158,6 +160,8 @@ class _DiagnosticPageState extends State<DiagnosticPage> {
             child: const Text('Acconsento anche all’invio automatico a PostHog EU'),
           ),
       ] else ...[
+        if (!beta.p9Allowed)
+          const Text('P9 escluso dal consenso precedente. Per includerlo, esporta i dati da conservare, revoca e rinnova il consenso.'),
         if (beta.canUpload && !beta.uploadAllowed)
           const Text('Consenso attivo solo per la raccolta locale. Per scegliere '
               'l’invio automatico, esporta i dati che vuoi conservare, revoca '

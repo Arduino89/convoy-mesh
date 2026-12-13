@@ -17,6 +17,7 @@ import '../ledger/lab_history.dart';
 import '../ledger/ledger_foundation.dart';
 import '../ledger/outing_ledger.dart';
 import '../ledger/shared_outing_controller.dart';
+import '../services/beta_diagnostics.dart';
 import '../location/gps_visual_state.dart';
 import '../services/convoy_mesh_service.dart';
 import '../services/location_fusion_service.dart';
@@ -108,6 +109,7 @@ class _MapPageState extends State<_OutdoorMapPage> {
       }
       for (var i = 0; i + 2 < coords.length; i += 3) {
         if (coords[i + 2] == 0) {
+          if (i > 0) shared.diagnostics?.count(P9Metric.breaks);
           flush();
           run = [];
         } else if (run.length == 256) {

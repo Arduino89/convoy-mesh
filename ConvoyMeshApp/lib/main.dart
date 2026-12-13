@@ -115,7 +115,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     DiagnosticCaptureBridge.instance.attach();
     _runtime.addListener(_changed);
     if (widget.sharedOuting) {
-      _shared = SharedOutingController(runtimePulse: _runtime.pulse)
+      _shared = SharedOutingController(runtimePulse: _runtime.pulse,
+          diagnostics: P9Diagnostics(BetaDiagnostics.instance, DiagnosticRecorder.instance))
         ..onWithdrawalContactEnded = () {
           unawaited(_stopOuting());
         }
@@ -448,6 +449,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     } catch (e) {
       AppLifecycleCoordinator.instance.runtimeActive = false;
       if (_usingShared) {
+        _shared?.failedStartup();
         await _finishSharedOuting();
       } else {
         await _mesh.stopOuting();
@@ -461,12 +463,17 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
 
   Future<void> _startSharedOuting(SharedOutingController shared, SharedOutingChoice choice) async {
     _usingShared = true; // Guard resume callbacks before any permission dialog.
+    shared.beginDiagnostics();
     final loc = LocationFusionService.instance;
     await _nearbyStartup?.catchError((Object _) {});
     await _mesh.disposeService();
     final location = await ph.Permission.locationWhenInUse.request();
-    if (!location.isGranted) throw StateError('Concedi il permesso Posizione.');
+    if (!location.isGranted) {
+      shared.diagnostics?.count(P9Metric.permissionDenied);
+      throw StateError('Concedi il permesso Posizione.');
+    }
     if (!await shared.requestPermission()) {
+      shared.diagnostics?.count(P9Metric.radioError);
       throw StateError('Wi-Fi Direct non disponibile o permesso Dispositivi vicini non concesso.');
     }
     if ((_runtime.sdkInt ?? 33) >= 33) await ph.Permission.notification.request();
@@ -477,12 +484,18 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     if (!_runtime.isRunning) throw StateError(_runtime.lastError ?? 'Runtime non attivo');
     await shared.start(choice.mode!, choice.flags, room: choice.room);
     if (!_runtime.isRunning || !_usingShared || !mounted || shared.deliveringWithdrawal) return;
+    loc.onP9Fix = (age, fresh) {
+      shared.diagnostics?.count(P9Metric.gps);
+      if (fresh) shared.diagnostics?.count(P9Metric.gpsFresh);
+      shared.diagnostics?.gauge(P9Metric.gpsAgeMs, age);
+    };
     loc.onAcceptedOutingPoint = shared.capture;
     await loc.startOuting();
   }
 
   Future<void> _finishSharedOuting({bool keepGpsPreview = false}) async {
     final loc = LocationFusionService.instance;
+    loc.onP9Fix = null;
     loc.onAcceptedOutingPoint = null;
     await _shared?.stop();
     await loc.finishOuting(keepPreview: keepGpsPreview);
@@ -529,6 +542,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     unawaited(AppLifecycleCoordinator.instance.onStateChanged(state));
     if (widget.wifiDirectIntegrated && const bool.fromEnvironment('CONVOY_WIFI_DIRECT_POSITIONS')) {
       final diagnostics = BetaDiagnostics.instance;
+      if (_usingShared && (state == AppLifecycleState.resumed || state == AppLifecycleState.paused)) {
+        _shared?.diagnostics?.count(state == AppLifecycleState.resumed ? P9Metric.resumed : P9Metric.background);
+      }
       final power = diagnostics.observeAndroidState(state.name);
       if (state == AppLifecycleState.resumed) unawaited(diagnostics.sync());
       if (state == AppLifecycleState.paused || state == AppLifecycleState.detached) {
