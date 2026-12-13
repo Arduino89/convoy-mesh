@@ -58,14 +58,107 @@ void main() {
     beta.dispose();
   });
 
+  test('EU profile never restores legacy or local upload authority', () async {
+    for (final upload in [false, true]) {
+      final dir = await Directory.systemTemp.createTemp();
+      addTearDown(() => dir.delete(recursive: true));
+      final legacy = BetaDiagnostics(
+        validatedInternet: () async => false,
+        send: (_, _) async => BetaBatchResult.retry,
+      );
+      await legacy.initialize(directory: dir);
+      expect(legacy.enable('legacy', upload: upload, p9Counters: true), true);
+      legacy.record(BetaDiagnosticEvent.gpsSample, {'raw_lat': 42});
+      await legacy.flush();
+      legacy.dispose();
+      var calls = 0;
+      final beta = BetaDiagnostics(
+        p9Only: true,
+        validatedInternet: () async => true,
+        send: (_, _) async {
+          calls++;
+          return BetaBatchResult.accepted;
+        },
+      );
+      await beta.initialize(directory: dir);
+      expect(beta.uploadAllowed, false);
+      expect(
+        beta.enable('new', upload: true, p9Counters: true, p9Eu: true),
+        false,
+      );
+      await beta.sync();
+      expect(calls, 0);
+      expect(await beta.revoke(), true);
+      expect(beta.enable('new', upload: true, p9Counters: true), false);
+      expect(
+        beta.enable('new', upload: true, p9Counters: true, p9Eu: true),
+        true,
+      );
+      expect(beta.retained, 0);
+      beta.startSession(transport: 'wifi_direct', role: 'owner');
+      beta.record(BetaDiagnosticEvent.gpsSample, {'raw_lat': 42});
+      beta.recordTrack(
+        peerSlot: null,
+        selfGeometry: [
+          [1, 2],
+        ],
+        counts: {},
+      );
+      beta.endSession();
+      expect(beta.retained, 0);
+      expect(await beta.revoke(), true);
+      await beta.sync();
+      expect(calls, 0);
+      beta.dispose();
+    }
+  });
+
+  test('EU restart keeps only dedicated authority until revocation', () async {
+    final dir = await Directory.systemTemp.createTemp();
+    addTearDown(() => dir.delete(recursive: true));
+    BetaDiagnostics open() => BetaDiagnostics(
+      p9Only: true,
+      validatedInternet: () async => false,
+      send: (_, _) async => fail('offline'),
+    );
+    final first = open();
+    await first.initialize(directory: dir);
+    expect(
+      first.enable('eu', upload: true, p9Counters: true, p9Eu: true),
+      true,
+    );
+    final diagnostics = P9Diagnostics(first, DiagnosticRecorder.forTest());
+    diagnostics.begin(0);
+    diagnostics.window(15000, scope, end: true);
+    await first.flush();
+    first.dispose();
+    final restored = open();
+    await restored.initialize(directory: dir);
+    expect(restored.uploadAllowed, true);
+    expect(restored.pending, 3);
+    expect(await restored.revoke(), true);
+    restored.dispose();
+    final revoked = open();
+    await revoked.initialize(directory: dir);
+    expect(revoked.uploadAllowed, false);
+    expect(revoked.pending, 0);
+    revoked.dispose();
+  });
+
   test('two installations correlate only by group, bounded P9 windows on EU sender loopback', () async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     addTearDown(() => server.close(force: true));
     final events = <dynamic>[];
+    final attempts = <String>[];
     server.listen((req) async {
-      events.addAll(
-        jsonDecode(await utf8.decoder.bind(req).join())['batch'] as List,
-      );
+      final body = await utf8.decoder.bind(req).join();
+      attempts.add(body);
+      if (attempts.length.isOdd) {
+        req.response.statusCode = 503;
+        await req.response.close();
+        return;
+      }
+      events.addAll(jsonDecode(body)['batch'] as List);
       req.response.write('{"status":1}');
       await req.response.close();
     });
@@ -74,6 +167,7 @@ void main() {
       addTearDown(() => folder.delete(recursive: true));
       var online = false;
       final beta = BetaDiagnostics(
+        p9Only: true,
         validatedInternet: () async => online,
         send: (rows, permitted) => DetailedDiagnosticUploadSender.sendBetaBatch(
           rows,
@@ -84,7 +178,10 @@ void main() {
         ),
       );
       await beta.initialize(directory: folder);
-      expect(beta.enable(tester, upload: true, p9Counters: true), true);
+      expect(
+        beta.enable(tester, upload: true, p9Counters: true, p9Eu: true),
+        true,
+      );
       final d = P9Diagnostics(beta, DiagnosticRecorder.forTest());
       d.begin(0);
       for (var i = 0; i < 500; i++) {
@@ -99,7 +196,12 @@ void main() {
       d.window(15000, scope, end: true);
       await beta.flush();
       await Future<void>.delayed(Duration.zero);
+      expect(beta.pending, 3);
       online = true;
+      await beta.sync();
+      expect(beta.pending, 3);
+      await beta.sync(retryPaused: true);
+      expect(attempts.last, attempts[attempts.length - 2]);
       await beta.sync();
       expect(beta.pending, 0);
       beta.dispose();

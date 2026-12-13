@@ -15,7 +15,7 @@ if [[ "${EXPECTED_CLOUD_OFF:-false}" == true ]]; then cloud_off=true; fi
 if [[ "${EXPECTED_SHARED_OUTING:-}" == true ]]; then shared_outing=true; fi
 if [[ "${EXPECTED_SHARED_OUTING:-}" == false ]]; then shared_outing=false; fi
 if [[ "$release_baseline" == true ]]; then
-  [[ "$base_version:$candidate_version" == 40:41 || "$private_p9" == true || ( "$base_version" -ge 41 && "$cloud_off" == true ) ]]
+  [[ "$base_version:$candidate_version" == 40:41 || "$private_p9" == true || ( "$candidate_version" -ge 44 && "$base_version" -ge 43 && "$shared_outing" == true && "${EXPECTED_CLOUD_OFF:-}" == false ) || ( "$base_version" -ge 41 && "$cloud_off" == true ) ]]
   test "${UPGRADE_RELEASE_CANDIDATE:-}:${EXPECTED_PRIVATE_DIAGNOSTICS:-}:${EXPECTED_WIFI_POSITION_FLAG:-}" = true:true:true
   test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 35
   qemu=$(adb shell getprop ro.kernel.qemu | tr -d '\r')
@@ -244,6 +244,10 @@ fi
 if [[ "${EXPECTED_PRIVATE_DIAGNOSTICS:-}" == true ]]; then
   diagnostics_label='Consenso attivo solo per la raccolta locale'
   diagnostics_result=cloud_available_local_consent_preserved_egress_denied
+  if [[ "$cloud_off" == false && "$candidate_version" -ge 44 ]]; then
+    diagnostics_label='Consenso attivo solo per la raccolta locale · P9 EU 330212'
+    diagnostics_result=p9_eu_330212_local_consent_preserved_egress_denied
+  fi
   if [[ "$cloud_off" == true ]]; then
     diagnostics_label='Tester attivo: synthetic-upgrade'
     diagnostics_result=cloud_off_local_consent_preserved_egress_denied

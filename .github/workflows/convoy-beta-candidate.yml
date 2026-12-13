@@ -16,6 +16,7 @@ concurrency:
 
 jobs:
   release-candidate:
+    environment: convoy-beta-signing
     if: github.repository == 'Arduino89/convoy-mesh'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -88,6 +89,7 @@ jobs:
           SOURCE_COMMIT: ${{ steps.preflight.outputs.source_sha }}
           EXPECTED_VERSION_CODE: ${{ steps.preflight.outputs.version_code }}
           PROFILE: ${{ steps.preflight.outputs.profile }}
+          CONVOY_LAB_POSTHOG_TOKEN: ${{ steps.preflight.outputs.profile == 'private-p9-eu-330212' && secrets.CONVOY_LAB_POSTHOG_TOKEN || '' }}
         run: |
           set -euo pipefail
           bash ../../tools/wifi40_release_build.sh "$PROFILE"

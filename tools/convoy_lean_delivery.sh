@@ -102,9 +102,21 @@ verify_apk_identity_and_cert() (
   fi
 )
 
+cloud_mode_for() {
+  [[ "$2" =~ ^[1-9][0-9]*$ ]] || die "Invalid version code"
+  case "$1" in
+    private-p9-eu-330212) [[ "$2" -ge 44 ]] || die "EU requires +44 or later"; echo p9-eu-330212 ;;
+    private-p9-cloud-off|private-ble-cloud-off) echo cloud-off ;;
+    *) die "Missing or unknown private profile" ;;
+  esac
+}
+
 approval_line_for() {
   local version=$1 profile=$2 source=$3 payload=$4
-  printf 'CONVOY-BETA APPROVO +%s %s CLOUD OFF %s PAYLOAD %s\n' "$version" "$profile" "$source" "$payload"
+  local mode label=OFF
+  mode=$(cloud_mode_for "$profile" "$version")
+  if [[ "$mode" == p9-eu-330212 ]]; then label="P9 EU 330212"; fi
+  printf 'CONVOY-BETA APPROVO +%s %s CLOUD %s %s PAYLOAD %s\n' "$version" "$profile" "$label" "$source" "$payload"
 }
 
 cmd_dev_check() {
@@ -148,7 +160,7 @@ BANNER
 }
 
 cmd_prepare_candidate() {
-  local version="" source="" profile="private-p9-cloud-off"
+  local version="" source="" profile=""
   local out="$REPO_ROOT/.github/convoy-beta-candidate-request.json"
   local gradle_key="setup-java-Linux-x64-gradle-02bcd05eaad84ee987d7a87bccc3875dcb1dac3a807ee435b04be3a3fd788b52"
   local gradle_id="11723945211"
@@ -168,8 +180,7 @@ cmd_prepare_candidate() {
   done
   [[ "$version" =~ ^[1-9][0-9]*$ && "$version" -ge 43 ]] || die "--version must be integer >= 43"
   [[ "$source" =~ ^[0-9a-f]{40}$ ]] || die "--source must be 40-hex commit SHA"
-  [[ "$profile" == "private-p9-cloud-off" || "$profile" == "private-ble-cloud-off" ]] ||
-    die "--profile must be private-p9-cloud-off or private-ble-cloud-off"
+  cloud_mode_for "$profile" "$version" >/dev/null
   verify_transport_cert_file "$TRANSPORT_CERT_PEM" "$PINNED_TRANSPORT_CERT" 86400
   local pubspec_ver
   pubspec_ver=$(git -C "$REPO_ROOT" show "$source:ConvoyMeshApp/pubspec.yaml" 2>/dev/null | sed -n 's/^version: //p') ||
@@ -191,7 +202,7 @@ cmd_prepare_candidate() {
       package: "com.example.convoy_mesh.outdoor",
       source_sha: $source,
       profile: $profile,
-      cloud_mode: "cloud-off",
+      cloud_mode: (if $profile == "private-p9-eu-330212" then "p9-eu-330212" else "cloud-off" end),
       transport_recipient_sha256: $recipient,
       gradle_cache_key: $gk,
       gradle_cache_id: $gid,
@@ -215,14 +226,17 @@ cmd_preflight_candidate() {
       .schema == "convoy-lean-candidate-v1" and
       .version_name == "0.7.7-outdoor" and
       .package == "com.example.convoy_mesh.outdoor" and
-      .cloud_mode == "cloud-off" and
+      (.cloud_mode | type == "string") and
       (.version_code | type == "number" and (. >= 43) and (. == floor)) and
-      (.profile == "private-p9-cloud-off" or .profile == "private-ble-cloud-off") and
+      (.profile == "private-p9-cloud-off" or .profile == "private-ble-cloud-off" or .profile == "private-p9-eu-330212") and
       (.source_sha | type == "string" and test("^[0-9a-f]{40}$")) and
       (.transport_recipient_sha256 | type == "string" and test("^[0-9a-f]{64}$"))
     ) | .version_code' "$req") || die "Invalid candidate request schema in $req"
   source=$(jq -er '.source_sha' "$req")
   profile=$(jq -er '.profile' "$req")
+  local mode
+  mode=$(cloud_mode_for "$profile" "$version")
+  [[ "$(jq -er '.cloud_mode' "$req")" == "$mode" ]] || die "Profile/cloud mode mismatch"
   recipient=$(jq -er '.transport_recipient_sha256' "$req")
   [[ "$recipient" == "$PINNED_TRANSPORT_CERT" ]] || die "Unexpected transport recipient fingerprint in candidate request"
   verify_transport_cert_file "$TRANSPORT_CERT_PEM" "$recipient" 86400
@@ -260,7 +274,7 @@ cmd_preflight_candidate() {
   fi
 
   local shared_outing=false
-  if [[ "$profile" == "private-p9-cloud-off" ]]; then shared_outing=true; fi
+  if [[ "$profile" != "private-ble-cloud-off" ]]; then shared_outing=true; fi
   if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
     {
       printf 'version_code=%s\n' "$version"
@@ -281,6 +295,9 @@ cmd_seal_candidate() {
   version=$(jq -er '.version_code' "$req")
   source=$(jq -er '.source_sha' "$req")
   profile=$(jq -er '.profile' "$req")
+  local mode
+  mode=$(cloud_mode_for "$profile" "$version")
+  [[ "$(jq -er '.cloud_mode' "$req")" == "$mode" ]] || die "Profile/cloud mode mismatch"
   recipient=$(jq -er '.transport_recipient_sha256' "$req")
   verify_transport_cert_file "$TRANSPORT_CERT_PEM" "$recipient" 86400
   verify_apk_identity_and_cert "$apk" "com.example.convoy_mesh.outdoor" "$version" "0.7.7-outdoor" ""
@@ -295,7 +312,7 @@ cmd_seal_candidate() {
   cipher_sha=$(sha256sum "$out_dir/candidate-release.apk.cms" | awk '{print $1}')
 
   local shared_outing=false
-  if [[ "$profile" == "private-p9-cloud-off" ]]; then shared_outing=true; fi
+  if [[ "$profile" != "private-ble-cloud-off" ]]; then shared_outing=true; fi
   jq -n \
     --arg source "$source" \
     --arg run "${GITHUB_RUN_ID:-local}" \
@@ -321,7 +338,7 @@ cmd_seal_candidate() {
       version_name: "0.7.7-outdoor",
       version_code: $version,
       profile: $profile,
-      cloud_mode: "cloud-off",
+      cloud_mode: (if $profile == "private-p9-eu-330212" then "p9-eu-330212" else "cloud-off" end),
       build_type: "release",
       abis: ["arm64-v8a", "armeabi-v7a", "x86_64"],
       shared_outing_enabled: $shared,
@@ -461,6 +478,7 @@ cmd_prepare_delivery() {
     die "Valid --version > --base-version required"
   [[ "$base_sha" =~ ^[0-9a-f]{64}$ && "$base_bytes" =~ ^[1-9][0-9]*$ ]] ||
     die "--base-sha256 (64-hex) and --base-bytes required"
+  cloud_mode_for "$profile" "$version" >/dev/null
   verify_transport_cert_file "$TRANSPORT_CERT_PEM" "$PINNED_TRANSPORT_CERT" 86400
 
   jq -n \
@@ -500,7 +518,7 @@ cmd_prepare_delivery() {
       package: "com.example.convoy_mesh.outdoor",
       source_sha: $source,
       profile: $profile,
-      cloud_mode: "cloud-off",
+      cloud_mode: (if $profile == "private-p9-eu-330212" then "p9-eu-330212" else "cloud-off" end),
       owner_authorized: true,
       owner_approval_comment: $comment,
       expected_owner_cert_sha256: $owner_cert,
@@ -608,12 +626,12 @@ cmd_gate_delivery() {
       .deliver_sites == false and
       .version_name == "0.7.7-outdoor" and
       .package == "com.example.convoy_mesh.outdoor" and
-      .cloud_mode == "cloud-off" and
+      (.cloud_mode | type == "string") and
       .owner_authorized == true and
       (.version_code | type == "number" and (. >= 43) and (. == floor)) and
       (.base_version_code | type == "number" and (. >= 41) and (. == floor)) and
       (.version_code > .base_version_code) and
-      (.profile == "private-p9-cloud-off" or .profile == "private-ble-cloud-off") and
+      (.profile == "private-p9-cloud-off" or .profile == "private-ble-cloud-off" or .profile == "private-p9-eu-330212") and
       (.source_sha | type == "string" and test("^[0-9a-f]{40}$")) and
       (.expected_payload_sha256 | type == "string" and test("^[0-9a-f]{64}$")) and
       (.owner_approval_comment | type == "string" and test("^[1-9][0-9]*$")) and
@@ -628,6 +646,9 @@ cmd_gate_delivery() {
   base_ver=$(jq -er '.base_version_code' "$req")
   source=$(jq -er '.source_sha' "$req")
   profile=$(jq -er '.profile' "$req")
+  local mode
+  mode=$(cloud_mode_for "$profile" "$version")
+  [[ "$(jq -er '.cloud_mode' "$req")" == "$mode" ]] || die "Profile/cloud mode mismatch"
   payload=$(jq -er '.expected_payload_sha256' "$req")
   comment=$(jq -er '.owner_approval_comment' "$req")
   owner_cert=$(jq -er '.expected_owner_cert_sha256' "$req")
@@ -706,7 +727,7 @@ cmd_gate_delivery() {
 
     gh run download "$cand_run" --repo "$EXPECTED_REPO" --name "$cand_art_name" --dir "$stage_dir/candidate"
     jq -e \
-      --arg source "$source" --arg run "$cand_run" --argjson att "$cand_attempt" \
+      --arg mode "$mode" --arg source "$source" --arg run "$cand_run" --argjson att "$cand_attempt" \
       --arg profile "$profile" --argjson ver "$version" \
       --arg apk_sha "$cand_apk_sha" --arg payload "$payload" \
       --arg cipher "$cand_cipher_sha" --arg recip "$recip_cert" '
@@ -714,7 +735,8 @@ cmd_gate_delivery() {
       .stage == "candidate_tested" and .distributable == false and .owner_signed == false and
       .source_sha == $source and .candidate_run == $run and .candidate_attempt == $att and
       .package == "com.example.convoy_mesh.outdoor" and .version_name == "0.7.7-outdoor" and
-      .version_code == $ver and .profile == $profile and .cloud_mode == "cloud-off" and
+      .version_code == $ver and .profile == $profile and .cloud_mode == $mode and
+      .shared_outing_enabled == ($profile != "private-ble-cloud-off") and
       .apk_sha256 == $apk_sha and .payload_sha256 == $payload and
       .ciphertext_sha256 == $cipher and .recipient_certificate_sha256 == $recip and .smoke_api == 35
     ' "$stage_dir/candidate/candidate-receipt.json" >/dev/null || die "Candidate receipt failed validation"
@@ -746,7 +768,7 @@ cmd_gate_delivery() {
     gh run download "$pre_run" --repo "$EXPECTED_REPO" --name "$pre_art_name" --dir "$stage_dir/preupgrade"
     local pre_cipher
     pre_cipher=$(jq -er --arg run "$pre_run" --arg attempt "$pre_attempt" \
-      --arg source "$source" --arg profile "$profile" --argjson ver "$version" \
+      --arg mode "$mode" --arg source "$source" --arg profile "$profile" --argjson ver "$version" \
       --arg sha "$signed_sha" --arg payload "$payload" --arg cert "$owner_cert" \
       --arg comment "$comment" --arg recip "$recip_cert" '
       select(
@@ -754,7 +776,7 @@ cmd_gate_delivery() {
         .schema == "convoy-lean-preupgrade-receipt-v1" and
         .stage == "signed_unvalidated" and .distributable == false and .upgrade_verified == false and
         .source_sha == $source and .version_code == $ver and .profile == $profile and
-        .package == "com.example.convoy_mesh.outdoor" and .cloud_gate_mode == "cloud-off" and
+        .package == "com.example.convoy_mesh.outdoor" and .cloud_gate_mode == $mode and
         .cloud_gate_comment == $comment and .certificate_sha256 == $cert and
         .apk_sha256 == $sha and .payload_sha256 == $payload and
         .recipient_certificate_sha256 == $recip
@@ -864,7 +886,7 @@ cmd_gate_delivery() {
     gh run download "$val_run" --repo "$EXPECTED_REPO" --name "$val_art_name" --dir "$stage_dir/validated"
     local val_cipher
     val_cipher=$(jq -er --arg run "$val_run" --arg attempt "$val_attempt" \
-      --arg source "$source" --arg profile "$profile" --argjson ver "$version" \
+      --arg mode "$mode" --arg source "$source" --arg profile "$profile" --argjson ver "$version" \
       --argjson bver "$base_ver" --arg bsha "$base_sha" \
       --arg sha "$signed_sha" --arg payload "$payload" --arg cert "$owner_cert" \
       --arg comment "$comment" '
@@ -874,11 +896,12 @@ cmd_gate_delivery() {
         .stage == "validated_distributable" and .distributable == true and .upgrade_verified == true and
         .source_sha == $source and .version_code == $ver and .base_version_code == $bver and
         .base_apk_sha256 == $bsha and .profile == $profile and
-        .package == "com.example.convoy_mesh.outdoor" and .cloud_gate_mode == "cloud-off" and
+        .package == "com.example.convoy_mesh.outdoor" and .cloud_gate_mode == $mode and
         .cloud_gate_comment == $comment and .certificate_sha256 == $cert and
         .apk_sha256 == $sha and .payload_sha256 == $payload and
         .upgrade_api == 35 and .downgrade_rejected == true and
-        .diagnostics_cloud_available == false and .legacy_cloud_configured == false and
+        .shared_outing_enabled == ($profile != "private-ble-cloud-off") and
+      .diagnostics_cloud_available == ($mode == "p9-eu-330212") and .legacy_cloud_configured == false and
         .upgrade_egress_denied == true
       ) | .ciphertext_sha256 | strings | select(test("^[0-9a-f]{64}$"))
     ' "$stage_dir/validated/signed-${version}-receipt.json") ||
@@ -892,11 +915,12 @@ cmd_gate_delivery() {
   fi
 
   local shared_outing=false
-  if [[ "$profile" == "private-p9-cloud-off" ]]; then shared_outing=true; fi
+  if [[ "$profile" != "private-ble-cloud-off" ]]; then shared_outing=true; fi
   cp -- "$req" "$stage_dir/request.json"
   if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
     {
       printf 'operation=%s\n' "$op"
+      if [[ "$mode" == p9-eu-330212 ]]; then echo cloud_off=false; else echo cloud_off=true; fi
       printf 'need_sign=%s\n' "$need_sign"
       printf 'need_upgrade=%s\n' "$need_upgrade"
       printf 'need_deliver=%s\n' "$need_deliver"
@@ -919,6 +943,9 @@ cmd_sign_candidate() {
   version=$(jq -er '.version_code' "$req")
   source=$(jq -er '.source_sha' "$req")
   profile=$(jq -er '.profile' "$req")
+  local mode
+  mode=$(cloud_mode_for "$profile" "$version")
+  [[ "$(jq -er '.cloud_mode' "$req")" == "$mode" ]] || die "Profile/cloud mode mismatch"
   payload=$(jq -er '.expected_payload_sha256' "$req")
   comment=$(jq -er '.owner_approval_comment' "$req")
   owner_cert=$(jq -er '.expected_owner_cert_sha256' "$req")
@@ -998,7 +1025,7 @@ cmd_sign_candidate() {
       version_name: "0.7.7-outdoor",
       version_code: $version,
       profile: $profile,
-      cloud_gate_mode: "cloud-off",
+      cloud_gate_mode: (if $profile == "private-p9-eu-330212" then "p9-eu-330212" else "cloud-off" end),
       cloud_gate_comment: $comment,
       build_type: "release",
       abis: ["arm64-v8a", "armeabi-v7a", "x86_64"],
@@ -1108,6 +1135,9 @@ cmd_finalize_validated() {
   base_source=$(jq -er '.base_source' "$req")
   source=$(jq -er '.source_sha' "$req")
   profile=$(jq -er '.profile' "$req")
+  local mode
+  mode=$(cloud_mode_for "$profile" "$version")
+  [[ "$(jq -er '.cloud_mode' "$req")" == "$mode" ]] || die "Profile/cloud mode mismatch"
   payload=$(jq -er '.expected_payload_sha256' "$req")
   comment=$(jq -er '.owner_approval_comment' "$req")
   owner_cert=$(jq -er '.expected_owner_cert_sha256' "$req")
@@ -1115,7 +1145,7 @@ cmd_finalize_validated() {
   verify_transport_cert_file "$TRANSPORT_CERT_PEM" "$recip_cert" 86400
 
   local shared_outing=false
-  if [[ "$profile" == "private-p9-cloud-off" ]]; then shared_outing=true; fi
+  if [[ "$profile" != "private-ble-cloud-off" ]]; then shared_outing=true; fi
 
   grep -q '^PASS:' evidence/result.txt || die "Missing upgrade PASS marker"
   grep -Fxq 'GPS_POSITION_FLAG=true' evidence/wifi-position-flag.txt || die "Missing GPS_POSITION_FLAG=true"
@@ -1133,8 +1163,10 @@ cmd_finalize_validated() {
         die "Missing egress proof for phase=$phase endpoint=$endpoint"
     done
   done
-  grep -Fxq 'PRIVATE_DIAGNOSTICS=cloud_off_local_consent_preserved_egress_denied' evidence/private-diagnostics.txt ||
-    die "Missing cloud-off local consent preservation proof"
+  local expected_diag=cloud_off
+  if [[ "$mode" == p9-eu-330212 ]]; then expected_diag=p9_eu_330212; fi
+  grep -Fxq "PRIVATE_DIAGNOSTICS=${expected_diag}_local_consent_preserved_egress_denied" evidence/private-diagnostics.txt ||
+    die "Missing profile-specific consent preservation proof"
 
   local signed_apk="$stage_dir/Convoy-Outdoor-Beta-${version}.apk"
   (cd "$stage_dir" && sha256sum --check "signed-${version}.sha256" >/dev/null) ||
@@ -1192,7 +1224,7 @@ cmd_finalize_validated() {
       base_apk_sha256: $base_sha,
       base_source: $base_source,
       profile: $profile,
-      cloud_gate_mode: "cloud-off",
+      cloud_gate_mode: (if $profile == "private-p9-eu-330212" then "p9-eu-330212" else "cloud-off" end),
       cloud_gate_comment: $comment,
       build_type: "release",
       abis: ["arm64-v8a", "armeabi-v7a", "x86_64"],
@@ -1207,7 +1239,7 @@ cmd_finalize_validated() {
       wifi_positions_enabled: true,
       shared_outing_enabled: $shared,
       downgrade_rejected: true,
-      diagnostics_cloud_available: false,
+      diagnostics_cloud_available: ($profile == "private-p9-eu-330212"),
       legacy_cloud_configured: false,
       upgrade_egress_denied: true
     }' | tee "$out_val/signed-${version}-receipt.json" > "signed-${version}-receipt.json"
@@ -1225,6 +1257,9 @@ cmd_deliver_sites() {
   base_sha=$(jq -er '.base_apk_sha256' "$req")
   source=$(jq -er '.source_sha' "$req")
   profile=$(jq -er '.profile' "$req")
+  local mode
+  mode=$(cloud_mode_for "$profile" "$version")
+  [[ "$(jq -er '.cloud_mode' "$req")" == "$mode" ]] || die "Profile/cloud mode mismatch"
   owner_cert=$(jq -er '.expected_owner_cert_sha256' "$req")
   recip_cert=$(jq -er '.transport_recipient_sha256' "$req")
   payload=$(jq -er '.expected_payload_sha256' "$req")
@@ -1248,7 +1283,7 @@ cmd_deliver_sites() {
 
   local expected_hash expected_size
   expected_hash=$(jq -er \
-    --arg source "$source" --arg profile "$profile" --argjson ver "$version" \
+    --arg mode "$mode" --arg source "$source" --arg profile "$profile" --argjson ver "$version" \
     --argjson bver "$base_ver" --arg bsha "$base_sha" --arg payload "$payload" \
     --arg cert "$owner_cert" --arg comment "$comment" '
     select(
@@ -1256,10 +1291,11 @@ cmd_deliver_sites() {
       .stage == "validated_distributable" and .distributable == true and .upgrade_verified == true and
       .source_sha == $source and .version_code == $ver and .base_version_code == $bver and
       .base_apk_sha256 == $bsha and .profile == $profile and
-      .package == "com.example.convoy_mesh.outdoor" and .cloud_gate_mode == "cloud-off" and
+      .package == "com.example.convoy_mesh.outdoor" and .cloud_gate_mode == $mode and
       .cloud_gate_comment == $comment and .certificate_sha256 == $cert and
       .payload_sha256 == $payload and .upgrade_api == 35 and .downgrade_rejected == true and
-      .diagnostics_cloud_available == false and .legacy_cloud_configured == false and
+      .shared_outing_enabled == ($profile != "private-ble-cloud-off") and
+      .diagnostics_cloud_available == ($mode == "p9-eu-330212") and .legacy_cloud_configured == false and
       .upgrade_egress_denied == true
     ) | .apk_sha256 | strings | select(test("^[0-9a-f]{64}$"))
   ' "$receipt") || die "Refusing Sites promotion: receipt is not validated_distributable"
@@ -1498,7 +1534,7 @@ case "${1:-}" in
 Usage: convoy_lean_delivery.sh <command> [args...]
 Owner deterministic commands (no AI credits required):
   dev-check [--test <dart_test>] [--analyze] [--kotlin] [--debug-apk]
-  prepare-candidate --version <N> --source <40-hex> [--profile private-p9-cloud-off|private-ble-cloud-off]
+  prepare-candidate --version <N> --source <40-hex> --profile private-p9-cloud-off|private-ble-cloud-off|private-p9-eu-330212
   print-approval <candidate-receipt.json>
   seal-baseline --apk <Convoy-Outdoor-Beta-base.apk> --version <base> --out-dir <dir>
   prepare-delivery --operation <sign-and-upgrade|sign-only|upgrade-only|deliver-sites> --comment <id> ...

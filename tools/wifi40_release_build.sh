@@ -29,9 +29,13 @@ case "${1:?public-test or protected}" in
       --dart-define=CONVOY_DIAG_AUTO_CLOUD=false
       --dart-define=CONVOY_POSTHOG_TEMPORARILY_DISABLED=true)
     ;;
-  protected|protected-41)
+  protected|protected-41|private-p9-eu-330212)
     code=40
     if [[ "$1" == protected-41 ]]; then code=41; fi
+    if [[ "$1" == private-p9-eu-330212 ]]; then
+      code=${EXPECTED_VERSION_CODE:?}
+      [[ "$code" =~ ^[1-9][0-9]*$ && "$code" -ge 44 ]]
+    fi
     test "$version" = "0.7.7-outdoor+$code"
     [[ "${CONVOY_LAB_POSTHOG_TOKEN:-}" =~ ^phc_[A-Za-z0-9_-]{16,200}$ &&
       "$CONVOY_LAB_POSTHOG_TOKEN" != phc_synthetic_* ]]
@@ -40,6 +44,9 @@ case "${1:?public-test or protected}" in
     jq -n '{CONVOY_DIAG_AUTO_CLOUD:true, CONVOY_POSTHOG_TEMPORARILY_DISABLED:false,
       CONVOY_DIAG_BETA_TOKEN:env.CONVOY_LAB_POSTHOG_TOKEN}' > "$defines"
     flags=(--dart-define-from-file="$defines")
+    if [[ "$1" == private-p9-eu-330212 ]]; then
+      flags+=(--dart-define=CONVOY_SHARED_OUTING=true --dart-define=CONVOY_P9_EU_330212=true)
+    fi
     ;;
   *) exit 2 ;;
 esac

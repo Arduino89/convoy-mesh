@@ -87,7 +87,7 @@ jobs:
             BASE_VERSION="${{ steps.gate.outputs.base_version_code }}"
             CANDIDATE_VERSION="${{ steps.gate.outputs.version_code }}"
             EXPECTED_SHARED_OUTING="${{ steps.gate.outputs.shared_outing }}"
-            EXPECTED_CLOUD_OFF="true"
+            EXPECTED_CLOUD_OFF="${{ steps.gate.outputs.cloud_off }}"
             bash tools/convoy_signed_upgrade_smoke.sh
       - name: Classify signed upgrade failure
         id: classify_upgrade

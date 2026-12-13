@@ -15,7 +15,7 @@ for path in Path(".github/workflows").glob("convoy-beta-*.yml"):
             if "id" in step:
                 steps[step["id"]] = step
 
-values = dict(shared_outing="true", version_code="43", base_version_code="42", source_sha="a"*40)
+values = dict(cloud_off="true", shared_outing="true", version_code="43", base_version_code="42", source_sha="a"*40)
 
 
 def render(script):
@@ -32,11 +32,12 @@ def check(name, kind, scenario, expected):
         root = Path(tmp)
         stage = root / "convoy-lean-delivery"
         stage.mkdir()
-        (stage / "Convoy-Outdoor-Beta-42.apk").touch()
-        apk = stage / "Convoy-Outdoor-Beta-43.apk"
+        version = values["version_code"]
+        (stage / f"Convoy-Outdoor-Beta-{values['base_version_code']}.apk").touch()
+        apk = stage / f"Convoy-Outdoor-Beta-{version}.apk"
         apk.write_bytes(b"fixture")
         digest = hashlib.sha256(apk.read_bytes()).hexdigest()
-        for f in (stage / "signed-43.sha256", root / "candidate-pre-smoke.sha256"):
+        for f in (stage / f"signed-{version}.sha256", root / "candidate-pre-smoke.sha256"):
             f.write_text(f"{digest}  {apk}\n")
         if scenario == "integrity":
             apk.write_bytes(b"changed")
@@ -50,7 +51,8 @@ def check(name, kind, scenario, expected):
         for f in ("android_require_root.sh", "wifi39_api35_probe.sh"):
             (tools / f).write_text("exit 0\n")
         for f in ("android_smoke.sh", "wifi_direct_invite_smoke/check.sh", "android_wifi23_signed_upgrade.sh"):
-            (tools / f).write_text('touch ran\nexit "$CODE"\n')
+            check_mode = 'test "$EXPECTED_CLOUD_OFF" = "$MODE" || exit 99\n' if f == "android_wifi23_signed_upgrade.sh" else ""
+            (tools / f).write_text(check_mode + 'touch ran\nexit "$CODE"\n')
         adb = root / "adb"
         adb.write_text("""#!/bin/sh
 if [ "$2" = getprop ]; then
@@ -64,7 +66,7 @@ fi
 """)
         adb.chmod(0o755)
         env = dict(os.environ, PATH=tmp+":"+os.environ["PATH"], RUNNER_TEMP=tmp,
-                   CASE=scenario, CODE=str(expected))
+                   CASE=scenario, CODE=str(expected), MODE=values["cloud_off"])
 
         def run(shell, command):
             return subprocess.run([shell, "-c", command], cwd=root, env=env,
@@ -90,3 +92,8 @@ for name, kind in (("outdoor_smoke", "outdoor"), ("invite_smoke", "invite"), ("s
     if kind != "invite":
         check(name, kind, "integrity", 1)
     print("PASS", name, retry)
+
+values.update(cloud_off="false", version_code="44", base_version_code="43")
+for step in ("signed_upgrade", "retry_signed_upgrade"):
+    check(step, "upgrade", "ok", 0)
+print("PASS EU +43 to +44 profile forwarded to upgrade and retry")

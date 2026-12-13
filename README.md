@@ -2,14 +2,18 @@
 
 App Android/Flutter per camminate e trekking di gruppo in aree con scarsa connettività: scambio offline di posizioni GNSS via BLE e sperimentazione Wi-Fi Direct. Nessun adattamento alle strade o ipotesi automobilistica. Non è uno strumento di soccorso certificato.
 
-## Stato operativo — 12 dicembre 2026
+## Stato operativo — 13 dicembre 2026
+
+**Outdoor +44 in revisione.** La +43 Segnavia resta la [beta privata consegnata](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7669884675). La +44 prepara il profilo privato P9 EU 330212 con scelta individuale in Test log. Cloud spento nelle build ordinarie. [Contratto diagnostico](docs/diagnostic-study-contract.md) e [checkpoint](CONTINUITY.md). Nessuna attivazione.
+
+### Archivio +42 — 12 dicembre 2026
 
 **Outdoor +42 — beta privata P9 firmata e consegnata; pipeline Lean Delivery preparata per le prossime beta (+43+); prossimo gate: collaudo fisico sui telefoni.**
 
 - Ramo operativo: `experiment/wifi-direct-offline-lab-20261121`, [PR #10](https://github.com/Arduino89/convoy-mesh/pull/10) aperta, draft, non integrata. Ripartire da [CONTINUITY.md](CONTINUITY.md), non da `main` o dalle versioni storiche sottostanti.
 - Sorgente compilato `+42`: [`3912b67`](https://github.com/Arduino89/convoy-mesh/commit/3912b6781467cc5b0ead907c8cab5064f0428fa4). Doppia evidenza CI Release `private-42` ([CI `48713085293/1`](https://github.com/Arduino89/convoy-mesh/actions/runs/48713085293/job/149740935077) + [recovery Outdoor API 35 `48721537522/1`](https://github.com/Arduino89/convoy-mesh/actions/runs/48721537522/job/149768868212)): 389 test Flutter, analisi con 22 rilievi informativi preesistenti, test Kotlin JVM, smoke MethodChannel API 35 e smoke Outdoor Release API 35.
 - [Run protetto `48950604006/2`](https://github.com/Arduino89/convoy-mesh/actions/runs/48950604006/job/150613920304): firma permanente (`dd058e998369d9e3b46ae91e60177b95a31aa096a6ed04b9f7ba29142480f965`), invarianza payload (`36303269f7d5d0538c415c7490c2c3216b5e4cfabfe31064c0ac621a81e20c5c`) e aggiornamento in-place `+41 → +42` verificati su Android 35 con UID, permessi, consenso locale, blocco egress IPv4/IPv6 e rifiuto downgrade. [Verdetto e ricevuta +42](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7651375781).
-- Telemetria cloud / PostHog: **OFF** nella `+42` e nel contratto Lean Delivery `+43+` (cancellazione sintetica precedente ancora **PENDING**; diagnostica raccolta ed esportata solo localmente).
+- Telemetria cloud / PostHog: **OFF** nella `+42` e nella `+43` (cancellazione sintetica precedente ancora **PENDING**; diagnostica raccolta ed esportata solo localmente).
 
 ### Download e aggiornamento
 

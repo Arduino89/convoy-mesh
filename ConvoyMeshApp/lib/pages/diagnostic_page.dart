@@ -115,7 +115,7 @@ class _DiagnosticPageState extends State<DiagnosticPage> {
       const Text('Diagnostica privata gruppo Wi-Fi',
           style: TextStyle(fontWeight: FontWeight.bold)),
       const Text(
-        'Registra il GPS di questo telefono, la traccia personale e misure '
+        'La scelta solo locale registra il GPS di questo telefono, la traccia personale e misure '
         'tecniche del gruppo durante l’uso. Dalla prossima Uscita condivisa P9 '
         'registra automaticamente solo contatori, tempi e un identificativo '
         'pseudonimo del gruppo, senza coordinate. Le coordinate dei partecipanti '
@@ -123,9 +123,11 @@ class _DiagnosticPageState extends State<DiagnosticPage> {
         'limite della coda. La revoca elimina la coda locale.',
       ),
       if (beta.canUpload)
-        const Text('Con il tuo consenso i dati vengono inviati in automatico '
-            'a PostHog EU quando Android convalida Internet. La revoca '
-            'interrompe nuovi invii. La cancellazione da PostHog va richiesta al titolare.')
+        const Text('PostHog EU 330212 · Solo nuove uscite P9. Con il tuo consenso '
+            'invia automaticamente contatori, tempi e identificativi pseudonimi '
+            'quando Android convalida Internet. Esclusi GPS, tracce, LAB e log precedenti. '
+            'La revoca blocca ulteriori invii ed elimina la coda locale. '
+            'La cancellazione remota non è verificata. I dati già inviati possono restare su PostHog.')
       else
         const Text('Questa build consente raccolta ed esportazione locale.'),
       if (beta.storageError)
@@ -151,24 +153,25 @@ class _DiagnosticPageState extends State<DiagnosticPage> {
         if (beta.canUpload)
           FilledButton(
             onPressed: !beta.available || beta.storageError ? null : () {
-              if (beta.enable(_betaCode.text, upload: true, p9Counters: true)) {
+              if (beta.enable(_betaCode.text, upload: true, p9Counters: true, p9Eu: true)) {
                 _betaCode.clear();
               } else {
                 message('Usa un codice tester valido.');
               }
             },
-            child: const Text('Acconsento anche all’invio automatico a PostHog EU'),
+            child: const Text('Acconsento all’invio automatico P9 a PostHog EU'),
           ),
       ] else ...[
         if (!beta.p9Allowed)
           const Text('P9 escluso dal consenso precedente. Per includerlo, esporta i dati da conservare, revoca e rinnova il consenso.'),
         if (beta.canUpload && !beta.uploadAllowed)
-          const Text('Consenso attivo solo per la raccolta locale. Per scegliere '
+          const Text('Consenso attivo solo per la raccolta locale · P9 EU 330212. Per scegliere '
               'l’invio automatico, esporta i dati che vuoi conservare, revoca '
               'il consenso locale e configura di nuovo il tester.'),
         Text('${beta.retained} eventi locali · ${beta.dropped} eventi non inviati rimossi'),
         Text('Tester attivo: ${beta.tester}'),
         if (beta.uploadAllowed) ...[
+          Text(beta.canUpload ? 'Invio automatico P9 attivo · PostHog EU 330212' : 'Invio P9 sospeso in questa build'),
           Text('${beta.pending} eventi in coda · ${beta.rejected} respinti'),
           if (beta.sendPaused case final reason?)
             Text(reason == BetaBatchResult.quota

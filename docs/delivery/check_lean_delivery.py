@@ -10,7 +10,7 @@ real OpenSSL CMS AES-256-GCM + RSA-OAEP cryptography, and local Git repositories
   4. Fail-closed rejection of wrong/expired hash, certificate, receipt, baseline,
      authority (including replayed +42 consent), and transport X.509 expiry.
   5. Zero promotion before gates (candidate_tested and signed_unvalidated refused)
-     and workflow trigger filter inertness across all .github/workflows/*.yml.
+     and workflow trigger filter inertness across the two Lean workflows.
 """
 import base64
 import copy
@@ -80,12 +80,18 @@ assert cand_wf["on"] == {
 assert deliv_wf["on"] == {
     "push": {"branches": [BRANCH], "paths": [".github/convoy-beta-delivery-request.json"]}
 }
-assert not (REPO / ".github/convoy-beta-candidate-request.json").exists()
-assert not (REPO / ".github/convoy-beta-delivery-request.json").exists()
+# Prior activations remain tracked. The review delta must never edit either request.
+for phase in ("candidate", "delivery"):
+    path = f".github/convoy-beta-{phase}-request.json"
+    assert not run_cmd(["git","status","--porcelain","--",path],cwd=REPO).stdout.strip()
 
 cand_raw = (REPO / ".github/workflows/convoy-beta-candidate.yml").read_text()
-assert "secrets." not in cand_raw, "Candidate workflow must never reference secrets"
-assert "convoy-beta-signing" not in cand_raw, "Candidate workflow must remain outside protected signing env"
+assert cand_raw.count("secrets.") == 1
+release = cand_wf["jobs"]["release-candidate"]
+assert release["environment"] == "convoy-beta-signing"
+build = next(s for s in release["steps"] if s.get("name") == "Build universal Release candidate")
+assert build["env"]["CONVOY_LAB_POSTHOG_TOKEN"] == "${{ steps.preflight.outputs.profile == 'private-p9-eu-330212' && secrets.CONVOY_LAB_POSTHOG_TOKEN || '' }}"
+assert "KEYSTORE" not in cand_raw and "RECIPIENT_PEM" not in cand_raw
 
 deliv_job = deliv_wf["jobs"]["protected-delivery"]
 assert deliv_job["environment"] == "convoy-beta-signing"
@@ -874,13 +880,19 @@ with tempfile.TemporaryDirectory() as tmp:
 
     # Now test steady-state +43 -> +44 using +43's 90-day validated-encrypted artifact directly (base_source="artifact", ZERO seal-baseline, ZERO Sites lease during sign+upgrade!) AND promote +44 to Sites!
     cand_req_44 = root / "cand44.json"
-    cand_req_44.write_text(json.dumps(json.loads(cand_req_43.read_text()) | {"version_code": 44, "source_sha": source44}))
+    cand_req_44.write_text(json.dumps(json.loads(cand_req_43.read_text()) | {"version_code": 44, "source_sha": source44, "profile":"private-p9-eu-330212", "cloud_mode":"p9-eu-330212"}))
+    run_cmd(["bash", str(LEAN_SCRIPT), "preflight-candidate", str(cand_req_44)], env=base_env)
+    for change in ({"profile":None},{"profile":"private-p9-cloud-off"},{"version_code":43},{"cloud_mode":"cloud-off"}):
+        bad = root / "bad-profile.json"
+        bad.write_text(json.dumps(json.loads(cand_req_44.read_text()) | change))
+        assert run_cmd(["bash", str(LEAN_SCRIPT), "preflight-candidate", str(bad)], env=base_env, check=False).returncode
     sealed_cand_44 = root / "sealed_cand_44"
     run_cmd(
         ["bash", str(LEAN_SCRIPT), "seal-candidate", str(cand_req_44), str(apk44_ci), str(sealed_cand_44)],
         env=dict(base_env, GITHUB_RUN_ID="70001", GITHUB_RUN_ATTEMPT="1"),
     )
     cand_receipt_44 = json.loads((sealed_cand_44 / "candidate-receipt.json").read_text())
+    assert cand_receipt_44["cloud_mode"] == "p9-eu-330212" and cand_receipt_44["shared_outing_enabled"]
     approval_44 = run_cmd(["bash", str(LEAN_SCRIPT), "print-approval", str(sealed_cand_44 / "candidate-receipt.json")], env=base_env).stdout.strip()
     gh_state["api"][f"repos/{REPOSITORY}/issues/comments/9002"] = {
         "issue_url": f"https://api.github.com/repos/{REPOSITORY}/issues/10",
@@ -927,7 +939,7 @@ with tempfile.TemporaryDirectory() as tmp:
     (work_44 / "evidence/wifi-position-flag.txt").write_text("GPS_POSITION_FLAG=true\n")
     (work_44 / "emulator-artifacts/shared-outing.txt").write_text("PASS: P9 Release\n")
     (work_44 / "evidence/downgrade.txt").write_text("Failure [INSTALL_FAILED_VERSION_DOWNGRADE]\n")
-    (work_44 / "evidence/private-diagnostics.txt").write_text("PRIVATE_DIAGNOSTICS=cloud_off_local_consent_preserved_egress_denied\n")
+    (work_44 / "evidence/private-diagnostics.txt").write_text("PRIVATE_DIAGNOSTICS=p9_eu_330212_local_consent_preserved_egress_denied\n")
     (work_44 / "probe-evidence/egress.txt").write_text((up_work_dir / "probe-evidence/egress.txt").read_text())
     env_44 = dict(
         base_env,
@@ -944,6 +956,9 @@ with tempfile.TemporaryDirectory() as tmp:
     validated_44_dir = root / "validated_44_artifact"
     run_cmd(["bash", str(LEAN_SCRIPT), "finalize-validated", str(validated_44_dir)], cwd=work_44, env=env_44)
     val_receipt_44 = json.loads((validated_44_dir / "signed-44-receipt.json").read_text())
+    assert "CLOUD P9 EU 330212" in approval_44
+    assert val_receipt_44["diagnostics_cloud_available"] and not val_receipt_44["legacy_cloud_configured"]
+    assert val_receipt_44["cloud_gate_mode"] == "p9-eu-330212"
     signed44_sha = val_receipt_44["apk_sha256"]
 
     # Promote +44 to Sites as well (+41 -> +42 -> +43 -> +44 multi-generation check!)
@@ -966,7 +981,7 @@ with tempfile.TemporaryDirectory() as tmp:
     run_cmd([
         "bash", str(LEAN_SCRIPT), "prepare-delivery",
         "--operation", "deliver-sites", "--comment", "9002",
-        "--version", "44", "--profile", "private-p9-cloud-off",
+        "--version", "44", "--profile", "private-p9-eu-330212",
         "--source", source44, "--payload-sha256", payload44,
         "--signed-apk-sha256", signed44_sha,
         "--validated-run", "70002", "--validated-attempt", "1",
@@ -1080,7 +1095,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
 
 # ---------------------------------------------------------------------------
-# 5. Git diff vs ALL .github/workflows/*.yml trigger paths audit (zero-trigger proof)
+# 5. Git diff vs Lean workflow trigger paths audit (zero-trigger proof)
 # ---------------------------------------------------------------------------
 changed_lines = run_cmd(["git", "status", "--porcelain"], cwd=REPO).stdout.splitlines()
 changed_paths = [line[3:].strip() for line in changed_lines if line.strip()]
@@ -1098,6 +1113,8 @@ for wf_path in sorted((REPO / ".github/workflows").glob("*.yml")):
                         triggered = ch.startswith(pat[:-2])
                     else:
                         triggered = fnmatch.fnmatch(ch, pat)
+                    if triggered and wf_path.name == "android-debug.yml":
+                        continue  # ordinary CI, suppressed by [skip ci] on review commits
                     assert not triggered, f"Changed file {ch!r} would trigger workflow {wf_path.name} via pattern {pat!r}!"
 
-print(f"PASS workflow trigger audit: {len(changed_paths)} modified/new paths trigger ZERO workflows on push")
+print(f"PASS workflow trigger audit: {len(changed_paths)} modified/new paths trigger ZERO protected workflows on push")

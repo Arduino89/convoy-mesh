@@ -47,21 +47,25 @@ class BetaDiagnostics extends ChangeNotifier {
     BetaDiagnosticSend? send,
     DateTime Function()? now,
     this.maxRows = defaultMaxRows,
+    this.p9Only = false,
   }) : assert(maxRows > 0 && maxRows <= defaultMaxRows),
        _validatedInternet = validatedInternet,
        _send = send,
        _now = now ?? DateTime.now;
 
   static const _system = MethodChannel('convoy_mesh/system');
+  final bool p9Only;
+  static const _euProfile = bool.fromEnvironment('CONVOY_P9_EU_330212');
   static const _cloudEnabled = bool.fromEnvironment('CONVOY_DIAG_AUTO_CLOUD');
   static const _token = String.fromEnvironment('CONVOY_DIAG_BETA_TOKEN');
   static Future<bool> _androidInternetValidated() async =>
       await _system.invokeMethod<bool>('diagnosticInternetValidated') == true;
 
   static final instance = BetaDiagnostics(
+    p9Only: true,
     validatedInternet: _androidInternetValidated,
     send: configuredSender(
-      enabled: _cloudEnabled,
+      enabled: _euProfile && _cloudEnabled && !ManualPingService.isConfigured,
       paused: DetailedDiagnosticUploadSender.temporarilyDisabled,
       token: _token,
       validatedInternet: _androidInternetValidated,
@@ -165,7 +169,8 @@ class BetaDiagnostics extends ChangeNotifier {
   bool coversPositionAt(DateTime at) =>
       collecting && _consentSince != null && at.isAfter(_consentSince!);
 
-  bool get p9Allowed => collecting && _p9Consent;
+  bool get _dedicated => p9Only && _uploadConsent;
+  bool get p9Allowed => collecting && _p9Consent && (!_dedicated || canUpload);
   bool get uploadAllowed => _uploadConsent;
   bool get storageError => _storageError;
   bool get requestMayHaveBeenSent => _everDispatched;
@@ -247,7 +252,12 @@ class BetaDiagnostics extends ChangeNotifier {
           _distinct = opaqueId(id, tester);
           _generation = generation;
           _p9Consent = saved['p9_counters'] == true;
-          _uploadConsent = saved['upload'] == true;
+          // Never interpret legacy Wi-Fi upload authority as P9 consent.
+          _uploadConsent = p9Only
+              ? _p9Consent &&
+                    saved['p9_eu_330212_v1'] == true &&
+                    saved['upload'] == false
+              : saved['upload'] == true;
           _expire();
           // A prior process may have committed the tombstone before deleting
           // the last slab or a boundary from an older checkpoint.
@@ -399,7 +409,12 @@ class BetaDiagnostics extends ChangeNotifier {
     }
   }
 
-  bool enable(String tester, {required bool upload, bool p9Counters = false}) {
+  bool enable(
+    String tester, {
+    required bool upload,
+    bool p9Counters = false,
+    bool p9Eu = false,
+  }) {
     tester = tester.trim().toLowerCase();
     if (!available ||
         _loading ||
@@ -407,6 +422,8 @@ class BetaDiagnostics extends ChangeNotifier {
         _generation != null ||
         _storageError ||
         !_testerFormat.hasMatch(tester) ||
+        (p9Only && upload && (!p9Counters || !p9Eu)) ||
+        (p9Eu && (!p9Only || !upload)) ||
         (upload && !canUpload)) {
       return false;
     }
@@ -416,7 +433,8 @@ class BetaDiagnostics extends ChangeNotifier {
       _authority({
         'generation': generation,
         'tester': tester,
-        'upload': upload,
+        'upload': upload && !p9Eu,
+        if (p9Eu) 'p9_eu_330212_v1': true,
         'p9_counters': p9Counters,
         'started_utc': since.toIso8601String(),
       });
@@ -590,6 +608,7 @@ class BetaDiagnostics extends ChangeNotifier {
   }
 
   void startSession({required String transport, required String role}) {
+    if (_dedicated && (transport != 'wifi_direct_p9' || !canUpload)) return;
     endSession();
     _transport = transport;
     _role = role;
@@ -635,7 +654,8 @@ class BetaDiagnostics extends ChangeNotifier {
   /// Call sites must construct observations explicitly; raw diagnostic logs
   /// from the LAB or legacy collector never cross this boundary.
   void record(BetaDiagnosticEvent event, Map<String, Object?> fields) {
-    if (!collecting ||
+    if (_dedicated ||
+        !collecting ||
         _transport == 'wifi_direct_p9' &&
             event != BetaDiagnosticEvent.lifecycle) {
       return;
@@ -651,7 +671,7 @@ class BetaDiagnostics extends ChangeNotifier {
     required List<List<int>> selfGeometry,
     required Map<String, int> counts,
   }) {
-    if (!collecting || _transport == 'wifi_direct_p9') return;
+    if (_dedicated || !collecting || _transport == 'wifi_direct_p9') return;
     if (_session == null) _begin();
     final signature = jsonEncode(counts);
     final countsChanged = _trackCounts[peerSlot] != signature;
@@ -706,6 +726,7 @@ class BetaDiagnostics extends ChangeNotifier {
   }
 
   void _append(BetaDiagnosticEvent event, Map<String, Object?> fields) {
+    if (_dedicated && (_transport != 'wifi_direct_p9' || !canUpload)) return;
     final properties = <String, Object?>{
       r'$process_person_profile': false,
       r'$geoip_disable': true,
@@ -726,7 +747,7 @@ class BetaDiagnostics extends ChangeNotifier {
       'installation_id': _installationTag,
       'build_commit': DiagnosticRecorder.buildCommit,
       'transport': _transport,
-      'role': _role,
+      if (!_dedicated) 'role': _role,
       if (_group != null) 'group_corr_id': _group,
       'elapsed_ms': _elapsed.elapsedMilliseconds,
     };
@@ -954,6 +975,58 @@ class BetaDiagnostics extends ChangeNotifier {
     notifyListeners();
   }
 
+  // Check recovered rows too. Reject unknown fields rather than rewriting
+  // an already queued UUID. Lifecycle transitions are counted in P9 windows.
+  bool _admissibleP9(_DiagnosticRow row) {
+    final event = row.$2;
+    final props = _properties(row);
+    final allowed = switch (event['event']) {
+      'cm_diag_session_start' => const <String>{},
+      'cm_diag_session_summary' =>
+        _allowlist[BetaDiagnosticEvent.sessionSummary]!,
+      'cm_diag_p9_window' => _allowlist[BetaDiagnosticEvent.p9Window]!,
+      _ => null,
+    };
+    const meta = {
+      r'$process_person_profile',
+      r'$geoip_disable',
+      'schema_version',
+      'diag_channel',
+      'protocol_version',
+      'distinct_id',
+      'consent_gen',
+      'session_id',
+      'seq_no',
+      'app_version',
+      'version_code',
+      'installation_id',
+      'build_commit',
+      'transport',
+      'group_corr_id',
+      'elapsed_ms',
+    };
+    return allowed != null &&
+        event.keys.every(
+          const {'event', 'properties', 'timestamp', 'uuid'}.contains,
+        ) &&
+        props['transport'] == 'wifi_direct_p9' &&
+        props['protocol_version'] == 9 &&
+        props['consent_gen'] == _generation &&
+        props['distinct_id'] == _distinct &&
+        props['installation_id'] == _installationTag &&
+        props[r'$geoip_disable'] == true &&
+        props[r'$process_person_profile'] == false &&
+        props.entries.every(
+          (e) =>
+              meta.contains(e.key) ||
+              allowed.contains(e.key) &&
+                  (e.value is int ||
+                      e.value is bool ||
+                      e.key == 'prior_identity_sha256' &&
+                          RegExp(r'^[a-f0-9]{64}$').hasMatch('${e.value}')),
+        );
+  }
+
   Future<void> sync({bool retryPaused = false}) async {
     final generation = _generation;
     final sender = _send;
@@ -983,6 +1056,11 @@ class BetaDiagnostics extends ChangeNotifier {
             .take(limit)
             .toList();
         if (batch.isEmpty) return;
+        if (_dedicated && !batch.every(_admissibleP9)) {
+          _storageError = true;
+          notifyListeners();
+          return;
+        }
         if (!_everDispatched) {
           _everDispatched = true;
           _revision++;
