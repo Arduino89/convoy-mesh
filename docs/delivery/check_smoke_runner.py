@@ -51,6 +51,9 @@ def check(name, kind, scenario, expected):
         for f in ("android_require_root.sh", "wifi39_api35_probe.sh"):
             (tools / f).write_text("exit 0\n")
         for f in ("android_smoke.sh", "wifi_direct_invite_smoke/check.sh", "android_wifi23_signed_upgrade.sh"):
+            if f == "android_smoke.sh":
+                (tools / f).write_text('test -n "$CANDIDATE_EGRESS_PROBE" || exit 99\ntouch ran\nexit "$CODE"\n')
+                continue
             check_mode = 'test "$EXPECTED_CLOUD_OFF" = "$MODE" || exit 99\n' if f == "android_wifi23_signed_upgrade.sh" else ""
             (tools / f).write_text(check_mode + 'touch ran\nexit "$CODE"\n')
         adb = root / "adb"
@@ -97,3 +100,64 @@ values.update(cloud_off="false", version_code="44", base_version_code="43")
 for step in ("signed_upgrade", "retry_signed_upgrade"):
     check(step, "upgrade", "ok", 0)
 print("PASS EU +43 to +44 profile forwarded to upgrade and retry")
+
+# Exercise the real pre-launch boundary with a synthetic Android shell.
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    adb = root / "adb"
+    adb.write_text("""#!/bin/bash
+echo "$*" >> calls
+case "$*" in
+  install*) echo Success ;;
+  "shell cmd package list"*) echo package:com.example.convoy_mesh.outdoor uid:10123 ;;
+  "shell su 10123 id -u") echo 10123 ;;
+  "shell su 10123 "*)
+    if test -f denied; then
+      if [[ "$FAIL" == leak && "$*" == *"::1"* ]]; then echo convoy-probe; exit 0; fi
+      echo refused; exit 1
+    fi
+    echo convoy-probe ;;
+  "shell /system/bin/toybox nc"*) echo convoy-probe ;;
+  "shell ip6tables -w -C"*) test "$FAIL" != rule || exit 1; touch denied ;;
+  "shell cmd location"*) exit 42 ;;
+esac
+""")
+    adb.chmod(0o755)
+    (root / "probe-evidence").mkdir()
+    for failure in ("none", "rule", "leak"):
+        (root / "denied").unlink(missing_ok=True)
+        (root / "calls").write_text("")
+        result = subprocess.run(
+            ["bash", str(Path("tools/android_smoke.sh").resolve()), "fixture.apk",
+             "com.example.convoy_mesh.outdoor"], cwd=root, capture_output=True,
+            env=dict(os.environ, PATH=tmp+":"+os.environ["PATH"], FAIL=failure,
+                     CANDIDATE_EGRESS_PROBE=str(Path("tools/wifi39_api35_probe.sh").resolve())))
+        calls = (root / "calls").read_text()
+        assert result.returncode != 0 and "am start" not in calls
+        assert ("shell cmd location" in calls) == (failure == "none")
+        for family in ("iptables", "ip6tables"):
+            assert f"{family} -w -C OUTPUT -m owner --uid-owner 10123 -j REJECT" in calls
+print("PASS pre-launch UID isolation, missing IPv6 rule and IPv6 leak")
+
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    token = "phc_fixture_not_a_project_330212"
+    fingerprint = hashlib.sha256(token.encode()).hexdigest()
+    for name, script in (("git", "echo fixture"),
+                         ("flutter", 'test -z "$CONVOY_LAB_POSTHOG_TOKEN$CONVOY_EU_330212_TOKEN_SHA256" || exit 1; touch invoked')):
+        stub = root / name
+        stub.write_text("#!/bin/sh\n" + script + "\n")
+        stub.chmod(0o755)
+    (root / "pubspec.yaml").write_text("version: 0.7.7-outdoor+44\n")
+    for reference in ("", "bad", "0"*64, fingerprint):
+        result = subprocess.run(
+            ["bash", str(Path("tools/wifi40_release_build.sh").resolve()), "private-p9-eu-330212"],
+            cwd=root, capture_output=True, text=True,
+            env=dict(PATH=tmp+":"+os.environ["PATH"], RUNNER_TEMP=tmp, SOURCE_COMMIT="fixture",
+                     EXPECTED_VERSION_CODE="44", CONVOY_LAB_POSTHOG_TOKEN=token,
+                     CONVOY_EU_330212_TOKEN_SHA256=reference))
+        assert (result.returncode == 0) == (reference == fingerprint)
+        assert (root / "invoked").exists() == (reference == fingerprint)
+        assert not list(root.glob("convoy-wifi40-defines.*"))
+        assert all(v not in result.stdout+result.stderr for v in (token, fingerprint))
+print("PASS EU token reference, missing, malformed, mismatch and exact match with stub")

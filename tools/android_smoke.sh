@@ -263,6 +263,18 @@ if [[ "${OUTDOOR_RELEASE_SMOKE:-}" == true ]]; then
 fi
 timeout 90 adb install -r "$APK" | tee "$OUT/install.txt"
 grep -q 'Success' "$OUT/install.txt"
+if [[ -n "${CANDIDATE_EGRESS_PROBE:-}" ]]; then
+  test "$PACKAGE" = com.example.convoy_mesh.outdoor
+  candidate_uid=$(adb shell cmd package list packages -U "$PACKAGE" | tr -d '\r' |
+    awk -v package="package:$PACKAGE" '$1 == package {sub(/^uid:/, "", $2); print $2}')
+  [[ "$candidate_uid" =~ ^[1-9][0-9]{4,}$ ]]
+  UPGRADE_RELEASE_BASELINE=true bash "$CANDIDATE_EGRESS_PROBE" reachable "$PACKAGE" "$candidate_uid"
+  for firewall in iptables ip6tables; do
+    adb shell "$firewall" -w -I OUTPUT 1 -m owner --uid-owner "$candidate_uid" -j REJECT
+    adb shell "$firewall" -w -C OUTPUT -m owner --uid-owner "$candidate_uid" -j REJECT
+  done
+  UPGRADE_RELEASE_BASELINE=true bash "$CANDIDATE_EGRESS_PROBE" blocked-before "$PACKAGE" "$candidate_uid"
+fi
 if [[ "$PACKAGE" == "com.example.convoy_mesh.wifilab" ]]; then
   timeout 15 adb shell pm grant "$PACKAGE" android.permission.NEARBY_WIFI_DEVICES >/dev/null 2>&1 || true
   for permission in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION BLUETOOTH_SCAN BLUETOOTH_CONNECT BLUETOOTH_ADVERTISE; do
@@ -639,6 +651,9 @@ if grep -E 'FATAL EXCEPTION|Fatal signal|Unhandled Exception|EXCEPTION CAUGHT BY
 fi
 if [[ "${EXPECTED_SHARED_OUTING:-}" == true ]]; then
   check_shared_outing
+fi
+if [[ -n "${CANDIDATE_EGRESS_PROBE:-}" ]]; then
+  UPGRADE_RELEASE_BASELINE=true bash "$CANDIDATE_EGRESS_PROBE" blocked-after "$PACKAGE" "$candidate_uid"
 fi
 printf '%s\n' 'PASS: exact APK/build stamp and clean-install location request passed; preview acquired without FGS/trail and did not leak into Outing; diagnostic started in Nearby and survived Outing stop; explicit Outing promoted to FGS; foreground Map retains GPS provider without restarting after Outing stop; process/owner survived verified screen-off; fresh GPS fixes and local trail grew while screen was off; resumed without detected app exception.' > "$OUT/result.txt"
 printf '%s\n' 'NOT TESTED: very slow walking with quiet/unavailable IMU, real BLE peer-to-peer, real GNSS error, IMU motion, forced Doze, OEM energy policies, battery endurance, real multi-device HISTORY ACK loss/retry; dropout/segment correctness is a separate synthetic unit-test gate.' >> "$OUT/result.txt"

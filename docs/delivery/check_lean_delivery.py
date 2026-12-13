@@ -86,11 +86,12 @@ for phase in ("candidate", "delivery"):
     assert not run_cmd(["git","status","--porcelain","--",path],cwd=REPO).stdout.strip()
 
 cand_raw = (REPO / ".github/workflows/convoy-beta-candidate.yml").read_text()
-assert cand_raw.count("secrets.") == 1
+assert cand_raw.count("secrets.") == 2
 release = cand_wf["jobs"]["release-candidate"]
 assert release["environment"] == "convoy-beta-signing"
 build = next(s for s in release["steps"] if s.get("name") == "Build universal Release candidate")
 assert build["env"]["CONVOY_LAB_POSTHOG_TOKEN"] == "${{ steps.preflight.outputs.profile == 'private-p9-eu-330212' && secrets.CONVOY_LAB_POSTHOG_TOKEN || '' }}"
+assert build["env"]["CONVOY_EU_330212_TOKEN_SHA256"] == "${{ steps.preflight.outputs.profile == 'private-p9-eu-330212' && secrets.CONVOY_EU_330212_TOKEN_SHA256 || '' }}"
 assert "KEYSTORE" not in cand_raw and "RECIPIENT_PEM" not in cand_raw
 
 deliv_job = deliv_wf["jobs"]["protected-delivery"]

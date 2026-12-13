@@ -7,7 +7,9 @@ case "${1:?}" in
     start_smoke_probe convoy-candidate-outdoor
     sha256sum --check candidate-pre-smoke.sha256
     phase=android-smoke
-    bash candidate-source/tools/android_require_root.sh
+    grep -Fq 'CANDIDATE_EGRESS_PROBE' candidate-source/tools/android_smoke.sh
+    export CANDIDATE_EGRESS_PROBE="$PWD/tools/wifi39_api35_probe.sh"
+    timeout 60 bash "$CANDIDATE_EGRESS_PROBE" listeners
     timeout 15 adb shell am force-stop com.google.android.googlesdksetup
     OUTDOOR_RELEASE_SMOKE=true EXPECTED_WIFI_POSITION_FLAG=true \
       EXPECTED_SHARED_OUTING="${2:?}" \
