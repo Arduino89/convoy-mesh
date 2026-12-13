@@ -9,6 +9,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:permission_handler/permission_handler.dart' as ph;
 
+import '../design/shared_group.dart';
 import '../design/design_direction_picker.dart';
 import '../design/design_tokens.dart';
 import '../design/map/designed_map_chrome.dart';
@@ -100,7 +101,7 @@ class _MapPageState extends State<_OutdoorMapPage> {
           lines.add(Polyline(
             points: run,
             color: colour.withValues(alpha: 0.7),
-            strokeWidth: own ? 3 : 2.5,
+            strokeWidth: own ? 4 : 3.5,
             isDotted: !own,
           ));
         }
@@ -342,6 +343,17 @@ class _MapPageState extends State<_OutdoorMapPage> {
         }
 
         final direct = privateView && shared?.connected == true ? shared?.direct : null;
+        if (tokens != null && privateView) {
+          for (final entry in shared!.trails.entries) {
+            final coords=entry.value;
+            if(coords.length<3 || shared.owns(entry.key) || entry.key==direct?['author']) continue;
+            markers.add(Marker(
+              point:LatLng(coords[coords.length-3]/1e7,coords[coords.length-2]/1e7),
+              width:156,height:68,
+              child:DesignedMapMarker(tokens:tokens,colour:tokens.inkMuted,
+                label:'${authorLabel(entry.key)} · storico',fresh:false)));
+          }
+        }
         if (direct != null) {
           final author = direct['author'] as String;
           final age = (direct['ageMs'] as int) ~/ 1000;
@@ -350,8 +362,8 @@ class _MapPageState extends State<_OutdoorMapPage> {
             final colour = Color(ConvoyMeshService.colorForUser(int.parse(author.substring(0, 7), radix: 16)));
             circle(position, (direct['accuracy'] as int) / 10, colour, age <= 15);
             markers.add(Marker(
-              point: position, width: 140, height: 60,
-              child: _marker(tokens, colour, 'Membro diretto · ${math.max(0, age)} s', age <= 15),
+              point: position, width: 170, height: 68,
+              child: _marker(tokens, colour, tokens==null?'Membro diretto · ${math.max(0, age)} s':'${authorLabel(author)} · $age s',tokens!=null || age<=15),
             ));
             peerWithFixCount++;
           }
@@ -438,8 +450,9 @@ class _MapPageState extends State<_OutdoorMapPage> {
           return DesignedMapScaffold(
             tokens: tokens,
             gpsVisual: gpsVisual,
-            gpsStatusText: gpsText,
-            historyStatusText: historyStatus,
+            gpsStatusText: gpsVisual.mode==GpsVisualMode.off?'Tocca il mirino per cercare il GPS.':gpsText,
+            historyStatusText: privateView?null:historyStatus,
+            sharedStatus: privateView?linkLabel(shared!):null,
             onlineBasemap: onlineBasemap,
             peerCountWithFix: peerWithFixCount,
             hasOwnTrail: !privateView && ((ledgerStatus?.count ?? 0) > 0 || mesh.myTrail.isNotEmpty),

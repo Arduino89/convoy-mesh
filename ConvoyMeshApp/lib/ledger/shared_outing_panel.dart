@@ -1,47 +1,90 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../design/design_tokens.dart';
+import '../design/segnavia.dart';
 import '../wifi_direct_lab/wifi_direct_group_onboarding.dart';
 import 'shared_outing_controller.dart';
 
-typedef SharedOutingChoice = ({
-  SharedOutingStart? mode,
-  int flags,
-  String? room,
-});
+typedef SharedOutingChoice = ({SharedOutingStart? mode, int flags, String? room});
 
 Future<SharedOutingChoice?> chooseOuting(
   BuildContext context, {
   required bool canResume,
   bool canDeliverWithdrawal = false,
 }) async {
+  final t = ConvoyDesignTokens.maybeOf(context);
   final mode = await showModalBottomSheet<String>(
     context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    backgroundColor: t?.canvas,
     builder: (context) => SafeArea(
-      child: Wrap(
-        children: [
-          ListTile(
-            title: const Text('Avvia uscita Outdoor'),
-            onTap: () => Navigator.pop(context, 'legacy'),
-          ),
-          ListTile(
-            title: const Text('Avvia uscita condivisa offline'),
-            onTap: () => Navigator.pop(context, 'create'),
-          ),
-          ListTile(
-            title: const Text('Richiedi ingresso'),
-            onTap: () => Navigator.pop(context, 'join'),
-          ),
-          if (canResume || canDeliverWithdrawal)
-            ListTile(
-              title: Text(
-                canDeliverWithdrawal
-                    ? 'Consegna il ritiro del consenso'
-                    : 'Riprendi l’uscita condivisa',
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (t != null) ...[
+              Padding(
+                padding: EdgeInsets.fromLTRB(t.hPad, 16, t.hPad, 0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SegnaviaBrand(t),
+                    const SizedBox(height: 12),
+                    Text('Si parte.', style: t.display(38, color: t.inkOnCanvas)),
+                    Text('Scegli come camminare.', style: t.body(16, color: t.inkOnCanvas)),
+                  ],
+                ),
               ),
-              onTap: () => Navigator.pop(context, 'resume'),
+              const SegnaviaRidge(),
+            ],
+            Material(
+              color: t == null ? Colors.transparent : const Color(0xff103c31),
+              child: ListTile(
+                contentPadding: t == null
+                    ? null
+                    : EdgeInsets.symmetric(horizontal: t.hPad, vertical: 8),
+                leading: t == null
+                    ? null
+                    : const Icon(Icons.groups_outlined, color: Color(0xffffce85)),
+                title: Text(
+                  'Avvia uscita condivisa offline',
+                  style: t?.display(21, color: const Color(0xfffff7e6)),
+                ),
+                subtitle: t == null
+                    ? null
+                    : Text(
+                        'Crea un gruppo con Wi-Fi Direct',
+                        style: t.body(14, color: Colors.white),
+                      ),
+                trailing: t == null ? null : const Icon(Icons.arrow_forward, color: Colors.white),
+                onTap: () => Navigator.pop(context, 'create'),
+              ),
             ),
-        ],
+            ListTile(
+              leading: t == null ? null : Icon(Icons.pin_outlined, color: t.accent),
+              title: Text('Richiedi ingresso', style: t?.display(19, color: t.inkOnCanvas)),
+              subtitle: t == null ? null : const Text('Ho un codice di invito'),
+              onTap: () => Navigator.pop(context, 'join'),
+            ),
+            ListTile(
+              leading: t == null ? null : Icon(Icons.bluetooth, color: t.accent),
+              title: Text('Avvia uscita Outdoor', style: t?.display(19, color: t.inkOnCanvas)),
+              subtitle: t == null ? null : const Text('Usa Bluetooth e GPS'),
+              onTap: () => Navigator.pop(context, 'legacy'),
+            ),
+            if (canResume || canDeliverWithdrawal)
+              ListTile(
+                title: Text(
+                  canDeliverWithdrawal
+                      ? 'Consegna il ritiro del consenso'
+                      : 'Riprendi l’uscita condivisa',
+                ),
+                onTap: () => Navigator.pop(context, 'resume'),
+              ),
+          ],
+        ),
       ),
     ),
   );
@@ -60,11 +103,22 @@ Future<SharedOutingChoice?> chooseOuting(
     context: context,
     builder: (context) => StatefulBuilder(
       builder: (context, update) => AlertDialog(
-        title: Text(joining ? 'Richiedi ingresso' : 'Uscita condivisa offline'),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 18),
+        backgroundColor: t?.canvas,
+        title: Text(
+          joining ? 'Richiedi ingresso' : 'Uscita condivisa offline',
+          style: t?.display(25, color: t.inkOnCanvas),
+        ),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (t != null)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Text('La tua traccia', style: t.display(21, color: t.inkOnCanvas)),
+                ),
               if (joining) _roomField((value) => update(() => code = value)),
               CheckboxListTile(
                 value: consent,
@@ -92,26 +146,19 @@ Future<SharedOutingChoice?> chooseOuting(
                 title: const Text(
                   'I nuovi membri possono ricevere anche la mia traccia precedente al loro ingresso.',
                 ),
-                onChanged: consent
-                    ? (value) => update(() => history = value == true)
-                    : null,
+                onChanged: consent ? (value) => update(() => history = value == true) : null,
               ),
             ],
           ),
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Annulla'),
-          ),
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Annulla')),
           FilledButton(
             onPressed: joining && !WifiDirectGroupOnboarding.validRoom(code)
                 ? null
                 : () {
                     Navigator.pop(context, (
-                      mode: joining
-                          ? SharedOutingStart.join
-                          : SharedOutingStart.create,
+                      mode: joining ? SharedOutingStart.join : SharedOutingStart.create,
                       // These bits match the signed author policy in Android.
                       flags:
                           (consent ? 1 : 0) |
@@ -131,22 +178,13 @@ Future<SharedOutingChoice?> chooseOuting(
 
 Widget _roomField(ValueChanged<String> changed) => TextField(
   keyboardType: TextInputType.number,
-  inputFormatters: [
-    FilteringTextInputFormatter.digitsOnly,
-    LengthLimitingTextInputFormatter(2),
-  ],
-  decoration: const InputDecoration(
-    labelText: 'Codice di ingresso a due cifre',
-  ),
+  inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(2)],
+  decoration: const InputDecoration(labelText: 'Codice di ingresso a due cifre'),
   onChanged: changed,
 );
 
 class SharedOutingPanel extends StatelessWidget {
-  const SharedOutingPanel({
-    super.key,
-    required this.outing,
-    required this.onWithdraw,
-  });
+  const SharedOutingPanel({super.key, required this.outing, required this.onWithdraw});
 
   final SharedOutingController outing;
   final Future<void> Function() onWithdraw;
@@ -177,19 +215,24 @@ class SharedOutingPanel extends StatelessWidget {
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: outing,
     builder: (context, _) => ExpansionTile(
+      key: ValueKey((outing.sas != null, outing.room != null, outing.awaitingInvite)),
+      initiallyExpanded:
+          ConvoyDesignTokens.maybeOf(context) != null &&
+          (outing.sas != null || outing.room != null || outing.awaitingInvite),
       title: const Text('Uscita condivisa offline'),
-      subtitle: Text(outing.status),
+      subtitle: Text(
+        ConvoyDesignTokens.maybeOf(context) == null
+            ? outing.status
+            : 'Inviti, consenso e stato tecnico',
+      ),
       children: [
         ConstrainedBox(
-          constraints: const BoxConstraints(maxHeight: 224),
+          constraints: BoxConstraints(
+            maxHeight: ConvoyDesignTokens.maybeOf(context) == null ? 224 : double.infinity,
+          ),
           child: SingleChildScrollView(
             child: Column(
               children: [
-                if (outing.canInvite)
-                  TextButton(
-                    onPressed: outing.invite,
-                    child: const Text('Inserisci un nuovo partecipante'),
-                  ),
                 if (outing.room case final room?)
                   Text('Codice $room · comunica il codice al partecipante'),
                 if (outing.awaitingInvite)
@@ -198,22 +241,62 @@ class SharedOutingPanel extends StatelessWidget {
                     child: const Text('Richiedi ingresso'),
                   ),
                 if (outing.sas case final sas?) ...[
-                  Text('Verifica visiva $sas'),
-                  const Text(
-                    'Confronta il codice sui due telefoni e conferma solo se riconosci la persona.',
-                    textAlign: TextAlign.center,
+                  if (ConvoyDesignTokens.maybeOf(context) case final t?)
+                    Container(
+                      width: double.infinity,
+                      color: const Color(0xff103c31),
+                      padding: const EdgeInsets.only(top: 12),
+                      child: Column(
+                        children: [
+                          Text(
+                            'Verifica visiva',
+                            style: t.caption(color: const Color(0xffffce85), size: 14),
+                          ),
+                          Semantics(
+                            label: 'Verifica visiva $sas',
+                            excludeSemantics: true,
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                sas,
+                                style: t
+                                    .data(46, color: Colors.white)
+                                    .copyWith(fontFamily: 'JetBrainsMono', letterSpacing: 4),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 170, child: SegnaviaRidge()),
+                        ],
+                      ),
+                    )
+                  else
+                    Text('Verifica visiva $sas'),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                    child: Text(
+                      'Confronta il codice sui due telefoni e conferma solo se riconosci la persona.',
+                      textAlign: TextAlign.center,
+                    ),
                   ),
+
                   FilledButton(
                     onPressed: outing.approved ? null : outing.approve,
                     child: Text(
                       outing.approved
                           ? 'Attendo l’altra conferma'
-                          : (outing.canInvite
-                                ? 'Autorizza partecipante'
-                                : 'Conferma partecipante'),
+                          : (outing.canInvite ? 'Autorizza partecipante' : 'Conferma partecipante'),
                     ),
                   ),
                 ],
+                if (outing.canInvite &&
+                    (ConvoyDesignTokens.maybeOf(context) == null ||
+                        outing.sas != null ||
+                        outing.room != null ||
+                        outing.awaitingInvite))
+                  TextButton(
+                    onPressed: outing.invite,
+                    child: const Text('Inserisci un nuovo partecipante'),
+                  ),
                 if (!outing.awaitingInvite && !outing.deliveringWithdrawal)
                   TextButton(
                     onPressed: () async {
@@ -257,11 +340,7 @@ class SharedOutingPanel extends StatelessWidget {
     ),
   );
 
-  Future<bool> _confirm(
-    BuildContext context,
-    String title,
-    String detail,
-  ) async =>
+  Future<bool> _confirm(BuildContext context, String title, String detail) async =>
       await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(

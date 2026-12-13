@@ -7,6 +7,7 @@ import 'ble/ble_page.dart';
 import 'design/design_controller.dart';
 import 'design/design_theme.dart';
 import 'design/design_tokens.dart';
+import 'design/shared_group.dart';
 import 'design/shell/designed_app_shell.dart';
 import 'ledger/outing_archive.dart';
 import 'ledger/shared_outing_controller.dart';
@@ -152,7 +153,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
 
   void _updateSharedProjection([AppLifecycleState? state]) {
     _shared?.setProjectionVisible(
-      _index == 1 && !_wifiLabActive && !_wifiLabSwitching &&
+      (_index == 1 || (_usingShared && _index == 0 && DesignDirectionController.instance.activeTokens != null)) && !_wifiLabActive && !_wifiLabSwitching &&
       (_usingShared || !_runtime.isRunning) &&
       (state ?? WidgetsBinding.instance.lifecycleState) == AppLifecycleState.resumed,
     );
@@ -609,7 +610,14 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                 ),
               ),
             ),
-          if (_usingShared && shared != null)
+          if (_usingShared && shared != null && tokens!=null && _index!=0)
+            AnimatedBuilder(animation:shared,builder:(context,_)=>shared.sas==null && shared.room==null && !shared.awaitingInvite
+              ? const SizedBox.shrink()
+              : SafeArea(bottom:false,child:ListTile(
+                  leading:const Icon(Icons.verified_user_outlined),
+                  title:Text(shared.sas!=null?'Verifica visiva':'Invito al gruppo'),
+                  trailing:const Icon(Icons.chevron_right),onTap:()=>_selectPage(0)))),
+          if (_usingShared && shared != null && tokens==null)
             SafeArea(
               bottom: false,
               child: SharedOutingPanel(outing: shared, onWithdraw: _withdrawSharedConsent),
@@ -645,7 +653,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                   child: _wifiLabActive || _wifiLabSwitching
                       ? _pausedLiveTab('Radar BLE')
                       : _usingShared
-                          ? const Center(child: Text('Uscita condivisa · Wi-Fi Direct'))
+                          ? tokens!=null && shared!=null
+                              ? SharedGroup(outing:shared,onWithdraw:_withdrawSharedConsent,tokens:tokens)
+                              : const Center(child: Text('Uscita condivisa · Wi-Fi Direct'))
                           : const BlePage(),
                 ),
                 TickerMode(
@@ -678,6 +688,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
               tokens: tokens,
               selectedIndex: _index,
               onSelectIndex: _selectPage,
+              sharedMode: _usingShared,
               outingActive: _runtime.isRunning,
               busy: _busy || _wifiLabActive || _wifiLabSwitching,
               error: _error,
