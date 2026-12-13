@@ -1,0 +1,34 @@
+{
+  "schema": "convoy-lean-encrypted-baseline-v1",
+  "package": "com.example.convoy_mesh.outdoor",
+  "version_name": "0.7.7-outdoor",
+  "version_code": 42,
+  "certificate_sha256": "dd058e998369d9e3b46ae91e60177b95a31aa096a6ed04b9f7ba29142480f965",
+  "apk_sha256": "fc6507a2eb6193e24eb5424892beb70e67526edda0690e2923b7670f5246025a",
+  "apk_bytes": 60416424,
+  "payload_sha256": "36303269f7d5d0538c415c7490c2c3216b5e4cfabfe31064c0ac621a81e20c5c",
+  "ciphertext_sha256": "57a89aa9e81b444be1cd70dd4243d727901e10cc74b7ada368f2b8135de2c815",
+  "recipient_certificate_sha256": "7f4441ae6dea4a2821c8b03d41ddcdad8bf19d7b543352155048fab39bb95921",
+  "parts": [
+    {
+      "name": "part-00",
+      "bytes": 20000000,
+      "sha256": "470674ff9bb3780701b9feedbf567e09fe883e30fe4c8b4763aadefb2845cffe"
+    },
+    {
+      "name": "part-01",
+      "bytes": 20000000,
+      "sha256": "d384d3879302c436b4b3a818fddfc6183a4820b61d6ba62db84b7e5c21c033ae"
+    },
+    {
+      "name": "part-02",
+      "bytes": 20000000,
+      "sha256": "093dbbc3739ed65ce2d49476c592a1c6ffa4694e8ddcaeb907ac6e1f8abb5a65"
+    },
+    {
+      "name": "part-03",
+      "bytes": 417018,
+      "sha256": "5955035bb9e766947035210a7b855af499a58d641184c9b68ff7948595c3592c"
+    }
+  ]
+}
