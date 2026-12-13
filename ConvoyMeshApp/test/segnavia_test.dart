@@ -8,7 +8,9 @@ import 'package:convoy_mesh/design/shell/designed_app_shell.dart';
 import 'package:convoy_mesh/ledger/shared_outing_controller.dart';
 import 'package:convoy_mesh/ledger/shared_outing_panel.dart';
 import 'package:convoy_mesh/pages/map_page.dart';
+import 'package:convoy_mesh/design/map/designed_map_chrome.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart' show CircleLayer;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'render_design_previews_test.dart' show capturePreviewBoundary, loadPreviewFonts;
@@ -66,6 +68,7 @@ class _Outing extends SharedOutingController {
     ]);
   }
   bool hasFix = true;
+  int age = 4;
   @override
   bool get active => true;
   @override
@@ -75,12 +78,12 @@ class _Outing extends SharedOutingController {
   @override
   bool owns(String author) => author == '11110000';
   @override
-  Map<String, Object?>? get direct => hasFix
+  Map<String, Object?>? get direct => hasFix && age <= 30
       ? {
           'author': 'a4f20000',
           'latitude': 452535000,
           'longitude': 107539000,
-          'ageMs': 4000,
+          'ageMs': age * 1000,
           'accuracy': 70,
         }
       : null;
@@ -200,6 +203,19 @@ void main() {
         expect(find.text('Inserisci un nuovo partecipante'), findsNothing);
         expect(find.text('Gruppo'), findsNWidgets(2));
         expect(find.text('Fix fresco'), findsOneWidget);
+        for (final age in [15, 16, 30, 31]) {
+          outing.age = age;
+          outing.refresh();
+          await tester.pump();
+          if (age <= 30) {
+            expect(find.text(age == 15 ? 'Fix fresco' : 'Fix diretto non fresco'), findsOneWidget);
+            expect(find.text('Storico'), findsOneWidget);
+            expect(find.text('A4F2 sul link · fix ${age == 15 ? "" : "non fresco "}$age s'), findsOneWidget);
+          } else {
+            expect(find.text('Storico'), findsNWidgets(2));
+          }
+        }
+        outing.age = 4;
         outing.hasFix = false;
         outing.refresh();
         await tester.pump();
@@ -246,6 +262,22 @@ void main() {
           findsOneWidget,
         );
         expect(find.text('B671 · storico'), findsOneWidget);
+        outing.hasFix = true;
+        for (final age in [15, 16, 30, 31]) {
+          outing.age = age;
+          outing.refresh();
+          await tester.pump();
+          if (age == 31) {
+            expect(find.text('A4F2 · storico'), findsOneWidget);
+            expect(find.byType(CircleLayer), findsNothing);
+            continue;
+          }
+          final marker = tester.widget<DesignedMapMarker>(find.widgetWithText(DesignedMapMarker, 'A4F2 · $age s'));
+          expect(marker.fresh, age == 15);
+          expect(find.bySemanticsLabel('A4F2 · fix diretto ${age == 15 ? "fresco" : "non fresco"} · $age s'), findsOneWidget);
+          final layer = tester.widget<CircleLayer>(find.byType(CircleLayer));
+          expect(layer.circles.single.color.a, closeTo(age == 15 ? 0.12 : 0.04, 0.001));
+        }
         final stop = find.byKey(const Key('designed-outing-toggle'));
         expect(tester.getSize(stop).height, greaterThanOrEqualTo(48));
         await tester.tap(stop);

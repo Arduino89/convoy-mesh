@@ -8,11 +8,15 @@ import 'segnavia.dart';
 /// Local abbreviations are for reading the map, never for admission or SAS.
 String authorLabel(String id) => id.substring(0, id.length.clamp(0, 4)).toUpperCase();
 
+bool directFixFresh(int seconds) => seconds >= 0 && seconds <= 15;
+
 String linkLabel(SharedOutingController outing) {
   if (!outing.connected) return outing.status;
   final fix = outing.direct;
   if (fix == null) return 'Sul link · nessun fix fresco';
-  return '${authorLabel(fix['author'] as String)} sul link · fix ${(fix['ageMs'] as int) ~/ 1000} s';
+  final age = (fix['ageMs'] as int) ~/ 1000;
+  final state = directFixFresh(age) ? 'fix' : 'fix non fresco';
+  return '${authorLabel(fix['author'] as String)} sul link · $state $age s';
 }
 
 /// Only authorized map projections. No inferred roster, radio reach or remote age.
@@ -128,7 +132,9 @@ class SharedGroup extends StatelessWidget {
                         outing.owns(entry.key),
                         entry.key,
                         entry.value.length ~/ 3,
-                        entry.key == direct?['author'],
+                        direct != null && entry.key == direct['author']
+                            ? directFixFresh((direct['ageMs'] as int) ~/ 1000)
+                            : null,
                       ),
                       Divider(color: t.outline),
                     ],
@@ -149,7 +155,8 @@ class SharedGroup extends StatelessWidget {
 class _TrackRow extends StatelessWidget {
   const _TrackRow(this.t, this.own, this.author, this.points, this.fresh);
   final ConvoyDesignTokens t;
-  final bool own, fresh;
+  final bool own;
+  final bool? fresh;
   final String author;
   final int points;
   @override
@@ -160,8 +167,10 @@ class _TrackRow extends StatelessWidget {
         Icon(
           own
               ? Icons.person
-              : fresh
+              : fresh == true
               ? Icons.circle
+              : fresh == false
+              ? Icons.schedule
               : Icons.square_outlined,
           color: t.accent,
         ),
@@ -176,7 +185,7 @@ class _TrackRow extends StatelessWidget {
               ),
               if (!own)
                 Text(
-                  fresh ? 'Fix fresco' : 'Storico',
+                  fresh == null ? 'Storico' : fresh! ? 'Fix fresco' : 'Fix diretto non fresco',
                   style: t.body(14, color: t.inkMutedOnCanvas),
                 ),
             ],

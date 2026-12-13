@@ -360,10 +360,17 @@ class _MapPageState extends State<_OutdoorMapPage> {
           if (age >= 0 && age <= 30) {
             final position = LatLng((direct['latitude'] as int) / 1e7, (direct['longitude'] as int) / 1e7);
             final colour = Color(ConvoyMeshService.colorForUser(int.parse(author.substring(0, 7), radix: 16)));
-            circle(position, (direct['accuracy'] as int) / 10, colour, age <= 15);
+            final fresh = directFixFresh(age);
+            circle(position, (direct['accuracy'] as int) / 10, colour, fresh);
             markers.add(Marker(
               point: position, width: 170, height: 68,
-              child: _marker(tokens, colour, tokens==null?'Membro diretto · ${math.max(0, age)} s':'${authorLabel(author)} · $age s',tokens!=null || age<=15),
+              child: Semantics(
+                container: true,
+                excludeSemantics: true,
+                label: '${tokens == null ? "Membro diretto" : authorLabel(author)} · fix diretto ${fresh ? "fresco" : "non fresco"} · $age s',
+                child: _marker(tokens, colour,
+                  tokens == null ? 'Membro diretto · $age s' : '${authorLabel(author)} · $age s', fresh),
+              ),
             ));
             peerWithFixCount++;
           }
