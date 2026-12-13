@@ -479,7 +479,9 @@ with tempfile.TemporaryDirectory() as tmp:
     sign_env = dict(
         base_env,
         RUNNER_TEMP=str(runner_temp_1),
-        CONVOY_CUSTODY_GIT_REMOTE=str(custody_bare),
+        GIT_CONFIG_COUNT="1",
+        GIT_CONFIG_KEY_0=f"url.{custody_bare}.insteadOf",
+        GIT_CONFIG_VALUE_0="https://github.com/Arduino89/convoy-mesh.git",
         GITHUB_RUN_ID="60001",
         GITHUB_RUN_ATTEMPT="1",
         WIFI23_RECIPIENT_PEM=trans_secret_pem,
@@ -565,6 +567,18 @@ with tempfile.TemporaryDirectory() as tmp:
             assert (v_res.returncode == 0) == (expected_rc == 0 or should_retry), case
 
     # Cross-run upgrade-only resume WITHOUT KEYSTORE_BASE64/KEYSTORE_PASSWORD and WITHOUT Sites lease!
+    def record_steps(run, outcome):
+        steps = [{"name": step["name"], "status": "completed", "conclusion": "success"}
+                 for step in deliv_job["steps"] if "name" in step]
+        gh_state["api"][f"repos/{REPOSITORY}/actions/runs/{run}/attempts/1/jobs"] = {
+            "jobs": [{"name": "protected-delivery", "status": "completed",
+                      "conclusion": outcome, "steps": steps}]}
+        return steps
+
+    signed_steps = record_steps(60001, "failure")
+    next(s for s in signed_steps if s["name"].startswith("Require signed"))["conclusion"] = "failure"
+    record_steps(60002, "success")
+    record_steps(70002, "success")
     gh_state["api"][f"repos/{REPOSITORY}/actions/runs/60001"] = {
         "id": 60001,
         "run_attempt": 1,
@@ -615,11 +629,21 @@ with tempfile.TemporaryDirectory() as tmp:
     upgrade_only_env = dict(
         base_env,
         RUNNER_TEMP=str(runner_temp_2),
-        CONVOY_CUSTODY_GIT_REMOTE=str(custody_bare),
+        GIT_CONFIG_COUNT="1",
+        GIT_CONFIG_KEY_0=f"url.{custody_bare}.insteadOf",
+        GIT_CONFIG_VALUE_0="https://github.com/Arduino89/convoy-mesh.git",
         GITHUB_RUN_ID="60002",
         GITHUB_RUN_ATTEMPT="1",
         WIFI23_RECIPIENT_PEM=trans_secret_pem,
     )
+    sign_step = next(s for s in signed_steps if s["name"].startswith("Sign exact"))
+    sign_step["conclusion"] = "failure"
+    state_path.write_text(json.dumps(gh_state))
+    rejected = run_cmd(["bash", str(LEAN_SCRIPT), "gate-delivery", str(deliv_req_up_only)],
+                       env=upgrade_only_env, check=False)
+    assert rejected.returncode and "Missing successful signed evidence" in rejected.stderr
+    sign_step["conclusion"] = "success"
+    state_path.write_text(json.dumps(gh_state))
     run_cmd(["bash", str(LEAN_SCRIPT), "gate-delivery", str(deliv_req_up_only)], cwd=up_work_dir, env=upgrade_only_env)
     run_cmd(["bash", str(LEAN_SCRIPT), "prepare-upgrade-inputs"], cwd=up_work_dir, env=upgrade_only_env)
 
@@ -633,12 +657,19 @@ with tempfile.TemporaryDirectory() as tmp:
     (up_work_dir / "evidence/private-diagnostics.txt").write_text("PRIVATE_DIAGNOSTICS=cloud_off_local_consent_preserved_egress_denied\n")
     (up_work_dir / "probe-evidence/egress.txt").write_text(
         "".join(
-            f"phase={ph} endpoint={ep} blocked\n"
+            f"API35 phase={ph} endpoint={ep} app_uid=10209 connection_status={int(ph != 'reachable')}\n"
             for ph in ("reachable", "blocked-before", "blocked-after")
             for ep in ("127.0.0.1", "::1")
         )
     )
     validated_43_dir = root / "validated_43_artifact"
+    proof = up_work_dir / "probe-evidence/egress.txt"
+    original = proof.read_text()
+    proof.write_text(original.replace("connection_status=1", "connection_status=0", 1))
+    failed = run_cmd(["bash", str(LEAN_SCRIPT), "finalize-validated", str(validated_43_dir)],
+                     cwd=up_work_dir, env=upgrade_only_env, check=False)
+    assert failed.returncode and "Missing egress proof" in failed.stderr
+    proof.write_text(original)
     run_cmd(["bash", str(LEAN_SCRIPT), "finalize-validated", str(validated_43_dir)], cwd=up_work_dir, env=upgrade_only_env)
     val_receipt_43 = json.loads((validated_43_dir / "signed-43-receipt.json").read_text())
     assert val_receipt_43["stage"] == "validated_distributable"
@@ -695,6 +726,7 @@ with tempfile.TemporaryDirectory() as tmp:
     (b41_page_dir / "index.html").write_text(f"<main>Convoy +41 {sha41}</main>")
     (site_seed / "dist/receipt.json").write_text(json.dumps({
         "apk_sha256": sha42,
+        "apk_bytes": bytes42,
         "version_code": 42,
         "package": "com.example.convoy_mesh.outdoor",
         "certificate_sha256": owner_cert_sha,
@@ -782,6 +814,14 @@ with tempfile.TemporaryDirectory() as tmp:
     assert (validated_43_dir / "Convoy-Outdoor-Beta-43.apk.cms").is_file()
     assert run_cmd(["git", "--git-dir", str(site_bare), "rev-parse", "refs/heads/main"]).stdout.strip() == site_head_before
 
+    # Simulate interruption after staging but before promoting HTML.
+    staged = site_seed / "dist/beta43-60005-1"
+    staged.mkdir()
+    (staged / "part-00").write_bytes(
+        (runner_temp_2 / "convoy-lean-delivery/Convoy-Outdoor-Beta-43.apk").read_bytes())
+    run_cmd(["git", "add", "."], cwd=site_seed)
+    run_cmd(["git", "commit", "--quiet", "-m", "Interrupted stage"], cwd=site_seed)
+    run_cmd(["git", "push", "--quiet", str(site_bare), "HEAD:refs/heads/main"], cwd=site_seed)
     # Proof 3b: Retry ONLY deliver-sites (zero rebuild, zero KEYSTORE, zero emulator!) once fresh lease is supplied.
     gh_state["api"][f"repos/{REPOSITORY}/contents/.github/convoy-beta-sites-lease.json?ref={BRANCH}"] = json.dumps({
         "run": "60005",
@@ -802,10 +842,24 @@ with tempfile.TemporaryDirectory() as tmp:
         CONVOY_SITE_REMOTE=str(site_bare),
         WIFI23_RECIPIENT_PEM=trans_secret_pem,
     )
+    steps = gh_state["api"][f"repos/{REPOSITORY}/actions/runs/60002/attempts/1/jobs"]["jobs"][0]["steps"]
+    final = next(s for s in steps if s["name"].startswith("Finalize and seal"))
+    final["conclusion"] = "failure"
+    state_path.write_text(json.dumps(gh_state))
+    rejected = run_cmd(["bash", str(LEAN_SCRIPT), "gate-delivery", str(deliv_req_sites_43)],
+                       env=deliver_43_env, check=False)
+    assert rejected.returncode and "Missing successful validated evidence" in rejected.stderr
+    final["conclusion"] = "success"
+    state_path.write_text(json.dumps(gh_state))
     run_cmd(["bash", str(LEAN_SCRIPT), "gate-delivery", str(deliv_req_sites_43)], env=deliver_43_env)
     run_cmd(["bash", str(LEAN_SCRIPT), "deliver-sites"], env=deliver_43_env)
 
-    # Verify live Sites now serves +43, /beta42/ serves +42, /beta41/ still serves +41, zero duplicate links, valid JS!
+    # A lost response after promotion must not stage again or overwrite rollback.
+    replay = run_cmd(["bash", str(LEAN_SCRIPT), "deliver-sites"], env=deliver_43_env)
+    assert "already promoted" in replay.stdout
+    print("PASS exact private Git promotion replay")
+
+    # Verify private Git source only. Deployment needs independent HTTP evidence.
     inspect_43 = root / "inspect_43"
     run_cmd(["git", "clone", "--quiet", str(site_bare), str(inspect_43)])
     html_43 = (inspect_43 / "dist/index.html").read_text()
@@ -966,6 +1020,7 @@ with tempfile.TemporaryDirectory() as tmp:
         res = run_cmd(["bash", str(LEAN_SCRIPT), "gate-delivery", str(rq_file)], env=ev, check=False)
         assert res.returncode != 0, f"Negative control unexpectedly passed: {label}"
 
+    expect_gate_reject("combined promotion", req_mut=lambda r: r.update(deliver_sites=True))
     expect_gate_reject("replayed old +42 owner approval comment", req_mut=lambda r: r.update({"owner_approval_comment": "7624386115"}))
     expect_gate_reject("approval comment for +43 reused on +44", req_mut=lambda r: r.update({"owner_approval_comment": "9001"}))
     expect_gate_reject(
@@ -1021,7 +1076,7 @@ with tempfile.TemporaryDirectory() as tmp:
         check=False,
     )
     assert rogue_res.returncode != 0 and "Owner keystore certificate SHA-256 mismatch" in rogue_res.stderr
-    print("PASS Proof 4: All 17 negative authority, hash, certificate, baseline expiry, and Sites lease controls fail closed")
+    print("PASS Proof 4: All negative authority, hash, certificate, baseline expiry, and Sites lease controls fail closed")
 
 
 # ---------------------------------------------------------------------------

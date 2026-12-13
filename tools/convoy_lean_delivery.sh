@@ -418,7 +418,7 @@ cmd_prepare_delivery() {
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --operation) op=${2:?}; shift 2 ;;
-      --deliver-sites) deliver_sites=true; shift ;;
+      --deliver-sites) die "Use a separate --operation deliver-sites" ;;
       --comment) comment=${2:?}; shift 2 ;;
       --candidate-receipt) cand_receipt=${2:?}; shift 2 ;;
       --candidate-run) cand_run=${2:?}; shift 2 ;;
@@ -563,6 +563,34 @@ check_sites_lease_preflight() (
   die "Fresh Sites transport lease (.github/convoy-beta-sites-lease.json) unavailable or expired for run ${GITHUB_RUN_ID}/${GITHUB_RUN_ATTEMPT} +${version}"
 )
 
+# Only a later upgrade failure can leave usable pre-upgrade evidence.
+checkpoint_steps() {
+  local run=$1 attempt=$2 phase=$3
+  gh api "repos/$EXPECTED_REPO/actions/runs/$run/attempts/$attempt/jobs" |
+    jq -e --arg phase "$phase" '
+      def passed($name): [.steps[] | select(.name == $name)] |
+        length == 1 and .[0].status == "completed" and .[0].conclusion == "success";
+      .jobs | length == 1 and (.[0] |
+        .name == "protected-delivery" and .status == "completed" and
+        passed("Preflight delivery contract, authority, candidate and baseline custody") and
+        if $phase == "signed" then
+          (.conclusion == "success" or .conclusion == "failure") and
+          passed("Sign exact tested candidate with pinned owner certificate") and
+          passed("Preserve encrypted signed pre-upgrade checkpoint")
+        else
+          .conclusion == "success" and
+          passed("Recover verified baseline and prepare signed upgrade inputs") and
+          passed("Enable KVM and start SDK ADB server") and
+          (passed("Require signed in-place update on Android 35") or
+           (passed("Classify signed upgrade failure") and passed("Recover signed upgrade on a fresh Android 35 emulator"))) and
+          passed("Require verified signed upgrade outcome") and
+          passed("Finalize and seal validated distributable APK and provenance") and
+          passed("Preserve encrypted validated APK custody") and
+          passed("Upload plaintext provenance receipt only")
+        end)
+    ' >/dev/null || die "Missing successful $phase evidence in $run/$attempt"
+}
+
 cmd_gate_delivery() {
   local req=${1:-$REPO_ROOT/.github/convoy-beta-delivery-request.json}
   local stage_dir="${RUNNER_TEMP:?}/convoy-lean-delivery"
@@ -577,7 +605,7 @@ cmd_gate_delivery() {
     select(
       .schema == "convoy-lean-delivery-v1" and
       (.operation == "sign-only" or .operation == "sign-and-upgrade" or .operation == "upgrade-only" or .operation == "deliver-sites") and
-      (.deliver_sites | type == "boolean") and
+      .deliver_sites == false and
       .version_name == "0.7.7-outdoor" and
       .package == "com.example.convoy_mesh.outdoor" and
       .cloud_mode == "cloud-off" and
@@ -595,7 +623,7 @@ cmd_gate_delivery() {
       (.base_apk_bytes | type == "number" and (. > 0) and (. == floor))
     ) | .operation' "$req") || die "Invalid delivery request schema or unauthorized fields in $req"
 
-  local version base_ver source profile payload comment owner_cert recip_cert deliver_sites base_source base_sha base_bytes
+  local version base_ver source profile payload comment owner_cert recip_cert base_source base_sha base_bytes
   version=$(jq -er '.version_code' "$req")
   base_ver=$(jq -er '.base_version_code' "$req")
   source=$(jq -er '.source_sha' "$req")
@@ -604,7 +632,6 @@ cmd_gate_delivery() {
   comment=$(jq -er '.owner_approval_comment' "$req")
   owner_cert=$(jq -er '.expected_owner_cert_sha256' "$req")
   recip_cert=$(jq -er '.transport_recipient_sha256' "$req")
-  deliver_sites=$(jq -r '.deliver_sites' "$req")
   base_source=$(jq -er '.base_source' "$req")
   base_sha=$(jq -er '.base_apk_sha256' "$req")
   base_bytes=$(jq -er '.base_apk_bytes' "$req")
@@ -625,8 +652,8 @@ cmd_gate_delivery() {
   local need_sign=false need_upgrade=false need_deliver=false
   case "$op" in
     sign-only) need_sign=true ;;
-    sign-and-upgrade) need_sign=true; need_upgrade=true; if [[ "$deliver_sites" == true ]]; then need_deliver=true; fi ;;
-    upgrade-only) need_upgrade=true; if [[ "$deliver_sites" == true ]]; then need_deliver=true; fi ;;
+    sign-and-upgrade) need_sign=true; need_upgrade=true ;;
+    upgrade-only) need_upgrade=true ;;
     deliver-sites) need_deliver=true ;;
   esac
 
@@ -646,20 +673,25 @@ cmd_gate_delivery() {
 
     gh api "repos/$EXPECTED_REPO/actions/runs/$cand_run/attempts/$cand_attempt/jobs" |
       jq -e '
-        ([.jobs[] | select(.status == "completed" and .conclusion == "success") | .name] | sort) ==
+        all(.jobs[]; .status == "completed" and .conclusion == "success") and
+        ([.jobs[].name] | sort) ==
           ["invite-methodchannel-api35", "release-candidate"] and
         any(.jobs[]; .name == "release-candidate" and
           (([
             "Preflight candidate contract",
+            "Verify candidate source checkout against contract",
+            "Install Flutter dependencies",
             "Run Flutter unit tests",
             "Run Flutter analyzer",
             "Build universal Release candidate",
             "Run Kotlin native session tests",
             "Require verified Outdoor Release smoke outcome",
-            "Seal verified Release candidate"
+            "Seal verified Release candidate",
+            "Upload encrypted Release candidate"
           ] - [.steps[] | select(.status == "completed" and .conclusion == "success") | .name]) | length == 0)) and
         any(.jobs[]; .name == "invite-methodchannel-api35" and
           (([
+            "Preflight candidate contract",
             "Build isolated Android invite harness",
             "Require verified MethodChannel invite smoke outcome"
           ] - [.steps[] | select(.status == "completed" and .conclusion == "success") | .name]) | length == 0))
@@ -700,9 +732,11 @@ cmd_gate_delivery() {
     gh api "repos/$EXPECTED_REPO/actions/runs/$pre_run" |
       jq -e --arg branch "$EXPECTED_BRANCH" --argjson run_id "$pre_run" --argjson att "$pre_attempt" '
         .id == $run_id and .run_attempt == $att and .head_branch == $branch and
+        .status == "completed" and (.conclusion == "success" or .conclusion == "failure") and
         .path == ".github/workflows/convoy-beta-delivery.yml"
       ' >/dev/null || die "Invalid signed_preupgrade_run $pre_run"
 
+    checkpoint_steps "$pre_run" "$pre_attempt" signed
     gh api "repos/$EXPECTED_REPO/actions/runs/$pre_run/artifacts" |
       jq -e --arg name "$pre_art_name" '
         ([.artifacts[] | select(.name == $name)] | length == 1) and
@@ -711,11 +745,12 @@ cmd_gate_delivery() {
 
     gh run download "$pre_run" --repo "$EXPECTED_REPO" --name "$pre_art_name" --dir "$stage_dir/preupgrade"
     local pre_cipher
-    pre_cipher=$(jq -er \
+    pre_cipher=$(jq -er --arg run "$pre_run" --arg attempt "$pre_attempt" \
       --arg source "$source" --arg profile "$profile" --argjson ver "$version" \
       --arg sha "$signed_sha" --arg payload "$payload" --arg cert "$owner_cert" \
       --arg comment "$comment" --arg recip "$recip_cert" '
       select(
+        .signing_run == $run and .signing_attempt == $attempt and
         .schema == "convoy-lean-preupgrade-receipt-v1" and
         .stage == "signed_unvalidated" and .distributable == false and .upgrade_verified == false and
         .source_sha == $source and .version_code == $ver and .profile == $profile and
@@ -742,6 +777,7 @@ cmd_gate_delivery() {
             .status == "completed" and .conclusion == "success" and
             .path == ".github/workflows/convoy-beta-delivery.yml"
           ' >/dev/null || die "Baseline run $base_run/$base_attempt invalid"
+        checkpoint_steps "$base_run" "$base_attempt" validated
         gh api "repos/$EXPECTED_REPO/actions/runs/$base_run/artifacts" |
           jq -e --arg name "$base_art_name" '
             ([.artifacts[] | select(.name == $name)] | length == 1) and
@@ -749,9 +785,10 @@ cmd_gate_delivery() {
           ' >/dev/null || die "Baseline artifact $base_art_name missing or expired (>90d). Use 'convoy_lean_delivery.sh seal-baseline' and base_source='git-ref'."
         gh run download "$base_run" --repo "$EXPECTED_REPO" --name "$base_art_name" --dir "$stage_dir/base-artifact"
         local base_cipher
-        base_cipher=$(jq -er \
+        base_cipher=$(jq -er --arg run "$base_run" --arg attempt "$base_attempt" \
           --argjson bver "$base_ver" --arg bsha "$base_sha" --argjson bbytes "$base_bytes" --arg cert "$owner_cert" '
           select(
+        .upgrade_run == $run and .upgrade_attempt == $attempt and
             .stage == "validated_distributable" and .distributable == true and .upgrade_verified == true and
             .package == "com.example.convoy_mesh.outdoor" and .version_code == $bver and
             .apk_sha256 == $bsha and .apk_bytes == $bbytes and .certificate_sha256 == $cert
@@ -764,7 +801,7 @@ cmd_gate_delivery() {
         local bcommit bcipher git_remote
         bcommit=$(jq -er '.base_encrypted_commit | strings | select(test("^[0-9a-f]{40}$"))' "$req") || die "base_encrypted_commit required for base_source=git-ref"
         bcipher=$(jq -er '.base_ciphertext_sha256 | strings | select(test("^[0-9a-f]{64}$"))' "$req") || die "base_ciphertext_sha256 required for base_source=git-ref"
-        git_remote=${CONVOY_CUSTODY_GIT_REMOTE:-origin}
+        git_remote=https://github.com/Arduino89/convoy-mesh.git
         mkdir -p "$stage_dir/base-git"
         git -C "$stage_dir/base-git" init --quiet
         git -C "$stage_dir/base-git" fetch --quiet --no-tags --depth 1 "$git_remote" "$bcommit" ||
@@ -817,6 +854,7 @@ cmd_gate_delivery() {
         .path == ".github/workflows/convoy-beta-delivery.yml"
       ' >/dev/null || die "Validated run $val_run/$val_attempt is not a successful convoy-beta-delivery.yml run"
 
+    checkpoint_steps "$val_run" "$val_attempt" validated
     gh api "repos/$EXPECTED_REPO/actions/runs/$val_run/artifacts" |
       jq -e --arg name "$val_art_name" '
         ([.artifacts[] | select(.name == $name)] | length == 1) and
@@ -825,12 +863,13 @@ cmd_gate_delivery() {
 
     gh run download "$val_run" --repo "$EXPECTED_REPO" --name "$val_art_name" --dir "$stage_dir/validated"
     local val_cipher
-    val_cipher=$(jq -er \
+    val_cipher=$(jq -er --arg run "$val_run" --arg attempt "$val_attempt" \
       --arg source "$source" --arg profile "$profile" --argjson ver "$version" \
       --argjson bver "$base_ver" --arg bsha "$base_sha" \
       --arg sha "$signed_sha" --arg payload "$payload" --arg cert "$owner_cert" \
       --arg comment "$comment" '
       select(
+        .upgrade_run == $run and .upgrade_attempt == $attempt and
         .schema == "convoy-lean-validated-receipt-v1" and
         .stage == "validated_distributable" and .distributable == true and .upgrade_verified == true and
         .source_sha == $source and .version_code == $ver and .base_version_code == $bver and
@@ -1084,10 +1123,13 @@ cmd_finalize_validated() {
     grep -q '^PASS: P9 Release' emulator-artifacts/shared-outing.txt || die "Missing P9 shared-outing PASS evidence"
   fi
   grep -Fq INSTALL_FAILED_VERSION_DOWNGRADE evidence/downgrade.txt || die "Missing downgrade rejection evidence"
-  local phase endpoint
+  local phase endpoint status
   for phase in reachable blocked-before blocked-after; do
     for endpoint in 127.0.0.1 ::1; do
-      grep -Fq "phase=$phase endpoint=$endpoint " probe-evidence/egress.txt ||
+      status=1
+      if [[ "$phase" == reachable ]]; then status=0; fi
+      grep -F "phase=$phase endpoint=$endpoint " probe-evidence/egress.txt |
+        grep -Eq " app_uid=[0-9]+ connection_status=$status$" ||
         die "Missing egress proof for phase=$phase endpoint=$endpoint"
     done
   done
@@ -1195,17 +1237,13 @@ cmd_deliver_sites() {
   load_and_verify_recipient_private_key "$work/recipient.pem" "$recip_cert"
 
   local apk receipt
-  if [[ "$op" == "deliver-sites" ]]; then
-    receipt="$stage_dir/validated/signed-${version}-receipt.json"
-    apk="$work/Convoy-Outdoor-Beta-${version}.apk"
-    openssl cms -decrypt -binary -inform DER \
-      -in "$stage_dir/validated/Convoy-Outdoor-Beta-${version}.apk.cms" \
-      -recip "$work/recipient.pem" -inkey "$work/recipient.pem" \
-      -out "$apk"
-  else
-    receipt="$PWD/signed-${version}-receipt.json"
-    apk="$stage_dir/Convoy-Outdoor-Beta-${version}.apk"
-  fi
+  [[ "$op" == "deliver-sites" ]] || die "Separate validated delivery required"
+  receipt="$stage_dir/validated/signed-${version}-receipt.json"
+  apk="$work/Convoy-Outdoor-Beta-${version}.apk"
+  openssl cms -decrypt -binary -inform DER \
+    -in "$stage_dir/validated/Convoy-Outdoor-Beta-${version}.apk.cms" \
+    -recip "$work/recipient.pem" -inkey "$work/recipient.pem" \
+    -out "$apk"
   [[ -f "$receipt" && -f "$apk" ]] || die "Validated APK and receipt required before Sites delivery"
 
   local expected_hash expected_size
@@ -1294,17 +1332,22 @@ cmd_deliver_sites() {
     cd "$work/site"
     jq -e --arg id "$SITE_ID" '.project_id == $id and .static.directory == "dist"' .openai/hosting.json >/dev/null ||
       die "Unexpected Sites hosting.json project_id"
+    if cmp -s "$receipt" dist/receipt.json; then
+      python3 "$SCRIPT_DIR/convoy_site_readback.py" "$receipt" --source dist
+      printf 'SOURCE_PREPARED %s (already promoted, HTTP verification pending)\n' "$(git rev-parse HEAD)"
+      exit 0
+    fi
     jq -e --arg sha "$base_sha" --argjson bver "$base_ver" --arg cert "$owner_cert" '
       .apk_sha256 == $sha and .version_code == $bver and
       .package == "com.example.convoy_mesh.outdoor" and .certificate_sha256 == $cert
-    ' dist/receipt.json >/dev/null || die "Live Sites receipt does not match expected baseline +$base_ver ($base_sha)"
+    ' dist/receipt.json >/dev/null || die "Private Git receipt does not match expected baseline +$base_ver ($base_sha)"
 
     local base_parts_dir
     base_parts_dir=$(sed -n "s/.*fetch('\(beta${base_ver}-[^/]*\)\/part-'.*/dist\/\1/p" dist/download.js | head -n 1)
     [[ -n "$base_parts_dir" && -d "$base_parts_dir" ]] ||
-      die "Cannot locate live baseline parts directory for +$base_ver in dist/"
+      die "Cannot locate Git baseline parts directory for +$base_ver in dist/"
     test "$(cat "$base_parts_dir"/part-* | sha256sum | awk '{print $1}')" = "$base_sha" ||
-      die "Live Sites baseline parts do not reconstruct expected SHA-256"
+      die "Private Git baseline parts do not reconstruct expected SHA-256"
 
     local parts_dir="dist/beta${version}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
     mkdir -p "$parts_dir"
@@ -1317,6 +1360,7 @@ cmd_deliver_sites() {
     local idx
     for ((idx=0; idx<${#parts[@]}; idx+=4)); do
       git add "${parts[@]:idx:4}"
+      if git diff --cached --quiet; then continue; fi
       git commit --quiet -m "Stage verified private Outdoor +${version} APK parts"
       sites_git push --quiet origin HEAD:refs/heads/main
     done
@@ -1428,7 +1472,8 @@ PY
     test "$(git show "FETCH_HEAD:dist/beta${base_ver}/receipt.json" | jq -er '.apk_sha256')" = "$base_sha"
     test "$(git ls-tree -r --name-only FETCH_HEAD -- "$base_parts_dir" | LC_ALL=C sort |
       while read -r bpart; do git show "FETCH_HEAD:$bpart"; done | sha256sum | awk '{print $1}')" = "$base_sha"
-    printf 'Private Site source prepared and verified at %s (+%s live, +%s rollback preserved)\n' \
+    python3 "$SCRIPT_DIR/convoy_site_readback.py" "$receipt" --source dist
+    printf 'SOURCE_PREPARED %s (+%s staged, +%s rollback preserved, HTTP verification pending)\n' \
       "$(git rev-parse HEAD)" "$version" "$base_ver"
   )
   rm -f -- "$work/recipient.pem" "$work/token"
