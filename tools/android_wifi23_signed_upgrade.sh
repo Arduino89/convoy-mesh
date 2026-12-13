@@ -9,8 +9,13 @@ PACKAGE=com.example.convoy_mesh.outdoor
 release_baseline=${UPGRADE_RELEASE_BASELINE:-false}
 private_p9=false
 if [[ "$base_version:$candidate_version" == 41:42 ]]; then private_p9=true; fi
+cloud_off=$private_p9
+shared_outing=$private_p9
+if [[ "${EXPECTED_CLOUD_OFF:-false}" == true ]]; then cloud_off=true; fi
+if [[ "${EXPECTED_SHARED_OUTING:-}" == true ]]; then shared_outing=true; fi
+if [[ "${EXPECTED_SHARED_OUTING:-}" == false ]]; then shared_outing=false; fi
 if [[ "$release_baseline" == true ]]; then
-  [[ "$base_version:$candidate_version" == 40:41 || "$private_p9" == true ]]
+  [[ "$base_version:$candidate_version" == 40:41 || "$private_p9" == true || ( "$base_version" -ge 41 && "$cloud_off" == true ) ]]
   test "${UPGRADE_RELEASE_CANDIDATE:-}:${EXPECTED_PRIVATE_DIAGNOSTICS:-}:${EXPECTED_WIFI_POSITION_FLAG:-}" = true:true:true
   test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 35
   qemu=$(adb shell getprop ro.kernel.qemu | tr -d '\r')
@@ -239,7 +244,7 @@ fi
 if [[ "${EXPECTED_PRIVATE_DIAGNOSTICS:-}" == true ]]; then
   diagnostics_label='Consenso attivo solo per la raccolta locale'
   diagnostics_result=cloud_available_local_consent_preserved_egress_denied
-  if [[ "$private_p9" == true ]]; then
+  if [[ "$cloud_off" == true ]]; then
     diagnostics_label='Tester attivo: synthetic-upgrade'
     diagnostics_result=cloud_off_local_consent_preserved_egress_denied
   fi
@@ -252,9 +257,9 @@ if [[ "${EXPECTED_PRIVATE_DIAGNOSTICS:-}" == true ]]; then
     adb shell input swipe "$((width / 2))" "$((height * 3 / 4))" "$((width / 2))" "$((height / 3))" 350
   done
   grep -Fq "$diagnostics_label" evidence/wifi-position-flag.xml
-  if [[ "$private_p9" == true ]]; then
+  if [[ "$cloud_off" == true ]]; then
     if grep -Fq 'Sincronizza ora' evidence/wifi-position-flag.xml; then
-      echo 'Cloud sync is available in the private P9 profile' >&2
+      echo 'Cloud sync is available in a cloud-off Release profile' >&2
       exit 1
     fi
   fi
@@ -271,7 +276,7 @@ if [[ "${EXPECTED_PRIVATE_DIAGNOSTICS:-}" == true ]]; then
   fi
   printf 'PRIVATE_DIAGNOSTICS=%s\n' "$diagnostics_result" > evidence/private-diagnostics.txt
 fi
-if [[ "$private_p9" == true ]]; then
+if [[ "$shared_outing" == true ]]; then
   bash tools/android_smoke.sh --installed-shared-outing "$PACKAGE"
 fi
 if adb install -r "$base" > evidence/downgrade.txt 2>&1; then

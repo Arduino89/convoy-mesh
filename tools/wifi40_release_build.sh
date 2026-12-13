@@ -19,6 +19,16 @@ case "${1:?public-test or protected}" in
       --dart-define=CONVOY_DIAG_AUTO_CLOUD=false
       --dart-define=CONVOY_POSTHOG_TEMPORARILY_DISABLED=true)
     ;;
+  private-p9-cloud-off|private-ble-cloud-off)
+    code=${EXPECTED_VERSION_CODE:?}
+    [[ "$code" =~ ^[1-9][0-9]*$ && "$code" -ge 42 ]]
+    test "$version" = "0.7.7-outdoor+$code"
+    shared=false
+    if [[ "$1" == private-p9-cloud-off ]]; then shared=true; fi
+    flags=(--dart-define=CONVOY_SHARED_OUTING="$shared"
+      --dart-define=CONVOY_DIAG_AUTO_CLOUD=false
+      --dart-define=CONVOY_POSTHOG_TEMPORARILY_DISABLED=true)
+    ;;
   protected|protected-41)
     code=40
     if [[ "$1" == protected-41 ]]; then code=41; fi
