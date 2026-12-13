@@ -2,6 +2,8 @@
 
 ## STATUS
 
+Outdoor +44 · Candidate PASS [49149006934/1](https://github.com/Arduino89/convoy-mesh/actions/runs/49149006934) · sorgente 15be5c3, profilo private-p9-eu-330212. Job 151191311411 e 151191311643 verdi. API 35 UID 10209, IPv4/IPv6 raggiungibili in loopback poi bloccati prima e dopo. Artifact 16691069506, digest ZIP e CMS verificati. Payload d984e26d92c7ca47485dda6d5d4c6b222f3d81228fe35c557fdbe27b4d543e67. Attesa commento personale Cama per firma sul medesimo payload e upgrade da +43. Nessuna prova di ricezione remota.
+
 **+44 · review del solo delta.** [Rettifica](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7677789181) su `d2b5ef8`. Superato il blocco amministrativo precedente. Riuso di `CONVOY_LAB_POSTHOG_TOKEN` come nei workflow protetti +39/+40/+41. Riferimento indipendente facoltativo, se presente vincolante. Senza riferimento un eventuale cambio di progetto del token non è rilevabile dal formato. Isolamento IPv4/IPv6, consenso, profilo EU, custodia e gate invariati. Dopo review Jarvis usare lo SHA del delta per la Candidate unica. Nessuna modifica ai secret o alle request in questo checkpoint.
 
 ### Storico precedente alla rettifica
