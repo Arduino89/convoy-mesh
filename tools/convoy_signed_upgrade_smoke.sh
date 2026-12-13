@@ -11,25 +11,13 @@ cand_ver=${CANDIDATE_VERSION:?}
 shared_outing=${EXPECTED_SHARED_OUTING:?}
 cloud_off=${EXPECTED_CLOUD_OFF:-true}
 
-probe="${RUNNER_TEMP:?}/convoy-signed-upgrade"
-mkdir -p "$probe"
-rm -f "$probe/adb-lost"
-touch "$probe/started"
+source "$(dirname "$0")/convoy_smoke_probe.sh"
 phase=package-identity
-finish() {
-  local result=$?
-  if (( result != 0 )); then
-    echo "::error::Signed upgrade failed in $phase (exit $result)"
-    if [[ "$phase" != package-identity ]] && ! device_ready; then
-      echo 'Android emulator is unavailable after the failure'
-      touch "$probe/adb-lost"
-    fi
-  fi
-}
+start_smoke_probe convoy-signed-upgrade
 device_ready() {
   [[ "$(timeout 10 adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]
 }
-trap finish EXIT
+
 
 test -f "$base_apk"
 sha256sum --check "$signed_sha_file"

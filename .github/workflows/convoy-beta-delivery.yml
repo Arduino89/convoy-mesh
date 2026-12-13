@@ -81,23 +81,22 @@ jobs:
           emulator-boot-timeout: 360
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -memory 2304 -cores 2
           disable-animations: true
-          script: |
-            BASE_APK_PATH="$RUNNER_TEMP/convoy-lean-delivery/Convoy-Outdoor-Beta-${{ steps.gate.outputs.base_version_code }}.apk" \
-            SIGNED_APK_PATH="$RUNNER_TEMP/convoy-lean-delivery/Convoy-Outdoor-Beta-${{ steps.gate.outputs.version_code }}.apk" \
-            SIGNED_SHA256_FILE="$RUNNER_TEMP/convoy-lean-delivery/signed-${{ steps.gate.outputs.version_code }}.sha256" \
-            BASE_VERSION="${{ steps.gate.outputs.base_version_code }}" \
-            CANDIDATE_VERSION="${{ steps.gate.outputs.version_code }}" \
-            EXPECTED_SHARED_OUTING="${{ steps.gate.outputs.shared_outing }}" \
-            EXPECTED_CLOUD_OFF=true \
-              bash tools/convoy_signed_upgrade_smoke.sh
+          script: >-
+            BASE_APK_PATH="$RUNNER_TEMP/convoy-lean-delivery/Convoy-Outdoor-Beta-${{ steps.gate.outputs.base_version_code }}.apk"
+            SIGNED_APK_PATH="$RUNNER_TEMP/convoy-lean-delivery/Convoy-Outdoor-Beta-${{ steps.gate.outputs.version_code }}.apk" SIGNED_SHA256_FILE="$RUNNER_TEMP/convoy-lean-delivery/signed-${{ steps.gate.outputs.version_code }}.sha256"
+            BASE_VERSION="${{ steps.gate.outputs.base_version_code }}"
+            CANDIDATE_VERSION="${{ steps.gate.outputs.version_code }}"
+            EXPECTED_SHARED_OUTING="${{ steps.gate.outputs.shared_outing }}"
+            EXPECTED_CLOUD_OFF="true"
+            bash tools/convoy_signed_upgrade_smoke.sh
       - name: Classify signed upgrade failure
         id: classify_upgrade
         if: ${{ !cancelled() && steps.gate.outputs.need_upgrade == 'true' && (steps.signed_upgrade.outcome == 'failure' || steps.signed_upgrade.outcome == 'cancelled') }}
         run: |
           set -euo pipefail
           probe="$RUNNER_TEMP/convoy-signed-upgrade"
-          if [[ -f "$probe/started" && ! -f "$probe/adb-lost" ]]; then
-            echo 'Signed upgrade failed with an available emulator. Preserving failure.'
+          if [[ ! -f "$probe/started" || ! -f "$probe/adb-lost" ]]; then
+            echo 'Signed upgrade failed without confirmed ADB loss. Preserving failure.'
             exit 1
           fi
           echo 'Retrying once on a clean emulator with the exact same signed APK.'

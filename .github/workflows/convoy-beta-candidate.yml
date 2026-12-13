@@ -121,46 +121,21 @@ jobs:
           emulator-boot-timeout: 360
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -memory 2304 -cores 2
           disable-animations: true
-          script: |
-            set -euo pipefail
-            probe="$RUNNER_TEMP/convoy-candidate-outdoor"
-            mkdir -p "$probe"
-            rm -f "$probe/adb-lost"
-            touch "$probe/started"
-            phase=apk-integrity
-            finish() {
-              local rc=$?
-              if (( rc != 0 )) && [[ "$phase" != apk-integrity ]] &&
-                 [[ "$(timeout 10 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" != 1 ]]; then
-                touch "$probe/adb-lost"
-              fi
-            }
-            trap finish EXIT
-            sha256sum --check candidate-pre-smoke.sha256
-            phase=android-smoke
-            bash candidate-source/tools/android_require_root.sh
-            timeout 15 adb shell am force-stop com.google.android.googlesdksetup
-            OUTDOOR_RELEASE_SMOKE=true EXPECTED_WIFI_POSITION_FLAG=true \
-              EXPECTED_SHARED_OUTING="${{ steps.preflight.outputs.shared_outing }}" \
-              EXPECTED_OUTDOOR_VERSION="0.7.7-outdoor+${{ steps.preflight.outputs.version_code }}" \
-              EXPECTED_BUILD_COMMIT="${{ steps.preflight.outputs.source_sha }}" \
-              timeout --kill-after=15 540 bash candidate-source/tools/android_smoke.sh \
-                candidate-source/ConvoyMeshApp/build/app/outputs/flutter-apk/app-release.apk \
-                com.example.convoy_mesh.outdoor
+          script: bash tools/convoy_candidate_smoke.sh outdoor "${{ steps.preflight.outputs.shared_outing }}" "${{ steps.preflight.outputs.version_code }}" "${{ steps.preflight.outputs.source_sha }}"
       - name: Classify Outdoor smoke failure
         id: classify_outdoor
         if: ${{ !cancelled() && (steps.outdoor_smoke.outcome == 'failure' || steps.outdoor_smoke.outcome == 'cancelled') }}
         run: |
           set -euo pipefail
           probe="$RUNNER_TEMP/convoy-candidate-outdoor"
-          if [[ -f "$probe/started" && ! -f "$probe/adb-lost" ]]; then
-            echo 'Outdoor Release smoke failed with an available emulator. Failing closed.'
+          if [[ ! -f "$probe/started" || ! -f "$probe/adb-lost" ]]; then
+            echo 'Outdoor Release smoke failed without confirmed ADB loss. Failing closed.'
             exit 1
           fi
           sha256sum --check candidate-pre-smoke.sha256
           timeout 8 adb -s emulator-5554 emu kill || true
           mv -f "$probe" "$probe-first" 2>/dev/null || true
-          rm -rf -- emulator-artifacts
+          if [[ -d emulator-artifacts ]]; then mv emulator-artifacts "$RUNNER_TEMP/convoy-first-emulator-artifacts"; fi
       - name: Recover Outdoor Release smoke on a fresh Android 35 emulator
         id: retry_outdoor_smoke
         if: steps.classify_outdoor.outcome == 'success'
@@ -277,29 +252,15 @@ jobs:
           emulator-boot-timeout: 360
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -memory 2304 -cores 2
           disable-animations: true
-          script: |
-            set -euo pipefail
-            probe="$RUNNER_TEMP/convoy-candidate-invite"
-            mkdir -p "$probe"
-            rm -f "$probe/adb-lost"
-            touch "$probe/started"
-            finish() {
-              local rc=$?
-              if (( rc != 0 )) &&
-                 [[ "$(timeout 10 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" != 1 ]]; then
-                touch "$probe/adb-lost"
-              fi
-            }
-            trap finish EXIT
-            timeout --kill-after=15 420 bash candidate-source/tools/wifi_direct_invite_smoke/check.sh "$RUNNER_TEMP/convoy-invite-test.apk"
+          script: bash tools/convoy_candidate_smoke.sh invite
       - name: Classify MethodChannel invite failure
         id: classify_invite
         if: ${{ !cancelled() && (steps.invite_smoke.outcome == 'failure' || steps.invite_smoke.outcome == 'cancelled') }}
         run: |
           set -euo pipefail
           probe="$RUNNER_TEMP/convoy-candidate-invite"
-          if [[ -f "$probe/started" && ! -f "$probe/adb-lost" ]]; then
-            echo 'MethodChannel invite smoke failed with an available emulator. Failing closed.'
+          if [[ ! -f "$probe/started" || ! -f "$probe/adb-lost" ]]; then
+            echo 'MethodChannel invite smoke failed without confirmed ADB loss. Failing closed.'
             exit 1
           fi
           timeout 8 adb -s emulator-5554 emu kill || true

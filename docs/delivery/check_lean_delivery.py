@@ -519,7 +519,7 @@ with tempfile.TemporaryDirectory() as tmp:
         with tempfile.TemporaryDirectory() as avd_tmp:
             avd_root = Path(avd_tmp)
             fake_adb = avd_root / "adb"
-            fake_adb.write_text('#!/bin/sh\nif [ "$TEST_CASE" = adb-offline ]; then exit 1; fi\necho 1\n')
+            fake_adb.write_text('#!/bin/sh\nif [ "$TEST_CASE" = adb-offline ]; then echo "adb: device offline" >&2; exit 1; fi\necho 1\n')
             fake_adb.chmod(0o755)
             tdir = avd_root / "tools"
             tdir.mkdir()
