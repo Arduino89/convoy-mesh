@@ -2,9 +2,9 @@
 
 App Android/Flutter per camminate e trekking di gruppo in aree con scarsa connettività: scambio offline di posizioni GNSS via BLE e sperimentazione Wi-Fi Direct. Nessun adattamento alle strade o ipotesi automobilistica. Non è uno strumento di soccorso certificato.
 
-## Stato operativo — 13 dicembre 2026
+## Stato operativo — 14 dicembre 2026
 
-**Outdoor +44 in revisione.** La +43 Segnavia resta la [beta privata consegnata](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7669884675). La +44 prepara il profilo privato P9 EU 330212 con scelta individuale in Test log. Cloud spento nelle build ordinarie. [Contratto diagnostico](docs/diagnostic-study-contract.md) e [checkpoint](CONTINUITY.md). Nessuna attivazione.
+**Outdoor +44 [consegnata e verificata](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7681645136).** La +45 è in revisione per la posizione diretta da fermi e il controllo dei diritti di inoltro. [Stato e prossimi passaggi](CONTINUITY.md).
 
 ### Archivio +42 — 12 dicembre 2026
 

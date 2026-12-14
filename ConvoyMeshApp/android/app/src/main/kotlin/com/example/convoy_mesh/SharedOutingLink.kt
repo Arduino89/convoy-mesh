@@ -104,8 +104,13 @@ internal class SharedOutingLink(
         }
         if (age !in 0..SharedOutingFix.maxAgeMs || now - age <= authenticatedAt) return null
         val old = sampled
-        if (old != null && time <= old.point.timeMs) return old.takeIf {
-            time == it.point.timeMs && it.ageAt(now) in 0..SharedOutingFix.maxAgeMs
+        if (old != null && time < old.point.timeMs) return null
+        if (old != null && time == old.point.timeMs) {
+            if (replica.maySendLive(peerId, old.historyId) &&
+                old.ageAt(now) in 0..SharedOutingFix.maxAgeMs) return old
+            sampled = null
+            authenticatedAt = now // Require new support even if nextId advances.
+            return null
         }
         // Reuse a signed vertex when it represents this exact observation.
         // After switching to volatile ids keep their ordering for this contact.
@@ -113,8 +118,9 @@ internal class SharedOutingLink(
             val p = it.point
             if (p.timeMs == time && p.latE7 == lat && p.lonE7 == lon && p.accuracyDm == accuracy) return it
         }
-        return replica.signLive(peerId, segment, time, lat, lon, accuracy, now - age)
-            .also { if (it != null) { sampled = it; volatileIds = true } }
+        sampled = replica.signLive(peerId, segment, time, lat, lon, accuracy, now - age)
+        if (sampled == null) authenticatedAt = now else volatileIds = true
+        return sampled
     }
 
     fun receive(frame: ByteArray, sample: (() -> SharedOutingFix?)? = null): List<ByteArray> {

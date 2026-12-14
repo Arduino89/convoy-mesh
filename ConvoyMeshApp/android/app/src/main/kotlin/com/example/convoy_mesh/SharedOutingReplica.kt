@@ -67,7 +67,10 @@ internal class SharedOutingClock(
     val elapsedMillis: () -> Long = { System.nanoTime() / 1_000_000 },
 )
 
-internal data class SharedOutingFix(val point: SharedOutingPoint, val measuredOnClock: Long) {
+internal data class SharedOutingFix(val point: SharedOutingPoint, val measuredOnClock: Long,
+    // Sender-local only. A volatile wire ID must never satisfy a history floor.
+    val historyId: Int = point.id,
+) {
     fun ageAt(now: Long) = now - measuredOnClock
     companion object { const val maxAgeMs = 30_000L }
 }
@@ -118,14 +121,17 @@ internal class SharedOutingReplica(
     // Separate signed identities outside the DATA/WANT range. Neither
     // history adjacency nor the durable id reservation advances for live.
     private var liveId = maxPointId
+    fun maySendLive(recipient: String, historyId: Int) =
+        isMember() && isMember(recipient) &&
+            checkNotNull(authority).canForward(member.id, member.id, recipient, historyId)
+
     fun signLive(recipient: String, segment: Int, timeMs: Long, lat: Int, lon: Int,
                  accuracy: Int, measured: Long): SharedOutingFix? {
         val current = authority ?: return null
-        if (!isMember() || !isMember(recipient) || accuracy !in 0..500 ||
-            !current.canForward(member.id, member.id, recipient, nextId)) return null
+        if (accuracy !in 0..500 || !maySendLive(recipient, nextId)) return null
         val point = SharedOutingPoint(member.id, incarnation, ++liveId, segment, timeMs, lat, lon, accuracy)
         return SharedOutingFix(point.copy(signature = SharedOutingWire.sign(member.signer,
-            point.body(current.scope))), measured)
+            point.body(current.scope))), measured, historyId = nextId)
     }
     private var lastLocalFix: SharedOutingFix? = null
     private var lastClockOffset: Long? = null
@@ -141,8 +147,7 @@ internal class SharedOutingReplica(
     }
 
     fun directFix(recipient: String, now: Long): SharedOutingFix? = lastLocalFix?.takeIf {
-        isMember() && isMember(recipient) && it.ageAt(now) in 0..SharedOutingFix.maxAgeMs &&
-            checkNotNull(authority).canForward(member.id, member.id, recipient, it.point.id)
+        it.ageAt(now) in 0..SharedOutingFix.maxAgeMs && maySendLive(recipient, it.point.id)
     }
     private data class Slot(val variants: MutableMap<String, SharedOutingPoint>, val durable: MutableSet<String>)
     private val records = sortedMapOf<String, TreeMap<Int, Slot>>()

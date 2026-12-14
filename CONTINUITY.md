@@ -2,6 +2,8 @@
 
 ## STATUS
 
+**+45 · READY_FOR_DELTA_REVIEW.** [Review Jarvis](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7697393899) su `c992267`. Il mittente rivaluta il consenso e il floor sul riferimento storico originale anche per i duplicati live. Dopo un diniego serve una nuova misura. Due regressioni riprodotte su JVM, poi 15/15 PASS. Candidate ferma, review limitata al delta.
+
 **+45 · READY_FOR_REVIEW · 14 dicembre 2026.** [Mandato](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7696997229), base `ea87487`, app +44 `15be5c3`, [ricevuta +44 HTTP_VERIFIED](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7681645136). La +44 resta la versione distribuita. Nessuna attivazione Lean, firma o pubblicazione +45.
 
 Difetto dimostrato nel sorgente +44: la posizione diretta dipendeva dal writer della traccia. Ora la risposta al pulse può usare una stima fresca confermata a coordinate ferme senza scrivere punti. [Vincoli P9](experiments/wifi_direct_offline_lab/README.md#freschezza-e-servizio). Stesso formato, autorità e limiti. Nessuna modifica agli algoritmi GPS, BLE, radio o rotazione. Due membri mantengono il contatto, con tre la rotazione è prevista. Nessuna causa unica dimostrata per le difficoltà di aggancio. Non si può distinguere ogni rifiuto di autorità, RTT o assenza di fix dai soli aggregati.

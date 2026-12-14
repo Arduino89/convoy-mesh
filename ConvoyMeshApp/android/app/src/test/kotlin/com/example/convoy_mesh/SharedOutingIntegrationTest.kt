@@ -7,6 +7,52 @@ import java.security.spec.ECGenParameterSpec
 import java.util.ArrayDeque
 
 class SharedOutingIntegrationTest {
+    @Test fun cachedLiveLosesRelayEvenWhenBothMembersRemain() {
+        val a = Phone().apply { replica.create(flags) }
+        val b = Phone()
+        val link = a.invite(b)
+        a.wall += 1000; a.elapsed += 1000
+        fun sample() = link.a.liveSample(1, a.wall, 123, 456, 30)
+        assertNotNull(sample())
+        val auth = a.replica.authority!!
+        a.replica.merge(auth.with(auth.consent(a.key, 0)).bundle())
+        assertTrue(link.a.authenticated && a.replica.isMember(b.key.id) && a.replica.isMember())
+        // Keep B on its old permissive authority to prove A suppresses the payload.
+        val response = link.a.receive(link.b.presence().single()) { sample() }
+        link.b.receive(response.single())
+        assertNull(link.b.direct())
+        assertNull(sample())
+    }
+
+    @Test fun cachedLiveCannotCrossRaisedFloorEvenAfterHistoryAdvances() {
+        checkRaisedFloor(retryBeforeCapture = true)
+        checkRaisedFloor(retryBeforeCapture = false)
+    }
+
+    private fun checkRaisedFloor(retryBeforeCapture: Boolean) {
+        val a = Phone().apply { replica.create(flags) }
+        val b = Phone()
+        val link = a.invite(b)
+        a.wall += 1000; a.elapsed += 1000
+        val time = a.wall
+        fun sample(at: Long) = link.a.liveSample(1, at, 123, 456, 30)
+        val old = sample(time)!!
+        val auth = a.replica.authority!!
+        val limited = auth.with(auth.consent(a.key, SharedOutingAuthority.relay))
+        a.replica.merge(limited.with(limited.historyGrants(a.key, 2).single()).bundle())
+        val current = a.replica.authority!!
+        assertFalse(current.permits(a.key.id, b.key.id, 1))
+        assertTrue(current.permits(a.key.id, b.key.id, old.point.id))
+        if (retryBeforeCapture) assertNull(sample(time))
+        a.elapsed += 1000; a.wall += 1000
+        if (retryBeforeCapture) assertNull(sample(a.wall))
+        assertTrue(a.replica.capture(1, a.wall, 123, 456, 30))
+        assertNull(sample(time))
+        if (retryBeforeCapture) assertNull(sample(a.wall))
+        a.elapsed += 1000; a.wall += 1000
+        assertTrue(sample(a.wall)!!.point.id > old.point.id)
+    }
+
     private class Journal : SharedOutingStore {
         var state: SharedOutingState? = null
         val disk = linkedMapOf<Pair<String, Int>, SharedOutingPoint>()
