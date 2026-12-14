@@ -125,14 +125,26 @@ internal class SharedOutingReplica(
         isMember() && isMember(recipient) &&
             checkNotNull(authority).canForward(member.id, member.id, recipient, historyId)
 
-    fun signLive(recipient: String, segment: Int, timeMs: Long, lat: Int, lon: Int,
-                 accuracy: Int, measured: Long): SharedOutingFix? {
+    fun resolveLive(recipient: String, segment: Int, timeMs: Long, lat: Int, lon: Int,
+                    accuracy: Int, measured: Long, now: Long, volatileIds: Boolean): SharedOutingFix? {
         val current = authority ?: return null
-        if (accuracy !in 0..500 || !maySendLive(recipient, nextId)) return null
+        if (accuracy !in 0..500) return null
+        // Identify the observation BEFORE filtering by authority. A missing
+        // or denied historical fix must never fall through to nextId.
+        val vertex = if (timeMs <= lastCapturedTime) {
+            val fix = directFix(recipient, now) ?: return null
+            val p = fix.point
+            if (p.timeMs != timeMs || p.latE7 != lat || p.lonE7 != lon || p.accuracyDm != accuracy) return null
+            if (!volatileIds) return fix
+            fix
+        } else null
+        val historyId = vertex?.historyId ?: nextId
+        if (!maySendLive(recipient, historyId)) return null
         val point = SharedOutingPoint(member.id, incarnation, ++liveId, segment, timeMs, lat, lon, accuracy)
         return SharedOutingFix(point.copy(signature = SharedOutingWire.sign(member.signer,
-            point.body(current.scope))), measured, historyId = nextId)
+            point.body(current.scope))), minOf(measured, vertex?.measuredOnClock ?: measured), historyId)
     }
+    private var lastCapturedTime = 0L
     private var lastLocalFix: SharedOutingFix? = null
     private var lastClockOffset: Long? = null
     private val contacts = linkedMapOf<String, SharedOutingProgress>()
@@ -310,6 +322,7 @@ internal class SharedOutingReplica(
         val durable = current.permits(member.id, member.id, id, durable = true)
         if (durable) store.commit(null, listOf(signed), current.scope)
         insert(signed, durable)
+        lastCapturedTime = timeMs
         lastLocalFix = if (continuous && sourceAge in 0..SharedOutingFix.maxAgeMs)
             SharedOutingFix(signed, elapsed - sourceAge) else null
         lastSourceId = sourceId

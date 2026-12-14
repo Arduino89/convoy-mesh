@@ -7,6 +7,42 @@ import java.security.spec.ECGenParameterSpec
 import java.util.ArrayDeque
 
 class SharedOutingIntegrationTest {
+    @Test fun historicalLiveCannotBeRelabelledAfterPulse() = checkHistoricalFloor(true, false)
+    @Test fun historicalLiveCannotBeRelabelledBeforeFirstPulse() = checkHistoricalFloor(false, false)
+    @Test fun volatileLiveStillUsesMatchingVertexFloor() = checkHistoricalFloor(false, true)
+
+    private fun checkHistoricalFloor(priorPulse: Boolean, volatileFirst: Boolean) {
+        val a = Phone().apply { replica.create(flags) }
+        val b = Phone()
+        val link = a.invite(b)
+        fun advance() { a.wall += 1000; a.elapsed += 1000 }
+        fun pulse(): SharedOutingPoint? {
+            val reply = link.a.receive(link.b.presence().single()) {
+                link.a.liveSample(1, a.wall, 123, 456, 30)
+            }
+            link.b.receive(reply.single())
+            return link.b.direct()?.point
+        }
+        advance()
+        if (volatileFirst) {
+            assertTrue(pulse()!!.id > SharedOutingReplica.maxPointId)
+            advance()
+        }
+        assertTrue(a.replica.capture(1, a.wall, 123, 456, 30))
+        if (priorPulse) assertEquals(1, pulse()!!.id)
+        val auth = a.replica.authority!!
+        val limited = auth.with(auth.consent(a.key, SharedOutingAuthority.relay))
+        a.replica.merge(limited.with(limited.historyGrants(a.key, 2).single()).bundle())
+        // B retains permissive rights. Only the sender can prevent this disclosure.
+        assertFalse(a.replica.authority!!.permits(a.key.id, b.key.id, 1))
+        assertTrue(a.replica.authority!!.permits(a.key.id, b.key.id, 2))
+        assertNull(pulse())
+        assertNull(pulse())
+        advance()
+        assertEquals(a.wall, pulse()!!.timeMs)
+        assertEquals(1, a.replica.stored)
+    }
+
     @Test fun cachedLiveLosesRelayEvenWhenBothMembersRemain() {
         val a = Phone().apply { replica.create(flags) }
         val b = Phone()

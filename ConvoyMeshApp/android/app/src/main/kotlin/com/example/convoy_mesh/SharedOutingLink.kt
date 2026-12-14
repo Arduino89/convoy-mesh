@@ -112,14 +112,10 @@ internal class SharedOutingLink(
             authenticatedAt = now // Require new support even if nextId advances.
             return null
         }
-        // Reuse a signed vertex when it represents this exact observation.
-        // After switching to volatile ids keep their ordering for this contact.
-        if (!volatileIds) replica.directFix(peerId, now)?.let {
-            val p = it.point
-            if (p.timeMs == time && p.latE7 == lat && p.lonE7 == lon && p.accuracyDm == accuracy) return it
-        }
-        sampled = replica.signLive(peerId, segment, time, lat, lon, accuracy, now - age)
-        if (sampled == null) authenticatedAt = now else volatileIds = true
+        sampled = replica.resolveLive(peerId, segment, time, lat, lon, accuracy, now - age, now, volatileIds)
+        val fix = sampled
+        if (fix == null) authenticatedAt = now
+        else if (fix.point.id > SharedOutingReplica.maxPointId) volatileIds = true
         return sampled
     }
 

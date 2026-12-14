@@ -2,6 +2,8 @@
 
 ## STATUS
 
+**+45 · READY_FOR_DELTA_REVIEW.** [Rettifica Jarvis](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7697634661) su `e568aa7`. La replica identifica la misura storica prima di applicare i diritti. Un vertice negato non può passare come nuovo campione live tramite nextId. Tre casi riprodotti prima della modifica, poi 18/18 JUnit PASS. Dopo review mirata, Candidate unica Lean. Collaudo fisico separato.
+
 **+45 · READY_FOR_DELTA_REVIEW.** [Review Jarvis](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7697393899) su `c992267`. Il mittente rivaluta il consenso e il floor sul riferimento storico originale anche per i duplicati live. Dopo un diniego serve una nuova misura. Due regressioni riprodotte su JVM, poi 15/15 PASS. Candidate ferma, review limitata al delta.
 
 **+45 · READY_FOR_REVIEW · 14 dicembre 2026.** [Mandato](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7696997229), base `ea87487`, app +44 `15be5c3`, [ricevuta +44 HTTP_VERIFIED](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7681645136). La +44 resta la versione distribuita. Nessuna attivazione Lean, firma o pubblicazione +45.
