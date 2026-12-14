@@ -4,7 +4,9 @@ App Android/Flutter per camminate e trekking di gruppo in aree con scarsa connet
 
 ## Stato operativo — 14 dicembre 2026
 
-**Outdoor +44 [consegnata e verificata](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7681645136).** La +45 è in revisione per la posizione diretta da fermi e il controllo dei diritti di inoltro. [Stato e prossimi passaggi](CONTINUITY.md).
+**Outdoor +46 · READY_FOR_REVIEW.** [Sorgente 7ba7cfd](https://github.com/Arduino89/convoy-mesh/commit/7ba7cfd19ae0332e529587647c6208ece6fb6db0) per il collaudo Wi-Fi Direct a tre. Due client possono autenticarsi anche tra loro attraverso il proprietario radio temporaneo. Per la prova servono tre +46. [Contratto e prova fisica](experiments/wifi_direct_offline_lab/README.md#outdoor-46) · [Checkpoint](CONTINUITY.md).
+
+La [beta privata distribuita resta la +45](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7699638367). Il collaudo +45 ha evidenziato difficoltà di aggancio e posizioni mancanti. La +46 ha superato le verifiche locali. Affidabilità radio ed energia restano da misurare dopo la review indipendente e i gate di consegna.
 
 ### Archivio +42 — 12 dicembre 2026
 

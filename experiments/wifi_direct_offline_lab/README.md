@@ -1,6 +1,21 @@
 # Wi-Fi Direct offline LAB — Convoy Mesh
 
-## Ledger P9 per il collaudo privato
+## Outdoor +46
+
+Il collaudo +45 ha misurato GPS fresco ma zero finestre directFresh su una singola installazione. Sui telefoni non si conoscono tutti i consensi, i tempi di contatto e le cause dei rifiuti. Nel codice +45 l’invito interrompe la coppia precedente, il listener accetta un solo client e la proiezione ha un solo posto. La prima richiesta può precedere il primo fix consentito dopo l’autenticazione. Aspettare altri 15 s o una rotazione di minuti non assicura il live. Un backlog pieno non è necessario per produrre questi limiti.
+
+La +46 mantiene SAS e inviti uno alla volta. Aprire un invito può ancora interrompere il gruppo radio. Dopo l’ammissione il proprietario sostituisce il codice con l’indizio DNS-SD dell’uscita. Il listener sul solo indirizzo P2P accetta un secondo socket dopo verifica del primo. Ogni telefono può ospitare il gruppo. I due client aprono una terza sessione P9 attraverso i due canali esterni autenticati. Il proprietario inoltra i frame interni, senza le chiavi della sessione fra client. Il ruolo crittografico interno segue l’ordine delle identità. Il destinatario verifica l’identità attesa, il transcript, i diritti e l’origine. L’epoca separa le sostituzioni di socket. Il commit include una capacità di instradamento obbligatoria. La +45 non è interoperabile. Restano invariati record, journal, delega, floor, GPS e BLE. Il profilo EU P9 mantiene gli stessi campi, consensi, finestre e destinazione. I nuovi tempi di fase sono solo locali.
+
+Pulse ogni 5 s sul contatto, al massimo un tick in coda, runtime e finestre diagnostiche a 15 s. RTT massimo 5 s, età massima 30 s, indicatore fresco fino a 15 secondi interi. I soli punti storici restano puntinati e privi di presenza. Perdita di un client gestita per socket se il gruppo Android sopravvive. Silenzio di 30 s sul singolo canale, anche interno, porta al recupero. Negoziazione 22 s, verifica dei ritorni 12 s, invito 60 s, annuncio 32 s, ricerca 16 s, attesa casuale crescente da 2–3 a 16–24 s. Il gruppo completo evita la rotazione. Oltre tre o se Android limita i client, restano incontri successivi e rotazione P9. Senza il proprietario temporaneo serve una nuova formazione radio, automatica dove Android lo permette. Nessuna garanzia di latenza, simultaneità universale o autonomia. Più pulse, doppio attraversamento radio fra client e ricerca più frequente possono costare energia.
+
+### Collaudo fisico dopo i gate
+
+1. Tre +46 consenzienti, stessi permessi e condizioni. Creare con A, ammettere B e C uno alla volta con SAS. Annotare per telefono avvio, socket, verifica compreso SAS, primo fix dopo autenticazione e intervallo massimo dal pannello. Verificare due marker distinti per 90 s fermi, poi cammino e sosta. Confrontare i sei flussi con obiettivo circa 5 s, distinguere timeout, assenza di consenso, assenza di fix e storico. Ripetere con schermo spento, GPS sospeso e riattivato, salto orologio e permesso revocato. Verificare scadenza senza aggiunta di vertici fittizi. Un salto indietro può richiedere un nuovo vertice valido prima di riacquisire.
+2. Spegnere il Wi-Fi di A senza Stop. Cronometrare B↔C fino al primo nuovo fix reciproco. Ripetere perdendo il proprietario radio se diverso da A. Non creare una seconda uscita. Verificare anche ingresso tramite B con A assente e rientro di A. Annotare eventuali prompt OEM.
+3. Isolare C durante registrazione, mantenere A+B, poi solo B+C, infine solo B+A. Confrontare localmente autori, conteggi e lacune consentite prima e dopo due contatti, anche interrompendo un trasferimento. Verificare tratteggio e assenza di duplicati. Ripetere con storico pregresso negato e revoca. Stop deve liberare la radio senza riapertura tardiva.
+4. Solo dopo una baseline funzionale, confrontare consumo a durata, schermo, percorso, GPS e ruoli equivalenti. Tenere privati dati, log e identità. La prova hardware è aperta.
+
+## Ledger P9 per il collaudo privato (base fino alla +45)
 
 P9 conserva l’Uscita condivisa P8 e il flag `CONVOY_SHARED_OUTING` spento di default. Il protocollo di collegamento dichiara la versione 9. Formato dei punti, primitive crittografiche, journal cifrato, acquisizione GPS e percorso di prova fisica riusano P8.
 
