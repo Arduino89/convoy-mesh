@@ -2,6 +2,7 @@
 
 ## STATUS
 
+Outdoor +45 · Candidate PASS. Run 49281252572/1, job 151624372898 e 151624373601 verdi. Flutter, Kotlin e smoke Android 35 PASS. Artifact cifrato 16750091615, digest ZIP e CMS verificati. Sorgente dc298a3, profilo private-p9-eu-330212. Payload d5ddb26a138df10c9551ae6018df5894007a9f4a76416afc38561a62e073b66b. Attesa commento personale prima della firma e dell'upgrade da +44.
 **+45 · READY_FOR_DELTA_REVIEW.** [Rettifica Jarvis](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7697634661) su `e568aa7`. La replica identifica la misura storica prima di applicare i diritti. Un vertice negato non può passare come nuovo campione live tramite nextId. Tre casi riprodotti prima della modifica, poi 18/18 JUnit PASS. Dopo review mirata, Candidate unica Lean. Collaudo fisico separato.
 
 **+45 · READY_FOR_DELTA_REVIEW.** [Review Jarvis](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7697393899) su `c992267`. Il mittente rivaluta il consenso e il floor sul riferimento storico originale anche per i duplicati live. Dopo un diniego serve una nuova misura. Due regressioni riprodotte su JVM, poi 15/15 PASS. Candidate ferma, review limitata al delta.
