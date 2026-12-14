@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show Socket;
 
 import 'package:convoy_mesh/services/beta_diagnostics.dart';
 import 'package:convoy_mesh/services/location_fusion_service.dart' show TrackPoint;
@@ -119,73 +120,98 @@ class _ListenFirst extends SharedOutingRetry {
 }
 
 void main() {
-  test('owner routes two real TCP sockets and keeps the survivor after loss', () async {
-    const channel = MethodChannel('shared-loopback');
-    final radio = _Radio()..hostAddress = '127.0.0.1';
-    final active = <int>{};
-    final controller = SharedOutingController(channel: channel, platform: radio, runtimePulse: () async {});
-    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(channel, (call) async {
-      final slot = call.arguments['slot'] as int?;
-      if (call.method == 'receive') active.add(slot!);
-      if (call.method == 'drop') active.remove(slot);
-      if (call.method == 'closeLink') active.clear();
-      return {
-        'scope': 'test', 'member': true, 'members': 3, 'invite': true,
-        'hint': 'aaaaaaaaaaaaaaaa',
-        'connected': active.isNotEmpty, 'verifiedSlots': active.toList(),
-        'peers': [for (final i in active) 'peer$i'],
-        'directs': [for (final i in active) {'author': 'peer$i', 'id': 42, 'ageMs': 50}],
-        if (call.method == 'receive') ...{
-          'slots': [slot],
-          'frames': [Uint8List.fromList([slot!])],
-        },
-      };
-    });
-    final clients = <TcpWifiDirectSocketTransport>[];
-    addTearDown(() async {
-      for (final client in clients) { await client.close(); }
+  for (final members in [3, 4]) {
+    test('$members members, two active sockets survive excess clients and reuse a freed slot', () async {
+      const channel = MethodChannel('shared-loopback');
+      final radio = _Radio()..hostAddress = '127.0.0.1';
+      final active = <int>{};
+      final controller = SharedOutingController(channel: channel, platform: radio, runtimePulse: () async {});
+      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        final slot = call.arguments['slot'] as int?;
+        if (call.method == 'receive') active.add(slot!);
+        if (call.method == 'drop') active.remove(slot);
+        if (call.method == 'closeLink') active.clear();
+        return {
+          'scope': 'test', 'member': true, 'members': members, 'invite': true,
+          'hint': 'aaaaaaaaaaaaaaaa',
+          'connected': active.isNotEmpty, 'verifiedSlots': active.toList(),
+          'peers': [for (final i in active) 'peer$i'],
+          'directs': [for (final i in active) {'author': 'peer$i', 'id': 42, 'ageMs': 50}],
+          if (call.method == 'receive') ...{
+            'slots': [slot],
+            'frames': [Uint8List.fromList([slot!])],
+          },
+        };
+      });
+      final clients = <TcpWifiDirectSocketTransport>[];
+      final replies = <Completer<String>>[];
+      final commit = base64Encode([1, ...List.filled(32, 0)]);
+      addTearDown(() async {
+        for (final client in clients) { await client.close(); }
+        await controller.stop();
+        controller.dispose();
+        await radio.callbacks.close();
+        messenger.setMockMethodCallHandler(channel, null);
+      });
+      Future<void> until(bool Function() ready) async {
+        for (var n = 0; n < 200 && !ready(); n++) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+        expect(ready(), isTrue);
+      }
+      await controller.start(SharedOutingStart.create, 1);
+      await controller.invite();
+      await until(() => radio.advertised.isNotEmpty);
+      for (final expected in [0, 1, 0]) {
+        final socket = TcpWifiDirectSocketTransport();
+        clients.add(socket);
+        final index = replies.length;
+        replies.add(Completer<String>());
+        await socket.connectAsClient(
+          host: '127.0.0.1', port: 41072,
+          onSocketOpen: (_) {},
+          onLineReceived: (line) => replies[index].complete(line),
+          onSocketDisconnected: (_) {},
+          onSocketError: (code, _) => fail('$code ${controller.status}'),
+        );
+        await socket.sendJsonLine(commit);
+        final line = await replies[index].future.timeout(const Duration(seconds: 3));
+        expect(base64Decode(line), [expected]);
+        if (clients.length == 2) {
+          expect(controller.directs.keys, unorderedEquals(['peer0', 'peer1']));
+          // The extra socket sends a well-shaped first frame. Admission must
+          // stop before the native bridge sees a third slot.
+          for (var attempt = 0; attempt < (members == 4 ? 3 : 0); attempt++) {
+            final extra = await Socket.connect('127.0.0.1', 41072);
+            try {
+              extra.writeln(commit);
+              await extra.flush();
+              expect(await extra.isEmpty.timeout(const Duration(seconds: 3)), isTrue);
+            } finally {
+              extra.destroy();
+            }
+          }
+          expect(active, {0, 1});
+          for (var i = 0; i < 2; i++) {
+            replies[i] = Completer<String>();
+            await clients[i].sendJsonLine('Ag==');
+            final echo = await replies[i].future.timeout(const Duration(seconds: 3));
+            expect(base64Decode(echo), [i]);
+          }
+          expect(radio.released, isEmpty);
+          await clients.first.close();
+          await until(() => controller.present == 1);
+          expect(controller.directs.keys, ['peer1']);
+          expect(radio.released, isEmpty);
+        }
+      }
+      expect(controller.present, 2);
       await controller.stop();
-      controller.dispose();
-      await radio.callbacks.close();
-      messenger.setMockMethodCallHandler(channel, null);
+      expect(controller.directs, isEmpty);
+      expect(radio.released, radio.acquired);
     });
-    Future<void> until(bool Function() ready) async {
-      for (var n = 0; n < 200 && !ready(); n++) {
-        await Future<void>.delayed(const Duration(milliseconds: 10));
-      }
-      expect(ready(), isTrue);
-    }
-    await controller.start(SharedOutingStart.create, 1);
-    await controller.invite();
-    await until(() => radio.advertised.isNotEmpty);
-    for (final expected in [0, 1, 0]) {
-      final socket = TcpWifiDirectSocketTransport();
-      clients.add(socket);
-      final received = Completer<String>();
-      await socket.connectAsClient(
-        host: '127.0.0.1', port: 41072,
-        onSocketOpen: (_) {},
-        onLineReceived: received.complete,
-        onSocketDisconnected: (_) {},
-        onSocketError: (code, _) => fail('$code ${controller.status}'),
-      );
-      await socket.sendJsonLine(base64Encode([1, ...List.filled(32, 0)]));
-      final line = await received.future.timeout(const Duration(seconds: 3));
-      expect(base64Decode(line), [expected]);
-      if (clients.length == 2) {
-        expect(controller.directs.keys, unorderedEquals(['peer0', 'peer1']));
-        await clients.first.close();
-        await until(() => controller.present == 1);
-        expect(controller.directs.keys, ['peer1']);
-        expect(radio.released, isEmpty);
-      }
-    }
-    expect(controller.present, 2);
-    await controller.stop();
-    expect(controller.directs, isEmpty);
-    expect(radio.released, radio.acquired);
-  });
+  }
 
   test('default build keeps the shared outing option disabled', () {
     expect(sharedOutingEnabled, isFalse);
