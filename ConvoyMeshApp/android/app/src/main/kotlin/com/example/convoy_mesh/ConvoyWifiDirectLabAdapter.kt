@@ -209,8 +209,13 @@ class ConvoyWifiDirectLabAdapter(
                     if (session?.shared == true && session.id == call.argument<String>("sessionId") &&
                         session.hostCode?.startsWith("inv-") == true && manager != null && channel != null
                     ) {
-                        session.hostCode = null
-                        updateNameAdvertisement(manager, channel, session, null) { result.success(it) }
+                        // Retire the public invite before advertising the scoped return hint.
+                        val hint = WifiDirectSession.cleanSharedCode(call.argument<String>("hint"))
+                            ?.takeUnless { it.startsWith("inv-") }
+                        session.hostCode = hint
+                        updateNameAdvertisement(manager, channel, session, null) {
+                            result.success(it && session.advertisedCode == hint)
+                        }
                     } else result.success(false)
                 }
                 "startBackgroundLab" -> {

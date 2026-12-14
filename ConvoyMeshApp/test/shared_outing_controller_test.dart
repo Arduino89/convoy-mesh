@@ -20,6 +20,7 @@ class _Radio extends MethodChannelWifiDirectPlatformBridge {
   final released = <String>[];
   final advertised = <String>[];
   final dialed = <String>[];
+  String hostAddress = '192.168.49.1';
   int scans = 0;
   bool blockCleanup = false;
 
@@ -43,12 +44,12 @@ class _Radio extends MethodChannelWifiDirectPlatformBridge {
       'type': 'group_formed',
       'session_id': sessionId,
       'role': 'group_owner',
-      'group_owner_host': '192.168.49.1',
+      'group_owner_host': hostAddress,
     });
   }
 
   @override
-  Future<bool> closeSharedInvite(String sessionId) async => true;
+  Future<bool> closeSharedInvite(String sessionId, {String? hint}) async => true;
 
   @override
   Future<void> discoverGroupPeers({
@@ -71,7 +72,7 @@ class _Radio extends MethodChannelWifiDirectPlatformBridge {
       'type': 'group_formed',
       'session_id': sessionId,
       'role': 'client',
-      'group_owner_host': '192.168.49.1',
+      'group_owner_host': hostAddress,
     });
   }
 
@@ -118,6 +119,74 @@ class _ListenFirst extends SharedOutingRetry {
 }
 
 void main() {
+  test('owner routes two real TCP sockets and keeps the survivor after loss', () async {
+    const channel = MethodChannel('shared-loopback');
+    final radio = _Radio()..hostAddress = '127.0.0.1';
+    final active = <int>{};
+    final controller = SharedOutingController(channel: channel, platform: radio, runtimePulse: () async {});
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      final slot = call.arguments['slot'] as int?;
+      if (call.method == 'receive') active.add(slot!);
+      if (call.method == 'drop') active.remove(slot);
+      if (call.method == 'closeLink') active.clear();
+      return {
+        'scope': 'test', 'member': true, 'members': 3, 'invite': true,
+        'hint': 'aaaaaaaaaaaaaaaa',
+        'connected': active.isNotEmpty, 'verifiedSlots': active.toList(),
+        'peers': [for (final i in active) 'peer$i'],
+        'directs': [for (final i in active) {'author': 'peer$i', 'id': 42, 'ageMs': 50}],
+        if (call.method == 'receive') ...{
+          'slots': [slot],
+          'frames': [Uint8List.fromList([slot!])],
+        },
+      };
+    });
+    final clients = <TcpWifiDirectSocketTransport>[];
+    addTearDown(() async {
+      for (final client in clients) { await client.close(); }
+      await controller.stop();
+      controller.dispose();
+      await radio.callbacks.close();
+      messenger.setMockMethodCallHandler(channel, null);
+    });
+    Future<void> until(bool Function() ready) async {
+      for (var n = 0; n < 200 && !ready(); n++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      expect(ready(), isTrue);
+    }
+    await controller.start(SharedOutingStart.create, 1);
+    await controller.invite();
+    await until(() => radio.advertised.isNotEmpty);
+    for (final expected in [0, 1, 0]) {
+      final socket = TcpWifiDirectSocketTransport();
+      clients.add(socket);
+      final received = Completer<String>();
+      await socket.connectAsClient(
+        host: '127.0.0.1', port: 41072,
+        onSocketOpen: (_) {},
+        onLineReceived: received.complete,
+        onSocketDisconnected: (_) {},
+        onSocketError: (code, _) => fail('$code ${controller.status}'),
+      );
+      await socket.sendJsonLine(base64Encode([1, ...List.filled(32, 0)]));
+      final line = await received.future.timeout(const Duration(seconds: 3));
+      expect(base64Decode(line), [expected]);
+      if (clients.length == 2) {
+        expect(controller.directs.keys, unorderedEquals(['peer0', 'peer1']));
+        await clients.first.close();
+        await until(() => controller.present == 1);
+        expect(controller.directs.keys, ['peer1']);
+        expect(radio.released, isEmpty);
+      }
+    }
+    expect(controller.present, 2);
+    await controller.stop();
+    expect(controller.directs, isEmpty);
+    expect(radio.released, radio.acquired);
+  });
+
   test('default build keeps the shared outing option disabled', () {
     expect(sharedOutingEnabled, isFalse);
   });
@@ -127,7 +196,7 @@ void main() {
     final delays = List.generate(14, (_) => retry.nextDelay().inSeconds);
     expect(delays.take(8), everyElement(inInclusiveRange(2, 96)));
     expect(delays.first, inInclusiveRange(2, 3));
-    expect(delays.skip(6), everyElement(inInclusiveRange(64, 96)));
+    expect(delays.skip(6), everyElement(inInclusiveRange(16, 24)));
     expect({for (var i = 0; i < 15; i++) retry.hostNext()}, {true, false});
     retry.linked();
     expect(retry.nextDelay().inSeconds, inInclusiveRange(2, 3));
@@ -332,17 +401,28 @@ void main() {
       expect(reads, 0);
       await socket.peerLine!('AQ==');
       expect(reads, 1);
-      await tester.pump(const Duration(seconds: 45));
+      for (var n = 0; n < 3; n++) {
+        await tester.pump(const Duration(seconds: 15));
+        await socket.peerLine!('AQ==');
+      }
       expect(radio.scans, 1);
       radio.callbacks.add({'type': 'p2p_disconnected', 'session_id': original});
       await tester.pump();
       expect(controller.connected, isFalse);
       await socket.peerLine!('AQ==');
-      expect(reads, 1);
+      expect(reads, 4);
       await tester.pump(const Duration(seconds: 4));
       expect(radio.acquired, hasLength(2));
       expect(radio.released, [original]);
       expect(radio.scans, 2);
+      radio.callbacks.add({
+        'type': 'peers_updated', 'session_id': radio.acquired.last,
+        'peers': [{'peer_id': 'peer-03', 'group_hint': hint}],
+      });
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(radio.dialed, ['peer-02', 'peer-03']);
+      expect(controller.connected, isTrue);
+      expect(usedAdmission, isFalse);
       await controller.stop();
       controller.dispose();
       await radio.callbacks.close();
@@ -482,7 +562,7 @@ void main() {
           'peer': 'peer-B',
           'offers': 2,
           'requested': 7,
-          'received': pulses >= 3 ? 7 : 0,
+          'received': pulses >= 9 ? 7 : 0,
           'volatileAck': 4,
           'durableAck': 3,
           'idle': false,
@@ -511,13 +591,13 @@ void main() {
     await tester.pump(const Duration(milliseconds: 1));
     expect(controller.connected, isTrue);
     expect(controller.direct?['ageMs'], 0);
-    for (var tick = 1; tick <= 20; tick++) {
-      elapsed = tick * 15000;
+    for (var tick = 1; tick <= 60; tick++) {
+      elapsed = tick * 5000;
       await socket.peerLine!('AQ==');
-      await tester.pump(const Duration(seconds: 15));
-      if (tick == 3) expect(controller.direct, isNull);
+      await tester.pump(const Duration(seconds: 5));
+      if (tick == 7) expect(controller.direct, isNull);
     }
-    expect(pulses, 19);
+    expect(pulses, 59);
     expect(controller.rotations, 1);
     expect(radio.released, [original]);
     await tester.pump(const Duration(seconds: 4));

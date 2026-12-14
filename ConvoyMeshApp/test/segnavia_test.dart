@@ -87,6 +87,17 @@ class _Outing extends SharedOutingController {
           'accuracy': 70,
         }
       : null;
+  bool second = false;
+  @override
+  Map<String, Map<String, Object?>> get directs => {
+    if (connected && direct != null) 'a4f20000': direct!,
+    if (connected && second) 'b6710000': {
+      'author': 'b6710000', 'latitude': 452540000, 'longitude': 107540000,
+      'accuracy': 50, 'ageMs': 5000,
+    },
+  };
+  @override
+  int get present => second ? 2 : 1;
   void refresh() => notifyListeners();
   @override
   Future<void> stop() async {}
@@ -268,6 +279,14 @@ void main() {
         outing.refresh();
         await tester.pump();
         expect(find.text('A4F2 · 0 s'), findsOneWidget);
+        outing.second = true;
+        outing.refresh();
+        await tester.pump();
+        expect(find.text('A4F2 · 0 s'), findsOneWidget);
+        expect(find.text('B671 · 5 s'), findsOneWidget);
+        expect(find.text('B671 · storico'), findsNothing);
+        expect(find.text('2 sul link · 2 con fix fresco'), findsOneWidget);
+        outing.second = false;
         outing.trails['a4f20000'] = history;
         for (final age in [15, 16, 30, 31]) {
           outing.age = age;

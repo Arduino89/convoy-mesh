@@ -12,6 +12,10 @@ bool directFixFresh(int seconds) => seconds >= 0 && seconds <= 15;
 
 String linkLabel(SharedOutingController outing) {
   if (!outing.connected) return outing.status;
+  if (outing.present > 1) {
+    final fresh = outing.directs.values.where((fix) => directFixFresh((fix['ageMs'] as int) ~/ 1000)).length;
+    return '${outing.present} sul link · $fresh con fix fresco';
+  }
   final fix = outing.direct;
   if (fix == null) return 'Sul link · nessun fix fresco';
   final age = (fix['ageMs'] as int) ~/ 1000;
@@ -36,7 +40,7 @@ class SharedGroup extends StatelessWidget {
     animation: outing,
     builder: (context, _) {
       final t = tokens;
-      final direct = outing.connected ? outing.direct : null;
+      final positions = outing.directs;
       final entries = outing.trails.entries.where((e) => e.value.isNotEmpty).toList();
       final verifying = outing.sas != null || outing.room != null || outing.awaitingInvite;
       return SafeArea(
@@ -132,8 +136,8 @@ class SharedGroup extends StatelessWidget {
                         outing.owns(entry.key),
                         entry.key,
                         entry.value.length ~/ 3,
-                        direct != null && entry.key == direct['author']
-                            ? directFixFresh((direct['ageMs'] as int) ~/ 1000)
+                        positions.containsKey(entry.key)
+                            ? directFixFresh((positions[entry.key]!['ageMs'] as int) ~/ 1000)
                             : null,
                       ),
                       Divider(color: t.outline),

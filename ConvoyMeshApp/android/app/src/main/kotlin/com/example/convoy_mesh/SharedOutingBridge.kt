@@ -12,7 +12,7 @@ internal class SharedOutingBridge(context: Context, private val ownerRunning: ()
     private val clock = SharedOutingClock(elapsedMillis = android.os.SystemClock::elapsedRealtime)
     private val store = SharedOutingArchive(context, clock)
     private var replica: SharedOutingReplica? = null
-    private var link: SharedOutingLink? = null
+    private var room: SharedOutingRoom? = null
     private var flags = 0
     private var generation: String? = null
     private var contact: String? = null
@@ -78,24 +78,26 @@ internal class SharedOutingBridge(context: Context, private val ownerRunning: ()
         check(ownerRunning())
         val frames = when (call.method) {
             "open" -> {
-                closeLink()
-                contact = checkNotNull(runContact)
-                link = SharedOutingLink(current, call.argument<Boolean>("host") == true,
-                    call.argument<Boolean>("admission") == true, flags)
-                listOf(checkNotNull(link).start())
-            }
-            "receive", "approve", "pulse" -> {
+                if (room == null) {
+                    contact = checkNotNull(runContact)
+                    room = SharedOutingRoom(current, call.argument<Boolean>("host") == true, flags)
+                }
                 check(runContact == contact)
-                val session = checkNotNull(link)
+                checkNotNull(room).open(call.number("slot"), call.argument<Boolean>("admission") == true)
+            }
+            "receive", "approve", "pulse", "drop" -> {
+                check(runContact == contact)
+                val group = checkNotNull(room)
                 when (call.method) {
-                    "receive" -> session.receive(checkNotNull(call.argument<ByteArray>("frame"))) {
+                    "receive" -> group.receive(call.number("slot"), checkNotNull(call.argument<ByteArray>("frame"))) { session ->
                         call.argument<Number>("time")?.let {
                             session.liveSample(call.number("segment"), it.toLong(), call.number("latitude"),
                                 call.number("longitude"), call.number("accuracy"))
                         }
                     }
-                    "approve" -> session.approve()
-                    else -> session.presence()
+                    "approve" -> group.approve()
+                    "drop" -> group.drop(call.number("slot"))
+                    else -> group.pulse()
                 }
             }
             "capture" -> {
@@ -103,19 +105,15 @@ internal class SharedOutingBridge(context: Context, private val ownerRunning: ()
                 current.capture(call.number("segment"), checkNotNull(call.argument<Number>("time")).toLong(),
                     call.number("latitude"), call.number("longitude"), call.number("accuracy"),
                     call.argument<Number>("sourceId")?.toInt())
-                val session = link
-                if (session == null) emptyList() else {
-                    val changes = if (previous != current.authorityRevision) session.authorityChanged() else emptyList()
-                    changes + session.pump()
-                }
+                room?.capture(previous != current.authorityRevision).orEmpty()
             }
             "withdraw" -> {
                 current.withdraw()
-                link?.authorityChanged().orEmpty()
+                room?.changed().orEmpty()
             }
             "revoke" -> {
                 current.revoke(call.text("ticket"))
-                link?.authorityChanged().orEmpty()
+                room?.changed().orEmpty()
             }
             else -> error("Unknown shared outing command")
         }
@@ -126,42 +124,50 @@ internal class SharedOutingBridge(context: Context, private val ownerRunning: ()
     }
 
     private fun closeLink() {
-        link?.close()
-        link = null
+        room?.close()
+        room = null
         contact = null
     }
 
-    private fun reply(frames: List<ByteArray> = emptyList()): Map<String, Any?> = mapOf(
-        "frames" to frames,
-        "scope" to replica?.scope,
-        "own" to replica?.member?.id,
-        "hint" to replica?.discoveryHint(),
-        "member" to replica?.isMember(),
-        "withdrawalPending" to (replica?.pendingWithdrawal() != null),
-        "invite" to replica?.mayInvite(),
-        "sas" to link?.sas,
-        "connected" to (link?.authenticated == true),
-        "idle" to (link?.idle == true),
-        "peer" to link?.connectedPeer,
-        "direct" to clock.elapsedMillis().let { now -> link?.direct(now)?.let { fix ->
-            val point = fix.point
-            mapOf("author" to point.author, "id" to point.id,
-                "latitude" to point.latE7, "longitude" to point.lonE7,
-                "accuracy" to point.accuracyDm, "ageMs" to fix.ageAt(now))
-        } },
-        "authors" to replica?.viewRevisions(),
-        "authorityRevision" to replica?.authorityRevision,
-        "members" to replica?.authority?.memberIds()?.size,
-        "revocable" to replica?.issuedForRevocation(),
-        "stored" to replica?.stored,
-        "verified" to replica?.verified,
-        "offers" to link?.offeredPages,
-        "requested" to link?.requestedPoints,
-        "received" to link?.receivedPoints,
-        "sent" to link?.dataSent,
-        "volatileAck" to link?.volatileReceipts,
-        "durableAck" to link?.durableReceipts,
-    )
+    private fun reply(frames: List<SharedOutingRoom.Write> = emptyList()): Map<String, Any?> {
+        val links = room?.links.orEmpty()
+        val active = links.filter { it.authenticated }
+        val now = clock.elapsedMillis()
+        return mapOf(
+            "frames" to frames.map { it.frame },
+            "slots" to frames.map { it.slot },
+            "scope" to replica?.scope,
+            "own" to replica?.member?.id,
+            "hint" to replica?.discoveryHint(),
+            "member" to replica?.isMember(),
+            "withdrawalPending" to (replica?.pendingWithdrawal() != null),
+            "invite" to replica?.mayInvite(),
+            "sas" to room?.sas,
+            "connected" to active.isNotEmpty(),
+            "idle" to active.all { it.idle },
+            "peer" to active.firstOrNull()?.connectedPeer,
+            "peers" to active.mapNotNull { it.connectedPeer },
+            "verifiedSlots" to room?.verifiedSlots.orEmpty(),
+            "directs" to active.mapNotNull { it.direct(now) }.map { fix ->
+                val point = fix.point
+                mapOf("author" to point.author, "id" to point.id,
+                    "latitude" to point.latE7, "longitude" to point.lonE7,
+                    "accuracy" to point.accuracyDm, "ageMs" to fix.ageAt(now))
+            },
+            "authors" to replica?.viewRevisions(),
+            "authorityRevision" to replica?.authorityRevision,
+            "members" to replica?.authority?.memberIds()?.size,
+            "revocable" to replica?.issuedForRevocation(),
+            "stored" to replica?.stored,
+            "verified" to replica?.verified,
+            "offers" to links.sumOf { it.offeredPages },
+            "requested" to links.sumOf { it.requestedPoints },
+            "received" to links.sumOf { it.receivedPoints },
+            "sent" to links.sumOf { it.dataSent },
+            "volatileAck" to links.sumOf { it.volatileReceipts },
+            "durableAck" to links.sumOf { it.durableReceipts },
+        )
+    }
 
     private fun view(author: String): LongArray {
         var previous: SharedOutingPoint? = null

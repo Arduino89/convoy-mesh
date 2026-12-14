@@ -7,6 +7,101 @@ import java.security.spec.ECGenParameterSpec
 import java.util.ArrayDeque
 
 class SharedOutingIntegrationTest {
+    @Test fun threeIndependentLinksDuringBacklogAndAfterOwnerLoss() = triangle(false)
+    @Test fun previouslyUnknownPeersLearnOneAnotherAndEnforceRevocation() = triangle(true)
+
+    private fun triangle(history: Boolean) {
+        val rights = if (history) SharedOutingAuthority.allRights else SharedOutingAuthority.relay
+        val a = Phone(rights).apply { replica.create(flags) }
+        val b = Phone(rights)
+        val c = Phone(rights)
+        a.invite(b).close()
+        a.invite(c).close() // B has not yet learned C.
+        if (!history) {
+            a.reconnect(b).close()
+            b.reconnect(c).close() // All consent floors precede the first vertex.
+        }
+        val phones = listOf(a, b, c)
+        phones.forEach { phone -> repeat(96) { phone.point(it) } }
+        val rooms = phones.map { SharedOutingRoom(it.replica, it === a, it.flags) }
+        val traffic = ArrayDeque<Pair<Int, SharedOutingRoom.Write>>()
+        fun enqueue(from: Int, frames: List<SharedOutingRoom.Write>) {
+            frames.forEach { traffic.add(from to it) }
+        }
+        var frames = 0
+        var gps = true
+        fun step() {
+            check(++frames < 5000)
+            val (from, write) = traffic.removeFirst()
+            val to = if (from == 0) write.slot + 1 else 0
+            val phone = phones[to]
+            enqueue(to, rooms[to].receive(if (to == 0) from - 1 else 0, write.frame) {
+                if (gps) it.liveSample(1, phone.wall, 123, 456, 30) else null
+            })
+        }
+        fun drain() { while (traffic.isNotEmpty()) step() }
+        fun tick() {
+            phones.forEach { it.wall += 5000; it.elapsed += 5000 }
+            rooms.forEachIndexed { index, room -> enqueue(index, room.pulse()) }
+        }
+        fun open(i: Int) {
+            enqueue(0, rooms[0].open(i - 1, false))
+            enqueue(i, rooms[i].open(0, false))
+        }
+        open(1)
+        while (rooms[0].connected.isEmpty()) step()
+        open(2)
+        while (rooms.any { it.connected.size < 2 }) step()
+        assertTrue(rooms.any { it.links.any { link -> !link.idle } })
+        tick()
+        while (rooms.any { it.connected.any { link -> link.direct() == null } }) step()
+        assertTrue(rooms.any { it.links.any { link -> !link.idle } })
+        drain()
+        repeat(3) {
+            tick(); drain()
+            rooms.forEachIndexed { i, room ->
+                val fixes = room.connected.map { checkNotNull(it.direct()) }
+                assertEquals(phones.filterIndexed { j, _ -> i != j }.map { it.key.id }.toSet(),
+                    fixes.map { it.point.author }.toSet())
+                assertTrue(fixes.all { it.point.timeMs == phones[i].wall })
+                assertEquals(288, phones[i].replica.visible().count())
+            }
+        }
+        gps = false
+        tick(); drain()
+        assertTrue(rooms.all { it.connected.all { link -> link.direct() == null } })
+        gps = true
+        tick(); drain()
+        assertTrue(rooms.all { it.connected.all { link -> link.direct() != null } })
+        if (history) {
+            a.replica.revoke(a.replica.authority!!.membership(c.key.id)!!.ticket)
+            enqueue(0, rooms[0].changed()); drain()
+            assertEquals(0, b.count(c))
+            assertEquals(0, a.count(c))
+            assertTrue(rooms[2].connected.isEmpty())
+            assertEquals(a.key.id, rooms[1].connected.single().connectedPeer)
+            rooms.forEach { it.close() }
+            return
+        }
+        val stale = rooms[2].pulse().last()
+        rooms[2].close()
+        enqueue(0, rooms[0].drop(1)); drain()
+        assertEquals(1, rooms[1].connected.size)
+        open(2); drain()
+        tick(); drain()
+        assertTrue(rooms.all { it.connected.size == 2 })
+        b.elapsed += 30000
+        assertTrue(runCatching { rooms[1].pulse() }.isFailure)
+        assertTrue(runCatching { rooms[0].receive(1, stale.frame) { null } }.isFailure)
+        rooms.forEach { it.close() }
+        assertTrue(rooms.all { it.links.isEmpty() })
+        b.point(96); c.point(96)
+        c.reconnect(b).close()
+        assertEquals(97, b.count(c))
+        assertEquals(97, c.count(b))
+        b.reconnect(a).close()
+        assertEquals(97, a.count(c))
+    }
     @Test fun historicalLiveCannotBeRelabelledAfterPulse() = checkHistoricalFloor(true, false)
     @Test fun historicalLiveCannotBeRelabelledBeforeFirstPulse() = checkHistoricalFloor(false, false)
     @Test fun volatileLiveStillUsesMatchingVertexFloor() = checkHistoricalFloor(false, true)

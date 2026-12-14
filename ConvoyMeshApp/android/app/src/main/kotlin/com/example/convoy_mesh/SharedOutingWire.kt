@@ -102,6 +102,7 @@ internal class SharedOutingHandshake(
         write(identity.encoded); write(exchange.publicKey)
         writeBoolean(scope != null)
         if (scope != null) write(SharedOutingWire.bytes(scope, 16))
+        writeByte(1) // Required routing capability, bound to commitment and transcript.
     }
     val commitment = SharedOutingWire.hash(local)
     private var expected: ByteArray? = null
@@ -125,6 +126,7 @@ internal class SharedOutingHandshake(
                 val member = key(fixed(keyBytes))
                 val ephemeral = fixed(keyBytes)
                 val outing = if (readBoolean()) hex(fixed(16)) else null
+                require(readUnsignedByte() == 1)
                 Offer(member, ephemeral, outing, asking)
             }
         }

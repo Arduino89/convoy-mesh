@@ -13,6 +13,8 @@ internal class SharedOutingLink(
     private val host: Boolean,
     private val admission: Boolean,
     private val flags: Int,
+    private val expectedPeer: String? = null,
+    private val route: ((Int, ByteArray) -> Unit)? = null,
 ) {
     private val handshake = SharedOutingHandshake(host, replica.member.publicKey, replica.member.signer,
         replica.scope, admission)
@@ -142,6 +144,7 @@ internal class SharedOutingLink(
         check(cipher == null)
         val link = handshake.finish(bytes)
         cipher = link
+        require(expectedPeer == null || peerId == expectedPeer)
         known = replica.scope != null && replica.scope == link.peerScope
         require(known || admission && link.peerAdmission &&
             if (host) replica.mayInvite() && link.peerScope == null
@@ -208,7 +211,13 @@ internal class SharedOutingLink(
         return emptyList()
     }
 
-    // The existing 15s foreground tick services the request and a single
+    // Only the two authenticated outer channels may carry an inner contact.
+    fun wrap(epoch: Int, frame: ByteArray): ByteArray {
+        check(route != null && maySync() && epoch > 0)
+        return secure(tunnel) { writeInt(epoch); write(frame) }
+    }
+
+    // The foreground tick services the request and a single
     // pending sequence. Its full local round trip bounds transit uncertainty.
     fun presence(): List<ByteArray> {
         if (closed || !maySync()) return emptyList()
@@ -404,6 +413,13 @@ internal class SharedOutingLink(
                 confirmPage()
                 pump()
             }
+            tunnel -> {
+                val epoch = readInt()
+                val inner = fixed(available())
+                require(epoch > 0 && route != null)
+                if (maySync()) route.invoke(epoch, inner)
+                emptyList()
+            }
             pulse -> {
                 val sequence = readInt()
                 require(sequence > 0 && available() == 0)
@@ -517,6 +533,7 @@ internal class SharedOutingLink(
         private const val live = 13
         private const val withdrawal = 14
         private const val withdrawalReceipt = 15
+        private const val tunnel = 16
         private const val maxLiveRoundTripMs = 5_000L
     }
 }

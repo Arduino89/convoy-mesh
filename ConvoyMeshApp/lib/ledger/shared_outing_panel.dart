@@ -328,7 +328,10 @@ class SharedOutingPanel extends StatelessWidget {
                   child: Text(
                     'Scansioni ${outing.scans} · ${outing.scanMs ~/ 1000} s · tentativi ${outing.attempts} · rotazioni ${outing.rotations}\n'
                     'Ultimo rientro ${outing.lastRecoveryMs} ms · RX ${outing.bytesIn} B · TX ${outing.bytesOut} B\n'
-                    'Conferme RAM ${outing.ramAck} · archivio ${outing.diskAck} · punti salvati ${outing.stored}',
+                    'Radio → socket ${outing.socketMs} ms · verifica ${outing.authMs} ms\n'
+                    'Primo fix remoto ${outing.firstFixMs < 0 ? "—" : "${outing.firstFixMs} ms"} · intervallo max ${outing.maxIntervalMs} ms\n'
+                    'Conferme RAM ${outing.ramAck} · archivio ${outing.diskAck} · punti salvati ${outing.stored}'
+                    '\nUltima interruzione · ${outing.lastFailure.isEmpty ? "—" : outing.lastFailure}',
                     textAlign: TextAlign.center,
                   ),
                 ),

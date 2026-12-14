@@ -344,11 +344,11 @@ class _MapPageState extends State<_OutdoorMapPage> {
           ));
         }
 
-        final direct = privateView && shared?.connected == true ? shared?.direct : null;
+        final positions = privateView && shared?.connected == true ? shared!.directs : const <String, Map<String, Object?>>{};
         if (tokens != null && privateView) {
           for (final entry in shared!.trails.entries) {
             final coords=entry.value;
-            if(coords.length<3 || shared.owns(entry.key) || entry.key==direct?['author']) continue;
+            if(coords.length<3 || shared.owns(entry.key) || positions.containsKey(entry.key)) continue;
             markers.add(Marker(
               point:LatLng(coords[coords.length-3]/1e7,coords[coords.length-2]/1e7),
               width:156,height:68,
@@ -356,7 +356,7 @@ class _MapPageState extends State<_OutdoorMapPage> {
                 label:'${authorLabel(entry.key)} · storico',fresh:false)));
           }
         }
-        if (direct != null) {
+        for (final direct in positions.values) {
           final author = direct['author'] as String;
           final age = (direct['ageMs'] as int) ~/ 1000;
           if (age >= 0 && age <= 30) {

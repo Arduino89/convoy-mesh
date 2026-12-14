@@ -185,8 +185,8 @@ class MethodChannelWifiDirectPlatformBridge implements WifiDirectPlatformBridge,
   Future<bool> startSharedOutingRadio(String sessionId) async =>
       await _method.invokeMethod<bool>('startSharedOutingRadio', {'sessionId': sessionId}) ?? false;
 
-  Future<bool> closeSharedInvite(String sessionId) async =>
-      await _method.invokeMethod<bool>('closeSharedInvite', {'sessionId': sessionId}) ?? false;
+  Future<bool> closeSharedInvite(String sessionId, {String? hint}) async =>
+      await _method.invokeMethod<bool>('closeSharedInvite', {'sessionId': sessionId, 'hint': hint}) ?? false;
 
   @override
   Future<bool> startBackgroundLab(String sessionId) async =>
@@ -546,7 +546,7 @@ class TcpWifiDirectSocketTransport implements WifiDirectSocketTransport {
 /// One accepted TCP connection using the existing bounded line and write logic.
 class WifiDirectIncomingSocket extends TcpWifiDirectSocketTransport {
   WifiDirectIncomingSocket._(Socket socket, this.port, void Function(String) firstLine,
-      VoidCallback reject) {
+      VoidCallback reject, int? limit) : super(maxLineBytes: limit) {
     pairedOnly = true;
     _line = firstLine;
     _disconnected = (_) => reject();
@@ -574,6 +574,8 @@ class WifiDirectIncomingSocket extends TcpWifiDirectSocketTransport {
 
 /// Owns only the listener and sockets waiting for their first routing line.
 class WifiDirectGroupListener {
+  WifiDirectGroupListener({this.maxLineBytes});
+  final int? maxLineBytes;
   ServerSocket? _server;
   StreamSubscription<Socket>? _subscription;
   final _pending = <WifiDirectIncomingSocket, Timer>{};
@@ -604,7 +606,7 @@ class WifiDirectGroupListener {
       incoming = WifiDirectIncomingSocket._(socket, server.port, (line) {
         _pending.remove(incoming)?.cancel();
         if (!accept(incoming, line)) reject();
-      }, reject);
+      }, reject, maxLineBytes);
       _pending[incoming] = Timer(const Duration(seconds: 3), reject);
     }, onError: (Object _) => failed(), onDone: () {
       if (generation == _generation) failed();
