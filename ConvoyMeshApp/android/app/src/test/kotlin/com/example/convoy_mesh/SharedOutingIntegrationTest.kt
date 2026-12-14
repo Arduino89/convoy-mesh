@@ -245,6 +245,79 @@ class SharedOutingIntegrationTest {
         assertEquals(listOf(1, 3), b.replica.visible(a.key.id).map { it.id }.toList())
     }
 
+    @Test fun stationarySupportIsLiveOnlyAcrossPulsesAndReconnection() {
+        val a = Phone(SharedOutingAuthority.relay).apply { replica.create(flags) }
+        val b = Phone(SharedOutingAuthority.relay)
+        val c = Phone(0)
+        val link = a.invite(b)
+        fun advance(ms: Long) {
+            for (p in listOf(a,b,c)) { p.wall += ms; p.elapsed += ms }
+        }
+        fun checkPulse(sender: SharedOutingLink, receiver: SharedOutingLink, time: Long, delay: Long = 0) {
+            val reply = sender.receive(receiver.presence().single()) {
+                sender.liveSample(1, time, 123, 456, 30)
+            }.single()
+            advance(delay)
+            receiver.receive(reply)
+        }
+        checkPulse(link.a, link.b, a.wall - 1)
+        assertNull(link.b.direct())
+        repeat(6) {
+            advance(15000)
+            checkPulse(link.a, link.b, a.wall)
+            checkPulse(link.b, link.a, b.wall)
+            assertEquals(a.wall, link.b.direct()!!.point.timeMs)
+            assertEquals(b.wall, link.a.direct()!!.point.timeMs)
+        }
+        val sample = link.b.direct()!!.point
+        assertThrows(IllegalArgumentException::class.java) {
+            b.replica.receive(a.key.id, listOf(sample), a.key.id)
+        }
+        assertEquals(0, a.replica.stored + b.replica.stored)
+        assertTrue(a.journal.disk.isEmpty() && b.journal.disk.isEmpty())
+        advance(15000)
+        checkPulse(link.a, link.b, sample.timeMs)
+        assertEquals(15000L, link.b.direct()!!.ageAt(b.elapsed))
+        advance(15001)
+        checkPulse(link.a, link.b, sample.timeMs)
+        assertNull(link.b.direct())
+        checkPulse(link.a, link.b, a.wall, 5001)
+        assertNull(link.b.direct())
+        a.wall += 60000
+        checkPulse(link.a, link.b, a.wall)
+        assertNull(link.b.direct())
+        advance(5000)
+        // A fresh historical capture after the clock reset must not regress
+        // the live identifier behind the last volatile response.
+        assertTrue(a.replica.capture(1, a.wall, 123, 456, 30))
+        checkPulse(link.a, link.b, a.wall)
+        assertEquals(a.wall, link.b.direct()!!.point.timeMs)
+        link.close()
+        assertNull(link.b.direct())
+        val other = a.invite(c)
+        advance(5000)
+        checkPulse(other.b, other.a, c.wall)
+        assertNull(other.a.direct())
+        other.close()
+        val again = a.reconnect(b)
+        checkPulse(again.a, again.b, a.wall - 1000)
+        assertNull(again.b.direct())
+        advance(5000)
+        assertTrue(a.replica.capture(1, a.wall, 1, 2, 30, 1))
+        advance(15000)
+        checkPulse(again.a, again.b, a.wall)
+        assertEquals(123, again.b.direct()!!.point.latE7)
+        assertTrue(a.replica.capture(1, a.wall, 3, 4, 30, 2))
+        again.queue(again.b, again.a.pump()); again.drive()
+        assertEquals(listOf(1, 2, 3), b.replica.visible(a.key.id).map { it.id }.toList())
+        assertEquals(123, again.b.direct()!!.point.latE7)
+        b.replica.withdraw()
+        assertNull(again.b.direct())
+        assertNull(again.b.liveSample(1, b.wall, 1, 2, 30))
+        a.replica.finish()
+        assertNull(again.a.liveSample(1, a.wall, 1, 2, 30))
+    }
+
     @Test fun liveUsesTheOriginAgeEvenWithBacklogDuplicateAndClockJumps() {
         val a = Phone().apply { replica.create(flags) }
         val b = Phone().apply { wall += 60_000 }

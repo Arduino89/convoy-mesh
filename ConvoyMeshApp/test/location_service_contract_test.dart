@@ -187,6 +187,41 @@ void main() {
     }
   });
 
+  contractTest('P9 cannot read a fix without location permission', (h) async {
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(permissionChannel, (_) async => 0);
+    await h.service.startOuting();
+    h.receive(5, 0);
+    expect(h.service.liveOutingFix, isNull);
+    expect(h.platform.requestedSettings, isEmpty);
+  });
+
+  contractTest('P9 stationary support advances without manufacturing history', (h) async {
+    TrackPoint? live() => h.service.liveOutingFix;
+    await h.service.startPreview();
+    for (final second in [1, 6, 11]) {
+      h.receive(second, 0);
+    }
+    expect(live(), isNull);
+    await h.service.startOuting();
+    for (var second = 16; second <= 106; second += 5) {
+      h.receive(second, 0);
+      expect(live()!.ts, h.now);
+    }
+    expect(h.service.trackPoints, isEmpty);
+    expect(h.service.outingLedgerStatus!.count, 0);
+    final supported = live()!.ts;
+    h.receive(107, 1000);
+    expect(live()!.ts, supported);
+    h.receive(108, 0, receivedSeconds: 130);
+    h.receive(131, 0, accuracy: 200);
+    expect(live(), isNull);
+    await h.service.finishOuting(keepPreview: true);
+    h.receive(136, 0);
+    expect(live(), isNull);
+    expect(h.platform.requestedSettings, hasLength(1));
+  });
+
   contractTest('P5 records accepted outing history on the existing provider', (h) async {
     final forwarded = <(LedgerPoint, DateTime)>[];
     h.service.onAcceptedOutingPoint = (point, measuredAt) => forwarded.add((point, measuredAt));

@@ -88,7 +88,12 @@ internal class SharedOutingBridge(context: Context, private val ownerRunning: ()
                 check(runContact == contact)
                 val session = checkNotNull(link)
                 when (call.method) {
-                    "receive" -> session.receive(checkNotNull(call.argument<ByteArray>("frame")))
+                    "receive" -> session.receive(checkNotNull(call.argument<ByteArray>("frame"))) {
+                        call.argument<Number>("time")?.let {
+                            session.liveSample(call.number("segment"), it.toLong(), call.number("latitude"),
+                                call.number("longitude"), call.number("accuracy"))
+                        }
+                    }
                     "approve" -> session.approve()
                     else -> session.presence()
                 }

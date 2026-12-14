@@ -116,6 +116,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     _runtime.addListener(_changed);
     if (widget.sharedOuting) {
       _shared = SharedOutingController(runtimePulse: _runtime.pulse,
+          readLiveFix: () => LocationFusionService.instance.liveOutingFix,
           diagnostics: P9Diagnostics(BetaDiagnostics.instance, DiagnosticRecorder.instance))
         ..onWithdrawalContactEnded = () {
           unawaited(_stopOuting());

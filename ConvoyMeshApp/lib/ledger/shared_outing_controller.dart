@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../services/beta_diagnostics.dart';
+import '../services/location_fusion_service.dart' show TrackPoint;
 import '../wifi_direct_lab/wifi_direct_group_onboarding.dart';
 import '../wifi_direct_lab/wifi_direct_lab_transport.dart';
 import 'ledger_foundation.dart';
@@ -59,6 +60,7 @@ class SharedOutingController extends ChangeNotifier {
     SharedOutingRetry? retry,
     int Function()? elapsedMillis,
     this.diagnostics,
+    this.readLiveFix,
     required this.runtimePulse,
   }) : _channel = channel,
        _platform = platform ?? MethodChannelWifiDirectPlatformBridge(),
@@ -72,6 +74,7 @@ class SharedOutingController extends ChangeNotifier {
        _elapsedMillis = elapsedMillis;
 
   final P9Diagnostics? diagnostics;
+  final TrackPoint? Function()? readLiveFix;
   void _sample({bool end = false}) {
     final d = diagnostics;
     if (d == null) return;
@@ -544,7 +547,20 @@ class SharedOutingController extends ChangeNotifier {
       diagnostics?.count(P9Metric.rx);
       framesIn++;
       bytesIn += line.length + 1;
-      await _onContactCommand('receive', id, args: {'frame': frame});
+      // No new timer or platform call. Only a verified contact gets a fix.
+      final fix = connected && _member && !deliveringWithdrawal
+          ? readLiveFix?.call()
+          : null;
+      await _onContactCommand('receive', id, args: {
+        'frame': frame,
+        if (fix != null) ...{
+          'time': fix.ts.millisecondsSinceEpoch,
+          'segment': fix.segment + 1,
+          'latitude': (fix.lat * 1e7).round(),
+          'longitude': (fix.lon * 1e7).round(),
+          'accuracy': (fix.accuracyM * 10).round(),
+        },
+      });
       if (_current(id)) _lastRx = _elapsed;
     } catch (_) {
       if (_current(id)) await _retryAfter('Collegamento rifiutato');

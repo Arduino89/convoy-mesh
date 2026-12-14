@@ -42,8 +42,19 @@ internal class SharedOutingLink(
     private var liveSentAt: Long? = null
     var sas: String? = null
         private set
+    private var authenticatedAt = 0L
+    private var clockOffset = 0L
+    private var sampled: SharedOutingFix? = null
+    private var volatileIds = false
     var authenticated = false
-        private set
+        private set(value) {
+            if (value && !field) {
+                authenticatedAt = replica.clock.elapsedMillis()
+                clockOffset = replica.clock.wallMillis() - authenticatedAt
+            }
+            if (!value) sampled = null
+            field = value
+        }
     var closed = false
         private set
     var sentBytes = 0L
@@ -76,7 +87,37 @@ internal class SharedOutingLink(
 
     fun start() = raw(commit, handshake.commitment)
 
-    fun receive(frame: ByteArray): List<ByteArray> {
+    // Evaluated only on an authenticated pulse. Never enter the journal,
+    // offer pages, or retain a sample across contact changes.
+    fun liveSample(segment: Int, time: Long, lat: Int, lon: Int, accuracy: Int): SharedOutingFix? {
+        if (!maySync()) return null
+        val now = replica.clock.elapsedMillis()
+        val wall = replica.clock.wallMillis()
+        val offset = wall - now
+        val jump = kotlin.math.abs(offset - clockOffset) > 2_000
+        clockOffset = offset
+        val age = wall - time
+        if (jump) {
+            authenticatedAt = now
+            sampled = null
+            return null
+        }
+        if (age !in 0..SharedOutingFix.maxAgeMs || now - age <= authenticatedAt) return null
+        val old = sampled
+        if (old != null && time <= old.point.timeMs) return old.takeIf {
+            time == it.point.timeMs && it.ageAt(now) in 0..SharedOutingFix.maxAgeMs
+        }
+        // Reuse a signed vertex when it represents this exact observation.
+        // After switching to volatile ids keep their ordering for this contact.
+        if (!volatileIds) replica.directFix(peerId, now)?.let {
+            val p = it.point
+            if (p.timeMs == time && p.latE7 == lat && p.lonE7 == lon && p.accuracyDm == accuracy) return it
+        }
+        return replica.signLive(peerId, segment, time, lat, lon, accuracy, now - age)
+            .also { if (it != null) { sampled = it; volatileIds = true } }
+    }
+
+    fun receive(frame: ByteArray, sample: (() -> SharedOutingFix?)? = null): List<ByteArray> {
         check(!closed)
         require(frame.size in 2..SharedOutingWire.maxFrame + 17)
         receivedBytes += frame.size
@@ -85,7 +126,7 @@ internal class SharedOutingLink(
                 commit -> listOf(raw(reveal, handshake.reveal(frame.copyOfRange(1, frame.size))))
                 reveal -> acceptReveal(frame.copyOfRange(1, frame.size))
                 encrypted -> SharedOutingWire.read(checkNotNull(cipher).open(frame.copyOfRange(1, frame.size))) {
-                    handle(readUnsignedByte(), this)
+                    handle(readUnsignedByte(), this, sample)
                 }
                 else -> error("Invalid outing frame")
             }
@@ -204,7 +245,7 @@ internal class SharedOutingLink(
     /** Checks whether a changed authority invalidated an in-flight batch. */
     private fun maySync() = authenticated && replica.isMember() && replica.isMember(peerId)
 
-    private fun handle(type: Int, input: DataInputStream): List<ByteArray> = input.run {
+    private fun handle(type: Int, input: DataInputStream, sample: (() -> SharedOutingFix?)?): List<ByteArray> = input.run {
         val link = checkNotNull(cipher)
         when (type) {
             proof -> {
@@ -365,12 +406,13 @@ internal class SharedOutingLink(
                 val sequence = readInt()
                 require(sequence > 0 && available() == 0)
                 if (!maySync()) return emptyList()
+                val fix = if (sample == null) replica.directFix(peerId, replica.clock.elapsedMillis()) else sample()
                 val now = replica.clock.elapsedMillis()
-                val fix = replica.directFix(peerId, now)
+                val fresh = fix?.takeIf { it.ageAt(now) in 0..SharedOutingFix.maxAgeMs }
                 listOf(secure(live) {
                     writeInt(sequence)
-                    writeInt(fix?.ageAt(now)?.toInt() ?: -1)
-                    fix?.point?.writeTo(this)
+                    writeInt(fresh?.ageAt(now)?.toInt() ?: -1)
+                    fresh?.point?.writeTo(this)
                 })
             }
             live -> {

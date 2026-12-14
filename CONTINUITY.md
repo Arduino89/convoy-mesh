@@ -2,6 +2,16 @@
 
 ## STATUS
 
+**+45 · READY_FOR_REVIEW · 14 dicembre 2026.** [Mandato](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7696997229), base `ea87487`, app +44 `15be5c3`, [ricevuta +44 HTTP_VERIFIED](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7681645136). La +44 resta la versione distribuita. Nessuna attivazione Lean, firma o pubblicazione +45.
+
+Difetto dimostrato nel sorgente +44: la posizione diretta dipendeva dal writer della traccia. Ora la risposta al pulse può usare una stima fresca confermata a coordinate ferme senza scrivere punti. [Vincoli P9](experiments/wifi_direct_offline_lab/README.md#freschezza-e-servizio). Stesso formato, autorità e limiti. Nessuna modifica agli algoritmi GPS, BLE, radio o rotazione. Due membri mantengono il contatto, con tre la rotazione è prevista. Nessuna causa unica dimostrata per le difficoltà di aggancio. Non si può distinguere ogni rifiuto di autorità, RTT o assenza di fix dai soli aggregati.
+
+Prove locali per strati: 51 test Flutter (location_service_contract, shared_outing_controller, p9_diagnostics, gps_stationary_outlier_regression, segnavia, outing_ledger), analyze 0 errori e 22 rilievi preesistenti. Compilazione Kotlin 2.1.20 delle classi mirate incluso bridge con API 35 ed embedding Flutter, 13 JUnit SharedOutingIntegrationTest PASS. GPS simulato con provider e writer reali, MethodChannel simulato, due repliche JVM con firma e frame reali in memoria, widget senza storico. Nessuna prova continua Android su hardware. Review Jarvis mirata prima della sola Candidate Lean. Su due telefoni controllare 90 s fermi con consenso di inoltro, storico precedente disattivato, poi cammino/sosta e perdita/rientro. Con tre verificare rotazioni separatamente.
+
+Enterprise main `979021b`, input di governance invariati da `8d55526`. Preflight EXECUTION profilo convoy_ledger_p9_field_readiness CONTROLLED, EP-005/006/007/009/010, nessuna nota selezionata, routing EVIDENCE_AVAILABLE, contesto `2f3490cb1f993dd1be260ee8f7af3e28eff0d64ab5941dd87485f3bd8caf7b95`. Principio 11 livello 6: riuso di stima, pulse e firma con modifica locale necessaria perché il percorso storico filtra le soste. Nessun servizio, timer o nuova autorità.
+
+### Storico
+
 Outdoor +44 · DEPLOYED PRIVATE, HTTP_VERIFIED in attesa. Sorgente 15be5c3, Candidate 49149006934/1, firma e upgrade API 35 49157842038/1 PASS, validato 16694229721. Promozione 49158322975/1 PASS, commit Sites d64c8b7da03e6f6523f74381cde508ef0778fbdf, deploy appgdep_6b1f0a9e41748191afa640794b647146 riuscito. Verificati in sorgente 8+8 frammenti +44/+43, ricevute e digest. +44 60662184 byte SHA-256 43be96607c044a0e71d53ecbe32f8159dbde793475895c5845956bdb9a839e84. HTTP anonimo 401 su home, ricevuta e pagina +43. Lettura autenticata ancora da completare. Nessuna nuova firma o distribuzione necessaria.
 
 Outdoor +44 · Candidate PASS [49149006934/1](https://github.com/Arduino89/convoy-mesh/actions/runs/49149006934) · sorgente 15be5c3, profilo private-p9-eu-330212. Job 151191311411 e 151191311643 verdi. API 35 UID 10209, IPv4/IPv6 raggiungibili in loopback poi bloccati prima e dopo. Artifact 16691069506, digest ZIP e CMS verificati. Payload d984e26d92c7ca47485dda6d5d4c6b222f3d81228fe35c557fdbe27b4d543e67. Attesa commento personale Cama per firma sul medesimo payload e upgrade da +43. Nessuna prova di ricezione remota.

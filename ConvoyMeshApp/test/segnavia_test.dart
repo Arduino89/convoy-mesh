@@ -263,6 +263,12 @@ void main() {
         );
         expect(find.text('B671 · storico'), findsOneWidget);
         outing.hasFix = true;
+        final history = outing.trails.remove('a4f20000')!;
+        outing.age = 0;
+        outing.refresh();
+        await tester.pump();
+        expect(find.text('A4F2 · 0 s'), findsOneWidget);
+        outing.trails['a4f20000'] = history;
         for (final age in [15, 16, 30, 31]) {
           outing.age = age;
           outing.refresh();

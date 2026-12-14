@@ -107,6 +107,20 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
   bool get isRecordingTrack => _running && _recordTrack;
   bool get hasActivePositionStream => _running && _hasPerm &&
       _serviceEnabled && _posSub != null && !_positionStreamEnded;
+  // Read only the filtered estimate supported during this outing. An
+  // unchanged anchor can have new support without becoming a trail vertex.
+  TrackPoint? get liveOutingFix {
+    final fix = _last;
+    final boundary = _outingStartedAt;
+    if (!isRecordingTrack || !hasActivePositionStream || boundary == null ||
+        fix == null || !fix.hasFreshFixAt(_now()) ||
+        !fix.measurementAt!.isAfter(boundary) || fix.accuracyM! > 50) {
+      return null;
+    }
+    return TrackPoint(lat: fix.lat!, lon: fix.lon!, ts: fix.measurementAt!,
+        accuracyM: fix.accuracyM!, segment: _segment);
+  }
+
   LocationProviderIssue? get positionProviderIssue => _providerIssue;
 
   static const foregroundWarmupLimit = Duration(seconds: 30);

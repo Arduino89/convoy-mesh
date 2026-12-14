@@ -115,6 +115,18 @@ internal class SharedOutingReplica(
     val incarnation = SharedOutingWire.hex(SharedOutingWire.random(16))
     private var active = restored?.active ?: true
     private var withdrawalDelivered = restored?.withdrawalDelivered ?: false
+    // Separate signed identities outside the DATA/WANT range. Neither
+    // history adjacency nor the durable id reservation advances for live.
+    private var liveId = maxPointId
+    fun signLive(recipient: String, segment: Int, timeMs: Long, lat: Int, lon: Int,
+                 accuracy: Int, measured: Long): SharedOutingFix? {
+        val current = authority ?: return null
+        if (!isMember() || !isMember(recipient) || accuracy !in 0..500 ||
+            !current.canForward(member.id, member.id, recipient, nextId)) return null
+        val point = SharedOutingPoint(member.id, incarnation, ++liveId, segment, timeMs, lat, lon, accuracy)
+        return SharedOutingFix(point.copy(signature = SharedOutingWire.sign(member.signer,
+            point.body(current.scope))), measured)
+    }
     private var lastLocalFix: SharedOutingFix? = null
     private var lastClockOffset: Long? = null
     private val contacts = linkedMapOf<String, SharedOutingProgress>()

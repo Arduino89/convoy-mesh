@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:convoy_mesh/services/beta_diagnostics.dart';
+import 'package:convoy_mesh/services/location_fusion_service.dart' show TrackPoint;
 import 'package:convoy_mesh/services/diagnostic_recorder.dart';
 
 import 'dart:math';
@@ -278,10 +279,17 @@ void main() {
         'hint': hint,
       };
       final radio = _Radio();
+      final socket = _Socket();
+      var reads = 0;
       final controller = SharedOutingController(
         channel: channel,
         platform: radio,
-        socket: _Socket(),
+        socket: socket,
+        readLiveFix: () {
+          reads++;
+          return TrackPoint(lat: 0.001, lon: -0.002, accuracyM: 4, segment: 1,
+              ts: DateTime.fromMillisecondsSinceEpoch(123456));
+        },
         retry: _ListenFirst(),
         runtimePulse: () async {},
       );
@@ -291,6 +299,14 @@ void main() {
       ) async {
         if (call.method == 'open') {
           usedAdmission = call.arguments['admission'] as bool?;
+        }
+        if (call.method == 'receive') {
+          expect(call.arguments['time'], 123456);
+          expect(call.arguments['latitude'], 10000);
+          expect(call.arguments['longitude'], -20000);
+          expect(call.arguments['accuracy'], 40);
+          expect(call.arguments['sourceId'], isNull);
+          return {...member, 'connected': true, 'idle': true};
         }
         if (call.method == 'open' || call.method == 'pulse') {
           return {...member, 'connected': true, 'idle': true};
@@ -313,11 +329,16 @@ void main() {
       expect(usedAdmission, isFalse);
       expect(controller.connected, isTrue, reason: controller.status);
       expect(controller.sas, isNull);
+      expect(reads, 0);
+      await socket.peerLine!('AQ==');
+      expect(reads, 1);
       await tester.pump(const Duration(seconds: 45));
       expect(radio.scans, 1);
       radio.callbacks.add({'type': 'p2p_disconnected', 'session_id': original});
       await tester.pump();
       expect(controller.connected, isFalse);
+      await socket.peerLine!('AQ==');
+      expect(reads, 1);
       await tester.pump(const Duration(seconds: 4));
       expect(radio.acquired, hasLength(2));
       expect(radio.released, [original]);
