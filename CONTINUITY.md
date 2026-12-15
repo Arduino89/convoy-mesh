@@ -2,6 +2,14 @@
 
 ## STATUS
 
+**Aware LAB 2 · SOURCE_READY_FOR_REVIEW / APK HOLD** · 15 dicembre 2026. [Mandato e decisione Cama](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7729253682), base e753662, sorgente d40bfa2. Contratto diagnostico aggiornato. Run local aware.eTlihciF, API 35, JUnit 7/7, packaging sintetico lab.convoy.aware 2.0-lab (2), min 31, target 35, artefatto sintetico eliminato. Mancanza e mismatch token rifiutati. Nessun invio, KVM assente. Prove Android SQLite, lifecycle, rete, readback e telefoni ancora aperte. LAB1 conservata e hash riconfermato.
+
+Blocco della candidata privata: coppia token ingestione EU 330212 e impronta Lean assente in sessione, recupero dal connettore respinto dalla revisione automatica. Occorre ambiente privato con binding protetto dei due secret, senza estrazione o stampa. Usare una nuova identità LAB riusabile in custodia protetta separata, non ancora creata. Nessun upgrade diretto LAB1. Dopo review Jarvis e gate firma verificare payload e consegna privata. Nessuna modifica Outdoor o workflow.
+
+Enterprise main 979021b CONTROLLED EXECUTION, contesto a69aa4271c7f577c459290fd5679e5a9e520caf2314df34311d20f28d016b7ed. Principio 11 riuso sonda e schema, adattamento contratto batch EU e pin Lean, adattatore nativo SQLite/HTTPS per isolamento da Flutter e P9.
+
+## Precedente
+
 **Convoy Aware LAB 1 · READY_FOR_REVIEW · 15 dicembre 2026.** [Mandato](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7728831783), base remota e checkout 8937fa3, sorgente dd476f9eed8470fdf381dcb26fc7ad4a1c85cad8, [procedura e informativa](experiments/wifi_direct_offline_lab/research/README.md#aware-lab--ricevuta-e-prova-pratica). Outdoor +46 7ba7cfd, +45 distribuita e Lean invariati. Prossimo gate review Jarvis. Consegna privata e autorizzazione cloud Aware distinte. Nessun merge, workflow, firma protetta o distribuzione.
 
 Run locale aware.OSl9f39l, Kotlin 2.1.20, API 35, D8 8.7.18 (corretta incompatibilità metadati del D8 di Build Tools 35). JUnit 6/6 incluse due coppie UDP loopback, Stop, clock, consenso e retry sintetico. lab.convoy.aware 1.0-lab (1), min 31, target 35, Convoy-Aware-LAB-1.apk 741793 byte in custodia privata fuori Git, SHA-256 f3394a84fcb2e6ec312717f3100914d81b868138246f01e832f6f6ad54c5a7b1. Certificato usa e getta LAB v3 d34bc72d580318457f292d446f0ed05d5b05fca2e1b20963a6e75d41c4236fc5, chiave eliminata. Preservare il file esatto, nessun upgrade con chiave diversa. Unsigned fdbb03715ddf21814b49b9fa9d39b67e2dcc07c83671145f4e91217402b2ac07. zipalign, apksigner e confronto integrale payload PASS. Nessuna installazione Android, KVM assente. NDP reali, cleanup Android, GPS, rendering ed energia da provare. Solo vicini diretti. PostHog bloccato senza trasporto reale.
