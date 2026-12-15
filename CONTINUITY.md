@@ -2,6 +2,10 @@
 
 ## STATUS
 
+**LAB2 · CANDIDATE HOLD · 15 dicembre 2026**. [Via libera Jarvis](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7729705317), marker 8110824, sorgente 6e7201e. [Run 49505816332, tentativo 1, job 152407565951](https://github.com/Arduino89/convoy-mesh/actions/runs/49505816332/job/152407565951). Approvazione ambiente ricevuta. Checkout e preflight PASS. Binding CONVOY_EU_330212_TOKEN_SHA256 assente o vuoto. Token non vuoto, corrispondenza non verificata. Stop prima di compilazione e test, nessun artifact, cleanup PASS. Ripristinare il pin originale verificato nel solo ambiente convoy-beta-signing. Non sostituire token o allentare verifica. Il job richiede run_attempt 1, quindi niente re-run. Nuova attivazione separata solo dopo ripristino e via libera. Nessuna firma o consegna.
+
+## Precedente
+
 **LAB2 · DELTA_READY_FOR_REVIEW / CANDIDATE HOLD** · [Mandato](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7729535918). Da 331e8a2 a 6e7201e5feb8d7dc083f6f1ea2bf2e5ad25571d7. Primo gate review Jarvis su privacy e nuovo job .github/workflows/convoy-aware-lab2.yml. Nessuna attivazione. Solo dopo review, commit separato sul ramo operativo con marker .github/aware-lab2.activate e messaggio esatto definito dal job. Approvazione ambiente convoy-beta-signing prima del binding nativo. Nessuna prova attuale di presenza dei secret. Non estrarre valori. Custodia solo CMS Lean, non firmare o distribuire. Per firma successiva riservare alias e keystore LAB persistente separato in custodia protetta, ancora da predisporre. LAB1 incompatibile, preservata.
 
 Run locale aware.9Q8XgfbE Kotlin/API35 packaging sintetico rimosso, JUnit 10/10 incluse barriera revoca, rete e riferimenti. check-queue.py su SQLite host e controlli sorgente. YAML e bash -n, hash strumenti, payload Lean e CMS su fixture unsigned LAB1. Non è verifica Android, RF, runner, ingestione o APK configurata. Restano da provare riapertura Android, storage reale, race HTTPS e pixel. Nessuna modifica Outdoor o Lean esistente.
