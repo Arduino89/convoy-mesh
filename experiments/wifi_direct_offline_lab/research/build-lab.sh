@@ -7,14 +7,25 @@ tools="$d/android-15"
 out=$(mktemp -d "$d/aware.XXXXXXXX")
 echo "$out"
 export TMPDIR="$out"
-printf 'package lab.convoy.aware\nobject Source { const val sha = "%s" }\n' "$(git rev-parse HEAD)" > "$out/Source.kt"
+set +x
+token=${CONVOY_LAB_POSTHOG_TOKEN:-}
+if [[ ${1:-} == --test ]]; then
+    token=""
+else
+    [[ "$token" =~ ^phc_[a-zA-Z0-9_-]+$ ]]
+    [[ $(printf %s "$token" | sha256sum | cut -d' ' -f1) == "${CONVOY_EU_330212_TOKEN_SHA256:?}" ]]
+fi
+printf 'package lab.convoy.aware\nobject Source { const val sha = "%s"; const val token = "%s" }\n' "$(git rev-parse HEAD)" "$token" > "$out/Source.kt"
+unset token CONVOY_LAB_POSTHOG_TOKEN
+trap 'rm -f "$out/Source.kt"' EXIT
 compile() {
     java -Djava.io.tmpdir="$out" -cp "$d/*" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect "$@"
 }
 stdlib="$d/kotlin-stdlib-2.1.20.jar"
-compile -cp "$d/android.jar:$stdlib" -d "$out/classes" AwareProbe.kt Diagnostics.kt Field.kt Viewport.kt "$out/Source.kt"
+compile -cp "$d/android.jar:$stdlib" -d "$out/classes" AwareProbe.kt Cloud.kt Diagnostics.kt Field.kt Viewport.kt "$out/Source.kt"
 compile -cp "$out/classes:$stdlib:$d/junit-4.13.2.jar" -d "$out/tests" LabTest.kt
 java -cp "$out/tests:$out/classes:$stdlib:$d/junit-4.13.2.jar:$d/hamcrest-core-1.3.jar" org.junit.runner.JUnitCore lab.convoy.aware.LabTest
+if [[ ${1:-} == --test ]]; then trap 'rm -f "$out/Source.kt" "$out/base.apk" "$out/unsigned.apk"' EXIT; fi
 "$tools/aapt2" link -I "$d/android.jar" --manifest AndroidManifest.xml -o "$out/base.apk"
 cd "$out"
 (cd classes && zip -qr ../app.jar .)

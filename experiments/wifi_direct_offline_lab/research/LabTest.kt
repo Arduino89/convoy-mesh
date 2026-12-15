@@ -10,9 +10,6 @@ class LabTest {
     private val point = Fix(45.0,9.0,6f,1000)
     private val sample = Sample("Tester",point)
     private val report = Report("secret",1,true,"a".repeat(40))
-    private fun offer(gate: UploadGate,id: Long) =
-        gate.offer(id,report,Outcome.STOP,Array(2){ Phase.IDLE },EchoStats(),120000)
-
     @Test fun ageAndReplay() {
         val rx = Receiver()
         val bytes = sample.encode(3000)
@@ -50,44 +47,26 @@ class LabTest {
         assertEquals(1,s.recovered)
     }
 
-    @Test fun denyAndRevoke() {
-        var calls = 0
-        for (gate in listOf(UploadGate(),UploadGate(true))) {
-            for (local in listOf(true,false)) for (cloud in listOf(true,false)) {
-                val id = gate.reset(local,cloud)
-                offer(gate,id)
-                gate.sync(0,false) { calls++; true }
-                gate.reset(false,false)
-                offer(gate,id)
-                gate.sync(1,true) { calls++; true }
-            }
-        }
-        for ((local,cloud) in listOf(false to true,true to false,false to false)) {
-            val approved = UploadGate(true)
-            offer(approved,approved.reset(local,cloud))
-            approved.sync(0,true) { calls++; true }
-        }
-        val locked = UploadGate()
-        offer(locked,locked.reset(true,true))
-        locked.sync(0,true) { calls++; true }
-        assertEquals(0,calls)
+    @Test fun revokedOrOffline() {
+        assertFalse(canSend("a",null,true))
+        assertFalse(canSend("a","b",true))
+        assertFalse(canSend("a","a",false))
+        assertTrue(canSend("a","a",true))
     }
-
-    @Test fun syntheticRetry() {
-        val gate = UploadGate(true)
-        val bodies = mutableListOf<String>()
-        val token = gate.reset(true,true)
-        repeat(6) {
-            offer(gate,token)
-            gate.sync(it*20000L,true) { body -> bodies.add(body); false }
-        }
-        assertEquals(3,bodies.size)
-        assertEquals(1,bodies.distinct().size)
-        assertTrue(bodies.first().contains("aware_lab_v1"))
-        for (field in listOf("Tester","secret","45.0","latitude","wifi_direct_p9"))
-            assertFalse(bodies.first().contains(field))
+    @Test fun ndpLossIsNotEchoRecovery() {
+        val stats = EchoStats()
+        stats.echo(0,100)
+        stats.disconnect(0)
+        stats.tick(3100)
+        stats.echo(0,3200)
+        assertEquals(1,stats.lost)
+        assertEquals(0,stats.recovered)
     }
-
+    @Test fun strictAck() {
+        assertTrue(accepted("1","[]"))
+        assertFalse(accepted("Ok","[1]"))
+        assertFalse(accepted("200",null))
+    }
     @Test fun twoDuplexLinksAndStop() {
         val life = Lifetime()
         val seen = ConcurrentHashMap.newKeySet<Int>()

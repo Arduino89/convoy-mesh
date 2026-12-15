@@ -48,7 +48,7 @@ class Track {
 
 // Only replies to a current challenge carry a sample. Age is an upper
 // bound (sender measurement age plus full RTT), never a wall-clock delta.
-data class Sample(val name: String, val fix: Fix) {
+data class Sample(val name: String, val fix: Fix, val original: Long = fix.time) {
     fun encode(now: Long): ByteArray {
         require(nickname.matches(name) && fix.valid() && fix.fresh(now))
         val bytes = name.toByteArray()
@@ -68,7 +68,7 @@ class Receiver {
         val name = String(bytes,32,bytes.size-32,Charsets.UTF_8)
         if (age < 0 || seq <= sequence || !fix.valid() || !fix.fresh(now) || !nickname.matches(name)) return null
         sequence = seq
-        return Sample(name,fix)
+        return Sample(name,fix,seq)
     }
 }
 
@@ -81,11 +81,16 @@ class EchoStats {
     var recovered = 0
     private val up = BooleanArray(2)
     fun echo(edge: Int, elapsed: Long) {
-        if (last[edge] >= 0 && elapsed-last[edge] >= 2000) recovered++
+        if (last[edge] >= 0 && elapsed-last[edge] >= 2000) { if (up[edge]) lost++; recovered++ }
         last[edge] = elapsed
         if (first[edge] < 0) first[edge] = elapsed
         ok[edge]++
         up[edge] = true
+    }
+    fun disconnect(edge: Int) {
+        if (up[edge]) lost++
+        up[edge] = false
+        last[edge] = -10000
     }
     fun tick(elapsed: Long) {
         for (i in 0..1) if (up[i] && elapsed-last[i] >= 2000) {
@@ -110,7 +115,7 @@ class Lifetime {
 // Connected UDP sockets on the requested Network only. A 128-bit
 // ephemeral challenge, radio-only replies contain no payload.
 fun echo(sock: DatagramSocket, life: Lifetime, practice: Boolean, now: () -> Long,
-         sample: () -> Sample?, error: () -> Unit, received: (Long,Long,ByteArray) -> Unit) {
+         sample: () -> Sample?, error: () -> Unit, sentSample: (Long) -> Unit = {}, received: (Long,Long,ByteArray) -> Unit) {
     val rng = SecureRandom()
     var next = 0L
     val nonce = ByteArray(17)
@@ -135,9 +140,11 @@ fun echo(sock: DatagramSocket, life: Lifetime, practice: Boolean, now: () -> Lon
                 life.ifActive {
                     buf[0] = 2
                     val at = now()
-                    val extra = if (!practice) null else sample()?.takeIf { it.fix.fresh(at) }?.encode(at)
+                    val own = if (!practice) null else sample()?.takeIf { it.fix.fresh(at) }
+                    val extra = own?.encode(at)
                     extra?.copyInto(buf,17)
                     sock.send(DatagramPacket(buf,17+(extra?.size ?: 0)))
+                    if (own != null) sentSample(own.fix.time)
                 }
             } else if (pending && n in 17..113 && (practice || n == 17) &&
                 buf[0].toInt() == 2 && buf.copyOfRange(1,17).contentEquals(nonce.copyOfRange(1,17))) {

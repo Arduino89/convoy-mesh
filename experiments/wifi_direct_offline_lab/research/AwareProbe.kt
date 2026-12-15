@@ -29,7 +29,7 @@ class AwareProbe : Activity() {
     private lateinit var local: CheckBox
     private var summary: String? = null
     private var current: Trial? = null
-    private val gate = UploadGate()
+    private val cloud by lazy { Cloud.get(this) }
     private fun now() = SystemClock.elapsedRealtime()
 
     override fun onCreate(state: Bundle?) {
@@ -64,7 +64,7 @@ class AwareProbe : Activity() {
         fun option(label: String) = CheckBox(this).apply { text = label; isSaveEnabled = false }
         val admit = option("Ammetto i tester con questo codice. Solo radio per 120 s salvo scelta GPS.")
         setup.addView(admit)
-        val name = input("Nome GPS · 1–16 lettere, cifre, _ o -")
+        val name = input("Nome GPS · senza spazi · max 16")
         name.inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         val share = option("Prova pratica · condivido nome e GPS preciso con i vicini diretti del codice per max 10 min. Stop revoca.")
         setup.addView(share)
@@ -72,12 +72,22 @@ class AwareProbe : Activity() {
         local.setOnCheckedChangeListener { _, checked ->
             if (!checked) {
                 current?.report = null
-                gate.reset(false,false)
+                cloud.revoke()
                 summary = null
                 save.visibility = View.GONE
             }
         }
-        setup.addView(option("PostHog EU disattivato · consenso separato richiesto").apply { isEnabled = false })
+        val consent = option("Acconsento a inviare il mio nome e GPS preciso (se scelti), modello, ID stabile, tempi e diagnostica a PostHog EU 330212 per questa prova. Coda privata max 24 h, invio anche dopo Stop o riapertura. Cancellazione server PENDING: dati potenzialmente leggibili anche dopo richiesta. Revoca solo futura. Richiede diagnostica locale.")
+        consent.isEnabled = Source.token.isNotEmpty()
+        setup.addView(consent)
+        panel.addView(Button(this).apply {
+            text = "Revoca cloud e cancella coda EU"
+            setOnClickListener {
+                consent.isChecked = false
+                cloud.revoke()
+                screen.text = cloud.status()
+            }
+        })
         val roles = LinearLayout(this)
         setup.addView(roles)
         screen = TextView(this).apply { textSize = 16f }
@@ -94,15 +104,22 @@ class AwareProbe : Activity() {
                 }
                 summary = null
                 save.visibility = View.GONE
-                val generation = gate.reset(local.isChecked,false)
+                val send = consent.isChecked
+                if (send && (!local.isChecked || cloud.pending())) {
+                    screen.text = "Abilita diagnostica locale e attendi sync oppure revoca. " + cloud.status()
+                    return@setOnClickListener
+                }
+                if (send) cloud.start(key,role,user)
+                consent.isChecked = false
                 val report = if (local.isChecked) Report(key,role,practice,Source.sha) else null
                 fun fail(outcome: Outcome) {
                     screen.text = outcome.name
-                    record(report,generation,outcome,Array(2){ Phase.IDLE },EchoStats(),0)
+                    record(report,outcome,Array(2){ Phase.IDLE },EchoStats(),0)
                 }
                 if (!packageManager.hasSystemFeature(PackageManager.FEATURE_WIFI_AWARE))
                     return@setOnClickListener fail(Outcome.UNSUPPORTED)
                 report?.feature = true
+                cloud.event("feature")
                 val needed = mutableListOf<String>()
                 if (Build.VERSION.SDK_INT >= 33) needed.add(Manifest.permission.NEARBY_WIFI_DEVICES)
                 if (Build.VERSION.SDK_INT < 33 || practice) {
@@ -124,6 +141,7 @@ class AwareProbe : Activity() {
                     return@setOnClickListener fail(Outcome.API)
                 }
                 report?.available = true
+                cloud.event("available")
                 if (practice && !gps.isProviderEnabled(LocationManager.GPS_PROVIDER))
                     return@setOnClickListener fail(Outcome.GPS_OFF)
                 secret.text.clear()
@@ -138,7 +156,7 @@ class AwareProbe : Activity() {
                     history.visibility = View.VISIBLE
                 }
                 window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                val trial = Trial(manager, role, user, report, generation)
+                val trial = Trial(manager, role, user, report)
                 current = trial
                 trial.safe { trial.start(key) }
             }
@@ -154,6 +172,7 @@ class AwareProbe : Activity() {
         map = Viewport(this).apply { visibility = View.GONE }
         panel.addView(map,-1,(260*resources.displayMetrics.density).toInt())
         panel.addView(local)
+        screen.text = cloud.status()
         save = Button(this).apply {
             visibility = View.GONE
             text = "Esporta riepilogo · scegli memoria privata"
@@ -178,10 +197,11 @@ class AwareProbe : Activity() {
             .onFailure { screen.append("\nEsportazione fallita") }
     }
 
-    private fun record(report: Report?, generation: Long, outcome: Outcome, phases: Array<Phase>, stats: EchoStats, duration: Long) {
+    private fun record(report: Report?, outcome: Outcome, phases: Array<Phase>, stats: EchoStats, duration: Long) {
         if (report == null) return
         summary = report.json(outcome,phases,stats,duration)
-        gate.offer(generation,report,outcome,phases,stats,duration)
+        cloud.event("end") { put("summary",org.json.JSONObject(summary!!)) }
+        cloud.finish()
         save.visibility = View.VISIBLE
     }
 
@@ -191,7 +211,7 @@ class AwareProbe : Activity() {
     }
 
     private inner class Trial(val manager: WifiAwareManager, val role: Int, val user: String?,
-                              var report: Report?, val generation: Long) {
+                              var report: Report?) {
         private val start = now()
         private val life = Lifetime()
         private val registrations = mutableListOf<ConnectivityManager.NetworkCallback>()
@@ -214,6 +234,15 @@ class AwareProbe : Activity() {
                 val elapsed = now()-start
                 if (elapsed >= (if(user == null) 120000 else 600000)) return end(Outcome.FINISHED)
                 stats.tick(elapsed)
+                cloud.event("tick") {
+                    put("phase",phase.joinToString()).put("ndp",paths.count { it != null })
+                    put("lost",stats.lost).put("echo_resumed",stats.recovered)
+                    put("history",history.isChecked).put("battery",battery())
+                    for (i in tracks.indices) tracks[i].live?.let { p ->
+                        put("age_$i",now()-p.time).put("marker_$i",!history.isChecked && p.fresh(now()))
+                        put("points_$i",tracks[i].history.size)
+                    }
+                }
                 render("${elapsed/1000} s")
                 if (user != null) {
                     map.now = now()
@@ -271,16 +300,30 @@ class AwareProbe : Activity() {
                 val finalBattery = battery()
                 if (initialBattery in 0..100 && finalBattery in 0..100) r.batteryDelta = finalBattery-initialBattery
             }
-            record(report,generation,reason,phase,stats,now()-start)
+            record(report,reason,phase,stats,now()-start)
             render(reason.name)
         }
         fun start(key: String) {
             resources = manager.availableAwareResources?.availableDataPathsCount ?: -1
             report?.resources = resources
+            cloud.event("permissions_granted") { put("resources",resources) }
             if (user != null) {
                 val callback = LocationListener { loc -> safe {
                     val p = Fix(loc.latitude,loc.longitude,loc.accuracy,loc.elapsedRealtimeNanos/1000000)
-                    if (loc.isMock || p.time < start || !p.fresh(now()) || !p.plausible(tracks[0].live)) {
+                    val reason = when {
+                        loc.isMock -> "mock"
+                        p.time < start -> "before"
+                        !p.fresh(now()) -> "expired"
+                        !p.valid() -> "invalid"
+                        !p.plausible(tracks[0].live) -> "jump"
+                        else -> "accepted"
+                    }
+                    cloud.event("gps") {
+                        put("sample",p.time).put("decision",reason)
+                        if (reason !in listOf("mock","before","invalid"))
+                            put("lat",p.lat).put("lon",p.lon).put("accuracy",p.accuracy)
+                    }
+                    if (reason != "accepted") {
                         report?.let { it.drops++ }
                     } else {
                         if (sample == null) report?.firstFix = now()-start
@@ -305,23 +348,28 @@ class AwareProbe : Activity() {
                 }
             }, ui)
         }
+        private fun change(edge: Int, state: Phase) {
+            if (current !== this) return
+            phase[edge] = state
+            cloud.event(state.name) { put("edge",edge) }
+        }
         private fun discover(s: WifiAwareSession, edge: Int, publish: Boolean, key: String) {
             fun derive(label: String) = Mac.getInstance("HmacSHA256").apply {
                 init(SecretKeySpec(key.toByteArray(), "HmacSHA256"))
             }.doFinal("${user != null}-$edge-$label".toByteArray()).joinToString("") { "%02x".format(it) }
             val name = "cm-" + derive("service").take(24)
             val pass = derive("psk").take(48)
-            phase[edge] = Phase.DISCOVERY
+            change(edge,Phase.DISCOVERY)
             val cb = object : DiscoverySessionCallback() {
                 lateinit var discovery: DiscoverySession
                 var requested = false
                 var selected: PeerHandle? = null
                 override fun onPublishStarted(p: PublishDiscoverySession) { discovery = p }
                 override fun onSubscribeStarted(p: SubscribeDiscoverySession) { discovery = p }
-                override fun onSessionConfigFailed() { phase[edge] = Phase.CONFIG }
+                override fun onSessionConfigFailed() { change(edge,Phase.CONFIG) }
                 var retries = 0
                 override fun onMessageSendFailed(id: Int) = safe {
-                    phase[edge] = Phase.MESSAGE
+                    change(edge,Phase.MESSAGE)
                     if (++retries <= 2) ui.postDelayed({ safe {
                         if (phase[edge] == Phase.MESSAGE)
                             selected?.let { discovery.sendMessage(it,id,byteArrayOf(id.toByte())) }
@@ -329,6 +377,7 @@ class AwareProbe : Activity() {
                 }
                 override fun onServiceDiscovered(peer: PeerHandle, info: ByteArray?, filter: List<ByteArray>?) = safe {
                     if (!publish && selected == null) {
+                        cloud.event("handshake") { put("edge",edge) }
                         selected = peer
                         discovery.sendMessage(peer, 1, byteArrayOf(1))
                     }
@@ -344,23 +393,23 @@ class AwareProbe : Activity() {
                     val net = object : ConnectivityManager.NetworkCallback() {
                         var launched = false
                         var socket: DatagramSocket? = null
-                        override fun onUnavailable() { phase[edge] = Phase.TIMEOUT }
+                        override fun onUnavailable() { change(edge,Phase.TIMEOUT) }
                         override fun onLost(network: Network) {
                             paths[edge] = null
-                            stats.last[edge] = -10000
-                            phase[edge] = Phase.LOST
+                            stats.disconnect(edge)
+                            change(edge,Phase.LOST)
                             socket?.close()
                         }
                         override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) = safe capsBlock@{
                             val addr = (caps.transportInfo as? WifiAwareNetworkInfo)?.peerIpv6Addr ?: return@capsBlock
                             if (!launched) {
                                 if (paths[1-edge] == network) {
-                                    phase[edge] = Phase.CONFIG
+                                    change(edge,Phase.CONFIG)
                                     return@capsBlock
                                 }
                                 paths[edge] = network
                                 launched = true
-                                phase[edge] = Phase.NDP
+                                change(edge,Phase.NDP)
                                 report?.let { r -> r.ndpPeak = maxOf(r.ndpPeak,paths.count { it != null }) }
                                 val udp = DatagramSocket(null)
                                 socket = udp
@@ -373,7 +422,7 @@ class AwareProbe : Activity() {
                             }
                         }
                     }
-                    phase[edge] = Phase.REQUEST
+                    change(edge,Phase.REQUEST)
                     cm.requestNetwork(req, net, ui, 30000)
                     registrations.add(net)
                     if (publish) discovery.sendMessage(peer, 2, byteArrayOf(2))
@@ -384,14 +433,22 @@ class AwareProbe : Activity() {
         }
         private fun echo(sock: DatagramSocket, edge: Int) {
             echo(sock, life, user != null, ::now, { sample }, {
-                ui.post { safe { phase[edge] = Phase.UDP } }
-            }) { at, sent, payload ->
+                ui.post { safe { change(edge,Phase.UDP) } }
+            }, { id -> ui.post { safe { cloud.event("tx") { put("edge",edge).put("sample",id) } } } }) { at, sent, payload ->
                 ui.post { safe {
                     if (!sock.isClosed) {
+                        cloud.event("echo") {
+                            put("edge",edge).put("rtt",at-sent)
+                            if (stats.last[edge]>=0) put("interval",at-start-stats.last[edge])
+                        }
                         stats.echo(edge,at-start)
                         report?.let { it.rttSum += at-sent }
                         if (payload.isNotEmpty()) {
                             val received = receivers[edge].decode(payload,sent,now())
+                            cloud.event("rx") {
+                                put("edge",edge).put("accepted",received != null)
+                                if (received != null) put("sample",received.original).put("age",now()-received.fix.time)
+                            }
                             if (received == null) report?.let { it.drops++ }
                             else {
                                 names[edge+1] = received.name
