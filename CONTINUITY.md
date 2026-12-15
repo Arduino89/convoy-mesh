@@ -2,6 +2,14 @@
 
 ## STATUS
 
+**Convoy Aware LAB 1 · READY_FOR_REVIEW · 15 dicembre 2026.** [Mandato](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7728831783), base remota e checkout 8937fa3, sorgente dd476f9eed8470fdf381dcb26fc7ad4a1c85cad8, [procedura e informativa](experiments/wifi_direct_offline_lab/research/README.md#aware-lab--ricevuta-e-prova-pratica). Outdoor +46 7ba7cfd, +45 distribuita e Lean invariati. Prossimo gate review Jarvis. Consegna privata e autorizzazione cloud Aware distinte. Nessun merge, workflow, firma protetta o distribuzione.
+
+Run locale aware.OSl9f39l, Kotlin 2.1.20, API 35, D8 8.7.18 (corretta incompatibilità metadati del D8 di Build Tools 35). JUnit 6/6 incluse due coppie UDP loopback, Stop, clock, consenso e retry sintetico. lab.convoy.aware 1.0-lab (1), min 31, target 35, Convoy-Aware-LAB-1.apk 741793 byte in custodia privata fuori Git, SHA-256 f3394a84fcb2e6ec312717f3100914d81b868138246f01e832f6f6ad54c5a7b1. Certificato usa e getta LAB v3 d34bc72d580318457f292d446f0ed05d5b05fca2e1b20963a6e75d41c4236fc5, chiave eliminata. Preservare il file esatto, nessun upgrade con chiave diversa. Unsigned fdbb03715ddf21814b49b9fa9d39b67e2dcc07c83671145f4e91217402b2ac07. zipalign, apksigner e confronto integrale payload PASS. Nessuna installazione Android, KVM assente. NDP reali, cleanup Android, GPS, rendering ed energia da provare. Solo vicini diretti. PostHog bloccato senza trasporto reale.
+
+Enterprise main 979021b, convoy_aware_lab, CONTROLLED EXECUTION SOFTWARE/PRIVACY/TESTING, EP-005/006/007/009/010, nessuna nota, EVIDENCE_AVAILABLE, d297bcfcca5c4dd5ae5c973ce08e881c52f23aab3b3fb709de490637c864e6b8. Principio 11 livello 5 per SDK e sonda, 6 per adattamento del ramo GPS-only di PedestrianGpsFilter e contratto diagnostico, 7 per viewport nativa e schema Aware separato. Importare runtime Flutter, journal e sender P9 vincolato a Direct avrebbe superato il perimetro di isolamento.
+
+## Checkpoint precedente
+
 **Outdoor +46 · R&D_READY_FOR_REVIEW.** [Mandato Jarvis](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7711285025), base locale e remota `e02711a`, [rapporto, sonde e riproduzione](experiments/wifi_direct_offline_lab/research/README.md). PR #10 draft sullo stesso ramo. App `7ba7cfd`, BLE, GPS, cloud e workflow invariati. Nessuna Candidate, firma, distribuzione o merge. Il controllo fisico Direct +46 rimane disponibile secondo i gate precedenti. Prossimo gate review Jarvis, poi decisione Cama sulle modifiche materiali.
 
 Raccomandazione sperimentale: provare collegamenti Wi-Fi persistenti di vicinato con fusione reciproca delle componenti e percorsi corti per circuiti P9 cifrati. Prima discriminante separata: due percorsi Wi-Fi Aware contemporanei e funzionanti sul telefono intermedio. Sonda compilata contro API 35, nessuna misura Android o RF. Se non supportati mantenere Direct senza promessa di live attraverso partizioni. Tre percorsi richiedono prova ulteriore.
