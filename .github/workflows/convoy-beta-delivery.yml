@@ -1,0 +1,155 @@
+# Inert reusable protected signing, Android 35 in-place upgrade, and private Sites delivery (+43+).
+# Activates only when .github/convoy-beta-delivery-request.json is pushed on the experiment branch.
+# Never installs Flutter/Gradle or recompiles: signs the exact encrypted tested candidate, seals
+# pre-upgrade and validated checkpoints separately, and isolates ChatGPT Sites to deliver-sites.
+name: Convoy Beta Lean Protected Delivery
+on:
+  push:
+    branches: [experiment/wifi-direct-offline-lab-20261121]
+    paths: ['.github/convoy-beta-delivery-request.json']
+permissions:
+  actions: read
+  contents: read
+  issues: read
+concurrency:
+  group: convoy-beta-lean-delivery
+  cancel-in-progress: false
+
+jobs:
+  protected-delivery:
+    if: github.repository == 'Arduino89/convoy-mesh'
+    environment: convoy-beta-signing
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Preflight delivery contract, authority, candidate and baseline custody
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tools/convoy_lean_delivery.sh gate-delivery
+      - name: Sign exact tested candidate with pinned owner certificate
+        if: steps.gate.outputs.need_sign == 'true'
+        env:
+          WIFI23_RECIPIENT_PEM: ${{ secrets.CONVOY_WIFI23_RECIPIENT_PEM }}
+          KEYSTORE_BASE64: ${{ secrets.CONVOY_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.CONVOY_KEYSTORE_PASSWORD }}
+        run: bash tools/convoy_lean_delivery.sh sign-candidate preupgrade-sealed
+      - name: Preserve encrypted signed pre-upgrade checkpoint
+        if: steps.gate.outputs.need_sign == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: convoy-beta${{ steps.gate.outputs.version_code }}-signed-preupgrade-encrypted
+          path: preupgrade-sealed/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Recover verified baseline and prepare signed upgrade inputs
+        if: steps.gate.outputs.need_upgrade == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WIFI23_RECIPIENT_PEM: ${{ secrets.CONVOY_WIFI23_RECIPIENT_PEM }}
+        run: bash tools/convoy_lean_delivery.sh prepare-upgrade-inputs
+      - name: Enable KVM and start SDK ADB server
+        if: steps.gate.outputs.need_upgrade == 'true'
+        run: |
+          set -euo pipefail
+          test -c /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          sdk=${ANDROID_HOME:-$ANDROID_SDK_ROOT}
+          if [[ ! -x "$sdk/platform-tools/adb" ]]; then
+            "$sdk/cmdline-tools/latest/bin/sdkmanager" --install platform-tools
+          fi
+          "$sdk/platform-tools/adb" start-server
+          echo "$sdk/platform-tools" >> "$GITHUB_PATH"
+      - name: Require signed in-place update on Android 35
+        id: signed_upgrade
+        if: steps.gate.outputs.need_upgrade == 'true'
+        continue-on-error: true
+        timeout-minutes: 18
+        uses: ReactiveCircus/android-emulator-runner@v2
+        with: &lean_upgrade_android35
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          emulator-boot-timeout: 360
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -memory 2304 -cores 2
+          disable-animations: true
+          script: >-
+            BASE_APK_PATH="$RUNNER_TEMP/convoy-lean-delivery/Convoy-Outdoor-Beta-${{ steps.gate.outputs.base_version_code }}.apk"
+            SIGNED_APK_PATH="$RUNNER_TEMP/convoy-lean-delivery/Convoy-Outdoor-Beta-${{ steps.gate.outputs.version_code }}.apk" SIGNED_SHA256_FILE="$RUNNER_TEMP/convoy-lean-delivery/signed-${{ steps.gate.outputs.version_code }}.sha256"
+            BASE_VERSION="${{ steps.gate.outputs.base_version_code }}"
+            CANDIDATE_VERSION="${{ steps.gate.outputs.version_code }}"
+            EXPECTED_SHARED_OUTING="${{ steps.gate.outputs.shared_outing }}"
+            EXPECTED_CLOUD_OFF="${{ steps.gate.outputs.cloud_off }}"
+            bash tools/convoy_signed_upgrade_smoke.sh
+      - name: Classify signed upgrade failure
+        id: classify_upgrade
+        if: ${{ !cancelled() && steps.gate.outputs.need_upgrade == 'true' && (steps.signed_upgrade.outcome == 'failure' || steps.signed_upgrade.outcome == 'cancelled') }}
+        run: |
+          set -euo pipefail
+          probe="$RUNNER_TEMP/convoy-signed-upgrade"
+          if [[ ! -f "$probe/started" || ! -f "$probe/adb-lost" ]]; then
+            echo 'Signed upgrade failed without confirmed ADB loss. Preserving failure.'
+            exit 1
+          fi
+          echo 'Retrying once on a clean emulator with the exact same signed APK.'
+          (cd "$RUNNER_TEMP/convoy-lean-delivery" && sha256sum --check "signed-${{ steps.gate.outputs.version_code }}.sha256")
+          timeout 8 adb -s emulator-5554 emu kill || true
+          mv -f "$probe" "$probe-first" 2>/dev/null || true
+          for directory in evidence probe-evidence emulator-artifacts; do
+            if [[ -d "$directory" ]]; then
+              mv -- "$directory" "$RUNNER_TEMP/convoy-first-$directory"
+            fi
+          done
+      - name: Recover signed upgrade on a fresh Android 35 emulator
+        id: retry_signed_upgrade
+        if: steps.classify_upgrade.outcome == 'success'
+        timeout-minutes: 18
+        uses: ReactiveCircus/android-emulator-runner@v2
+        with: *lean_upgrade_android35
+      - name: Require verified signed upgrade outcome
+        if: steps.gate.outputs.need_upgrade == 'true'
+        env:
+          FIRST_OUTCOME: ${{ steps.signed_upgrade.outcome }}
+          RETRY_OUTCOME: ${{ steps.retry_signed_upgrade.outcome }}
+        run: |
+          set -euo pipefail
+          [[ "$FIRST_OUTCOME" == success || "$RETRY_OUTCOME" == success ]]
+          (cd "$RUNNER_TEMP/convoy-lean-delivery" && sha256sum --check "signed-${{ steps.gate.outputs.version_code }}.sha256")
+      - name: Finalize and seal validated distributable APK and provenance
+        if: steps.gate.outputs.need_upgrade == 'true'
+        run: bash tools/convoy_lean_delivery.sh finalize-validated validated-sealed
+      - name: Preserve encrypted validated APK custody
+        if: steps.gate.outputs.need_upgrade == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: convoy-beta${{ steps.gate.outputs.version_code }}-validated-encrypted
+          path: validated-sealed/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 90
+      - name: Upload plaintext provenance receipt only
+        if: steps.gate.outputs.need_upgrade == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: convoy-beta${{ steps.gate.outputs.version_code }}-signed-provenance
+          path: signed-${{ steps.gate.outputs.version_code }}-receipt.json
+          if-no-files-found: error
+          retention-days: 90
+      - name: Promote validated APK to private ChatGPT Site
+        if: steps.gate.outputs.need_deliver == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WIFI23_RECIPIENT_PEM: ${{ secrets.CONVOY_WIFI23_RECIPIENT_PEM }}
+        run: bash tools/convoy_lean_delivery.sh deliver-sites
+      - name: Clear runner-local plaintext material
+        if: always()
+        run: |
+          rm -rf -- "$RUNNER_TEMP/convoy-lean-delivery" preupgrade-sealed validated-sealed

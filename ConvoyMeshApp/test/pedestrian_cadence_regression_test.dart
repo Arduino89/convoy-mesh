@@ -10,6 +10,18 @@ import '../tool/pedestrian_candidate_probe.dart' as probe;
 // Slow walking, drift and sharp corners are measured by the companion probe;
 // passing these tests must not be described as validating their field accuracy.
 void main() {
+  test('LAB cadence shortens valid stationary acquisition by one second', () {
+    for (final step in [5.0, 4.5]) {
+      final result = probe.ProbeResult('LAB', [
+        for (final time in [0.0, step, 2 * step])
+          probe.SyntheticFix(time, 0, 0, reliable: true),
+      ]);
+      expect(result.firstConfirmationSeconds, 2 * step);
+      expect(result.points.last.estimate.supportedAt, result.points.last.fix.at);
+      expect(result.points.last.estimate.addToTrack, isFalse);
+    }
+  });
+
   test('unequal intervals do not turn a constant speed into a singleton jump', () {
     final estimator = PedestrianPositionEstimator();
     PositionEstimate? result;

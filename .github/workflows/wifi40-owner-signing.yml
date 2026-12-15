@@ -1,0 +1,187 @@
+name: Wi-Fi +40 protected signing and update
+on:
+  push:
+    branches: [experiment/wifi-direct-offline-lab-20261121]
+    paths: ['.github/convoy-wifi40-signing-request.json']
+permissions:
+  actions: read
+  contents: read
+  issues: read
+concurrency:
+  group: convoy-wifi40-owner-signing
+jobs:
+  sign-and-upgrade:
+    if: github.repository == 'Arduino89/convoy-mesh'
+    environment: convoy-beta-signing
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      EXPECTED_CERT: dd058e998369d9e3b46ae91e60177b95a31aa096a6ed04b9f7ba29142480f965
+      BASE_HASH: c6a764ee14a80c0532601488f1b0d31faeae75f924dd0de1f9f3dddb0ea49b2a
+      PACKAGE: com.example.convoy_mesh.outdoor
+      OUTDOOR_DELIVERY_VERSION: "40"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Require the successful CI for the exact reviewed source
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          request=.github/convoy-wifi40-signing-request.json
+          run=$(jq -er '.run | strings | select(test("^[0-9]+$"))' "$request")
+          source=$(jq -er '.source_sha | strings | select(test("^[0-9a-f]{40}$"))' "$request")
+          test "$run" = 47680868857
+          test "$source" = 66e4965dd26b994498bc25b988604c34b44230ff
+          jq -e '.ci_attempt == 1 and .owner_authorized == true' "$request" >/dev/null
+          cloud_comment=$(jq -er '.cloud_gate_comment | strings | select(test("^[0-9]+$"))' "$request")
+          cloud_mode=$(jq -er 'if has("cloud_mode") then .cloud_mode else "pass" end |
+            select(. == "pass" or . == "pending-owner-exception-40")' "$request")
+          gh api "repos/$GITHUB_REPOSITORY/issues/comments/$cloud_comment" |
+            jq -e --arg issue "https://api.github.com/repos/$GITHUB_REPOSITORY/issues/10" \
+              --arg source "$source" --arg mode "$cloud_mode" '
+              .issue_url == $issue and .user.login == "Arduino89" and
+              (.body | contains($source)) and
+              (.body | gsub("\r"; "") | split("\n") |
+                if $mode == "pass" then
+                  index("OUTDOOR40_CLOUD_GATE=PASS") != null
+                else
+                  index("CM40-SIGNED-CLOUD-01 APPROVO +40 CON CANCELLAZIONE POSTHOG PENDING " + $source) != null
+                end)' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" |
+            jq -e --arg source "$source" --arg branch "$GITHUB_REF_NAME" \
+              '.run_attempt == 1 and .head_sha == $source and .head_branch == $branch and .conclusion == "success" and .path == ".github/workflows/android-debug.yml"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/attempts/1/jobs" |
+            jq -e 'any(.jobs[]; .id == 146181346975 and .name == "build" and .conclusion == "success" and
+              ([.steps[] | select(.status == "completed" and .conclusion == "success") | .name] |
+                index("Test") != null and index("Analyze") != null and
+                index("Build Android candidate") != null and
+                index("Test native Wi-Fi Direct session guards") != null and
+                index("Verify APK identity, signature and compatibility") != null and
+                index("Exercise Wi-Fi LAB and Outdoor on API 35") != null and
+                index("Exercise Android MethodChannel invite on API 35") != null))'
+          printf 'source=%s\nci_run=%s\ncloud_mode=%s\ncloud_comment=%s\n' "$source" "$run" "$cloud_mode" "$cloud_comment" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.gate.outputs.source }}
+          path: candidate-source
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.47.4'
+          cache: false
+      - name: Build the private +40 signing input from the reviewed source
+        working-directory: candidate-source/ConvoyMeshApp
+        env:
+          SOURCE_COMMIT: ${{ steps.gate.outputs.source }}
+          CONVOY_LAB_POSTHOG_TOKEN: ${{ secrets.CONVOY_LAB_POSTHOG_TOKEN }}
+        run: |
+          set -euo pipefail
+          env -u CONVOY_LAB_POSTHOG_TOKEN flutter pub get --enforce-lockfile
+          bash ../../tools/wifi40_release_build.sh protected
+      - name: Authorize private Sites transfer and recover the verified +39 baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WIFI23_RECIPIENT_PEM: ${{ secrets.CONVOY_WIFI23_RECIPIENT_PEM }}
+          SOURCE_COMMIT: ${{ steps.gate.outputs.source }}
+        run: bash tools/wifi39_private_delivery.sh prepare
+      - name: Sign with the pinned owner certificate and validate both APKs
+        env:
+          KEYSTORE_BASE64: ${{ secrets.CONVOY_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.CONVOY_KEYSTORE_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          : "${KEYSTORE_BASE64:?}" "${KEYSTORE_PASSWORD:?}"
+          temp=$(mktemp -d "$RUNNER_TEMP/convoy-wifi40.XXXXXX")
+          trap 'rm -rf -- "$temp"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$temp/owner.p12"
+          unset KEYSTORE_BASE64
+          tools=$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)
+          jar="$tools/lib/apksigner.jar"
+          javac -cp "$jar" -d "$temp" tools/ConvoyApkCertificate.java
+          verify() { java -cp "$jar:$temp" ConvoyApkCertificate "$1" "$EXPECTED_CERT"; }
+          identity() {
+            "$tools/aapt" dump badging "$1" > "$temp/badging"
+            grep -Fq "package: name='$PACKAGE' versionCode='$2' versionName='0.7.7-outdoor'" "$temp/badging"
+          }
+          base="$RUNNER_TEMP/convoy-wifi40-private/Convoy-Outdoor-Beta-39.apk"
+          release=candidate-source/ConvoyMeshApp/build/app/outputs/flutter-apk/app-release.apk
+          identity "$base" 39
+          verify "$base"
+          identity "$release" 40
+          "$tools/apksigner" verify "$release"
+          "$tools/zipalign" -c -P 16 4 "$release"
+          if verify "$release" >/dev/null 2>&1; then echo 'Signing input already carries the owner certificate'; exit 1; fi
+          keytool -exportcert -keystore "$temp/owner.p12" -storetype PKCS12 -alias convoy-beta \
+            -storepass:env KEYSTORE_PASSWORD -file "$temp/owner.der"
+          printf '%s  %s\n' "$EXPECTED_CERT" "$temp/owner.der" | sha256sum --check -
+          "$tools/apksigner" sign --ks "$temp/owner.p12" --ks-type PKCS12 --ks-key-alias convoy-beta \
+            --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD --out Convoy-Outdoor-Beta-40.apk "$release"
+          "$tools/zipalign" -c -P 16 4 Convoy-Outdoor-Beta-40.apk
+          identity Convoy-Outdoor-Beta-40.apk 40
+          if grep -Fxq application-debuggable "$temp/badging"; then
+            echo 'Candidate is debuggable'
+            exit 1
+          fi
+          grep -Fxq "native-code: 'arm64-v8a' 'armeabi-v7a' 'x86_64'" "$temp/badging"
+          verify Convoy-Outdoor-Beta-40.apk
+          sha256sum Convoy-Outdoor-Beta-40.apk > signed-40.sha256
+      - name: Enable KVM
+        run: |
+          test -c /dev/kvm
+          sudo chmod a+rw /dev/kvm
+      - name: Require signed in-place update on Android 35
+        uses: ReactiveCircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          emulator-boot-timeout: 600
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
+          disable-animations: true
+          script: UPGRADE_RELEASE_CANDIDATE=true EXPECTED_PRIVATE_DIAGNOSTICS=true EXPECTED_WIFI_POSITION_FLAG=true bash tools/android_wifi23_signed_upgrade.sh "$RUNNER_TEMP/convoy-wifi40-private/Convoy-Outdoor-Beta-39.apk" Convoy-Outdoor-Beta-40.apk 39 40
+      - name: Record verified final APK provenance
+        env:
+          SOURCE_COMMIT: ${{ steps.gate.outputs.source }}
+          CI_RUN: ${{ steps.gate.outputs.ci_run }}
+          CLOUD_MODE: ${{ steps.gate.outputs.cloud_mode }}
+          CLOUD_COMMENT: ${{ steps.gate.outputs.cloud_comment }}
+        run: |
+          set -euo pipefail
+          grep -q '^PASS:' evidence/result.txt
+          grep -Fxq 'GPS_POSITION_FLAG=true' evidence/wifi-position-flag.txt
+          grep -Fxq 'PRIVATE_DIAGNOSTICS=cloud_available_local_consent_preserved_egress_denied' evidence/private-diagnostics.txt
+          sha256sum --check signed-40.sha256
+          jq -n --arg source "$SOURCE_COMMIT" --arg ci "$CI_RUN" --arg run "$GITHUB_RUN_ID" \
+            --arg cloud_mode "$CLOUD_MODE" --arg cloud_comment "$CLOUD_COMMENT" \
+            --arg attempt "$GITHUB_RUN_ATTEMPT" --arg pkg "$PACKAGE" --arg cert "$EXPECTED_CERT" \
+            --arg sha "$(cut -d' ' -f1 signed-40.sha256)" --argjson size "$(stat -c%s Convoy-Outdoor-Beta-40.apk)" \
+            '{source_sha:$source,ci_run:$ci,ci_attempt:1,cloud_gate_mode:$cloud_mode,cloud_gate_comment:$cloud_comment,signing_run:$run,attempt:$attempt,package:$pkg,version_name:"0.7.7-outdoor",version_code:40,build_type:"release",abis:["arm64-v8a","armeabi-v7a","x86_64"],certificate_sha256:$cert,apk_sha256:$sha,apk_bytes:$size,upgrade_api:35,wifi_positions_enabled:true,diagnostics_cloud_available:true,legacy_cloud_configured:false,upgrade_egress_denied:true}' \
+            | tee signed-40-receipt.json
+      - name: Upload provenance only
+        uses: actions/upload-artifact@v7
+        with:
+          name: convoy-wifi40-signed-provenance
+          path: signed-40-receipt.json
+          if-no-files-found: error
+      - name: Transfer the verified APK to the existing private Site source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WIFI23_RECIPIENT_PEM: ${{ secrets.CONVOY_WIFI23_RECIPIENT_PEM }}
+          SOURCE_COMMIT: ${{ steps.gate.outputs.source }}
+        run: bash tools/wifi39_private_delivery.sh stage Convoy-Outdoor-Beta-40.apk signed-40-receipt.json
+      - name: Clear runner-local transfer material
+        if: always()
+        run: |
+          rm -rf -- "$RUNNER_TEMP/convoy-wifi40-private"
+          rm -f -- Convoy-Outdoor-Beta-40.apk
+          rm -rf -- candidate-source/ConvoyMeshApp/build
