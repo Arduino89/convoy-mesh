@@ -2,6 +2,10 @@
 
 ## STATUS
 
+**LAB2 · CI PASS / HOLD readback EU 330212** · [Ricevuta per Jarvis](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7730356739) · [job](https://github.com/Arduino89/convoy-mesh/actions/runs/49509371950/job/152419787238) attempt 1, f87e35c, sorgente a400df0. lab.convoy.aware 2.0-lab (2), pin assente dichiarato, DEX e 10/10 test PASS. Unica sonda aware_lab_destination_probe UUID f808b031-a308-403f-9865-91e1f29b6025, distinct_id synthetic-b4ff283454b54e4cb99ce51bae08050e, synthetic=true, 15 dicembre 2026 09:37:19 UTC HTTP 200 ACK. Nessun retry. Jarvis verifica destinazione esatta prima di promozione. Artifact 16862977684 solo CMS, ZIP 748296 byte SHA-256 32c043c3430154a87b524dd1e03280add94e9dc9c8f1282ce4e15543de459953. Recuperare digest interni e dimensione APK dal riepilogo autenticato prima della firma. Nessuna firma o distribuzione. Riutilizzare i byte esistenti, identità LAB separata da Outdoor e incompatibile con LAB1.
+
+## Precedente
+
 **LAB2 · DELTA_READY_FOR_REVIEW / destinazione HOLD** · [Decisione Cama](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7730069574), base 3e52ebd. Superato il requisito di provisioning del pin assente. Sorgente a400df001cfae2a4a1bc2269d92dc7b9bbfcd645. Dopo review statica Jarvis soltanto, attivare una volta tramite nuovo marker .github/aware-lab2-eu.activate e messaggio esatto del workflow. Nessuna attivazione, sonda reale o Candidate configurata in questo checkpoint. Dopo approvazione ambiente, un solo evento sintetico nello step privato dopo verifica binding nel DEX. Sospendere firma e distribuzione fino a readback esatto EU 330212 e gate riservati. Nessun retry su ambiguità.
 
 Offline 10/10 JUnit rieseguiti sulle classi invariate di aware.9Q8XgfbE, check-queue.py, due test Python con casi negativi e trasporto simulato, YAML e bash -n. Enterprise main 979021b CONTROLLED EXECUTION c9d3aaf485c33bad0b495b83de04dc1df55fbbfb35cdae0c5f1edebcfbd19750. Principio 11 riuso contratto facoltativo Lean e job LAB, solo sonda isolata per prova di destinazione.
