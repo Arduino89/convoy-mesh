@@ -2,6 +2,12 @@
 
 ## STATUS
 
+**LAB2 · SIGNING_PREP_READY / firma e consegna HOLD**. DESTINATION PASS confermato da Jarvis. Ricevuta trascritta dal riepilogo fornito da Cama, verifiche sui byte reali ancora da eseguire. Job isolato convoy-aware-sign.yml inattivo. Prima della sua attivazione, review Jarvis del delta e provisioning privato proprietario da postazione fidata con tools/aware2-owner.py (Python 3, gh autenticato Arduino89, JDK keytool). Non sostituire identità già esistenti. Custodire PKCS12 e password separatamente. Solo la riga pubblica stampata va nel commento personale PR #10. Dopo verifica usare .github/aware-lab2-sign.json con campi stringa comment e certificate_sha256. Serve approvazione environment. Non usare chiave Outdoor o LAB1. Riutilizzare artifact 16862977684 prima della scadenza, senza build o sonda. Solo CMS firmato e ricevuta in uscita, poi gate Sites separato.
+
+Prova locale su copia del percorso sign adattata alla fixture unsigned LAB1, chiavi effimere. Corretto export certificato separando openssl -checkend. Pin errato rifiutato, firma corretta, payload invariato, verifica certificato e recupero CMS con SHA identico. Nessuna prova del binding privato, della firma LAB2 o di installazione. Enterprise main 979021b CONTROLLED EXECUTION 15fb7d34b87be7bdc17b6188826f828f4848fb2d6efe39697717674f7504fe74. Riuso gate Lean, verificatore payload e destinatario CMS con chiave LAB distinta.
+
+## Precedente
+
 **LAB2 · DESTINATION PASS / firma e consegna HOLD** · [Readback indipendente Jarvis](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7730414731). Una riga EU 330212 con UUID, distinct_id e synthetic=true esatti, timestamp 2026-12-15T09:37:19.563Z. Nessuna prova di deduplica, cancellazione, Android o RF. Nessun altro invio. Jarvis non ha verificato i byte interni. [Riepilogo autenticato](https://github.com/Arduino89/convoy-mesh/actions/runs/49509371950/attempts/1) necessario per byte APK unsigned e SHA-256 APK, payload e CMS. GitHub Checks API restituisce summary vuoto. ZIP 16862977684 disponibile fino al 22 dicembre 2026 ore 09:37 UTC secondo GitHub. Non ricompilare.
 
 Piano minimo dopo acquisizione ricevuta e gate riservati:
