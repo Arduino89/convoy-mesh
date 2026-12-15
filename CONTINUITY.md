@@ -2,6 +2,15 @@
 
 ## STATUS
 
+**LAB2 · DESTINATION PASS / firma e consegna HOLD** · [Readback indipendente Jarvis](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7730414731). Una riga EU 330212 con UUID, distinct_id e synthetic=true esatti, timestamp 2026-12-15T09:37:19.563Z. Nessuna prova di deduplica, cancellazione, Android o RF. Nessun altro invio. Jarvis non ha verificato i byte interni. [Riepilogo autenticato](https://github.com/Arduino89/convoy-mesh/actions/runs/49509371950/attempts/1) necessario per byte APK unsigned e SHA-256 APK, payload e CMS. GitHub Checks API restituisce summary vuoto. ZIP 16862977684 disponibile fino al 22 dicembre 2026 ore 09:37 UTC secondo GitHub. Non ricompilare.
+
+Piano minimo dopo acquisizione ricevuta e gate riservati:
+1. Conservare una sola identità persistente lab.convoy.aware in keystore LAB dedicato con backup privato recuperabile e impronta pubblica fissata. Verificare disponibilità prima di generare. Metadati environment non accessibili da questa integrazione (403). Nessun uso della firma Outdoor. LAB1 incompatibile, nessuna disinstallazione automatica.
+2. Job LAB isolato soggetto a review e approvazione personale convoy-beta-signing. Verificare run, attempt, job, SHA sorgente e digest ZIP. Accettare solo aware2.apk.cms, verificare digest e decifrare con destinatario Lean nel runner. Confrontare byte, digest unsigned e payload con ricevuta indipendente, package e versione. Firmare una volta, verificare con apksigner, certificato LAB, zipalign e tools/apk_payload_sha256.py --verify-signed. Custodia solo cifrata e ricevuta minimizzata.
+3. Solo dopo gate consegna, riusare i byte firmati e il canale Sites privato con percorso LAB separato, preservando Outdoor. Verifica accesso anonimo negato e readback autenticato integrale con dimensione e hash. Nessun merge o cambio Lean.
+
+## Precedente
+
 **LAB2 · CI PASS / HOLD readback EU 330212** · [Ricevuta per Jarvis](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7730356739) · [job](https://github.com/Arduino89/convoy-mesh/actions/runs/49509371950/job/152419787238) attempt 1, f87e35c, sorgente a400df0. lab.convoy.aware 2.0-lab (2), pin assente dichiarato, DEX e 10/10 test PASS. Unica sonda aware_lab_destination_probe UUID f808b031-a308-403f-9865-91e1f29b6025, distinct_id synthetic-b4ff283454b54e4cb99ce51bae08050e, synthetic=true, 15 dicembre 2026 09:37:19 UTC HTTP 200 ACK. Nessun retry. Jarvis verifica destinazione esatta prima di promozione. Artifact 16862977684 solo CMS, ZIP 748296 byte SHA-256 32c043c3430154a87b524dd1e03280add94e9dc9c8f1282ce4e15543de459953. Recuperare digest interni e dimensione APK dal riepilogo autenticato prima della firma. Nessuna firma o distribuzione. Riutilizzare i byte esistenti, identità LAB separata da Outdoor e incompatibile con LAB1.
 
 ## Precedente
