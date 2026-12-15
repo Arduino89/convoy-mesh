@@ -12,6 +12,9 @@ token=${CONVOY_LAB_POSTHOG_TOKEN:-}
 if [[ ${1:-} == --test ]]; then
     token=""
 else
+    for binding in CONVOY_LAB_POSTHOG_TOKEN CONVOY_EU_330212_TOKEN_SHA256; do
+        [[ -n ${!binding:-} ]] || { echo "Missing $binding" >&2; exit 1; }
+    done
     [[ "$token" =~ ^phc_[a-zA-Z0-9_-]+$ ]]
     [[ $(printf %s "$token" | sha256sum | cut -d' ' -f1) == "${CONVOY_EU_330212_TOKEN_SHA256:?}" ]]
 fi
@@ -21,6 +24,7 @@ trap 'rm -f "$out/Source.kt"' EXIT
 compile() {
     java -Djava.io.tmpdir="$out" -cp "$d/*" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect "$@"
 }
+unset CONVOY_EU_330212_TOKEN_SHA256
 stdlib="$d/kotlin-stdlib-2.1.20.jar"
 compile -cp "$d/android.jar:$stdlib" -d "$out/classes" AwareProbe.kt Cloud.kt Diagnostics.kt Field.kt Viewport.kt "$out/Source.kt"
 compile -cp "$out/classes:$stdlib:$d/junit-4.13.2.jar" -d "$out/tests" LabTest.kt

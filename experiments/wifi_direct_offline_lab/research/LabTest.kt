@@ -89,4 +89,61 @@ class LabTest {
         life.ifActive { fail() }
         life.stop { fail() }
     }
+    @Test fun revokeDuringTransport() {
+        val serial = Executors.newSingleThreadExecutor()
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val confirmed = CountDownLatch(1)
+        val delivery = Delivery(serial,"old")
+        val log = mutableListOf<String>()
+        try {
+            val writer = serial.submit {
+                delivery.write("old",{ true }) {
+                    entered.countDown()
+                    check(release.await(5,TimeUnit.SECONDS))
+                    log.add("ambiguous")
+                }
+            }
+            assertTrue(entered.await(5,TimeUnit.SECONDS))
+            delivery.revoke({ log.add("purge") }) { if (it) confirmed.countDown() }
+            assertEquals(1L,confirmed.count)
+            release.countDown()
+            writer.get()
+            assertTrue(confirmed.await(5,TimeUnit.SECONDS))
+            assertEquals(listOf("ambiguous","purge"),log)
+            delivery.begin("new")
+            assertThrows(IllegalStateException::class.java) {
+                delivery.write("old",{true}) { fail() }
+            }
+            delivery.write("new",{true}) { log.add("new") }
+            assertEquals("new",log.last())
+        } finally { release.countDown(); serial.shutdownNow() }
+    }
+
+    @Test fun unavailableStorageAndNetwork() {
+        val d = Delivery(Executor { it.run() },"test")
+        var confirmed = true
+        d.revoke({ error("disk") }) { confirmed = it }
+        assertFalse(confirmed)
+        assertNull(d.generation)
+        assertFalse(readyInternet(true,true,true,true))
+        assertFalse(readyInternet(true,true,false,false))
+        assertFalse(readyInternet(false,true,true,false))
+        assertTrue(readyInternet(true,true,true,false))
+        assertEquals(30000L,retryDelay(1))
+        assertEquals(retryDelay(7),retryDelay(9))
+    }
+
+    @Test fun projectionReferences() {
+        val rx = Receiver()
+        val bytes = sample.encode(1100)
+        val t = Track()
+        t.accept(rx.decode(bytes,2000,2100)!!.fix)
+        assertEquals(point.time,t.history.last().sampleId)
+        assertNull(rx.decode(bytes,2200,2300))
+        assertEquals(point.time,rx.reference)
+        assertEquals("duplicate_or_old",rx.decision)
+        assertNull(rx.decode(ByteArray(1),2200,2300))
+        assertNull(rx.reference)
+    }
 }

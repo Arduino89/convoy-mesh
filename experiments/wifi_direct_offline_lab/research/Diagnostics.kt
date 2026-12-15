@@ -34,3 +34,34 @@ fun accepted(status: String, quota: String?) =
 
 fun canSend(batch: String, current: String?, validated: Boolean) =
     validated && batch.isNotEmpty() && batch == current
+
+// Confirmation is queued behind the only writer. A request already handed
+// to the transport may have arrived even if disconnect succeeds.
+class Delivery(private val serial: java.util.concurrent.Executor, initial: String?) {
+    @Volatile var generation = initial
+        private set
+    @Volatile var closing = false
+        private set
+    fun begin(g: String) {
+        check(!closing)
+        generation = g
+    }
+    fun write(g: String, ready: () -> Boolean, send: () -> Unit) {
+        check(canSend(g,generation,ready()))
+        send()
+    }
+    fun revoke(clear: () -> Unit, done: (Boolean) -> Unit) {
+        if (closing) return
+        closing = true
+        generation = null
+        serial.execute {
+            val ok = runCatching { clear() }.isSuccess
+            closing = false
+            done(ok)
+        }
+    }
+}
+
+fun retryDelay(failures: Int) = 15000L shl failures.coerceIn(1,7)
+fun readyInternet(default: Boolean, internet: Boolean, validated: Boolean, aware: Boolean) =
+    default && internet && validated && !aware

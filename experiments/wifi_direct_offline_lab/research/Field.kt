@@ -10,7 +10,7 @@ import kotlin.math.*
 const val FRESH = 5000L
 val nickname = Regex("[\\p{L}0-9_-]{1,16}")
 
-data class Fix(val lat: Double, val lon: Double, val accuracy: Float, val time: Long) {
+data class Fix(val lat: Double, val lon: Double, val accuracy: Float, val time: Long, val sampleId: Long = time) {
     fun valid() = lat in -90.0..90.0 && lon in -180.0..180.0 && accuracy > 0 && accuracy <= 120
     fun fresh(now: Long) = now - time in 0..FRESH
     fun meters(p: Fix): Double {
@@ -59,14 +59,27 @@ data class Sample(val name: String, val fix: Fix, val original: Long = fix.time)
 
 class Receiver {
     private var sequence = -1L
+    var reference: Long? = null
+        private set
+    var decision = "invalid"
+        private set
     fun decode(bytes: ByteArray, sent: Long, now: Long): Sample? {
-        if (bytes.size !in 33..96 || now-sent !in 0..FRESH) return null
+        reference = null
+        decision = "invalid"
+        if (bytes.size !in 33..96) return null
         val b = ByteBuffer.wrap(bytes)
         val seq = b.long
         val age = b.int
-        val fix = Fix(b.double,b.double,b.float,sent-age)
+        val fix = Fix(b.double,b.double,b.float,sent-age,seq)
         val name = String(bytes,32,bytes.size-32,Charsets.UTF_8)
-        if (age < 0 || seq <= sequence || !fix.valid() || !fix.fresh(now) || !nickname.matches(name)) return null
+        if (age < 0 || seq < 0 || !fix.valid() || !nickname.matches(name)) return null
+        reference = seq
+        decision = when {
+            seq <= sequence -> "duplicate_or_old"
+            now-sent !in 0..FRESH || !fix.fresh(now) -> "expired"
+            else -> "accepted"
+        }
+        if (decision != "accepted") return null
         sequence = seq
         return Sample(name,fix,seq)
     }

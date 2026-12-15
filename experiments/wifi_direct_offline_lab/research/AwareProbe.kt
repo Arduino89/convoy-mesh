@@ -72,7 +72,7 @@ class AwareProbe : Activity() {
         local.setOnCheckedChangeListener { _, checked ->
             if (!checked) {
                 current?.report = null
-                cloud.revoke()
+                revokeCloud()
                 summary = null
                 save.visibility = View.GONE
             }
@@ -84,8 +84,7 @@ class AwareProbe : Activity() {
             text = "Revoca cloud e cancella coda EU"
             setOnClickListener {
                 consent.isChecked = false
-                cloud.revoke()
-                screen.text = cloud.status()
+                revokeCloud()
             }
         })
         val roles = LinearLayout(this)
@@ -109,7 +108,10 @@ class AwareProbe : Activity() {
                     screen.text = "Abilita diagnostica locale e attendi sync oppure revoca. " + cloud.status()
                     return@setOnClickListener
                 }
-                if (send) cloud.start(key,role,user)
+                if (send && runCatching { cloud.start(key,role,user) }.isFailure) {
+                    screen.text = "Errore archivio · prova annullata"
+                    return@setOnClickListener
+                }
                 consent.isChecked = false
                 val report = if (local.isChecked) Report(key,role,practice,Source.sha) else null
                 fun fail(outcome: Outcome) {
@@ -188,6 +190,14 @@ class AwareProbe : Activity() {
         setContentView(ScrollView(this).apply { addView(panel) })
     }
 
+    private fun revokeCloud() {
+        screen.text = "Revoca in corso"
+        cloud.revoke { ok ->
+            android.widget.Toast.makeText(this, if (ok) "Revoca confermata · invii già partiti non richiamabili"
+                else "Revoca non confermata · riprova", android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode,resultCode,data)
         if (requestCode != 2 || resultCode != RESULT_OK) return
@@ -241,6 +251,8 @@ class AwareProbe : Activity() {
                     for (i in tracks.indices) tracks[i].live?.let { p ->
                         put("age_$i",now()-p.time).put("marker_$i",!history.isChecked && p.fresh(now()))
                         put("points_$i",tracks[i].history.size)
+                        put("sample_$i",p.sampleId)
+                        put("trail_last_$i",tracks[i].history.lastOrNull()?.sampleId)
                     }
                 }
                 render("${elapsed/1000} s")
@@ -447,7 +459,9 @@ class AwareProbe : Activity() {
                             val received = receivers[edge].decode(payload,sent,now())
                             cloud.event("rx") {
                                 put("edge",edge).put("accepted",received != null)
-                                if (received != null) put("sample",received.original).put("age",now()-received.fix.time)
+                                put("sample",receivers[edge].reference)
+                                put("decision",receivers[edge].decision)
+                                if (received != null) put("age",now()-received.fix.time)
                             }
                             if (received == null) report?.let { it.drops++ }
                             else {
