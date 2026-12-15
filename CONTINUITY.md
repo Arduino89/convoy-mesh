@@ -2,6 +2,10 @@
 
 ## STATUS
 
+**LAB2 · HOLD provisioning EU** · [Mandato 7729904369](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7729904369). Base 6cbecf2 confermata. Le ricevute Lean +44/+45 attestano APK, payload, cifrato e certificato, senza impronta indipendente del token. Outdoor verificava il riferimento solo se disponibile. API metadati secret HTTP 403, quindi nessuna conclusione sulla presenza odierna. Il run 49505816332 ha ricevuto un binding vuoto. Unico intervento del proprietario: verificare il Project API Key di PostHog EU 330212 e salvare lo SHA-256 locale dei byte esatti senza newline, 64 cifre esadecimali minuscole, come CONVOY_EU_330212_TOKEN_SHA256 negli Environment secrets di convoy-beta-signing. Dopo conferma verificare HEAD e attivare una sola volta con nuovo commit marker, stesso sorgente e gate. Nessun valore recuperato o modificato, nessun nuovo run.
+
+## Precedente
+
 **LAB2 · CANDIDATE HOLD · 15 dicembre 2026**. [Via libera Jarvis](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7729705317), marker 8110824, sorgente 6e7201e. [Run 49505816332, tentativo 1, job 152407565951](https://github.com/Arduino89/convoy-mesh/actions/runs/49505816332/job/152407565951). Approvazione ambiente ricevuta. Checkout e preflight PASS. Binding CONVOY_EU_330212_TOKEN_SHA256 assente o vuoto. Token non vuoto, corrispondenza non verificata. Stop prima di compilazione e test, nessun artifact, cleanup PASS. Ripristinare il pin originale verificato nel solo ambiente convoy-beta-signing. Non sostituire token o allentare verifica. Il job richiede run_attempt 1, quindi niente re-run. Nuova attivazione separata solo dopo ripristino e via libera. Nessuna firma o consegna.
 
 ## Precedente
