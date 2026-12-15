@@ -12,11 +12,7 @@ token=${CONVOY_LAB_POSTHOG_TOKEN:-}
 if [[ ${1:-} == --test ]]; then
     token=""
 else
-    for binding in CONVOY_LAB_POSTHOG_TOKEN CONVOY_EU_330212_TOKEN_SHA256; do
-        [[ -n ${!binding:-} ]] || { echo "Missing $binding" >&2; exit 1; }
-    done
-    [[ "$token" =~ ^phc_[a-zA-Z0-9_-]+$ ]]
-    [[ $(printf %s "$token" | sha256sum | cut -d' ' -f1) == "${CONVOY_EU_330212_TOKEN_SHA256:?}" ]]
+    python3 -B destination.py --check
 fi
 printf 'package lab.convoy.aware\nobject Source { const val sha = "%s"; const val token = "%s" }\n' "$(git rev-parse HEAD)" "$token" > "$out/Source.kt"
 unset token CONVOY_LAB_POSTHOG_TOKEN
