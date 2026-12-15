@@ -2,6 +2,14 @@
 
 ## STATUS
 
+**LAB2 · DELTA_READY_FOR_REVIEW / CANDIDATE HOLD** · [Mandato](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7729535918). Da 331e8a2 a 6e7201e5feb8d7dc083f6f1ea2bf2e5ad25571d7. Primo gate review Jarvis su privacy e nuovo job .github/workflows/convoy-aware-lab2.yml. Nessuna attivazione. Solo dopo review, commit separato sul ramo operativo con marker .github/aware-lab2.activate e messaggio esatto definito dal job. Approvazione ambiente convoy-beta-signing prima del binding nativo. Nessuna prova attuale di presenza dei secret. Non estrarre valori. Custodia solo CMS Lean, non firmare o distribuire. Per firma successiva riservare alias e keystore LAB persistente separato in custodia protetta, ancora da predisporre. LAB1 incompatibile, preservata.
+
+Run locale aware.9Q8XgfbE Kotlin/API35 packaging sintetico rimosso, JUnit 10/10 incluse barriera revoca, rete e riferimenti. check-queue.py su SQLite host e controlli sorgente. YAML e bash -n, hash strumenti, payload Lean e CMS su fixture unsigned LAB1. Non è verifica Android, RF, runner, ingestione o APK configurata. Restano da provare riapertura Android, storage reale, race HTTPS e pixel. Nessuna modifica Outdoor o Lean esistente.
+
+Enterprise main 979021b CONTROLLED EXECUTION cf7b33c45a7809013aab5135efcef652e5dc59884da46e6bc75d4d48b83b7d27. Principio 11 composizione dell’ambiente, binding, payload e certificato Lean esistenti, adattamento solo del job separato perché il contratto Outdoor impone package e profilo diversi.
+
+## Precedente
+
 **Aware LAB 2 · SOURCE_READY_FOR_REVIEW / APK HOLD** · 15 dicembre 2026. [Mandato e decisione Cama](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7729253682), base e753662, sorgente d40bfa2. Contratto diagnostico aggiornato. Run local aware.eTlihciF, API 35, JUnit 7/7, packaging sintetico lab.convoy.aware 2.0-lab (2), min 31, target 35, artefatto sintetico eliminato. Mancanza e mismatch token rifiutati. Nessun invio, KVM assente. Prove Android SQLite, lifecycle, rete, readback e telefoni ancora aperte. LAB1 conservata e hash riconfermato.
 
 Blocco della candidata privata: coppia token ingestione EU 330212 e impronta Lean assente in sessione, recupero dal connettore respinto dalla revisione automatica. Occorre ambiente privato con binding protetto dei due secret, senza estrazione o stampa. Usare una nuova identità LAB riusabile in custodia protetta separata, non ancora creata. Nessun upgrade diretto LAB1. Dopo review Jarvis e gate firma verificare payload e consegna privata. Nessuna modifica Outdoor o workflow.
