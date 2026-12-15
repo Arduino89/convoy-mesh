@@ -2,6 +2,12 @@
 
 ## STATUS
 
+**LAB2 · DELTA_READY_FOR_REVIEW / destinazione HOLD** · [Decisione Cama](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7730069574), base 3e52ebd. Superato il requisito di provisioning del pin assente. Sorgente a400df001cfae2a4a1bc2269d92dc7b9bbfcd645. Dopo review statica Jarvis soltanto, attivare una volta tramite nuovo marker .github/aware-lab2-eu.activate e messaggio esatto del workflow. Nessuna attivazione, sonda reale o Candidate configurata in questo checkpoint. Dopo approvazione ambiente, un solo evento sintetico nello step privato dopo verifica binding nel DEX. Sospendere firma e distribuzione fino a readback esatto EU 330212 e gate riservati. Nessun retry su ambiguità.
+
+Offline 10/10 JUnit rieseguiti sulle classi invariate di aware.9Q8XgfbE, check-queue.py, due test Python con casi negativi e trasporto simulato, YAML e bash -n. Enterprise main 979021b CONTROLLED EXECUTION c9d3aaf485c33bad0b495b83de04dc1df55fbbfb35cdae0c5f1edebcfbd19750. Principio 11 riuso contratto facoltativo Lean e job LAB, solo sonda isolata per prova di destinazione.
+
+## Precedente
+
 **LAB2 · HOLD provisioning EU** · [Mandato 7729904369](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7729904369). Base 6cbecf2 confermata. Le ricevute Lean +44/+45 attestano APK, payload, cifrato e certificato, senza impronta indipendente del token. Outdoor verificava il riferimento solo se disponibile. API metadati secret HTTP 403, quindi nessuna conclusione sulla presenza odierna. Il run 49505816332 ha ricevuto un binding vuoto. Unico intervento del proprietario: verificare il Project API Key di PostHog EU 330212 e salvare lo SHA-256 locale dei byte esatti senza newline, 64 cifre esadecimali minuscole, come CONVOY_EU_330212_TOKEN_SHA256 negli Environment secrets di convoy-beta-signing. Dopo conferma verificare HEAD e attivare una sola volta con nuovo commit marker, stesso sorgente e gate. Nessun valore recuperato o modificato, nessun nuovo run.
 
 ## Precedente
