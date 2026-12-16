@@ -1,0 +1,56 @@
+{
+  "generator": "scenarios.build_standard_scenarios(20261215) + scenarios.generate_convoy_group_traces(10, 1800, 20261215)",
+  "seed": 20261215,
+  "contains_personal_data": false,
+  "data_origin": "100% deterministic synthetic Gauss-Markov kinematic + correlated multipath GNSS noise",
+  "total_exported_rows": 8797,
+  "scenarios": {
+    "stationary": {
+      "description": "Utente fermo (30 min, jitter + deriva multipath)",
+      "duration_s": 1800,
+      "live_ticks_count": 360,
+      "track_points_count": 1
+    },
+    "walking": {
+      "description": "Trekking alpino (60 min, 1.35 m/s, curve dolci e soste)",
+      "duration_s": 3600,
+      "live_ticks_count": 719,
+      "track_points_count": 605
+    },
+    "sharp_turns": {
+      "description": "Tornanti stretti e cambi improvvisi direzione (30 min)",
+      "duration_s": 1800,
+      "live_ticks_count": 360,
+      "track_points_count": 350
+    },
+    "sudden_stops": {
+      "description": "Marcia veloce e arresti improvvisi (30 min)",
+      "duration_s": 1800,
+      "live_ticks_count": 360,
+      "track_points_count": 181
+    },
+    "bicycle": {
+      "description": "Bicicletta MTB/Gravel (45 min, ~21 km/h)",
+      "duration_s": 2700,
+      "live_ticks_count": 540,
+      "track_points_count": 508
+    },
+    "automobile": {
+      "description": "Automobile in convoglio (45 min, 50-86 km/h)",
+      "duration_s": 2700,
+      "live_ticks_count": 539,
+      "track_points_count": 491
+    },
+    "noisy_gps": {
+      "description": "GPS rumoroso bosco/canyon + perdita fix 65s (40 min)",
+      "duration_s": 2400,
+      "live_ticks_count": 466,
+      "track_points_count": 239
+    },
+    "convoy_group_10": {
+      "description": "Convoglio correlato di 10 escursionisti su sentiero (30 min, fasi GPS asincrone)",
+      "num_authors": 10,
+      "total_track_points": 3078
+    }
+  }
+}

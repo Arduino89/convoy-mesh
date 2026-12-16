@@ -1,0 +1,60 @@
+{
+  "v1_integrity_verified": true,
+  "claims_audit": {
+    "CM_P10_Lossless_Sync_96_8_pct": {
+      "scenario": "H2 (15-min partition, 6 authors x 360 pts, 1,080 new tail points + 1,080 shared points)",
+      "numerator_candidate_bytes": 9295,
+      "denominator_baseline_bytes": 292068,
+      "exact_reduction_pct": 96.8175,
+      "baseline_breakdown": {
+        "sync_control_bytes": 123948,
+        "data_bytes": 168120
+      },
+      "candidate_breakdown": {
+        "sync_control_bytes": 262,
+        "crypto_and_aead_bytes": 3456,
+        "compressed_point_tuples_bytes": 5577
+      },
+      "isolated_math_codec_ratio_on_raw_21B_tuples": 4.231,
+      "functional_equivalence": "100% bit-for-bit identical (id, segment, timeMs, latE7, lonE7, accuracyDm) + per-author P-256 non-repudiation via GGM-Salted Merkle tree"
+    },
+    "CM_P10_FuncLossless_Sync_97_5_pct": {
+      "scenario": "H2 (15-min partition, 6 authors x 360 pts, 1,080 new tail points)",
+      "numerator_candidate_bytes": 7182,
+      "denominator_baseline_bytes": 292068,
+      "exact_reduction_pct": 97.541,
+      "isolated_math_codec_ratio_on_raw_21B_tuples": 6.983,
+      "functional_equivalence": "100% measured fixes (0 synthetic/estimated), max geo rounding 0.0675 m << 3.0 m GNSS floor, max time rounding 50 ms, 100% bar/filter gate invariance"
+    },
+    "CM_P10_Live_Signed_48_3_pct": {
+      "scenario": "Walking 60 min live session, 3 peers (+46 star-tunnel, avg 1.33 hops), 719 ticks (656 moving, 63 stationary)",
+      "numerator_candidate_bytes": 717945,
+      "denominator_baseline_bytes": 1388504,
+      "exact_reduction_pct": 48.2936,
+      "functional_equivalence": "Full per-fix ECDSA P-256 non-repudiation retained on all moving fixes + LIVE_SAME authenticated fresh support on stationary fixes"
+    },
+    "CM_P10_Live_AEAD_72_4_pct": {
+      "scenario": "Walking 60 min live session, 3 peers (+46 star-tunnel, avg 1.33 hops), 719 ticks",
+      "numerator_candidate_bytes": 382912,
+      "denominator_baseline_bytes": 1388504,
+      "exact_reduction_pct": 72.4227,
+      "security_boundary": "Authenticated E2E via pairwise ECDH+ECDSA transcript AES-256-GCM; non-forwardable RAM-only lastDirect (receiver holds symmetric rxKey so lacks third-party non-repudiation)"
+    },
+    "CM_BLE_v3": {
+      "sharp_turns_30m_15loss": {
+        "v2_packets": 63,
+        "v3_packets": 61,
+        "v2_points_delivered": 28,
+        "v3_points_delivered": 84,
+        "v2_rmse_m": 20.371,
+        "v3_rmse_m": 1.806
+      },
+      "screen_off_15m_15loss": {
+        "v2_live_continuity_pct": 33.889,
+        "v3_live_continuity_pct": 63.333,
+        "v2_rmse_m": 46.339,
+        "v3_rmse_m": 1.502
+      }
+    }
+  }
+}

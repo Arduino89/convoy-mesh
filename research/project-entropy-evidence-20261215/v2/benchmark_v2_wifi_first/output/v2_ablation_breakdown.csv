@@ -1,0 +1,14 @@
+claim,step,category,wire_bytes,delta_bytes,pct_of_baseline,share_of_total_saving_pct
+CM-P10-Lossless Sync (-96.8%),0. Baseline P9-Current (Base64 + 3-RTT SHA256 + 74B DER/pt),Baseline,292068,0,100.0,0.0
+CM-P10-Lossless Sync (-96.8%),1. Framing Binario TCP (rimozione Base64+\n -> 2B uint16),Protocol Framing,216954,-75114,74.28,26.56
+CM-P10-Lossless Sync (-96.8%),2. Riconciliazione 1-RTT HAVE_VECTOR + WIN_ACK (vs 3-RTT SHA256/pt),Distributed Reconciliation,127450,-89504,43.64,31.65
+CM-P10-Lossless Sync (-96.8%),3. Firma Merkle Salata GGM P1363 (1x/32pt) + authorIdx 1B,Signatures & Headers,49294,-78156,16.88,27.64
+CM-P10-Lossless Sync (-96.8%),4. Deduplicazione incarnation UUID (16B/pt) + larghezza ID/seg,Structural Deduplication,26614,-22680,9.11,8.02
+CM-P10-Lossless Sync (-96.8%),"5A. Codec Matematico Lossless (Predittore Causale + CCSDS Rice: 22.680->5.361 B = 4,23x sulle tuple!)",Mathematical Compression (Class 1),9295,-17319,3.182,6.12
+CM-P10-FuncLossless Sync (-97.5%),"5B. Quantizzazione Canonica Pre-Firma Classe 2 (E6 + 100ms + LUT 5b: 22.680->3.248 B = 6,98x sulle tuple!)",Mathematical Compression (Class 2),7182,-2113,2.459,6.82
+CM-P10-Live (-48.3% Signed / -72.4% AEAD),"L0. Baseline P9-Current (+46, 3 nodi, 719 tick, Base64 + 74B DER/5s)",Baseline,1388504,0,100.0,0.0
+CM-P10-Live (-48.3% Signed / -72.4% AEAD),L1. Framing Binario TCP (no Base64+\n),Protocol Framing,1032772,-355732,74.38,35.38
+CM-P10-Live (-48.3% Signed / -72.4% AEAD),L2. Deduplicazione Soste LIVE_SAME (63 tick stazionari senza coord/firma),Structural Deduplication,974454,-58318,70.18,5.8
+CM-P10-Live (-48.3% Signed / -72.4% AEAD),L3. Deduplicazione incarnation 16B + Firma P1363 64B (vs DER 74B),Signatures & Headers,791233,-183221,56.98,18.22
+CM-P10-Live (-48.3% Signed / -72.4% AEAD),"L4A. Codifica Differenziale Coordinate/Tempo -> CM-P10-Live-Signed (-48,29%)",Mathematical Compression,717945,-73288,51.706,7.29
+CM-P10-Live (-48.3% Signed / -72.4% AEAD),"L4B. Omissione Firma 64B su Sessione AEAD E2E -> CM-P10-Live-AEAD (-72,42%)",Cryptographic Model Change (Pending Audit),382912,-335033,27.577,33.32

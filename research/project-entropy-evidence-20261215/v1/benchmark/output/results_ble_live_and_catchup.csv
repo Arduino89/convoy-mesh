@@ -1,0 +1,15 @@
+protocol,scenario,loss_rate,screen_off,num_peers,disconnect_gap_points,target_points_queued,points_delivered,completeness_vs_full_pct,traj_sed_rmse_m,traj_sed_max_m,segment_breaks_preserved,history_packets_tx,ack_packets_tx,total_packets_tx,app_payload_bytes_tx,ble_phy_air_bytes_tx,header_overhead_pct,ack_sync_overhead_pct,retries_tx,convergence_latency_s,tx_airtime_ms,live_pos_drop_healed_pct
+BLE-v2 (Current ConvoyBleCodec),walking_15m_fg_0loss,0.0,False,2,160,28,28,17.5,3.311,13.549,False,28,28,56,1064,56448,52.632,42.105,0,72.0,451.584,100.0
+CM-BLE-v3 (MixedRadix 3-pt + SED + BitmapACK),walking_15m_fg_0loss,0.0,False,2,160,84,84,52.5,0.875,2.046,True,28,18,46,1050,60096,30.667,36.0,0,72.0,480.768,100.0
+BLE-v2 (Current ConvoyBleCodec),walking_15m_fg_15loss,0.15,False,2,160,28,28,17.5,3.311,13.549,False,35,28,63,1218,64008,51.724,36.782,7,90.0,512.064,82.222
+CM-BLE-v3 (MixedRadix 3-pt + SED + BitmapACK),walking_15m_fg_15loss,0.15,False,2,160,84,84,52.5,0.875,2.046,True,35,19,54,1239,77472,30.508,32.203,7,88.0,619.776,91.667
+BLE-v2 (Current ConvoyBleCodec),walking_15m_fg_35loss,0.35,False,2,160,28,25,15.625,7.34,35.602,False,56,33,89,1760,91368,50.568,30.0,28,142.0,730.944,67.222
+CM-BLE-v3 (MixedRadix 3-pt + SED + BitmapACK),walking_15m_fg_35loss,0.35,False,2,160,84,81,50.625,1.712,13.599,True,52,21,73,1689,118992,30.255,26.11,24,136.0,951.936,90.0
+BLE-v2 (Current ConvoyBleCodec),walking_15m_screenoff_15loss,0.15,True,2,160,28,15,9.375,46.339,182.729,False,107,19,126,2658,133344,47.404,11.437,79,267.0,1066.752,33.889
+CM-BLE-v3 (MixedRadix 3-pt + SED + BitmapACK),walking_15m_screenoff_15loss,0.15,True,2,160,84,75,46.875,1.502,8.058,True,101,29,130,3033,242208,30.003,20.079,73,260.0,1937.664,63.333
+BLE-v2 (Current ConvoyBleCodec),sharp_turns_30m_fg_15loss,0.15,False,2,350,28,28,8.0,20.371,52.589,False,35,28,63,1218,64008,51.724,36.782,7,90.0,512.064,87.222
+CM-BLE-v3 (MixedRadix 3-pt + SED + BitmapACK),sharp_turns_30m_fg_15loss,0.15,False,2,350,84,84,24.0,1.806,3.777,True,39,22,61,1364,85632,31.305,33.871,7,100.0,685.056,93.056
+BLE-v2 (Current ConvoyBleCodec),noisy_gps_dropout_fg_20loss,0.2,False,2,180,28,28,15.556,19.275,95.528,False,35,28,63,1218,64008,51.724,36.782,7,90.0,512.064,81.111
+CM-BLE-v3 (MixedRadix 3-pt + SED + BitmapACK),noisy_gps_dropout_fg_20loss,0.2,False,2,180,84,84,46.667,5.095,11.717,True,39,22,61,1366,85776,31.259,33.821,7,100.0,686.208,89.444
+BLE-v2 (Current ConvoyBleCodec),group6_rejoin_45m_fg_15loss,0.15,False,6,420,28,28,6.667,8.654,34.046,False,70,306,376,6436,362016,58.421,76.072,42,180.0,2896.128,87.222
+CM-BLE-v3 (MixedRadix 3-pt + SED + BitmapACK),group6_rejoin_45m_fg_15loss,0.15,False,6,420,84,84,20.0,2.094,4.736,True,72,199,271,5845,439152,32.455,71.497,40,180.0,3513.216,93.056

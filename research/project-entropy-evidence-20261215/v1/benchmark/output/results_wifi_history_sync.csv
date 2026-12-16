@@ -1,0 +1,16 @@
+case_name,protocol,num_authors,total_points_in_replica,missing_points_transferred,sync_control_wire_bytes,data_wire_bytes,total_wire_bytes,sync_overhead_pct,total_frames,round_trips_rtts,sync_latency_60ms_hop_s,rf_airtime_ms,ecdsa_verifications,est_arm_verify_cpu_ms,peak_ram_kib
+H1. Re-encounter 100% in comune (3x360),0A. P9-Current (Page-SHA256 3-RTT + Base64),3,1080,0,5400,0,5400,100.0,72,36,2.172,11.88,0,0.0,295.518
+H1. Re-encounter 100% in comune (3x360),C7. CM-P10-Lossless (1-RTT Vector + Kinematic+Rice),3,1080,0,105,0,105,100.0,2,1,0.06,0.315,0,0.0,133.518
+H1. Re-encounter 100% in comune (3x360),C9. CM-P10-FuncLossless (1-RTT Vector + E6+Rice),3,1080,0,105,0,105,100.0,2,1,0.06,0.315,0,0.0,133.518
+"H2. Partizione 15m append coda (6x360, 1080 nuovi)",0A. P9-Current (Page-SHA256 3-RTT + Base64),6,2160,1080,123948,168120,292068,42.438,288,144,8.778,137.676,1080,387.575,554.718
+"H2. Partizione 15m append coda (6x360, 1080 nuovi)",C7. CM-P10-Lossless (1-RTT Vector + Kinematic+Rice),6,2160,1080,262,9033,9295,2.819,42,6,0.369,8.978,36,12.919,230.718
+"H2. Partizione 15m append coda (6x360, 1080 nuovi)",C9. CM-P10-FuncLossless (1-RTT Vector + E6+Rice),6,2160,1080,262,6920,7182,3.648,42,6,0.368,8.274,36,12.919,230.718
+"H3. Lacune sparse multi-vettore (10x512, 15% buchi)",0A. P9-Current (Page-SHA256 3-RTT + Base64),10,5120,768,334880,135200,470080,71.239,960,480,29.091,291.093,768,275.609,1265.118
+"H3. Lacune sparse multi-vettore (10x512, 15% buchi)",C7. CM-P10-Lossless (1-RTT Vector + Kinematic+Rice),10,5120,768,1392,42400,43792,3.179,182,22,1.36,40.077,160,57.419,497.118
+"H3. Lacune sparse multi-vettore (10x512, 15% buchi)",C9. CM-P10-FuncLossless (1-RTT Vector + E6+Rice),10,5120,768,1392,32480,33872,4.11,182,22,1.357,36.771,160,57.419,497.118
+"H4. Nuovo ingresso con floor privacy (6x400, id>=251)",0A. P9-Current (Page-SHA256 3-RTT + Base64),6,2400,900,98790,140100,238890,41.354,180,90,5.505,104.83,900,322.98,612.318
+"H4. Nuovo ingresso con floor privacy (6x400, id>=251)",C7. CM-P10-Lossless (1-RTT Vector + Kinematic+Rice),6,2400,900,239,8872,9111,2.623,35,5,0.308,7.937,30,10.766,252.318
+"H4. Nuovo ingresso con floor privacy (6x400, id>=251)",C9. CM-P10-FuncLossless (1-RTT Vector + E6+Rice),6,2400,900,239,7110,7349,3.252,35,5,0.307,7.35,30,10.766,252.318
+H5. Scala massima 8h x 20 autori (109.440 pt altrui),0A. P9-Current (Page-SHA256 3-RTT + Base64),19,109440,109440,11590380,17035020,28625400,40.49,20520,10260,628.015,12414.6,109440,39274.308,26301.918
+H5. Scala massima 8h x 20 autori (109.440 pt altrui),C7. CM-P10-Lossless (1-RTT Vector + Kinematic+Rice),19,109440,109440,10264,906300,916564,1.12,3849,429,26.584,844.381,3420,1227.322,9885.918
+H5. Scala massima 8h x 20 autori (109.440 pt altrui),C9. CM-P10-FuncLossless (1-RTT Vector + E6+Rice),19,109440,109440,10264,694260,704524,1.457,3849,429,26.514,773.701,3420,1227.322,9885.918

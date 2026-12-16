@@ -1,0 +1,39 @@
+CONVOY MESH — PROJECT ENTROPY (v1 R&D Evidence Package)
+========================================================
+
+1. Repository & Branch Analyzed
+-------------------------------
+- Repository URL          : https://github.com/Arduino89/convoy-mesh
+- Active Analyzed Branch  : experiment/wifi-direct-offline-lab-20261121 (PR #10)
+- Analyzed HEAD Commit SHA: 58cf313cb0768e52790650449e311e723698f858
+- Outdoor +46 Source SHA  : 7ba7cfd19ae0332e529587647c6208ece6fb6db0
+- Main Branch Commit SHA  : dd0a8e0 (untouched operational checkout)
+
+2. Deterministic Random Seeds
+-----------------------------
+- Master Trajectory & Channel Seed : 20261215
+- Scenario Sub-Seeds               :
+  * stationary         : 20261216 (seed + 1)
+  * walking            : 20261217 (seed + 2)
+  * sharp_turns        : 20261218 (seed + 3)
+  * sudden_stops       : 20261219 (seed + 4)
+  * bicycle            : 20261220 (seed + 5)
+  * automobile         : 20261221 (seed + 6)
+  * noisy_gps          : 20261222 (seed + 7)
+  * convoy_group_10    : 20261215 + 1009 * (u + 1) for user u in 0..9
+  * Packet-loss trials : deterministic offsets 500, 700+loss_idx, 900+N
+
+3. Runtime Interpreters & Dependencies
+--------------------------------------
+- Python Version     : 3.12.16 (main, Nov 17 2026, 23:02:19) [GCC 13.3.0]
+- Platform / Kernel  : Linux-6.18.65-x86_64-with-glibc2.39
+- Architecture       : x86_64
+- cryptography pkg   : 50.0.2 (OpenSSL-backed ECDSA P-256, ECDH, AES-256-GCM, SHA-256)
+- Python stdlib only : csv, dataclasses, hashlib, json, math, random, struct, time, zlib
+- Java / OpenJDK     : openjdk version "21.0.13.0.3" 2026-10-24
+
+4. Security & Privacy Attestation
+---------------------------------
+- Contains credentials / API keys / tokens : NO
+- Contains private keys of real systems    : NO (ephemeral deterministic/test P-256 keys generated in RAM during benchmark)
+- Contains real user GPS traces or PII     : NO (100% synthetic Gauss-Markov trajectories)

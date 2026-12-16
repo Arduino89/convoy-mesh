@@ -1,0 +1,26 @@
+environment,radio_mode,tx_dbm,rx_sens_dbm,theoretical_ideal_los_m,reliable_95pct_service_m
+1. Campo aperto LOS (smartphone in mano),"Wi-Fi Direct 2.4 GHz (802.11n MCS0/1, +17 dBm)",17.0,-90.0,451.7,219.5
+1. Campo aperto LOS (smartphone in mano),"Wi-Fi Direct 5 GHz (Default Android AUTO, +16 dBm)",16.0,-88.0,232.9,108.0
+1. Campo aperto LOS (smartphone in mano),"Wi-Fi Aware NAN 2.4 GHz (DW/NDP MCS0, +16 dBm)",16.0,-90.0,422.9,206.0
+1. Campo aperto LOS (smartphone in mano),BLE Legacy 1M PHY (Attuale MEDIUM -7 dBm),-7.0,-95.0,129.3,65.0
+1. Campo aperto LOS (smartphone in mano),BLE Legacy 1M PHY (Max Android HIGH +4 dBm),4.0,-95.0,266.6,131.5
+2. Sentiero aperto NLOS (telefono in tasca/zaino),"Wi-Fi Direct 2.4 GHz (802.11n MCS0/1, +17 dBm)",17.0,-90.0,451.7,82.0
+2. Sentiero aperto NLOS (telefono in tasca/zaino),"Wi-Fi Direct 5 GHz (Default Android AUTO, +16 dBm)",16.0,-88.0,232.9,15.5
+2. Sentiero aperto NLOS (telefono in tasca/zaino),"Wi-Fi Aware NAN 2.4 GHz (DW/NDP MCS0, +16 dBm)",16.0,-90.0,422.9,77.0
+2. Sentiero aperto NLOS (telefono in tasca/zaino),BLE Legacy 1M PHY (Attuale MEDIUM -7 dBm),-7.0,-95.0,129.3,16.0
+2. Sentiero aperto NLOS (telefono in tasca/zaino),BLE Legacy 1M PHY (Max Android HIGH +4 dBm),4.0,-95.0,266.6,49.5
+3. Bosco misto / vegetazione (in mano),"Wi-Fi Direct 2.4 GHz (802.11n MCS0/1, +17 dBm)",17.0,-90.0,451.7,79.0
+3. Bosco misto / vegetazione (in mano),"Wi-Fi Direct 5 GHz (Default Android AUTO, +16 dBm)",16.0,-88.0,232.9,28.0
+3. Bosco misto / vegetazione (in mano),"Wi-Fi Aware NAN 2.4 GHz (DW/NDP MCS0, +16 dBm)",16.0,-90.0,422.9,75.5
+3. Bosco misto / vegetazione (in mano),BLE Legacy 1M PHY (Attuale MEDIUM -7 dBm),-7.0,-95.0,129.3,26.0
+3. Bosco misto / vegetazione (in mano),BLE Legacy 1M PHY (Max Android HIGH +4 dBm),4.0,-95.0,266.6,55.0
+4. Bosco fitto + telefono nello zaino (NLOS severo),"Wi-Fi Direct 2.4 GHz (802.11n MCS0/1, +17 dBm)",17.0,-90.0,451.7,32.0
+4. Bosco fitto + telefono nello zaino (NLOS severo),"Wi-Fi Direct 5 GHz (Default Android AUTO, +16 dBm)",16.0,-88.0,232.9,6.0
+4. Bosco fitto + telefono nello zaino (NLOS severo),"Wi-Fi Aware NAN 2.4 GHz (DW/NDP MCS0, +16 dBm)",16.0,-90.0,422.9,30.0
+4. Bosco fitto + telefono nello zaino (NLOS severo),BLE Legacy 1M PHY (Attuale MEDIUM -7 dBm),-7.0,-95.0,129.3,8.0
+4. Bosco fitto + telefono nello zaino (NLOS severo),BLE Legacy 1M PHY (Max Android HIGH +4 dBm),4.0,-95.0,266.6,19.0
+5. Ambiente urbano / ostacoli / canyon NLOS,"Wi-Fi Direct 2.4 GHz (802.11n MCS0/1, +17 dBm)",17.0,-90.0,451.7,48.5
+5. Ambiente urbano / ostacoli / canyon NLOS,"Wi-Fi Direct 5 GHz (Default Android AUTO, +16 dBm)",16.0,-88.0,232.9,10.0
+5. Ambiente urbano / ostacoli / canyon NLOS,"Wi-Fi Aware NAN 2.4 GHz (DW/NDP MCS0, +16 dBm)",16.0,-90.0,422.9,45.5
+5. Ambiente urbano / ostacoli / canyon NLOS,BLE Legacy 1M PHY (Attuale MEDIUM -7 dBm),-7.0,-95.0,129.3,9.5
+5. Ambiente urbano / ostacoli / canyon NLOS,BLE Legacy 1M PHY (Max Android HIGH +4 dBm),4.0,-95.0,266.6,26.5

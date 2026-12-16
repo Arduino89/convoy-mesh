@@ -1,0 +1,92 @@
+scenario,codec_name,loss_class,points_in,measured_points_tx,payload_clear_bytes,crypto_sig_bytes,wire_aead_bytes,bits_per_point_wire,max_geo_err_m,rmse_geo_err_m,max_time_err_ms,encode_us,decode_us
+stationary,0A. P9-Current (Base64+DER/pt),Class 1 (Lossless),360,360,29537,26287,56052,1245.6,0.0,0.0,0,96.6738,104.7299
+stationary,0B. P9-Binary-Only (No Base64),Class 1 (Lossless),360,360,15528,26274,42030,934.0,0.0,0.0,0,84.65,91.7041
+stationary,C1. StructDedup + P1363/pt,Class 1 (Lossless),360,360,8148,23040,31416,698.1333,0.0,0.0,0,92.6395,100.3594
+stationary,C2. Zlib-L9 + SaltedMerkle,Class 1 (Lossless),360,360,3199,960,4387,97.4889,0.0,0.0,0,14.5291,15.7398
+stationary,C3. Gorilla-Float64-XOR + Merkle,Class 1 (Lossless),360,360,1199,960,2387,53.0444,0.0,0.0,0,23.4822,25.4391
+stationary,C4. Hilbert-1D + Rice + Merkle,Class 1 (Lossless),360,360,1024,960,2212,49.1556,0.0,0.0,0,43.3115,46.9208
+stationary,C5. Morton-Z-1D + Rice + Merkle,Class 1 (Lossless),360,360,1024,960,2212,49.1556,0.0,0.0,0,41.7517,45.231
+stationary,C6. Delta1 + LEB128-Varint + Merkle,Class 1 (Lossless),360,360,2439,960,3627,80.6,0.0,0.0,0,17.3519,18.7979
+stationary,C7. CM-P10-Lossless (Kinematic+Rice),Class 1 (Lossless),360,360,967,960,2155,47.8889,0.0,0.0,0,24.9619,27.042
+stationary,C8. CM-P10-rANS-Lossless (StaticPrior),Class 1 (Lossless),360,360,1238,960,2426,53.9111,0.0,0.0,0,79.3845,85.9998
+stationary,C9. CM-P10-FuncLossless (E6+100ms+Rice),Class 2 (Func. Lossless),360,360,523,960,1711,38.0222,0.05,0.05,50,23.6118,25.5795
+stationary,C11. Cubic-Bezier-Spline (Flagged Est.),Class 3 (Estimated),360,68,687,960,1875,41.6667,0.05,0.037,354,19.5278,21.1551
+stationary,C12. SED-2.0m + KinematicDR (Flagged Est.),Class 3 (Estimated),360,24,321,960,1509,33.5333,0.05,0.05,442,13.7277,14.8717
+walking,0A. P9-Current (Base64+DER/pt),Class 1 (Lossless),605,605,49579,44171,94111,1244.443,0.0,0.0,0,91.4231,99.0417
+walking,0B. P9-Binary-Only (No Base64),Class 1 (Lossless),605,605,26056,44140,70557,932.9851,0.0,0.0,0,90.6671,98.2227
+walking,C1. StructDedup + P1363/pt,Class 1 (Lossless),605,605,13671,38720,52752,697.5471,0.0,0.0,0,102.745,111.3071
+walking,C2. Zlib-L9 + SaltedMerkle,Class 1 (Lossless),605,605,8969,1520,10850,143.4711,0.0,0.0,0,14.3317,15.526
+walking,C3. Gorilla-Float64-XOR + Merkle,Class 1 (Lossless),605,605,8258,1520,10139,134.0694,0.0,0.0,0,34.0207,36.8558
+walking,C4. Hilbert-1D + Rice + Merkle,Class 1 (Lossless),605,605,3785,1520,5666,74.9223,0.0,0.0,0,52.5992,56.9825
+walking,C5. Morton-Z-1D + Rice + Merkle,Class 1 (Lossless),605,605,3796,1520,5677,75.0678,0.0,0.0,0,45.3642,49.1445
+walking,C6. Delta1 + LEB128-Varint + Merkle,Class 1 (Lossless),605,605,5221,1520,7102,93.9107,0.0,0.0,0,15.4899,16.7808
+walking,C7. CM-P10-Lossless (Kinematic+Rice),Class 1 (Lossless),605,605,3260,1520,5141,67.9802,0.0,0.0,0,32.5283,35.239
+walking,C8. CM-P10-rANS-Lossless (StaticPrior),Class 1 (Lossless),605,605,3571,1520,5452,72.0926,0.0,0.0,0,80.8958,87.6371
+walking,C9. CM-P10-FuncLossless (E6+100ms+Rice),Class 2 (Func. Lossless),605,605,2044,1520,3925,51.9008,0.0675,0.0391,50,36.0481,39.0521
+walking,C11. Cubic-Bezier-Spline (Flagged Est.),Class 3 (Estimated),605,113,1614,1520,3495,46.2149,33.2416,4.1491,37898,20.1365,21.8145
+walking,C12. SED-2.0m + KinematicDR (Flagged Est.),Class 3 (Estimated),605,391,1754,1520,3635,48.0661,1.992,0.7236,270,65.6543,71.1255
+sharp_turns,0A. P9-Current (Base64+DER/pt),Class 1 (Lossless),350,350,28679,25543,54431,1244.1371,0.0,0.0,0,87.2449,94.5153
+sharp_turns,0B. P9-Binary-Only (No Base64),Class 1 (Lossless),350,350,15074,25560,40843,933.5543,0.0,0.0,0,87.9886,95.321
+sharp_turns,C1. StructDedup + P1363/pt,Class 1 (Lossless),350,350,7909,22400,30518,697.5543,0.0,0.0,0,90.7632,98.3268
+sharp_turns,C2. Zlib-L9 + SaltedMerkle,Class 1 (Lossless),350,350,5150,880,6239,142.6057,0.0,0.0,0,14.4146,15.6158
+sharp_turns,C3. Gorilla-Float64-XOR + Merkle,Class 1 (Lossless),350,350,4634,880,5723,130.8114,0.0,0.0,0,30.0079,32.5085
+sharp_turns,C4. Hilbert-1D + Rice + Merkle,Class 1 (Lossless),350,350,2159,880,3248,74.24,0.0,0.0,0,49.8801,54.0368
+sharp_turns,C5. Morton-Z-1D + Rice + Merkle,Class 1 (Lossless),350,350,2158,880,3247,74.2171,0.0,0.0,0,43.8319,47.4846
+sharp_turns,C6. Delta1 + LEB128-Varint + Merkle,Class 1 (Lossless),350,350,3000,880,4089,93.4629,0.0,0.0,0,15.7681,17.0821
+sharp_turns,C7. CM-P10-Lossless (Kinematic+Rice),Class 1 (Lossless),350,350,1836,880,2925,66.8571,0.0,0.0,0,29.2803,31.7203
+sharp_turns,C8. CM-P10-rANS-Lossless (StaticPrior),Class 1 (Lossless),350,350,2055,880,3144,71.8629,0.0,0.0,0,85.3728,92.4872
+sharp_turns,C9. CM-P10-FuncLossless (E6+100ms+Rice),Class 2 (Func. Lossless),350,350,1141,880,2230,50.9714,0.0675,0.0405,50,25.625,27.7604
+sharp_turns,C11. Cubic-Bezier-Spline (Flagged Est.),Class 3 (Estimated),350,66,935,880,2024,46.2629,8.8212,2.207,7081,17.8572,19.3453
+sharp_turns,C12. SED-2.0m + KinematicDR (Flagged Est.),Class 3 (Estimated),350,209,989,880,2078,47.4971,1.9923,0.7736,220,62.4861,67.6933
+sudden_stops,0A. P9-Current (Base64+DER/pt),Class 1 (Lossless),181,181,14843,13193,28150,1244.1989,0.0,0.0,0,85.0167,92.1014
+sudden_stops,0B. P9-Binary-Only (No Base64),Class 1 (Lossless),181,181,7806,13206,21126,933.7459,0.0,0.0,0,84.197,91.2134
+sudden_stops,C1. StructDedup + P1363/pt,Class 1 (Lossless),181,181,4096,11584,15794,698.0773,0.0,0.0,0,93.3148,101.091
+sudden_stops,C2. Zlib-L9 + SaltedMerkle,Class 1 (Lossless),181,181,2763,480,3357,148.3757,0.0,0.0,0,16.2321,17.5848
+sudden_stops,C3. Gorilla-Float64-XOR + Merkle,Class 1 (Lossless),181,181,2490,480,3084,136.3094,0.0,0.0,0,31.5327,34.1604
+sudden_stops,C4. Hilbert-1D + Rice + Merkle,Class 1 (Lossless),181,181,1175,480,1769,78.1878,0.0,0.0,0,50.4096,54.6104
+sudden_stops,C5. Morton-Z-1D + Rice + Merkle,Class 1 (Lossless),181,181,1173,480,1767,78.0994,0.0,0.0,0,45.2604,49.0321
+sudden_stops,C6. Delta1 + LEB128-Varint + Merkle,Class 1 (Lossless),181,181,1586,480,2180,96.3536,0.0,0.0,0,16.3004,17.6588
+sudden_stops,C7. CM-P10-Lossless (Kinematic+Rice),Class 1 (Lossless),181,181,947,480,1541,68.1105,0.0,0.0,0,30.2387,32.7586
+sudden_stops,C8. CM-P10-rANS-Lossless (StaticPrior),Class 1 (Lossless),181,181,1057,480,1651,72.9724,0.0,0.0,0,80.4592,87.1641
+sudden_stops,C9. CM-P10-FuncLossless (E6+100ms+Rice),Class 2 (Func. Lossless),181,181,590,480,1184,52.3315,0.0675,0.0405,50,26.6423,28.8625
+sudden_stops,C11. Cubic-Bezier-Spline (Flagged Est.),Class 3 (Estimated),181,34,572,480,1166,51.5359,133.6167,33.2589,74937,19.5609,21.191
+sudden_stops,C12. SED-2.0m + KinematicDR (Flagged Est.),Class 3 (Estimated),181,86,471,480,1065,47.0718,2.0055,0.8757,177,43.1654,46.7625
+bicycle,0A. P9-Current (Base64+DER/pt),Class 1 (Lossless),508,508,41624,37092,79020,1244.4094,0.0,0.0,0,90.8519,98.4229
+bicycle,0B. P9-Binary-Only (No Base64),Class 1 (Lossless),508,508,21880,37089,59273,933.4331,0.0,0.0,0,88.5241,95.9011
+bicycle,C1. StructDedup + P1363/pt,Class 1 (Lossless),508,508,11480,32512,44296,697.5748,0.0,0.0,0,93.1268,100.8874
+bicycle,C2. Zlib-L9 + SaltedMerkle,Class 1 (Lossless),508,508,7778,1280,9362,147.4331,0.0,0.0,0,14.3923,15.5917
+bicycle,C3. Gorilla-Float64-XOR + Merkle,Class 1 (Lossless),508,508,7022,1280,8606,135.5276,0.0,0.0,0,29.7747,32.2559
+bicycle,C4. Hilbert-1D + Rice + Merkle,Class 1 (Lossless),508,508,3298,1280,4882,76.8819,0.0,0.0,0,51.7356,56.0469
+bicycle,C5. Morton-Z-1D + Rice + Merkle,Class 1 (Lossless),508,508,3321,1280,4905,77.2441,0.0,0.0,0,47.2787,51.2186
+bicycle,C6. Delta1 + LEB128-Varint + Merkle,Class 1 (Lossless),508,508,4398,1280,5982,94.2047,0.0,0.0,0,15.8099,17.1274
+bicycle,C7. CM-P10-Lossless (Kinematic+Rice),Class 1 (Lossless),508,508,2566,1280,4150,65.3543,0.0,0.0,0,31.6767,34.3164
+bicycle,C8. CM-P10-rANS-Lossless (StaticPrior),Class 1 (Lossless),508,508,2905,1280,4489,70.6929,0.0,0.0,0,78.8725,85.4453
+bicycle,C9. CM-P10-FuncLossless (E6+100ms+Rice),Class 2 (Func. Lossless),508,508,1560,1280,3144,49.5118,0.0675,0.0393,50,25.4221,27.5406
+bicycle,C11. Cubic-Bezier-Spline (Flagged Est.),Class 3 (Estimated),508,95,1479,1280,3063,48.2362,3.9459,1.2186,20089,17.9712,19.4688
+bicycle,C12. SED-2.0m + KinematicDR (Flagged Est.),Class 3 (Estimated),508,315,1487,1280,3071,48.3622,1.9916,0.7436,146,63.3771,68.6585
+automobile,0A. P9-Current (Base64+DER/pt),Class 1 (Lossless),491,491,40249,35819,76372,1244.3503,0.0,0.0,0,84.6905,91.748
+automobile,0B. P9-Binary-Only (No Base64),Class 1 (Lossless),491,491,21166,35829,57299,933.5886,0.0,0.0,0,84.6926,91.7503
+automobile,C1. StructDedup + P1363/pt,Class 1 (Lossless),491,491,11106,31424,42834,697.9063,0.0,0.0,0,91.3372,98.9486
+automobile,C2. Zlib-L9 + SaltedMerkle,Class 1 (Lossless),491,491,7676,1280,9260,150.8758,0.0,0.0,0,14.5354,15.7467
+automobile,C3. Gorilla-Float64-XOR + Merkle,Class 1 (Lossless),491,491,7001,1280,8585,139.8778,0.0,0.0,0,29.9578,32.4543
+automobile,C4. Hilbert-1D + Rice + Merkle,Class 1 (Lossless),491,491,3397,1280,4981,81.1568,0.0,0.0,0,56.0748,60.7477
+automobile,C5. Morton-Z-1D + Rice + Merkle,Class 1 (Lossless),491,491,3415,1280,4999,81.4501,0.0,0.0,0,45.5497,49.3455
+automobile,C6. Delta1 + LEB128-Varint + Merkle,Class 1 (Lossless),491,491,4507,1280,6091,99.2424,0.0,0.0,0,16.3627,17.7262
+automobile,C7. CM-P10-Lossless (Kinematic+Rice),Class 1 (Lossless),491,491,2626,1280,4210,68.5947,0.0,0.0,0,37.4488,40.5695
+automobile,C8. CM-P10-rANS-Lossless (StaticPrior),Class 1 (Lossless),491,491,2923,1280,4507,73.4338,0.0,0.0,0,85.1585,92.255
+automobile,C9. CM-P10-FuncLossless (E6+100ms+Rice),Class 2 (Func. Lossless),491,491,1663,1280,3247,52.9043,0.0675,0.0396,50,27.367,29.6476
+automobile,C11. Cubic-Bezier-Spline (Flagged Est.),Class 3 (Estimated),491,93,1593,1280,3177,51.7637,412.244,46.7213,34421,18.6633,20.2185
+automobile,C12. SED-2.0m + KinematicDR (Flagged Est.),Class 3 (Estimated),491,399,1765,1280,3349,54.5662,1.9874,0.5668,147,71.7778,77.7593
+noisy_gps,0A. P9-Current (Base64+DER/pt),Class 1 (Lossless),239,239,19611,17449,37212,1245.59,0.0,0.0,0,87.6469,94.9508
+noisy_gps,0B. P9-Binary-Only (No Base64),Class 1 (Lossless),239,239,10310,17458,27920,934.5607,0.0,0.0,0,84.6095,91.6603
+noisy_gps,C1. StructDedup + P1363/pt,Class 1 (Lossless),239,239,5410,15296,20858,698.1757,0.0,0.0,0,89.1325,96.5602
+noisy_gps,C2. Zlib-L9 + SaltedMerkle,Class 1 (Lossless),239,239,3668,640,4460,149.2887,0.0,0.0,0,14.8277,16.0633
+noisy_gps,C3. Gorilla-Float64-XOR + Merkle,Class 1 (Lossless),239,239,3482,640,4274,143.0628,0.0,0.0,0,32.5415,35.2533
+noisy_gps,C4. Hilbert-1D + Rice + Merkle,Class 1 (Lossless),239,239,1808,640,2600,87.0293,0.0,0.0,0,51.1027,55.3612
+noisy_gps,C5. Morton-Z-1D + Rice + Merkle,Class 1 (Lossless),239,239,1810,640,2602,87.0962,0.0,0.0,0,46.0486,49.886
+noisy_gps,C6. Delta1 + LEB128-Varint + Merkle,Class 1 (Lossless),239,239,2306,640,3098,103.6987,0.0,0.0,0,16.4126,17.7803
+noisy_gps,C7. CM-P10-Lossless (Kinematic+Rice),Class 1 (Lossless),239,239,1612,640,2404,80.4686,0.0,0.0,0,31.0535,33.6413
+noisy_gps,C8. CM-P10-rANS-Lossless (StaticPrior),Class 1 (Lossless),239,239,1769,640,2561,85.7238,0.0,0.0,0,85.4996,92.6246
+noisy_gps,C9. CM-P10-FuncLossless (E6+100ms+Rice),Class 2 (Func. Lossless),239,239,1074,640,1866,62.4603,0.0675,0.0393,50,27.4381,29.7246
+noisy_gps,C11. Cubic-Bezier-Spline (Flagged Est.),Class 3 (Estimated),239,45,737,640,1529,51.1799,46.6192,10.774,34389,19.2627,20.8679
+noisy_gps,C12. SED-2.0m + KinematicDR (Flagged Est.),Class 3 (Estimated),239,232,1080,640,1872,62.6611,1.9575,0.235,50,69.5413,75.3364

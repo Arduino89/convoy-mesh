@@ -1,0 +1,19 @@
+=== ISOLATED REPRODUCTION EXECUTION LOG ===
+Command: /opt/pyenv/versions/3.12.16/bin/python3 -B run_all_benchmarks.py
+Exit code: 0
+--- STDOUT ---
+=== BENCHMARK SUITE COMPLETED IN 7.357 s ===
+Output SHA-256 digests:
+  results_theoretical_bounds.csv        : aec423a08d4b672b12af6d818c1103220134d1d454ff10f814f9b7aec3dcec72
+  results_batch_codecs.csv              : bf138b620fa64d98db0326e91e414adf31ea36cc66d255fdf69d5ab5f17f317a
+  results_ble_live_and_catchup.csv      : 2d1ea2087ad930a7e4c81cc3595bc7b48eb31b7ceab1832e95c41f46957e632e
+  results_wifi_live.csv                 : 8ed1a590b0bb969af54db6e04efe974dce984aa1cdf4ed566840cbdd77ec439d
+  results_wifi_history_sync.csv         : 11fa075320fb17ed2a4bbe2b613cbd732e32e63b1fd31294134f5345cc08fdf4
+  results_scalability.csv               : abc2ad540147013739b361b02831823bf27e1f902895af420e973b8f31d168ae
+--- FROZEN V1 CSV SHA-256 VERIFICATION ---
+results_theoretical_bounds.csv: EXACT_BIT_IDENTICAL_MATCH [aec423a08d4b672b12af6d818c1103220134d1d454ff10f814f9b7aec3dcec72]
+results_ble_live_and_catchup.csv: EXACT_BIT_IDENTICAL_MATCH [2d1ea2087ad930a7e4c81cc3595bc7b48eb31b7ceab1832e95c41f46957e632e]
+results_wifi_live.csv: TIMING_OR_RAND_ECDSA_COL (orig=5512d5ccab5aa924ce76579b91c4f7820a1fbf949a8069d9a37e5ea5127dc354, repro=8ed1a590b0bb969af54db6e04efe974dce984aa1cdf4ed566840cbdd77ec439d) [5512d5ccab5aa924ce76579b91c4f7820a1fbf949a8069d9a37e5ea5127dc354]
+results_wifi_history_sync.csv: TIMING_OR_RAND_ECDSA_COL (orig=3ca56e76a54d258b8f975db0c8c7d44df90e80bb3b46aae866accff2e6f683cb, repro=11fa075320fb17ed2a4bbe2b613cbd732e32e63b1fd31294134f5345cc08fdf4) [3ca56e76a54d258b8f975db0c8c7d44df90e80bb3b46aae866accff2e6f683cb]
+results_scalability.csv: TIMING_OR_RAND_ECDSA_COL (orig=2a7c2f6f4698460d5b17fdbfb834b0265bb791b2fc573fe2afe4276eeb03c5a3, repro=abc2ad540147013739b361b02831823bf27e1f902895af420e973b8f31d168ae) [2a7c2f6f4698460d5b17fdbfb834b0265bb791b2fc573fe2afe4276eeb03c5a3]
+results_batch_codecs.csv: frozen_sha256=7bc95d8a0b3d2425dede4c82e11a04f1453f4605e177102c539cf687cf54a753 (Note: encode_us_per_pt and decode_us_per_pt columns measure live wall-clock CPU microseconds; wire_bytes/bpt/RMSE columns are deterministic)

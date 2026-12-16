@@ -1,0 +1,16 @@
+protocol,scenario,num_peers,topology,ticks_5s,stationary_ticks,moving_ticks,total_frames_tx,total_wire_bytes_tx,total_mac_bytes_tx,header_and_aead_overhead_pct,ecdsa_ops_total,cpu_time_ms,rf_airtime_ms,p95_live_latency_ms,energy_1h_total_mwh,energy_1h_radio_txrx_mwh,energy_1h_cpu_mwh,energy_1h_baseline_gnss_idle_mwh
+P9-Current (+46 Base64 + 74B DER/5s),stationary,3,3 peers (avg 1.33 hops),360,359,1,5746,695218,1177882,99.06,4320,1178.12,1036.179,59.133,350.715,0.374,0.34,350.0
+CM-P10-Live-Signed (Bin + liveSame + P1363),stationary,3,3 peers (avg 1.33 hops),360,359,1,5746,184394,667058,96.457,9,48.243,865.905,45.354,350.327,0.313,0.014,350.0
+CM-P10-Live-AEAD (Bin + liveSame + liveDelta E2E),stationary,3,3 peers (avg 1.33 hops),360,359,1,5746,183883,666547,96.447,0,40.222,865.734,37.24,350.324,0.313,0.012,350.0
+P9-Current (+46 Base64 + 74B DER/5s),walking,3,3 peers (avg 1.33 hops),719,63,656,11475,1388504,2352404,96.517,8628,2355.456,2069.335,59.136,350.715,0.374,0.341,350.0
+CM-P10-Live-Signed (Bin + liveSame + P1363),walking,3,3 peers (avg 1.33 hops),719,63,656,11475,717945,1681845,93.263,5904,1585.818,1845.815,47.426,350.563,0.334,0.229,350.0
+CM-P10-Live-AEAD (Bin + liveSame + liveDelta E2E),walking,3,3 peers (avg 1.33 hops),719,63,656,11475,382912,1346812,87.369,0,80.325,1734.137,37.24,350.325,0.314,0.012,350.0
+P9-Current (+46 Base64 + 74B DER/5s),sudden_stops,3,3 peers (avg 1.33 hops),360,179,181,5746,695218,1177882,97.662,4320,1179.372,1036.179,59.136,350.715,0.374,0.341,350.0
+CM-P10-Live-Signed (Bin + liveSame + P1363),sudden_stops,3,3 peers (avg 1.33 hops),360,179,181,5746,280633,763297,94.208,1629,458.189,897.984,46.493,350.457,0.324,0.132,350.0
+CM-P10-Live-AEAD (Bin + liveSame + liveDelta E2E),sudden_stops,3,3 peers (avg 1.33 hops),360,179,181,5746,188192,670856,91.363,0,40.222,867.171,37.24,350.325,0.313,0.012,350.0
+P9-Current (+46 Base64 + 74B DER/5s),bicycle,3,3 peers (avg 1.33 hops),540,32,508,8618,1042826,1766738,96.437,6480,1773.517,1554.129,59.144,350.716,0.374,0.342,350.0
+CM-P10-Live-Signed (Bin + liveSame + P1363),bicycle,3,3 peers (avg 1.33 hops),540,32,508,8618,547396,1271308,93.213,4572,1229.052,1388.985,47.496,350.571,0.334,0.237,350.0
+CM-P10-Live-AEAD (Bin + liveSame + liveDelta E2E),bicycle,3,3 peers (avg 1.33 hops),540,32,508,8618,287950,1011862,87.098,0,60.326,1302.503,37.24,350.325,0.314,0.012,350.0
+P9-Current (+46 Base64 + 74B DER/5s),automobile,3,3 peers (avg 1.33 hops),539,48,491,8602,1040895,1763463,96.521,6468,1773.93,1551.245,59.151,350.716,0.374,0.342,350.0
+CM-P10-Live-Signed (Bin + liveSame + P1363),automobile,3,3 peers (avg 1.33 hops),539,48,491,8602,537796,1260364,93.266,4419,1192.627,1383.545,47.433,350.564,0.334,0.23,350.0
+CM-P10-Live-AEAD (Bin + liveSame + liveDelta E2E),automobile,3,3 peers (avg 1.33 hops),539,48,491,8602,287033,1009601,87.383,0,60.214,1299.958,37.24,350.325,0.314,0.012,350.0
