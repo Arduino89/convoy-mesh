@@ -142,10 +142,15 @@ internal class SharedOutingArchive(context: Context, private val clock: SharedOu
         writeInt(state.reserved); writeByte(state.issued.size)
         state.issued.sorted().forEach { write(SharedOutingWire.bytes(it, 32)) }
         writeInt(state.authority.size); write(state.authority); writeBoolean(state.withdrawalDelivered)
+        if (state.pendingOffers.isNotEmpty()) {
+            require(state.pendingOffers.size <= 32)
+            writeByte(state.pendingOffers.size)
+            state.pendingOffers.forEach { require(it.size in 1..512); writeShort(it.size); write(it) }
+        }
     }
 
     private fun decodeState(scope: String, data: ByteArray): Pair<SharedOutingState, String> =
-        SharedOutingWire.read(data, SharedOutingAuthority.maxBundle + 2048) {
+        SharedOutingWire.read(data, SharedOutingAuthority.maxBundle + 2048 + 32 * 514) {
             val alias = readUTF()
             require(alias.matches(Regex("convoy-shared-member-[0-9a-f]{32}")))
             val secret = fixed(32)
@@ -155,6 +160,15 @@ internal class SharedOutingArchive(context: Context, private val clock: SharedOu
             val size = readInt(); require(size in 1..SharedOutingAuthority.maxBundle)
             val authority = fixed(size)
             val delivered = if (available() == 0) false else readBoolean()
-            SharedOutingState(scope, secret, authority, issued, reserved, archive, active, delivered) to alias
+            val pending = if (available() == 0) emptyList() else {
+                val n = readUnsignedByte()
+                require(n in 1..issued.size)
+                List(n) {
+                    val length = readUnsignedShort()
+                    require(length in 1..512)
+                    fixed(length).also { require(SharedOutingAuthority.ticket(it) in issued) }
+                }
+            }
+            SharedOutingState(scope, secret, authority, issued, reserved, archive, active, delivered, pending) to alias
         }
 }

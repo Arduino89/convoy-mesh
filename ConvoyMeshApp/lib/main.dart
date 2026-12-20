@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:permission_handler/permission_handler.dart' as ph;
 
 import 'ble/ble_page.dart';
@@ -97,6 +98,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   bool _wifiLabSwitching = false;
   bool _wifiLabRouteOpen = false;
   bool _usingShared = false;
+  bool _nearbyChosen = false;
   SharedOutingController? _shared;
   WifiDirectLabController? _wifiLab;
   ({bool canSharePosition, String status})? _retainedLabView;
@@ -187,12 +189,30 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
             WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
       ).catchError((Object _) {}));
     }
+    // Keep Outdoor's first-run location prompt without requesting BLE.
+    if (shared != null && !_nearbyChosen && mounted && !_busy &&
+        !_usingShared && !_wifiLabActive && !_wifiLabSwitching &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+      try {
+        await _runtime.refreshCapabilities();
+        if (mounted && !_busy && !_usingShared && !_nearbyChosen &&
+            !_wifiLabActive && !_wifiLabSwitching &&
+            WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+          await ph.Permission.locationWhenInUse.request();
+        }
+      } on PlatformException {
+        // Explicit map/outing actions check permission again.
+      }
+      return;
+    }
     if (mounted) await _ensureNearby();
   }
 
   /// Foreground lobby: nearby people are visible as soon as both apps are open.
   /// It advertises identity/presence only; GPS/background begin with an outing.
   Future<void> _ensureNearby({bool afterLab = false}) async {
+    // A P9 user can stay on Wi-Fi for the entire session, including resume.
+    if (_shared != null && !_nearbyChosen) return;
     // Resume/permission callbacks must never restart BLE during a Wi-Fi LAB.
     if (_usingShared || _wifiLabActive || (_wifiLabSwitching && !afterLab)) return;
     try {
@@ -394,6 +414,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
           return;
         }
       }
+      _nearbyChosen = true; // Explicit BLE outing.
       await _ensureNearby();
       final location = await ph.Permission.locationWhenInUse.request();
       if (!location.isGranted) {
@@ -615,6 +636,19 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     return Scaffold(
       body: Column(
         children: [
+          if (shared != null && !_nearbyChosen && !_usingShared &&
+              !_runtime.isRunning && !_wifiLabActive && !_wifiLabSwitching && _index == 0)
+            SafeArea(
+              bottom: false,
+              child: TextButton.icon(
+                icon: const Icon(Icons.bluetooth),
+                label: const Text('Attiva Vicini Bluetooth'),
+                onPressed: _busy ? null : () {
+                  setState(() => _nearbyChosen = true);
+                  unawaited(_ensureNearby());
+                },
+              ),
+            ),
           if (widget.wifiDirectIntegrated && _index == 0)
             SafeArea(
               bottom: false,

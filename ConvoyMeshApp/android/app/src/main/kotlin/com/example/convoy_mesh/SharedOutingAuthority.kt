@@ -79,6 +79,19 @@ internal class SharedOutingAuthority private constructor(
         blob(genesis); writeShort(1); blob(encoded)
     })
 
+    fun hasRoom() = keys.size < maxMembers
+
+    // Only local, previously committed offers for this exact sponsorship path.
+    fun reusableSubject(encoded: ByteArray, sponsor: String): String? {
+        val event = decodeEvent(encoded)
+        if (event.id in events || event.acceptance.isNotEmpty()) return null
+        val grant = decodeAdmission(event)
+        val subject = PeerOutingAuthority.keyId(grant.subject)
+        if (grant.issuer != sponsor || membership(sponsor)?.ticket != grant.parent ||
+            !grant.sponsor || subject in memberships || subject in withdrawn) return null
+        return subject
+    }
+
     fun offer(sponsor: MemberKeys, subject: PublicKey, delegate: Boolean): ByteArray {
         val parent = membership(sponsor.id) ?: error("Outing sponsor absent")
         require(parent.sponsor && PeerOutingAuthority.keyId(subject) !in memberships)

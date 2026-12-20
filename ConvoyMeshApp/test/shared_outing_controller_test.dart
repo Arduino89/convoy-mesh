@@ -537,6 +537,17 @@ void main() {
     },
   );
 
+  test('a healthy pair in a trio skips early rotation but still searches', () {
+    final rotation = SharedOutingRotation()..linked('peer-B');
+    bool yields(int members, int present, int ms) =>
+        rotation.shouldYield(members, ms, idle: true, present: present);
+    expect(yields(3, 1, 180000), isFalse);
+    expect(yields(3, 1, 299999), isFalse);
+    expect(yields(3, 1, 300000), isTrue);
+    expect(yields(3, 2, 3600000), isFalse);
+    expect(yields(4, 2, 180000), isTrue);
+  });
+
   test('two members keep the link and repeated meetings lengthen rotation', () {
     final rotation = SharedOutingRotation()..linked('peer-B');
     expect(rotation.shouldYield(2, 3600000, idle: true), isFalse);

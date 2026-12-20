@@ -11,6 +11,7 @@ import 'package:convoy_mesh/wifi_direct_lab/wifi_direct_lab_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'wifi_direct_offline_lab_test.dart'
@@ -34,6 +35,8 @@ void main() {
     'Outdoor shell retains both LAB modes across tabs and stops them on background',
     (tester) async {
       SharedPreferences.setMockInitialValues({});
+      PackageInfo.setMockInitialValues(appName: 'Convoy', packageName: 'example',
+          version: '0.7.7-outdoor', buildNumber: '47', buildSignature: '');
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       const permissions = MethodChannel(
         'flutter.baseflow.com/permissions/methods',
@@ -46,9 +49,11 @@ void main() {
         (call) async =>
             call.method == 'getDeviceCapabilities' ? {'sdkInt': 35} : null,
       );
+      final requests = <List<Object?>>[];
       Completer<void>? nearbyHandoff;
       messenger.setMockMethodCallHandler(permissions, (call) async {
         if (call.method != 'requestPermissions') return 0;
+        requests.add(List<Object?>.of(call.arguments as List));
         await nearbyHandoff?.future;
         return {for (final value in call.arguments as List) value: 0};
       });
@@ -63,6 +68,17 @@ void main() {
         ),
       );
       try {
+        await tester.pumpWidget(
+          const MaterialApp(home: AppShell(wifiDirectIntegrated: true, sharedOuting: true)),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Attiva Vicini Bluetooth'), findsOneWidget);
+        expect(requests, [[5]]); // permission_handler locationWhenInUse
+        expect(ConvoyMeshService.instance.isRunning, isFalse);
+        await tester.tap(find.text('Attiva Vicini Bluetooth'));
+        await tester.pumpAndSettle();
+        expect(requests.last, containsAll([28, 29, 30]));
+        await tester.pumpWidget(const SizedBox.shrink());
         for (final withGps in [false, true]) {
           final bridge = FakeWifiDirectPlatformBridge();
           _ShellLab newController() => _ShellLab(

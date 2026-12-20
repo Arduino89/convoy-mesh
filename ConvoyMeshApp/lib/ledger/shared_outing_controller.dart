@@ -43,10 +43,14 @@ class SharedOutingRotation {
     _lastPeer = peer;
   }
 
-  bool shouldYield(int members, int contactMs, {required bool idle}) =>
+  // With one peer of a trio still connected, allow the missing client to
+  // rejoin before a bounded search. Keep the earlier search for larger groups.
+  bool shouldYield(int members, int contactMs,
+          {required bool idle, int present = 0}) =>
+      present < members - 1 &&
       members > 2 &&
       (contactMs >= 300000 * _leaseScale ||
-          idle && contactMs >= 180000 * _leaseScale);
+          idle && !(members == 3 && present == 1) && contactMs >= 180000 * _leaseScale);
 }
 
 /// Owns the contact and projection of the native shared replica. The shell
@@ -125,6 +129,7 @@ class SharedOutingController extends ChangeNotifier {
   String? _generation, _radio, _hint, _scope, _own, _match, _room;
   bool _host = false, _admission = false, _dialing = false;
   bool _discoveryReady = false, _socketArmed = false;
+  int _leaseStartedAt = 0;
   int _serial = 0, _members = 0, _lastRx = 0, _connectedAt = 0;
   int _scanningSince = -1;
   bool _disposed = false, _member = false, _mayInvite = false;
@@ -709,8 +714,8 @@ class SharedOutingController extends ChangeNotifier {
     }
     if (now - _lastRx >= 30000) {
       await _retryAfter('Collegamento scaduto');
-    } else if (present < _members - 1 &&
-        _rotation.shouldYield(_members, now - _connectedAt, idle: _syncIdle)) {
+    } else if (_rotation.shouldYield(_members, now - _leaseStartedAt,
+        idle: _syncIdle, present: present)) {
       rotations++;
       await _retryAfter('Ricerca degli altri membri');
     } else {
@@ -882,10 +887,14 @@ class SharedOutingController extends ChangeNotifier {
       _syncIdle = idle;
       final peers = (result['peers'] as List?)?.cast<String>().toSet() ?? {};
       if (!setEquals(_peers, peers)) transitioned = true;
+      final now = _elapsed;
+      // A long complete session must not expire the surviving pair on drop.
+      if (_members == 3 && present == 2 && peers.length == 1) {
+        _leaseStartedAt = now;
+      }
       _peers = peers;
       final priorSlots = _verified;
       _verified = (result['verifiedSlots'] as List?)?.cast<int>().toSet() ?? {};
-      final now = _elapsed;
       for (final slot in _verified.difference(priorSlots)) {
         if (_clients.containsKey(slot)) _lastFrame[slot] = now;
       }
@@ -925,7 +934,7 @@ class SharedOutingController extends ChangeNotifier {
         if (_lostAt != null) {
           diagnostics?.gauge(P9Metric.recoveryMs, now - _lostAt!);
         }
-        _lastRx = _connectedAt = now;
+        _lastRx = _connectedAt = _leaseStartedAt = now;
         _phase = 'sessione';
         final run = _generation;
         _liveTimer?.cancel();

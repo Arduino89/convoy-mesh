@@ -58,6 +58,7 @@ internal data class SharedOutingState(
     val archive: Boolean,
     val active: Boolean = true,
     val withdrawalDelivered: Boolean = false,
+    val pendingOffers: List<ByteArray> = emptyList(),
 )
 
 internal data class SharedPointRef(val id: Int, val digest: String)
@@ -112,6 +113,7 @@ internal class SharedOutingReplica(
         private set
     private var secret: ByteArray? = restored?.secret?.copyOf()
     private var issued = restored?.issued ?: emptySet()
+    private var pendingOffers = restored?.pendingOffers.orEmpty()
     private var reserved = restored?.reserved ?: 0
     private var nextId = reserved + 1
     private var lastSourceId: Int? = null
@@ -186,11 +188,17 @@ internal class SharedOutingReplica(
         reserved: Int = this.reserved,
         active: Boolean = this.active,
         withdrawalDelivered: Boolean = this.withdrawalDelivered,
+        offers: List<ByteArray> = pendingOffers,
     ) {
+        // Drop the retry copy when accepted or invalidated. Never drop issued tickets.
+        val pending = if (authority === this.authority) offers else offers.filter {
+            authority.reusableSubject(it, member.id) != null
+        }
         val state = SharedOutingState(authority.scope, secret.copyOf(), authority.bundle(), issued, reserved,
-            archive, active, withdrawalDelivered)
+            archive, active, withdrawalDelivered, pending)
         store.commit(state, emptyList(), state.scope)
         val changed = this.authority == null || !state.authority.contentEquals(this.authority?.bundle())
+        pendingOffers = pending
         this.authority = authority
         this.scope = state.scope
         this.secret?.fill(0)
@@ -209,7 +217,8 @@ internal class SharedOutingReplica(
         save(initial.with(initial.consent(member, flags)), SharedOutingWire.random(32))
     }
     fun isMember(id: String = member.id) = active && authority?.membership(id) != null
-    fun mayInvite() = isMember() && authority?.membership(member.id)?.sponsor == true
+    fun mayInvite() = isMember() && authority?.membership(member.id)?.sponsor == true &&
+        authority?.hasRoom() == true && issued.size < 32
     fun discoveryHint(): String? = secret?.takeIf { isMember() || pendingWithdrawal() != null }?.let {
         SharedOutingWire.hex(SharedOutingWire.hmac(it, "Convoy shared outing discovery v1".encodeToByteArray()).copyOf(8))
     }
@@ -217,14 +226,20 @@ internal class SharedOutingReplica(
     fun bundle() = checkNotNull(authority).bundle()
 
     fun makeOffer(subject: java.security.PublicKey): Pair<ByteArray, ByteArray> {
-        check(mayInvite())
         val current = checkNotNull(authority)
+        check(isMember() && current.membership(member.id)?.sponsor == true)
+        val target = PeerOutingAuthority.keyId(subject)
+        pendingOffers.firstOrNull { current.reusableSubject(it, member.id) == target }?.let {
+            check(SharedOutingAuthority.ticket(it) in issued)
+            return it.copyOf() to checkNotNull(secret).copyOf()
+        }
+        require(mayInvite())
         val offer = current.offer(member, subject, delegate = true)
         val retained = issued + SharedOutingAuthority.ticket(offer)
         require(retained.size <= 32)
         // Retain the sponsorship before any bytes cross the socket, even if
         // the connection drops before we learn the subject's acceptance.
-        save(current, issued = retained)
+        save(current, issued = retained, offers = pendingOffers + listOf(offer.copyOf()))
         return offer to checkNotNull(secret).copyOf()
     }
 

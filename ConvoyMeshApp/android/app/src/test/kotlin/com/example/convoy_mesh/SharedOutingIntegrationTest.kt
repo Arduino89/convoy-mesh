@@ -184,6 +184,35 @@ class SharedOutingIntegrationTest {
         assertTrue(sample(a.wall)!!.point.id > old.point.id)
     }
 
+    @Test fun interruptedOffersReuseTicketAcrossRebootAndRequireApproval() {
+        val host = Phone().apply { replica.create(flags) }
+        val guest = Phone()
+        val first = host.replica.makeOffer(guest.key.publicKey).first
+        repeat(40) {
+            if (it % 10 == 0) host.reboot()
+            assertArrayEquals(first, host.replica.makeOffer(guest.key.publicKey).first)
+        }
+        assertEquals(1, host.journal.state!!.issued.size)
+        assertFalse(host.replica.isMember(guest.key.id))
+        host.invite(guest).close()
+        assertTrue(host.journal.state!!.pendingOffers.isEmpty())
+        assertEquals(1, host.journal.state!!.issued.size)
+        host.replica.revoke(SharedOutingAuthority.ticket(first))
+        host.reboot()
+        assertFalse(host.replica.isMember(guest.key.id))
+        assertFalse(first.contentEquals(host.replica.makeOffer(guest.key.publicKey).first))
+    }
+
+    @Test fun distinctOffersStillRespectWithdrawalBudget() {
+        val host = Phone().apply { replica.create(flags) }
+        repeat(32) { host.replica.makeOffer(Phone().key.publicKey) }
+        host.reboot()
+        assertFalse(host.replica.mayInvite())
+        assertThrows(IllegalArgumentException::class.java) { host.replica.makeOffer(Phone().key.publicKey) }
+        host.replica.withdraw()
+        assertNotNull(host.replica.pendingWithdrawal())
+    }
+
     private class Journal : SharedOutingStore {
         var state: SharedOutingState? = null
         val disk = linkedMapOf<Pair<String, Int>, SharedOutingPoint>()
