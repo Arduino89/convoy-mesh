@@ -107,14 +107,18 @@ launch_app_runtime() {
 wait_and_tap_text() {
   local text=$1
   local name=$2
+  local state=${3:-any} # disabled observes without tapping, enabled waits to tap
   local deadline=$((SECONDS + 60))
   while (( SECONDS < deadline )); do
-    timeout 15 adb shell uiautomator dump /sdcard/convoy-ui.xml >/dev/null 2>&1 || true
+    if ! timeout 15 adb shell uiautomator dump /sdcard/convoy-ui.xml >/dev/null 2>&1 && [[ "$state" != any ]]; then
+      sleep 2
+      continue
+    fi
     timeout 15 adb shell cat /sdcard/convoy-ui.xml > "$OUT/ui-$name.xml" 2>/dev/null || true
     local bounds
-    bounds=$(python3 - "$OUT/ui-$name.xml" "$text" "$name" <<'PY'
+    bounds=$(python3 - "$OUT/ui-$name.xml" "$text" "$name" "$state" "$PACKAGE" <<'PY'
 import re, sys, xml.etree.ElementTree as ET
-path, wanted, step = sys.argv[1:]
+path, wanted, step, state, package = sys.argv[1:]
 try:
     root = ET.parse(path).getroot()
 except Exception:
@@ -135,6 +139,13 @@ for node in nodes:
         m = re.fullmatch(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]', node.attrib.get('bounds',''))
         if m:
             x1,y1,x2,y2 = map(int,m.groups())
+            if state != 'any':
+                if node.get('package') != package or x2 <= x1 or y2 <= y1:
+                    continue
+                if node.get('visible-to-user', 'true') != 'true':
+                    continue
+                if node.get('enabled') != {'enabled': 'true', 'disabled': 'false'}[state]:
+                    continue
             print('dismiss' if dismiss else 'target', (x1+x2)//2, (y1+y2)//2)
             raise SystemExit(0)
 raise SystemExit(1)
@@ -143,6 +154,10 @@ PY
     if [ -n "$bounds" ]; then
       local action x y
       read -r action x y <<< "$bounds"
+      if [[ "$state" == disabled ]]; then
+        echo "DISABLED: $text" >> "$OUT/readiness.txt"
+        return 0
+      fi
       timeout 15 adb shell input tap "$x" "$y"
       if [[ "$action" == 'dismiss' ]]; then
         printf '%s\n' "DISMISS: Android location warning at $x,$y" >> "$OUT/readiness.txt"
@@ -323,8 +338,7 @@ timeout 15 adb shell input keyevent KEYCODE_WAKEUP
 timeout 15 adb shell wm dismiss-keyguard
 timeout 15 adb logcat -c
 
-# Opening the app must request location before Nearby discovery, then remain a
-# lightweight process with no foreground service.
+# Location is required on first launch. P9 keeps Nearby off until explicit opt-in.
 launch_app_process nearby-first-run
 wait_and_tap_location_permission location-first-run
 sleep 3
@@ -402,12 +416,22 @@ if [[ "$PACKAGE" == "com.example.convoy_mesh.outdoor" && ( "${EXPECTED_OUTDOOR_V
   grep -Fq 'Test diagnostico' "$OUT/ui-return-outdoor.xml"
   echo "PASS: LAB returned through Android Home/resume and closed without foreground runtime"
 fi
+# Classic diagnostics need a Nearby identity. Keep the entire LAB path before opt-in.
+diagnostic_state=any
+if [[ "${EXPECTED_SHARED_OUTING:-}" == true ]]; then
+  wait_and_tap_text 'Attendo modalità Vicini' diagnostic-disabled disabled
+  assert_no_runtime before-nearby-opt-in
+  wait_and_tap_text 'Radar BLE' open-radar
+  wait_and_tap_text 'Attiva Vicini Bluetooth' enable-nearby enabled
+  wait_and_tap_text 'Test log' return-test-log
+  diagnostic_state=enabled
+fi
 # The start control is deliberately before the explanatory text. Do NOT
 # swipe here: a previous unconditional swipe hid the button above the
 # viewport in actual emulator UI dumps. Capture the pre-tap view to
 # diagnose any future Android UI/permission issues without guessing.
 timeout 15 adb exec-out screencap -p > "$OUT/diagnostic-before-start.png"
-wait_and_tap_text 'Avvia registrazione diagnostica • max 4 min' start-diagnostic
+wait_and_tap_text 'Avvia registrazione diagnostica • max 4 min' start-diagnostic "$diagnostic_state"
 sleep 2
 capture_diag nearby-test
 grep -q '"category":"session","event":"start"' "$OUT/diag-nearby-test.jsonl"
@@ -656,4 +680,7 @@ if [[ -n "${CANDIDATE_EGRESS_PROBE:-}" ]]; then
   UPGRADE_RELEASE_BASELINE=true bash "$CANDIDATE_EGRESS_PROBE" blocked-after "$PACKAGE" "$candidate_uid"
 fi
 printf '%s\n' 'PASS: exact APK/build stamp and clean-install location request passed; preview acquired without FGS/trail and did not leak into Outing; diagnostic started in Nearby and survived Outing stop; explicit Outing promoted to FGS; foreground Map retains GPS provider without restarting after Outing stop; process/owner survived verified screen-off; fresh GPS fixes and local trail grew while screen was off; resumed without detected app exception.' > "$OUT/result.txt"
+if [[ "${EXPECTED_SHARED_OUTING:-}" == true ]]; then
+  echo 'PASS: P9 diagnostics initially disabled without Nearby or FGS; explicit Bluetooth opt-in before classic recording.' >> "$OUT/result.txt"
+fi
 printf '%s\n' 'NOT TESTED: very slow walking with quiet/unavailable IMU, real BLE peer-to-peer, real GNSS error, IMU motion, forced Doze, OEM energy policies, battery endurance, real multi-device HISTORY ACK loss/retry; dropout/segment correctness is a separate synthetic unit-test gate.' >> "$OUT/result.txt"
