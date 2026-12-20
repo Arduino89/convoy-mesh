@@ -2,6 +2,10 @@
 
 ## STATUS
 
+**Outdoor +47 · LEAN_CANDIDATE PASS / HOLD firma** · [Ricevuta parziale](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7885495422). Run 50615308102/1, sorgente 3b38f91, artefatto cifrato 17362476433. Recuperare candidate-receipt.json (download storage 403) prima della riga personale. Nessun rebuild. +45 distribuita e LAB2 invariati.
+
+## Precedente
+
 **Outdoor +47 · LEAN_CANDIDATE_FAILED / HOLD** · [Ricevuta e diagnosi pendente](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7885050186). Run 50611769522/1, marker d404374, sorgente bfefbba. Build riuscita, smoke Outdoor API 35 fallito, nessun artefatto. Esaminare step 17–18 prima di qualsiasi altra attivazione. +45 distribuita invariata. Stato LAB2 separato e invariato.
 
 **LAB2 · SIGNING_PREP_READY / firma e consegna HOLD**. DESTINATION PASS confermato da Jarvis. Ricevuta trascritta dal riepilogo fornito da Cama, verifiche sui byte reali ancora da eseguire. Job isolato convoy-aware-sign.yml inattivo. Prima della sua attivazione, review Jarvis del delta e provisioning privato proprietario da postazione fidata con tools/aware2-owner.py (Python 3, gh autenticato Arduino89, JDK keytool). Non sostituire identità già esistenti. Custodire PKCS12 e password separatamente. Solo la riga pubblica stampata va nel commento personale PR #10. Dopo verifica usare .github/aware-lab2-sign.json con campi stringa comment e certificate_sha256. Serve approvazione environment. Non usare chiave Outdoor o LAB1. Riutilizzare artifact 16862977684 prima della scadenza, senza build o sonda. Solo CMS firmato e ricevuta in uscita, poi gate Sites separato.
