@@ -1,0 +1,36 @@
+{
+  "bounds": {
+    "accuracy_dm": [
+      1024,
+      "AssertionError"
+    ],
+    "foreign_scope": "rejected",
+    "point_id": [
+      65536,
+      "error"
+    ],
+    "segment": [
+      256,
+      "AssertionError"
+    ],
+    "time_ms": [
+      17592186044416,
+      "AssertionError"
+    ],
+    "truncated": "EOF"
+  },
+  "merkle": {
+    "altered_rejected": 32,
+    "floor_251_suffix_material": 192,
+    "inconsistent_padding": 465,
+    "max_suffix_material_32": 528,
+    "valid": 63
+  },
+  "rice_trials": 960,
+  "sets": {
+    "equal_prefix_tail_different_missing": true,
+    "exact_set_trials": 60,
+    "log2_masks_448_77": 292.24,
+    "log2_masks_512_77": 308.4
+  }
+}

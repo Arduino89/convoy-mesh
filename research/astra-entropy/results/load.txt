@@ -1,0 +1,4 @@
+author_count=3 eight_hour_points=17280 first_four_hour_points=8640
+author_count=15 eight_hour_points=86400 first_four_hour_points=43200
+author_count=20 eight_hour_points=115200 first_four_hour_points=57600
+point_payload_bytes=12585472 received_batches=3420 verified=109440 elapsed_ms=250112

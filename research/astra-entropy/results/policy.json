@@ -1,0 +1,13 @@
+{
+  "capacity": {
+    "honest_splits": 992,
+    "no_quota_overflows": 178,
+    "quota_blocks_despite_room": 282,
+    "ticket_vs_exclusion_orders": 24
+  },
+  "live": {
+    "clock_offsets": 3,
+    "idle_replay_floor_reboot_motion_and_exact_boundaries": "PASS",
+    "rejected_updates_preserving_expiry": 42
+  }
+}

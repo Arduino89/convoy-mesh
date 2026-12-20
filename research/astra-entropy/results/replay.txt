@@ -1,0 +1,25 @@
+MANIFEST_DELIVERY_SHA256.txt 34 OK
+MANIFEST_SHA256.txt 19 OK
+MANIFEST_V2_SHA256.txt 10 OK
+v1 3b5d0f2cc8192644cc02ad1df991c302f80b431e7e67a31c80db6e9f03ca2a07 20 identical
+v2 c411d24ebce7a93629cdf5e057de2f381fe8458a24aa86315cfa739fefb3c353 11 identical
+benchmark/run_all_benchmarks.py OK
+benchmark_v2_wifi_first/verify_v1_ablation.py OK
+benchmark_v2_wifi_first/run_wifi_first_benchmarks.py OK
+results_batch_codecs.csv changed: bits_per_point_wire, crypto_sig_bytes, decode_us, encode_us, payload_clear_bytes, wire_aead_bytes
+results_ble_live_and_catchup.csv identical
+results_scalability.csv changed: avg_node_energy_mwh_1h
+results_theoretical_bounds.csv identical
+results_wifi_history_sync.csv changed: est_arm_verify_cpu_ms
+0A. P9-Current (Page-SHA256 3-RTT + Base64) 292068
+C7. CM-P10-Lossless (1-RTT Vector + Kinematic+Rice) 9295
+C9. CM-P10-FuncLossless (1-RTT Vector + E6+Rice) 7182
+results_wifi_live.csv changed: cpu_time_ms, energy_1h_cpu_mwh, energy_1h_total_mwh, p95_live_latency_ms
+P9-Current (+46 Base64 + 74B DER/5s) 1388504
+CM-P10-Live-Signed (Bin + liveSame + P1363) 717945
+CM-P10-Live-AEAD (Bin + liveSame + liveDelta E2E) 382912
+v2_ablation_breakdown.csv identical
+v2_idle_breakeven_curve.csv identical
+v2_rf_range_comparison.csv identical
+v2_wifi_first_architectures_2h.csv changed: avg_node_energy_mwh_2h, cpu_crypto_codec_s_2h, go_or_max_node_energy_mwh_2h, rf_airtime_total_s_2h, total_traffic_mb_2h
+Frozen v1 -> ablation identical

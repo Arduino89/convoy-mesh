@@ -1,0 +1,6 @@
+scenario,ticks,same,frames,P9_DER71,Gemini_fixed19_exact_hops,Gemini_saved_pct,Astra_signed_every_support,Astra_saved_pct
+walking,719,63,11504,1449504,760008,47.568,867336,40.163
+stationary,360,359,5760,725760,205016,71.752,429720,40.79
+sharp_turns,360,0,5760,725760,397440,45.238,434632,40.114
+noisy_gps,466,63,7456,939456,480696,48.833,563520,40.016
+sudden_stops,360,179,5760,725760,301496,58.458,432176,40.452
