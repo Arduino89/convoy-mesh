@@ -2,7 +2,7 @@
 
 ## STATUS
 
-**Outdoor +47 · SIGN_AND_UPGRADE PASS / HOLD distribuzione** · [Ricevuta](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7886775466). Run 50624015834/1, upgrade +45→+47 API 35 PASS. Artefatto validato 17365867737. Leggere provenienza 17365758123 (storage 403) prima della promozione privata separata. Nessun rebuild o nuova firma. LAB2 invariato.
+**Outdoor +47 · SIGNED_READBACK_PASS / HOLD distribuzione** · [Ricevuta](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7887314547). Run 50624015834/1, upgrade +45→+47 API 35 PASS. ZIP e CMS verificati, ricevute identiche. Riutilizzare 17365867737 dopo autorizzazione privata separata. Nessun rebuild o nuova firma. LAB2 invariato.
 
 ## Precedente
 
