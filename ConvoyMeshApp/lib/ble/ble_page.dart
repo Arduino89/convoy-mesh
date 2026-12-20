@@ -14,7 +14,8 @@ import '../services/system_intents.dart';
 import 'ble_radar_ui.dart';
 
 class BlePage extends StatefulWidget {
-  const BlePage({super.key});
+  const BlePage({super.key, this.outingActions});
+  final Widget? outingActions;
 
   @override
   State<BlePage> createState() => _BlePageState();
@@ -44,6 +45,7 @@ class _BlePageState extends State<BlePage> {
         final tokens = ConvoyDesignTokens.maybeOf(context);
         if (tokens != null) {
           return DesignedRadarView(
+            outingActions: widget.outingActions,
             tokens: tokens,
             data: RadarLiveAdapter.read(
               mesh: mesh,
@@ -94,6 +96,7 @@ class _BlePageState extends State<BlePage> {
           body: ListView(
             padding: const EdgeInsets.all(12),
             children: [
+              if (widget.outingActions != null) widget.outingActions!,
               Card(
                 child: Padding(
                   padding: const EdgeInsets.all(14),

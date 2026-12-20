@@ -395,7 +395,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _startOuting() async {
+  Future<void> _startOuting([SharedOutingStart? shortcut]) async {
     if (_busy || _wifiLabActive || _wifiLabSwitching || _runtime.isRunning) return;
     setState(() {
       _busy = true;
@@ -405,6 +405,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       final shared = _shared;
       if (shared != null) {
         final choice = await chooseOuting(context,
+          shortcut: shortcut,
           canResume: shared.canResume,
           canDeliverWithdrawal: shared.canDeliverWithdrawal,
         );
@@ -629,6 +630,43 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     ),
   );
 
+  Widget _outingActions(ConvoyDesignTokens? t) {
+    final style = t?.body(13, weight: FontWeight.w800);
+    Widget action(String label, SharedOutingStart mode) => Expanded(
+      child: FilledButton(
+        style: FilledButton.styleFrom(
+          minimumSize: const Size(0, 48),
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+          textStyle: style,
+        ),
+        onPressed: _busy ? null : () => _startOuting(mode),
+        child: Text(label, textAlign: TextAlign.center),
+      ),
+    );
+    return Column(
+      children: [
+        Row(
+          children: [
+            action('Crea gruppo Wi-Fi', SharedOutingStart.create),
+            const SizedBox(width: 8),
+            action('Richiedi ingresso', SharedOutingStart.join),
+          ],
+        ),
+        if (!_nearbyChosen)
+          TextButton.icon(
+            icon: const Icon(Icons.bluetooth, size: 18),
+            label: const Text('Attiva Vicini Bluetooth'),
+            onPressed: _busy ? null : () {
+              setState(() => _nearbyChosen = true);
+              unawaited(_ensureNearby());
+            },
+          )
+        else
+          const SizedBox(height: 8),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final tokens = ConvoyDesignTokens.maybeOf(context);
@@ -636,31 +674,6 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     return Scaffold(
       body: Column(
         children: [
-          if (shared != null && !_nearbyChosen && !_usingShared &&
-              !_runtime.isRunning && !_wifiLabActive && !_wifiLabSwitching && _index == 0)
-            SafeArea(
-              bottom: false,
-              child: TextButton.icon(
-                icon: const Icon(Icons.bluetooth),
-                label: const Text('Attiva Vicini Bluetooth'),
-                onPressed: _busy ? null : () {
-                  setState(() => _nearbyChosen = true);
-                  unawaited(_ensureNearby());
-                },
-              ),
-            ),
-          if (widget.wifiDirectIntegrated && _index == 0)
-            SafeArea(
-              bottom: false,
-              child: Align(
-                alignment: AlignmentDirectional.centerEnd,
-                child: Padding(
-                  padding: const EdgeInsetsDirectional.only(end: 16),
-                  child: Text(DiagnosticRecorder.appVersion,
-                      style: Theme.of(context).textTheme.labelSmall),
-                ),
-              ),
-            ),
           if (_usingShared && shared != null && tokens!=null && _index!=0)
             AnimatedBuilder(animation:shared,builder:(context,_)=>shared.sas==null && shared.room==null && !shared.awaitingInvite
               ? const SizedBox.shrink()
@@ -707,7 +720,11 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                           ? tokens!=null && shared!=null
                               ? SharedGroup(outing:shared,onWithdraw:_withdrawSharedConsent,tokens:tokens)
                               : const Center(child: Text('Uscita condivisa · Wi-Fi Direct'))
-                          : const BlePage(),
+                          : BlePage(
+                              outingActions: shared != null && !_runtime.isRunning
+                                  ? _outingActions(tokens)
+                                  : null,
+                            ),
                 ),
                 TickerMode(
                   enabled: _index == 1,

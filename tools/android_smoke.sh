@@ -346,14 +346,14 @@ timeout 15 adb shell dumpsys package "$PACKAGE" > "$OUT/location-permission.txt"
 grep -Eq 'android\.permission\.ACCESS_(FINE|COARSE)_LOCATION: granted=true' "$OUT/location-permission.txt"
 assert_no_runtime nearby
 timeout 15 adb exec-out screencap -p > "$OUT/nearby-screen.png"
-if [[ "${OUTDOOR_RELEASE_SMOKE:-}" == true ]]; then
-  timeout 15 adb shell uiautomator dump /sdcard/convoy-home.xml >/dev/null
-  timeout 15 adb shell cat /sdcard/convoy-home.xml > "$OUT/ui-home-version.xml"
-  grep -Fq "$EXPECTED_OUTDOOR_VERSION" "$OUT/ui-home-version.xml"
-fi
 
 # A diagnostic session may begin BEFORE an outing and must span the transition.
 wait_and_tap_text 'Test log' open-test-log
+if [[ "${OUTDOOR_RELEASE_SMOKE:-}" == true ]]; then
+  timeout 15 adb shell uiautomator dump /sdcard/convoy-test-log.xml >/dev/null
+  timeout 15 adb shell cat /sdcard/convoy-test-log.xml > "$OUT/ui-test-log-version.xml"
+  grep -Fq "$EXPECTED_OUTDOOR_VERSION" "$OUT/ui-test-log-version.xml"
+fi
 # The integrated branch uses the same Outdoor package; the Wi-Fi LAB is a
 # separate route, not a second installed app or an always-running transport.
 if [[ "$PACKAGE" == "com.example.convoy_mesh.outdoor" && ( "${EXPECTED_OUTDOOR_VERSION:-}" == "0.7.7-outdoor+39" || "${OUTDOOR_RELEASE_SMOKE:-}" == true ) ]]; then

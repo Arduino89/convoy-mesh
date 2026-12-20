@@ -11,10 +11,11 @@ typedef SharedOutingChoice = ({SharedOutingStart? mode, int flags, String? room}
 Future<SharedOutingChoice?> chooseOuting(
   BuildContext context, {
   required bool canResume,
+  SharedOutingStart? shortcut,
   bool canDeliverWithdrawal = false,
 }) async {
   final t = ConvoyDesignTokens.maybeOf(context);
-  final mode = await showModalBottomSheet<String>(
+  final mode = shortcut?.name ?? await showModalBottomSheet<String>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,

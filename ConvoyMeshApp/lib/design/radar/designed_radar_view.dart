@@ -17,11 +17,13 @@ import 'radar_view_data.dart';
 class DesignedRadarView extends StatefulWidget {
   const DesignedRadarView({
     super.key,
+    this.outingActions,
     required this.tokens,
     required this.data,
     required this.actions,
   });
 
+  final Widget? outingActions;
   final ConvoyDesignTokens tokens;
   final RadarViewData data;
   final RadarActions actions;
@@ -227,6 +229,11 @@ class _DesignedRadarViewState extends State<DesignedRadarView> {
     return [
       Padding(padding:EdgeInsets.symmetric(horizontal:t.hPad,vertical:6),
         child:_topBar(context)),
+      if (widget.outingActions != null)
+        Padding(
+          padding: EdgeInsets.symmetric(horizontal: t.hPad),
+          child: widget.outingActions!,
+        ),
       Container(
         decoration:BoxDecoration(gradient:t.heroBackground),
         padding:EdgeInsets.fromLTRB(t.hPad,16,t.hPad,16),

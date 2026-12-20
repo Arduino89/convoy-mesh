@@ -2,6 +2,14 @@
 
 ## STATUS
 
+**Outdoor +48 · correzione UI locale · HOLD build, firma e distribuzione.** [Mandato PR #10](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7891253958). Ramo isolato candidate/outdoor-48 da 3b38f9106377b9e6eb28232926e10b9d8657eb3c. Home P9 con Crea gruppo Wi-Fi e Richiedi ingresso, Vicini Bluetooth su scelta esplicita, versione/build nel Test log. Profilo previsto private-p9-eu-330212. Nessuna modifica alla PR o ai backend.
+
++47 resta la versione distribuita. Sites privato v25, deploy appgdep_6b27fdd93918819184d756767c6d5973. Lettura HTTP autenticata verificata nella sessione, 8 parti +47 e 8 parti +45, accesso anonimo negato. SHA-256 APK +47 bb2609fa02a7c134b3c95e13dc8719dbe2e3c970931d57cf76c0378998d80de1. [Ricevuta](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7887314547). Evitare nuove consegne +47.
+
+Verifiche locali +48: 20 test Flutter mirati superati (outdoor_home, wifi_direct_shell_session, shared_outing_controller, segnavia, ble_radar_ui), analyzer senza errori, bash -n smoke. Review indipendente UI/diff superata. Confronto widget con +46 7ba7cfd (riferimento sorgente) a 320×640 e 390×844, Segnavia e Originale. Location negata simulata, nessuna qualificazione RF. Senza emulatore locale restano da verificare persistenza log, avvio autorizzato, smoke API 35, upgrade firmato +47 → +48 e collaudo fisico. Prima di attivare la Candidate verificare le autorizzazioni e i gate Lean. Firma e consegna privata separate.
+
+## Checkpoint precedente LAB2
+
 **LAB2 · SIGNING_PREP_READY / firma e consegna HOLD**. DESTINATION PASS confermato da Jarvis. Ricevuta trascritta dal riepilogo fornito da Cama, verifiche sui byte reali ancora da eseguire. Job isolato convoy-aware-sign.yml inattivo. Prima della sua attivazione, review Jarvis del delta e provisioning privato proprietario da postazione fidata con tools/aware2-owner.py (Python 3, gh autenticato Arduino89, JDK keytool). Non sostituire identità già esistenti. Custodire PKCS12 e password separatamente. Solo la riga pubblica stampata va nel commento personale PR #10. Dopo verifica usare .github/aware-lab2-sign.json con campi stringa comment e certificate_sha256. Serve approvazione environment. Non usare chiave Outdoor o LAB1. Riutilizzare artifact 16862977684 prima della scadenza, senza build o sonda. Solo CMS firmato e ricevuta in uscita, poi gate Sites separato.
 
 Prova locale su copia del percorso sign adattata alla fixture unsigned LAB1, chiavi effimere. Corretto export certificato separando openssl -checkend. Pin errato rifiutato, firma corretta, payload invariato, verifica certificato e recupero CMS con SHA identico. Nessuna prova del binding privato, della firma LAB2 o di installazione. Enterprise main 979021b CONTROLLED EXECUTION 15fb7d34b87be7bdc17b6188826f828f4848fb2d6efe39697717674f7504fe74. Riuso gate Lean, verificatore payload e destinatario CMS con chiave LAB distinta.

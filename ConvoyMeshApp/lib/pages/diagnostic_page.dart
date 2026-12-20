@@ -329,6 +329,23 @@ class _DiagnosticPageState extends State<DiagnosticPage> {
             children: [
               _card(t, [
                 if (t != null)
+                  Wrap(
+                    spacing: t.space(2.5),
+                    runSpacing: t.space(0.5),
+                    children: [
+                      Text(
+                        'App: ${DiagnosticRecorder.appVersion}',
+                        style: t.data(11.5,
+                            color: t.inkMuted, weight: FontWeight.w600),
+                      ),
+                      Text(
+                        'Build: ${DiagnosticRecorder.buildCommit}',
+                        style: t.data(11.5,
+                            color: t.inkMuted, weight: FontWeight.w600),
+                      ),
+                    ],
+                  ),
+                if (t != null)
                   DesignedDiagnosticStatusStrip(
                     tokens: t,
                     active: recorder.isActive,
@@ -456,23 +473,6 @@ class _DiagnosticPageState extends State<DiagnosticPage> {
                           'Registrazione diagnostica: massimo 4 minuti',
                           style: t.body(12.5,
                               color: t.ink, weight: FontWeight.w600),
-                        ),
-                        SizedBox(height: t.space(0.5)),
-                        Wrap(
-                          spacing: t.space(2.5),
-                          runSpacing: t.space(0.5),
-                          children: [
-                            Text(
-                              'App: ${DiagnosticRecorder.appVersion}',
-                              style: t.data(11.5,
-                                  color: t.inkMuted, weight: FontWeight.w600),
-                            ),
-                            Text(
-                              'Build: ${DiagnosticRecorder.buildCommit}',
-                              style: t.data(11.5,
-                                  color: t.inkMuted, weight: FontWeight.w600),
-                            ),
-                          ],
                         ),
                       ],
                     ),
