@@ -1,0 +1,15 @@
+JUnit version 4.13.2
+.............P8 synthetic capacity: authors=20, DATA record=115 B, origin checks=19
+.......P8 synthetic reconnection: commit lost before ACK, 43 missing of 75; resume 10984 B, no-change 1164 B of binary frames
+....P9 LIVE 719 fresh supports, 6 directions, frames=11504 Base64+LF=1449292
+.32 undelivered offers, 1 member, mayInvite true yet next offer rejected after reboot
+.P9 H2 cold both ways DATA=1080 pages=72+38 frames=398 binary=226480 Base64+LF=302786
+P9 same warm DATA=0 pages=0+36 frames=82 binary=4869 Base64+LF=6686
+P9 same cold DATA=0 pages=72+72 frames=298 binary=16642 Base64+LF=22890
+.A absent: concurrent B+D and C+E, D/E reconnect, 4 restored replicas, 5 records each; issuer-only revocation confirmed
+.19+1+1: both 20-member states valid, merge rejected in BOTH orders (expected limitation)
+
+Time: 51.08
+
+OK (28 tests)
+

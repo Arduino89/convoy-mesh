@@ -1,0 +1,12 @@
+zip 6
+verified blobs 201
+02:39 +400: All tests passed!
+error 0
+warning 5
+info 17
+gradle-test ['> Task :app:testDebugUnitTest', 'BUILD SUCCESSFUL in 3m 15s']
+gradle-offline-fresh ['> Task :app:testDebugUnitTest', 'BUILD SUCCESSFUL in 48s']
+gradle-warm ['> Task :app:testDebugUnitTest UP-TO-DATE', 'BUILD SUCCESSFUL in 57s']
+xml 8 {'tests': 36, 'failures': 0, 'skipped': 0, 'errors': 0}
+warm real	0m5.191s
+apk,aab 0 0
