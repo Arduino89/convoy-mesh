@@ -2,7 +2,7 @@
 
 ## STATUS
 
-**Outdoor +47 · LEAN_CANDIDATE PASS / HOLD firma** · [Ricevuta parziale](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7885495422). Run 50615308102/1, sorgente 3b38f91, artefatto cifrato 17362476433. Recuperare candidate-receipt.json (download storage 403) prima della riga personale. Nessun rebuild. +45 distribuita e LAB2 invariati.
+**Outdoor +47 · CANDIDATE_READBACK_PASS / HOLD firma** · [Ricevuta completa](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7886498180). Run 50615308102/1, artefatto 17362476433. ZIP e CMS verificati. Attesa approvazione personale, poi firma e upgrade dalla +45. Nessun rebuild. LAB2 invariato.
 
 ## Precedente
 
