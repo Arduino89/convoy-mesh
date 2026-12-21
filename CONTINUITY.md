@@ -2,6 +2,16 @@
 
 ## STATUS
 
+**Outdoor +49 · R49-1 · 21 dicembre 2026 · correzione verificata sul banco, Candidate in HOLD.** [Mandato Jarvis](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7923588488) dopo la [riproduzione indipendente](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7923442483) su `ba29d3123fc7145593af454171d33acf52a4cede`. Su `candidate/outdoor-49` sottoporre a Jarvis solo il delta di questo commit rispetto a quella base. La PR #10 resta su `2bee598` e la versione distribuita resta +48.
+
+**Rilascio della coppia** · Il test sulla base si fermava alla prima chiamata fallita. Ora, persa una coppia verificata, il timer di rientro riconferma una sola volta lo stesso ID nella coda esistente. Generazione, timer e Stop proteggono l’attesa. Solo il rilascio confermato e la coppia ancora autorizzata consentono di riprendere i ruoli nella stessa uscita. Al secondo errore compare «Riprova rilascio» anche per chi non può invitare. Nessun nuovo invito. Invariati i 60 s e il singolo retry BUSY. Enterprise `8e58162`, EXECUTION e VALIDATION READY/CONTROLLED. Principio 11, livello 6. Serviva ripristinare il passaggio mancante nel controller e rendere accessibile la riprova nel pannello condiviso. Riutilizzate le fixture, senza dipendenze o modifiche native.
+
+**Prove e limiti** · 72 test Flutter del progetto, inclusi quattro nuovi casi R49-1, e 35 prove esterne su host superati. Due controller, due JVM con P9 Kotlin e TCP locale hanno riconnesso la coppia con guasto su proprietario, client o entrambi. A errore persistente, due chiamate in un’ora simulata prima del comando esplicito. Stop senza riavvio anche con risposta tardiva. Analyzer invariato. Radio, scheduler Android e archivio simulati. Mancano telefoni reali ed emulatore.
+
+**Prossimo gate** · La richiesta Lean inerte `private-p9-eu-330212` per lo SHA di questo commit sostituisce quella su `ba29d31` e resta esterna al ramo. Attendere la review Jarvis prima dell’unica Candidate protetta. Verifica del payload, firma, upgrade +48 → +49 e distribuzione hanno gate separati. Nessuna attivazione, build APK, firma o consegna in questo checkpoint.
+
+## Checkpoint precedente Outdoor +49 prima di R49-1
+
 **Outdoor +49 · pairing Wi-Fi Direct P9 · 21 dicembre 2026 · pronto per review indipendente, build in attesa.** [Mandato PR #10](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7919715714). Unico lotto su `candidate/outdoor-49` dalla [sorgente +48](https://github.com/Arduino89/convoy-mesh/commit/5b5d596a4daf5c45c8f26f318e62d605ca50cfc8). La PR resta su `2bee598c6e6d8a8cf9164633ede57930ec6bf187`. I file di attivazione storici nel checkout non descrivono la +49.
 
 **Versione distribuita** · +48 su Sites privato v26, con +47 conservata. Verificati [approvazione](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7891920986), [firma e upgrade da +47 su API 35](https://github.com/Arduino89/convoy-mesh/actions/runs/50661746624) e [consegna](https://github.com/Arduino89/convoy-mesh/actions/runs/50662779847). SHA-256 APK +48 `68a07e4d07407b6ea74eba60663ec956eda375519a93381f0d118684e7fd6497`.

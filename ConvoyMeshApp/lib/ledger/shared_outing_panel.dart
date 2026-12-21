@@ -215,7 +215,23 @@ class SharedOutingPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: outing,
-    builder: (context, _) => ExpansionTile(
+    builder: (context, _) => outing.canRetryRelease
+        ? Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              FilledButton.icon(
+                onPressed: outing.retryRelease,
+                icon: const Icon(Icons.refresh),
+                label: const Text('Riprova rilascio'),
+              ),
+              _panel(context),
+            ],
+          )
+        : _panel(context),
+  );
+
+  Widget _panel(BuildContext context) =>
+    ExpansionTile(
       key: ValueKey((outing.sas != null, outing.room != null, outing.awaitingInvite)),
       initiallyExpanded:
           ConvoyDesignTokens.maybeOf(context) != null &&
@@ -342,8 +358,7 @@ class SharedOutingPanel extends StatelessWidget {
           ),
         ),
       ],
-    ),
-  );
+    );
 
   Future<bool> _confirm(BuildContext context, String title, String detail) async =>
       await showDialog<bool>(

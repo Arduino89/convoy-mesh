@@ -171,6 +171,8 @@ class SharedOutingController extends ChangeNotifier {
 
   int rotations = 0;
   String? _cleanupId;
+  // Only a lost, verified pair can recheck a failed release automatically.
+  String? _pairReleaseId;
   bool get radioReleased => _cleanupId == null && _radio == null;
   String? sas;
   String status = 'Registro locale';
@@ -185,7 +187,16 @@ class SharedOutingController extends ChangeNotifier {
   final Map<String, Int64List> trails = {};
 
   bool get active => _generation != null;
-  bool get canInvite => active && _mayInvite && !inviting;
+  bool get _knownPair =>
+      _member && _members == 2 && _hint != null && !deliveringWithdrawal;
+  bool get _recoveringPair =>
+      _pairReleaseId != null && _knownPair && _hint == _match;
+  bool get canRetryRelease =>
+      active &&
+      _recoveringPair &&
+      _radioTimer == null &&
+      _cleanupId == _pairReleaseId;
+  bool get canInvite => active && _mayInvite && !inviting && !_recoveringPair;
   bool get canResume => !active && _member;
   bool get canDeliverWithdrawal =>
       !active && _withdrawalPending && _members > 0;
@@ -279,6 +290,17 @@ class SharedOutingController extends ChangeNotifier {
       await stop();
       rethrow;
     }
+  }
+
+  Future<void> retryRelease() {
+    // A stale tap must not become a fresh retry when an in-flight check fails.
+    if (!canRetryRelease) return Future.value();
+    final id = _pairReleaseId;
+    return _queue(() async {
+      if (!canRetryRelease || id != _pairReleaseId) return;
+      _resumeKnown(Duration.zero, host: _host);
+      _notify();
+    });
   }
 
   Future<void> invite() => _queue(() async {
@@ -442,21 +464,33 @@ class SharedOutingController extends ChangeNotifier {
     _match = code;
     _dialing = _discoveryReady = _socketArmed = false;
     final run = _generation;
+    final releaseId = _pairReleaseId;
     late final Timer scheduled;
+    bool current() => active && run == _generation && _radioTimer == scheduled;
     _radioTimer = scheduled = Timer(
       delay,
       () => unawaited(
         _queue(() async {
-          if (!active || run != _generation || _radioTimer != scheduled) return;
+          if (!current() || releaseId != null && releaseId != _cleanupId) {
+            return;
+          }
           await _confirmCleanup();
-          if (!active || run != _generation) return;
+          if (!current()) return;
+          if (releaseId != null && !_recoveringPair) {
+            _pairReleaseId = null;
+            if (radioReleased) status = 'Registro locale';
+            _notify();
+            return;
+          }
           if (_cleanupId != null ||
               retryUntil != null && _elapsed >= retryUntil) {
+            _radioTimer = null;
             _admission = false;
             if (_cleanupId == null) status = 'Finestra Wi-Fi Direct terminata';
             _notify();
             return;
           }
+          _pairReleaseId = null;
           final id = _radio = '${_generation!}-${++_serial}';
           _radioStart = _elapsed;
           matchMs = groupMs = socketMs = sasMs = confirmMs = linkMs = null;
@@ -882,14 +916,21 @@ class SharedOutingController extends ChangeNotifier {
     diagnostics?.count(cause);
     // A verified pair already has complementary roles. Try them once on
     // loss, then fall back to random selection for later misses and trios.
+    final run = _generation;
     final previousHost = connected && _members == 2 ? _host : null;
     if (connected) {
       final now = _lostAt = _elapsed;
       if (now - _connectedAt >= 45000) _retry.linked();
     }
     await _releaseContact();
-    if (!active) return;
+    if (!active || run != _generation) return;
     if (!radioReleased) {
+      // Reuse the normal reconnect delay for one stopAll on the same ID.
+      // A second failure leaves only the explicit release action.
+      if (previousHost != null && _knownPair) {
+        _pairReleaseId = _cleanupId;
+        _resumeKnown(_retry.nextDelay(), host: previousHost);
+      }
       _notify();
       return;
     }
@@ -926,6 +967,7 @@ class SharedOutingController extends ChangeNotifier {
 
   Future<void> _releaseContact() async {
     final id = _radio;
+    _pairReleaseId = null;
     _radio = null;
     _ending = false;
     _radioTimer?.cancel();

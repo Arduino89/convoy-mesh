@@ -11,7 +11,9 @@ import 'dart:typed_data' show Int64List;
 
 import 'package:convoy_mesh/ledger/outing_ledger.dart';
 import 'package:convoy_mesh/ledger/shared_outing_controller.dart';
+import 'package:convoy_mesh/ledger/shared_outing_panel.dart';
 import 'package:convoy_mesh/wifi_direct_lab/wifi_direct_lab_transport.dart';
+import 'package:flutter/material.dart' show MaterialApp, Scaffold;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -144,6 +146,7 @@ class _PendingRadio extends _Radio {
   Completer<void>? dialReply;
   Completer<void>? createReply;
   Completer<void>? stopReply;
+  final stopRequests = <String>[];
   String? preflightError;
   int busyCreates = 0;
 
@@ -179,6 +182,7 @@ class _PendingRadio extends _Radio {
 
   @override
   Future<void> stopAll({required String? sessionId, String reason = ''}) async {
+    stopRequests.add(sessionId!);
     await stopReply?.future;
     await super.stopAll(sessionId: sessionId, reason: reason);
   }
@@ -424,6 +428,103 @@ void main() {
       await tester.pump(Duration.zero);
       expect(radio.released, [radio.acquired.first]);
       expect(radio.acquired, hasLength(2));
+    });
+
+    Future<String> loseVerifiedPair(WidgetTester tester) async {
+      await outing.start(SharedOutingStart.join, 0, room: '31');
+      await tester.pump(Duration.zero);
+      radio.match();
+      await tester.pump();
+      radio.group('client');
+      await tester.pump();
+      await outing.approve();
+      expect(outing.connected, isTrue);
+      final id = radio.acquired.single;
+      radio.blockCleanup = true;
+      radio.callbacks.add({'type': 'p2p_disconnected', 'session_id': id});
+      await tester.pump();
+      expect(radio.stopRequests, [id]);
+      expect(outing.connected || outing.radioReleased, isFalse);
+      return id;
+    }
+
+    pairing('R49-1 rechecks the old ID once before the same client resumes', (tester) async {
+      final id = await loseVerifiedPair(tester);
+      radio.blockCleanup = false;
+      radio.stopReply = Completer();
+      await tester.pump(const Duration(seconds: 1));
+      expect(radio.stopRequests, [id]);
+      await tester.pump(const Duration(seconds: 3));
+      final beforeReply = List.of(radio.acquired);
+      radio.stopReply!.complete();
+      await tester.pump();
+      expect(radio.stopRequests, [id, id]);
+      expect(beforeReply, [id]);
+      expect(radio.released, [id]);
+      expect(radio.acquired.toSet(), hasLength(2));
+      expect(radio.scans, 2);
+      expect(radio.advertised, isEmpty);
+      expect(calls.where((method) => method == 'start'), hasLength(1));
+    });
+
+    pairing('R49-1 stops retrying and allows a member to retry without an invite', (tester) async {
+      final id = await loseVerifiedPair(tester);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SharedOutingPanel(outing: outing, onWithdraw: outing.withdraw),
+          ),
+        ),
+      );
+      final retry = find.text('Riprova rilascio');
+      expect(retry, findsNothing);
+      await tester.pump(const Duration(minutes: 2));
+      expect(radio.stopRequests, [id, id]);
+      expect(retry.hitTestable(), findsOneWidget);
+      expect(outing.canInvite || outing.canRetryJoin, isFalse);
+      radio.stopReply = Completer();
+      await Future.wait([outing.retryRelease(), outing.retryRelease()]);
+      await tester.pump(Duration.zero);
+      final staleTap = outing.retryRelease();
+      radio.stopReply!.complete();
+      await staleTap;
+      await tester.pump(const Duration(minutes: 2));
+      expect(radio.stopRequests, [id, id, id]);
+      expect(radio.acquired, [id]);
+      expect(outing.canRetryRelease, isTrue);
+      radio.blockCleanup = false;
+      await tester.tap(retry);
+      await tester.pumpAndSettle();
+      expect(retry, findsNothing);
+      expect(radio.released, [id]);
+      expect(radio.acquired, hasLength(2));
+      expect(radio.scans, 2);
+      expect(radio.advertised, isEmpty);
+      expect(outing.room, isNull);
+    });
+
+    pairing('R49-1 Stop cancels a scheduled release recheck', (tester) async {
+      final id = await loseVerifiedPair(tester);
+      await outing.stop();
+      await tester.pump(const Duration(minutes: 1));
+      expect(radio.stopRequests, [id]);
+      expect(radio.acquired, [id]);
+      expect(outing.active || outing.canRetryRelease || outing.radioReleased, isFalse);
+    });
+
+    pairing('R49-1 Stop invalidates an in-flight release confirmation', (tester) async {
+      final id = await loseVerifiedPair(tester);
+      radio.blockCleanup = false;
+      radio.stopReply = Completer();
+      await tester.pump(const Duration(seconds: 4));
+      final stopped = outing.stop();
+      radio.stopReply!.complete();
+      await stopped;
+      await tester.pump(const Duration(minutes: 1));
+      expect(radio.stopRequests, [id, id]);
+      expect(radio.acquired, [id]);
+      expect(outing.radioReleased, isTrue);
+      expect(outing.active || outing.canRetryRelease, isFalse);
     });
 
     pairing('BUSY on dial needs a fresh match and does not renew the time limit', (tester) async {
