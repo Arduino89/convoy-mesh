@@ -2,6 +2,14 @@
 
 ## STATUS
 
+**Outdoor +49 · 21 dicembre 2026 · CANDIDATE HOLD · MethodChannel API 35 fallito.** [Mandato](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7925008324) dopo [review del delta R49-1](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7924093963). Sorgente invariata `b292a7e79a1246bf8bde92a3204d24f366152966`, marker `6441f7544d4e91898501cbb55babab08af7821c8` dalla HEAD operativa `2bee598`. Profilo `private-p9-eu-330212`, richiesta SHA-256 `d28b30a5edd0ac329f03f3b2695e80b92da8b55e2de5ea01390ed5460d9c99e8`. Preflight e cache verificati. Enterprise `8e58162`, EXECUTION e VALIDATION READY/CONTROLLED, principio 11 livello 2, riuso del percorso Lean esistente.
+
+[Run 50889581812/1](https://github.com/Arduino89/convoy-mesh/actions/runs/50889581812) · [Job 157082035458](https://github.com/Arduino89/convoy-mesh/actions/runs/50889581812/job/157082035458) in failure. Dopo ripristino, ritiro, ricevuta e controllo di ambito, `CONVOY_GPS_ANDROID_START` alle 20:21:18.180 UTC, poi `CONVOY_INVITE_ANDROID_FAIL StateError` alle 20:21:43.739, senza `CONVOY_GPS_ANDROID_REATTACH_PASS`. Intervallo compatibile con una delle attese da 25 s in [controllo GPS e Activity](https://github.com/Arduino89/convoy-mesh/blob/b292a7e79a1246bf8bde92a3204d24f366152966/ConvoyMeshApp/tool/wifi_direct_android_invite_smoke.dart#L189-L269). Il log omette il messaggio specifico. Nessuna perdita ADB confermata, classificazione fallita e recovery saltata. Nessuna attribuzione a R49-1 o ai telefoni reali.
+
+Dopo il fallimento obbligatorio, annullato il run con [Release 157082036047](https://github.com/Arduino89/convoy-mesh/actions/runs/50889581812/job/157082036047) ancora in attesa dell’approvazione umana. Solo harness isolato compilato e rimosso. Zero artefatti, nessuna Release Outdoor, ricevuta, riga di firma, firma, upgrade o consegna. Resta +48 privata, +47 conservata. Nessun rerun. Rimettere a Jarvis il blocco prima di qualunque intervento o nuova attivazione.
+
+## Checkpoint storico +47
+
 **Outdoor +47 · SIGNED_READBACK_PASS / HOLD distribuzione** · [Ricevuta](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7887314547). Run 50624015834/1, upgrade +45→+47 API 35 PASS. ZIP e CMS verificati, ricevute identiche. Riutilizzare 17365867737 dopo autorizzazione privata separata. Nessun rebuild o nuova firma. LAB2 invariato.
 
 ## Precedente
