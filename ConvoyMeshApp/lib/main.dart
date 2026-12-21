@@ -500,7 +500,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       throw StateError('Wi-Fi Direct non disponibile o permesso Dispositivi vicini non concesso.');
     }
     if ((_runtime.sdkInt ?? 33) >= 33) await ph.Permission.notification.request();
-    if (!mounted || WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+    if (!await WifiDirectLabController.waitForPermissionForeground() ||
+        !mounted || !_usingShared || WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
       throw StateError('Torna in Convoy Mesh per avviare l’uscita.');
     }
     await _runtime.start();

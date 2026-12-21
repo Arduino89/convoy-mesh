@@ -86,6 +86,7 @@ class _Radio extends MethodChannelWifiDirectPlatformBridge {
 
 class _Socket extends TcpWifiDirectSocketTransport {
   final sent = <String>[];
+  Completer<void>? writeReply;
   FutureOr<void> Function(String)? peerLine;
 
   @override
@@ -111,7 +112,15 @@ class _Socket extends TcpWifiDirectSocketTransport {
   }
 
   @override
-  Future<void> sendJsonLine(String jsonLine) async => sent.add(jsonLine);
+  Future<void> sendJsonLine(String jsonLine) async {
+    sent.add(jsonLine);
+    await writeReply?.future;
+  }
+}
+
+class _HostFirst extends SharedOutingRetry {
+  @override
+  bool hostNext() => true;
 }
 
 class _ListenFirst extends SharedOutingRetry {
@@ -119,12 +128,435 @@ class _ListenFirst extends SharedOutingRetry {
   bool hostNext() => false;
 }
 
+// Android can deliver connection info independently of ActionListener replies.
+class _PendingRadio extends _Radio {
+  Completer<void>? discoverReply;
+  @override
+  Future<void> discoverGroupPeers({
+    required String sessionId,
+    String? declaredName,
+    String? hostCode,
+  }) async {
+    scans++;
+    await discoverReply?.future;
+  }
+
+  Completer<void>? dialReply;
+  Completer<void>? createReply;
+  Completer<void>? stopReply;
+  String? preflightError;
+  int busyCreates = 0;
+
+  @override
+  Future<bool> startSharedOutingRadio(String sessionId) async {
+    final error = preflightError;
+    if (error != null) {
+      throw PlatformException(code: error, message: 'not-for-export');
+    }
+    return super.startSharedOutingRadio(sessionId);
+  }
+
+  @override
+  Future<void> createOwnerGroup(String sessionId, String room, String? declaredName) async {
+    advertised.add(room);
+    if (busyCreates > 0) {
+      busyCreates--;
+      throw PlatformException(code: 'P2P_CREATE_GROUP_FAILED', details: 2);
+    }
+    await createReply?.future;
+  }
+
+  @override
+  Future<void> connectPeer({
+    required String sessionId,
+    required String peerId,
+    required bool userConsented,
+  }) async {
+    if (!userConsented) throw StateError('Missing prior scope consent');
+    dialed.add(peerId);
+    await dialReply?.future;
+  }
+
+  @override
+  Future<void> stopAll({required String? sessionId, String reason = ''}) async {
+    await stopReply?.future;
+    await super.stopAll(sessionId: sessionId, reason: reason);
+  }
+
+  void group(String role, {String? session}) => callbacks.add({
+    'type': 'group_formed',
+    'session_id': session ?? acquired.last,
+    'role': role,
+    'group_owner_host': hostAddress,
+  });
+
+  void match() => callbacks.add({
+    'type': 'peers_updated',
+    'session_id': acquired.last,
+    'peers': [
+      {'peer_id': 'other', 'group_hint': 'inv-30'},
+      {'peer_id': 'first', 'group_hint': 'inv-31'},
+      {'peer_id': 'second', 'group_hint': 'inv-31'},
+    ],
+  });
+}
+
 void main() {
+  group('P9 pairing', () {
+    const channel = MethodChannel('shared-pairing');
+    late _PendingRadio radio;
+    late _Socket socket;
+    late SharedOutingController outing;
+    late List<String> calls;
+    late bool owner;
+    late int now;
+    void pairing(String name, Future<void> Function(WidgetTester) run) {
+      testWidgets(name, (tester) async {
+        now = 0;
+        owner = false;
+        calls = [];
+        radio = _PendingRadio();
+        socket = _Socket();
+        outing = SharedOutingController(
+          channel: channel,
+          platform: radio,
+          socket: socket,
+          retry: _HostFirst(),
+          elapsedMillis: () => now,
+          runtimePulse: () async {},
+        );
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+          channel,
+          (call) async {
+            calls.add(call.method);
+            return {
+              if (owner || call.method == 'approve') ...{
+                'scope': 'test',
+                'member': true,
+                'members': call.method == 'approve' ? 2 : 1,
+                if (call.method == 'approve') 'hint': 'aaaaaaaaaaaaaaaa',
+                'invite': owner,
+              },
+              if (call.method == 'open') 'sas': 'synthetic',
+              if (call.method == 'open' && socket.writeReply != null) 'frames': [Uint8List(1)],
+              if (call.method == 'approve') 'connected': true,
+            };
+          },
+        );
+        try {
+          await run(tester);
+        } finally {
+          await outing.stop();
+          outing.dispose();
+          await radio.callbacks.close();
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+              .setMockMethodCallHandler(channel, null);
+        }
+      });
+    }
+
+    pairing('invite is visible only after owner is ready and survives double taps', (tester) async {
+      owner = true;
+      await outing.start(SharedOutingStart.create, 0);
+      await outing.invite();
+      await tester.pump(Duration.zero);
+      expect(radio.advertised, hasLength(1));
+      expect(outing.room, isNull);
+      radio.group('client');
+      await tester.pump();
+      expect(outing.room, isNull);
+      await outing.invite();
+      await tester.pump(Duration.zero);
+      radio.group('group_owner');
+      radio.group('group_owner');
+      await tester.pump();
+      expect('inv-${outing.room}', radio.advertised.single);
+      expect(outing.sas, isNotNull);
+      await outing.invite();
+      await tester.pump(Duration.zero);
+      expect(radio.acquired, hasLength(1));
+      expect(calls.where((m) => m == 'open'), hasLength(1));
+      expect(outing.approved, isFalse);
+      await outing.stop();
+    });
+
+    pairing('no socket before matching discovery, no second dial during SAS', (tester) async {
+      await outing.start(SharedOutingStart.join, 0, room: '31');
+      await tester.pump(Duration.zero);
+      radio.group('client');
+      await tester.pump();
+      expect(calls, isNot(contains('open')));
+      now = 1200;
+      radio.match();
+      radio.match();
+      await tester.pump();
+      expect(radio.dialed, ['first']);
+      radio.group('unknown');
+      radio.group('group_owner');
+      await tester.pump();
+      expect(calls, isNot(contains('open')));
+      now = 3100;
+      radio.group('client');
+      await tester.pump();
+      expect(outing.sas, isNotNull);
+      expect(outing.confirmMs, isNull);
+      expect(outing.linkMs, isNull);
+      await outing.retryJoin('31');
+      await outing.retryJoin('30');
+      await tester.pump(Duration.zero);
+      expect(radio.scans, 1);
+      expect(outing.connected, isFalse);
+      now = 8400;
+      await outing.approve();
+      expect(outing.connected, isTrue);
+      expect(
+        [
+          outing.matchMs,
+          outing.groupMs,
+          outing.socketMs,
+          outing.sasMs,
+          outing.confirmMs,
+          outing.linkMs,
+        ],
+        [1200, 3100, 3100, 3100, 8400, 8400],
+      );
+      expect(outing.authMs, 5300);
+      await outing.stop();
+    });
+
+    pairing('Stop releases a pending Android connect before its reply', (tester) async {
+      radio.dialReply = Completer();
+      await outing.start(SharedOutingStart.join, 0, room: '31');
+      await tester.pump(Duration.zero);
+      radio.match();
+      await tester.pump();
+      expect(radio.dialed, ['first']);
+      final old = radio.acquired.single;
+      final stop = outing.stop();
+      await tester.pump();
+      final stopped = radio.released.contains(old);
+      radio.dialReply!.completeError(PlatformException(code: 'CONNECT_CANCELLED'));
+      await stop;
+      expect(stopped, isTrue);
+      await outing.start(SharedOutingStart.join, 0, room: '31');
+      await tester.pump(Duration.zero);
+      radio.group('client', session: old);
+      await tester.pump();
+      expect(calls, isNot(contains('open')));
+      expect(radio.released, [old]);
+      await outing.stop();
+    });
+
+    pairing('formed client proceeds despite missing and then late action reply', (tester) async {
+      radio.dialReply = Completer();
+      await outing.start(SharedOutingStart.join, 0, room: '31');
+      await tester.pump(Duration.zero);
+      radio.match();
+      await tester.pump();
+      expect(radio.dialed, ['first']);
+      radio.group('client');
+      await tester.pump();
+      final reachedSas = outing.sas != null;
+      radio.dialReply!.completeError(PlatformException(code: 'CONNECT_PEER_FAILED_2', details: 2));
+      await tester.pump();
+      expect(reachedSas, isTrue);
+      expect(outing.sas, isNotNull);
+      expect(radio.released, isEmpty);
+      await outing.stop();
+    });
+
+    pairing('BUSY retries once, only after confirmed release, with same invitation', (
+      tester,
+    ) async {
+      owner = true;
+      radio.busyCreates = 2;
+      radio.stopReply = Completer();
+      await outing.start(SharedOutingStart.create, 0);
+      await outing.invite();
+      await tester.pump(Duration.zero);
+      await tester.pump(const Duration(seconds: 1));
+      expect(radio.acquired, hasLength(1));
+      expect(outing.room, isNull);
+      radio.stopReply!.complete();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 65));
+      expect(radio.acquired.toSet(), hasLength(2));
+      expect(radio.advertised.toSet(), hasLength(1));
+      expect(radio.released, radio.acquired);
+      expect(outing.room, isNull);
+      await outing.stop();
+    });
+
+    pairing('Stop cancels pending owner creation and ignores a late group', (tester) async {
+      owner = true;
+      radio.createReply = Completer();
+      await outing.start(SharedOutingStart.create, 0);
+      await Future.wait([outing.invite(), outing.invite()]);
+      await tester.pump(Duration.zero);
+      final old = radio.acquired.single;
+      final stop = outing.stop();
+      await tester.pump();
+      final stopped = radio.released.contains(old);
+      radio.createReply!.complete();
+      radio.group('group_owner', session: old);
+      await stop;
+      expect(stopped, isTrue);
+      expect(outing.room, isNull);
+      expect(calls, isNot(contains('open')));
+    });
+
+    pairing('blocked cleanup prevents automatic BUSY retry or lease overlap', (tester) async {
+      owner = true;
+      radio.busyCreates = 1;
+      radio.blockCleanup = true;
+      await outing.start(SharedOutingStart.create, 0);
+      await outing.invite();
+      await tester.pump(Duration.zero);
+      await tester.pump(const Duration(seconds: 65));
+      expect(outing.radioReleased, isFalse);
+      await outing.invite();
+      await tester.pump(Duration.zero);
+      expect(radio.acquired, hasLength(1));
+      expect(outing.room, isNull);
+      radio.blockCleanup = false;
+      await outing.invite();
+      await tester.pump(Duration.zero);
+      expect(radio.released, [radio.acquired.first]);
+      expect(radio.acquired, hasLength(2));
+    });
+
+    pairing('BUSY on dial needs a fresh match and does not renew the time limit', (tester) async {
+      radio.dialReply = Completer();
+      await outing.start(SharedOutingStart.join, 0, room: '31');
+      await tester.pump(Duration.zero);
+      final first = radio.acquired.single;
+      radio.match();
+      await tester.pump();
+      now = 59000;
+      await tester.pump(const Duration(seconds: 59));
+      radio.dialReply!.completeError(PlatformException(code: 'CONNECT_PEER_FAILED_2', details: 2));
+      await tester.pump();
+      await tester.pump(Duration.zero);
+      expect(radio.released, [first]);
+      expect(radio.scans, 2);
+      radio.group('client', session: first);
+      radio.group('client');
+      await tester.pump();
+      expect(calls, isNot(contains('open')));
+      expect(radio.dialed, hasLength(1));
+      now = 60000;
+      await tester.pump(const Duration(seconds: 1));
+      expect(radio.released, radio.acquired);
+      expect(outing.radioReleased, isTrue);
+    });
+
+    pairing('an expired discovery cannot hold the queue or revive via late callbacks', (
+      tester,
+    ) async {
+      radio.discoverReply = Completer();
+      await outing.start(SharedOutingStart.join, 0, room: '31');
+      await tester.pump(Duration.zero);
+      radio.match();
+      now = 60000;
+      await tester.pump(const Duration(seconds: 60));
+      final released = outing.radioReleased;
+      radio.discoverReply!.complete();
+      await tester.pump();
+      expect(released, isTrue);
+      expect(radio.dialed, isEmpty);
+      expect(radio.released, radio.acquired);
+    });
+
+    pairing('lost action callback cannot block the admission deadline', (tester) async {
+      radio.dialReply = Completer();
+      await outing.start(SharedOutingStart.join, 0, room: '31');
+      await tester.pump(Duration.zero);
+      radio.match();
+      await tester.pump();
+      now = 60000;
+      await tester.pump(const Duration(seconds: 60));
+      final released = outing.radioReleased;
+      radio.dialReply!.complete();
+      await tester.pump();
+      expect(released, isTrue);
+      expect(radio.released, radio.acquired);
+      expect(radio.scans, 1);
+    });
+
+    for (final stop in [true, false]) {
+      pairing('${stop ? "Stop" : "group loss"} retires a pending TCP write immediately', (
+        tester,
+      ) async {
+        owner = true;
+        socket.writeReply = Completer();
+        await outing.start(SharedOutingStart.create, 0);
+        await outing.invite();
+        await tester.pump(Duration.zero);
+        radio.group('group_owner');
+        await tester.pump();
+        expect(socket.sent, hasLength(1));
+        Future<void>? stopped;
+        if (stop) {
+          stopped = outing.stop();
+        } else {
+          radio.callbacks.add({'type': 'p2p_disconnected', 'session_id': radio.acquired.single});
+        }
+        await tester.pump();
+        final released = radio.released.isNotEmpty;
+        socket.writeReply!.complete();
+        await tester.pump();
+        await stopped;
+        expect(released, isTrue);
+        expect(radio.released, radio.acquired);
+        expect(outing.framesOut, 0);
+        expect(outing.room, isNull);
+      });
+    }
+
+    pairing('a verified pair reuses complementary roles once before random backoff', (
+      tester,
+    ) async {
+      await outing.start(SharedOutingStart.join, 0, room: '31');
+      await tester.pump(Duration.zero);
+      radio.match();
+      await tester.pump();
+      radio.group('client');
+      await tester.pump();
+      await outing.approve();
+      expect(outing.connected, isTrue);
+      radio.callbacks.add({'type': 'p2p_disconnected', 'session_id': radio.acquired.single});
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 4));
+      expect(radio.scans, 2);
+      expect(radio.advertised, isEmpty);
+      await tester.pump(const Duration(seconds: 16));
+      await tester.pump(const Duration(seconds: 7));
+      expect(radio.advertised, hasLength(1));
+    });
+
+    pairing('preflight failure is actionable and local, next invitation works', (tester) async {
+      radio.preflightError = 'WIFI_DISABLED';
+      await outing.start(SharedOutingStart.join, 0, room: '31');
+      await tester.pump(Duration.zero);
+      expect(outing.status, contains('Attiva il Wi-Fi'));
+      expect(outing.lastFailure, isNot(contains('not-for-export')));
+      expect(radio.scans, 0);
+      radio.preflightError = null;
+      await outing.retryJoin('31');
+      await tester.pump(Duration.zero);
+      expect(radio.scans, 1);
+      await outing.stop();
+    });
+  });
+
   for (final members in [3, 4]) {
     test('$members members, two active sockets survive excess clients and reuse a freed slot', () async {
       const channel = MethodChannel('shared-loopback');
       final radio = _Radio()..hostAddress = '127.0.0.1';
       final active = <int>{};
+      final forwarding = Completer<void>();
+      Completer<void>? releaseForward;
       final controller = SharedOutingController(channel: channel, platform: radio, runtimePulse: () async {});
       final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       messenger.setMockMethodCallHandler(channel, (call) async {
@@ -132,6 +564,11 @@ void main() {
         if (call.method == 'receive') active.add(slot!);
         if (call.method == 'drop') active.remove(slot);
         if (call.method == 'closeLink') active.clear();
+        final relay = call.method == 'receive' && slot == 1 && releaseForward != null;
+        if (relay) {
+          forwarding.complete();
+          await releaseForward.future;
+        }
         return {
           'scope': 'test', 'member': true, 'members': members, 'invite': true,
           'hint': 'aaaaaaaaaaaaaaaa',
@@ -139,8 +576,8 @@ void main() {
           'peers': [for (final i in active) 'peer$i'],
           'directs': [for (final i in active) {'author': 'peer$i', 'id': 42, 'ageMs': 50}],
           if (call.method == 'receive') ...{
-            'slots': [slot],
-            'frames': [Uint8List.fromList([slot!])],
+            'slots': [if (relay) 0, slot],
+            'frames': [if (relay) Uint8List(1), Uint8List.fromList([slot!])],
           },
         };
       });
@@ -207,6 +644,36 @@ void main() {
         }
       }
       expect(controller.present, 2);
+      if (members == 3) {
+        // Hold a reply from slot 1 until the destination has received FIN.
+        // The sender must still receive its own frame in the same batch.
+        const limit = Duration(seconds: 3);
+        await clients.last.close();
+        await until(() => controller.present == 1);
+        final leaving = await Socket.connect('127.0.0.1', 41072);
+        final lines = StreamIterator(
+          utf8.decoder.bind(leaving).transform(const LineSplitter()),
+        );
+        try {
+          leaving.writeln(commit);
+          await leaving.flush();
+          expect(await lines.moveNext().timeout(limit), isTrue);
+          expect(base64Decode(lines.current), [0]);
+          releaseForward = Completer<void>();
+          replies[1] = Completer<String>();
+          await clients[1].sendJsonLine('Ag==');
+          await forwarding.future.timeout(limit);
+          await leaving.close();
+          expect(await lines.moveNext().timeout(limit), isFalse);
+        } finally {
+          releaseForward?.complete();
+          leaving.destroy();
+        }
+        expect(base64Decode(await replies[1].future.timeout(limit)), [1]);
+        await until(() => controller.present == 1);
+        expect(controller.directs.keys, ['peer1']);
+        expect(radio.released, isEmpty);
+      }
       await controller.stop();
       expect(controller.directs, isEmpty);
       expect(radio.released, radio.acquired);
@@ -522,6 +989,9 @@ void main() {
       }
       expect(rows.last['stop'], 1);
       expect(rows.last.containsKey('admitted'), false);
+      for (final row in rows) {
+        expect((row as Map).keys, everyElement(isIn(P9Metric.values.map((m) => m.name))));
+      }
       expect(
         jsonEncode(rows),
         isNot(matches('471239|synthetic|not-for-export|inv-')),

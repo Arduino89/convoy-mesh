@@ -196,11 +196,17 @@ class ConvoyWifiDirectLabAdapter(
                         result.error("P2P_CLEANUP_IN_PROGRESS", null, null)
                         return
                     }
-                    val allowed = !id.isNullOrBlank() && ConvoyForegroundService.isRunning &&
-                        checkP2pPreflight(shared = true) == null && p2pSession == null &&
-                        backgroundSessionId == null && sharedSessionId == null && !WifiDirectLabService.isActive
-                    if (allowed) sharedSessionId = id
-                    result.success(allowed)
+                    val preflight = checkP2pPreflight(shared = true)
+                    when {
+                        id.isNullOrBlank() -> result.error("INVALID_SESSION", null, null)
+                        preflight != null -> result.error(preflight.first, null, null)
+                        p2pSession != null || backgroundSessionId != null || sharedSessionId != null ||
+                            WifiDirectLabService.isActive -> result.error("P2P_OPERATION_IN_PROGRESS", null, null)
+                        else -> {
+                            sharedSessionId = id
+                            result.success(true)
+                        }
+                    }
                 }
                 "closeSharedInvite" -> {
                     val session = p2pSession
@@ -412,6 +418,7 @@ class ConvoyWifiDirectLabAdapter(
                 result.error("P2P_HOST_NOT_ADVERTISED", "Annuncio del gruppo non disponibile", null)
                 return@updateNameAdvertisement
             }
+            session.expectSharedGroup(owner = true)
             runP2pAction(current, start = { manager.createGroup(channel, it) }) { outcome, code ->
                 if (!current()) return@runP2pAction
                 pendingConnectResult = null
@@ -594,6 +601,7 @@ class ConvoyWifiDirectLabAdapter(
             if (session.shared) groupOwnerIntent = 0
             wps.setup = WpsInfo.PBC
         }
+        session.expectSharedGroup(owner = false)
         try {
             manager.connect(
                 channel,
@@ -609,6 +617,7 @@ class ConvoyWifiDirectLabAdapter(
                                     "peer_id" to peerId,
                                 ),
                             )
+                            if (session.shared && !session.wasGroupFormed) requestCurrentConnectionInfo(session)
                         }
                     }
 
@@ -687,38 +696,29 @@ class ConvoyWifiDirectLabAdapter(
             manager.requestConnectionInfo(channel) { info ->
                 if (!session.isActive || session.connectionInfoRevision != revision) return@requestConnectionInfo
                 if (info != null && info.groupFormed && info.groupOwnerAddress != null) {
+                    if (!session.acceptsGroup(info.isGroupOwner)) return@requestConnectionInfo
                     session.nameDiscoveryAllowed = false
                     session.wasGroupFormed = true
-                    val role = if (info.isGroupOwner) "group_owner" else "client"
-                    val ownerHost = info.groupOwnerAddress?.hostAddress.orEmpty()
+                    val formed = mapOf(
+                        "type" to "group_formed",
+                        "role" to if (info.isGroupOwner) "group_owner" else "client",
+                        "is_group_owner" to info.isGroupOwner,
+                        "group_owner_host" to info.groupOwnerAddress?.hostAddress.orEmpty(),
+                    )
+                    // P9 only needs connection info. The optional LAB client count can stall.
+                    if (session.shared) {
+                        emitEvent(session, formed)
+                        return@requestConnectionInfo
+                    }
                     try {
                         manager.requestGroupInfo(channel) { group ->
                             if (!session.isActive || !session.wasGroupFormed ||
                                 session.connectionInfoRevision != revision
                             ) return@requestGroupInfo
-                            val clientCount = group?.clientList?.size ?: 0
-                            emitEvent(
-                                session,
-                                mapOf(
-                                    "type" to "group_formed",
-                                    "role" to role,
-                                    "is_group_owner" to info.isGroupOwner,
-                                    "group_owner_host" to ownerHost,
-                                    "client_count" to clientCount,
-                                ),
-                            )
+                            emitEvent(session, formed + ("client_count" to (group?.clientList?.size ?: 0)))
                         }
                     } catch (_: SecurityException) {
-                        emitEvent(
-                            session,
-                            mapOf(
-                                "type" to "group_formed",
-                                "role" to role,
-                                "is_group_owner" to info.isGroupOwner,
-                                "group_owner_host" to ownerHost,
-                                "client_count" to 0,
-                            ),
-                        )
+                        emitEvent(session, formed + ("client_count" to 0))
                     }
                 } else if (session.wasGroupFormed) {
                     session.wasGroupFormed = false
@@ -925,7 +925,8 @@ class ConvoyWifiDirectLabAdapter(
                 val groupChanged = matches && session.receiveGroupCode(address, txt["room"])
                 val mapping = if (matches) session.mapDeclaredName(address, txt[CONVOY_NAME_FIELD]) else null
                 session.countTxt(matches, mapping)?.let { emitDnsSdStatus(session, "txt", "received", it) }
-                if (groupChanged || mapping == WifiDirectSession.NameMapping.MAPPED ||
+                if (groupChanged || (matches && session.recheckMissingPeer(address)) ||
+                    mapping == WifiDirectSession.NameMapping.MAPPED ||
                     mapping == WifiDirectSession.NameMapping.WAITING_PEER
                 ) requestCurrentPeers(session)
             }

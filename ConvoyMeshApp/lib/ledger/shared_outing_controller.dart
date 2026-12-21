@@ -121,6 +121,8 @@ class SharedOutingController extends ChangeNotifier {
   static const _port = 41072;
 
   Future<void> _tail = Future.value();
+  Completer<void>? _pendingIo;
+  bool _ending = false;
   StreamSubscription<Map<String, Object?>>? _events;
   Timer? _radioTimer, _runtimeTimer, _viewTimer, _deliveryTimer;
   bool _withdrawalPending = false;
@@ -129,7 +131,8 @@ class SharedOutingController extends ChangeNotifier {
   String? _generation, _radio, _hint, _scope, _own, _match, _room;
   bool _host = false, _admission = false, _dialing = false;
   bool _discoveryReady = false, _socketArmed = false;
-  int _leaseStartedAt = 0;
+  int _leaseStartedAt = 0, _inviteEnds = 0;
+  bool _mayRetryBusy = false;
   int _serial = 0, _members = 0, _lastRx = 0, _connectedAt = 0;
   int _scanningSince = -1;
   bool _disposed = false, _member = false, _mayInvite = false;
@@ -154,10 +157,14 @@ class SharedOutingController extends ChangeNotifier {
     _notify();
   }
 
-  int _radioStart = 0, _openedAt = 0;
+  int _radioStart = 0;
   String lastFailure = '';
   String _phase = 'radio';
-  int socketMs = 0, authMs = 0, firstFixMs = -1, maxIntervalMs = 0;
+  // Local offsets for this radio attempt only. Never feed these to P9Diagnostics.
+  int? matchMs, groupMs, socketMs, sasMs, confirmMs, linkMs;
+  int? get authMs =>
+      linkMs != null && socketMs != null ? linkMs! - socketMs! : null;
+  int firstFixMs = -1, maxIntervalMs = 0;
   final _lastUpdate = <String, int>{};
   bool _pulseQueued = false;
   Timer? _liveTimer;
@@ -169,8 +176,8 @@ class SharedOutingController extends ChangeNotifier {
   String status = 'Registro locale';
   int scans = 0, scanMs = 0, attempts = 0, framesIn = 0, framesOut = 0;
   int bytesIn = 0, bytesOut = 0, stored = 0, verified = 0;
-  int ramAck = 0, diskAck = 0, lastRecoveryMs = 0;
-  int? _lostAt;
+  int ramAck = 0, diskAck = 0;
+  int? _lostAt, lastRecoveryMs;
   int _authorityRevision = -1;
   Map<String, String> revocable = {};
   Map<String, int> _wantedViews = {};
@@ -178,14 +185,16 @@ class SharedOutingController extends ChangeNotifier {
   final Map<String, Int64List> trails = {};
 
   bool get active => _generation != null;
-  bool get canInvite => active && _mayInvite;
+  bool get canInvite => active && _mayInvite && !inviting;
   bool get canResume => !active && _member;
   bool get canDeliverWithdrawal =>
       !active && _withdrawalPending && _members > 0;
   bool get privateMap => active || _scope != null;
   bool owns(String author) => author == _own;
   bool get awaitingInvite => active && _scope == null;
-  String? get room => _admission && _host ? _room : null;
+  bool get canRetryJoin => awaitingInvite && !(_admission && _dialing);
+  bool get inviting => active && _admission && _host && !connected;
+  String? get room => inviting ? _room : null;
 
   void beginDiagnostics() => diagnostics?.begin(_elapsed);
 
@@ -223,6 +232,8 @@ class SharedOutingController extends ChangeNotifier {
       throw ArgumentError('Codice di ingresso non valido');
     }
     diagnostics?.begin(_elapsed);
+    _retry.linked();
+    _lostAt = lastRecoveryMs = null;
     final run = _generation =
         'outing-${DateTime.now().microsecondsSinceEpoch}-${++_serial}';
     try {
@@ -274,17 +285,20 @@ class SharedOutingController extends ChangeNotifier {
     if (!canInvite) return;
     await _releaseContact();
     if (!canInvite) return;
-    _room = WifiDirectGroupOnboarding.roomCode();
     _beginLater(
       Duration.zero,
       host: true,
-      code: 'inv-${_room!}',
+      code: 'inv-${WifiDirectGroupOnboarding.roomCode()}',
       admission: true,
     );
   });
 
   Future<void> retryJoin(String room) => _queue(() async {
-    if (!awaitingInvite || !WifiDirectGroupOnboarding.validRoom(room)) return;
+    if (!canRetryJoin ||
+        !WifiDirectGroupOnboarding.validRoom(room) ||
+        (_admission && _match == 'inv-$room')) {
+      return;
+    }
     await _releaseContact();
     if (awaitingInvite) {
       _beginLater(
@@ -299,6 +313,7 @@ class SharedOutingController extends ChangeNotifier {
   Future<void> approve() => _queue(() async {
     if (sas == null || approved || _radio == null || !active) return;
     diagnostics?.count(P9Metric.confirmed);
+    confirmMs = _elapsed - _radioStart;
     approved = true;
     _notify();
     await _onContactCommand('approve', _radio!);
@@ -374,6 +389,7 @@ class SharedOutingController extends ChangeNotifier {
     _radioTimer?.cancel();
     _deliveryTimer?.cancel();
     deliveringWithdrawal = false;
+    _interruptContact();
     final close = _socket.close();
     try {
       await _queue(() async {
@@ -396,7 +412,7 @@ class SharedOutingController extends ChangeNotifier {
     }
   }
 
-  void _resumeKnown(Duration delay) {
+  void _resumeKnown(Duration delay, {bool? host}) {
     final code = _hint;
     if (!active || code == null || _members < (deliveringWithdrawal ? 1 : 2)) {
       status = active && _scope == null
@@ -405,7 +421,12 @@ class SharedOutingController extends ChangeNotifier {
       _notify();
       return;
     }
-    _beginLater(delay, host: _retry.hostNext(), code: code, admission: false);
+    _beginLater(
+      delay,
+      host: host ?? _retry.hostNext(),
+      code: code,
+      admission: false,
+    );
   }
 
   void _beginLater(
@@ -413,63 +434,136 @@ class SharedOutingController extends ChangeNotifier {
     required bool host,
     required String code,
     required bool admission,
+    int? retryUntil,
   }) {
     _radioTimer?.cancel();
-    _radioTimer = Timer(
+    _host = host;
+    _admission = admission;
+    _match = code;
+    _dialing = _discoveryReady = _socketArmed = false;
+    final run = _generation;
+    late final Timer scheduled;
+    _radioTimer = scheduled = Timer(
       delay,
       () => unawaited(
         _queue(() async {
-          if (!active) return;
+          if (!active || run != _generation || _radioTimer != scheduled) return;
+          await _confirmCleanup();
+          if (!active || run != _generation) return;
+          if (_cleanupId != null ||
+              retryUntil != null && _elapsed >= retryUntil) {
+            _admission = false;
+            if (_cleanupId == null) status = 'Finestra Wi-Fi Direct terminata';
+            _notify();
+            return;
+          }
           final id = _radio = '${_generation!}-${++_serial}';
           _radioStart = _elapsed;
-          _phase = host ? 'annuncio' : 'ricerca';
+          matchMs = groupMs = socketMs = sasMs = confirmMs = linkMs = null;
+          _phase = 'avvio radio';
           diagnostics?.contactStarted();
           diagnostics?.count(P9Metric.radioStart);
-          _host = host;
-          _admission = admission;
-          _match = code;
-          _dialing = _discoveryReady = _socketArmed = false;
+          _mayRetryBusy = admission && retryUntil == null;
+          _inviteEnds = retryUntil ?? _radioStart + 60000;
           status = admission
-              ? (host ? 'Invito aperto' : 'Ricerca dell’invito')
+              ? (host ? 'Preparazione dell’invito' : 'Ricerca dell’invito')
               : 'Ricerca dei membri ammessi';
           _notify();
           try {
-            await _confirmCleanup();
-            if (_cleanupId != null ||
-                !await _platform.startSharedOutingRadio(id)) {
+            if (!await _platform.startSharedOutingRadio(id)) {
               throw PlatformException(code: 'RADIO_NOT_READY');
             }
             if (!_current(id)) return;
-            _radioTimer = Timer(
-              Duration(seconds: admission ? 60 : (host ? 32 : 16)),
-              () => _lost('Finestra Wi-Fi Direct terminata', id: id),
+            _phase = host ? 'annuncio' : 'ricerca';
+            _contactDeadline(
+              id,
+              admission
+                  ? Duration(milliseconds: _inviteEnds - _elapsed)
+                  : Duration(seconds: host ? 32 : 16),
+              reason: 'Finestra Wi-Fi Direct terminata',
             );
             if (host) {
               attempts++;
               diagnostics?.count(P9Metric.create);
-              await _platform.createOwnerGroup(id, code, null);
+              unawaited(_negotiate(id));
             } else {
               diagnostics?.count(P9Metric.discover);
               scans++;
               _scanningSince = _elapsed;
-              await _platform.discoverGroupPeers(
-                sessionId: id,
-                declaredName: null,
-                hostCode: code,
+              await _contactIo(
+                _platform.discoverGroupPeers(
+                  sessionId: id,
+                  declaredName: null,
+                  hostCode: code,
+                ),
               );
-              _discoveryReady = true;
+              _discoveryReady = _current(id);
             }
-          } catch (_) {
-            if (_current(id)) await _retryAfter('Wi-Fi Direct in attesa');
+          } catch (error) {
+            if (_current(id)) await _radioFailure(error);
           }
         }),
       ),
     );
   }
 
+  // ActionListener acknowledges a request, independently of connection info.
+  // Never hold the serial queue (including Stop) waiting for that callback.
+  Future<void> _negotiate(String id, {String? peer}) async {
+    try {
+      if (peer == null) {
+        await _platform.createOwnerGroup(id, _match!, null);
+      } else {
+        await _platform.connectPeer(
+          sessionId: id,
+          peerId: peer,
+          userConsented: true,
+        );
+      }
+    } catch (error) {
+      await _queue(() async {
+        if (_current(id) && !_socketArmed) await _radioFailure(error);
+      });
+    }
+  }
+
+  Future<void> _radioFailure(Object error) {
+    final code = error is PlatformException ? error.code : null;
+    final busy =
+        error is PlatformException &&
+        error.details == 2 && // WifiP2pManager.BUSY
+        (code == 'P2P_CREATE_GROUP_FAILED' || code == 'CONNECT_PEER_FAILED_2');
+    final message = switch (code) {
+      'WIFI_DISABLED' => 'Attiva il Wi-Fi e riprova',
+      'LOCATION_SERVICES_DISABLED_P2P' => 'Attiva Posizione e riprova',
+      'PERMISSION_DENIED' => 'Verifica i permessi Wi-Fi Direct',
+      'OUTING_RUNTIME_REQUIRED' => 'Uscita terminata',
+      'WIFI_DIRECT_UNSUPPORTED' => 'Wi-Fi Direct non supportato',
+      'P2P_CLEANUP_IN_PROGRESS' => 'Android deve ancora rilasciare il gruppo',
+      'P2P_OPERATION_IN_PROGRESS' => 'Wi-Fi Direct già in uso',
+      'P2P_HOST_NOT_ADVERTISED' => 'Annuncio non disponibile',
+      _ when busy => 'Wi-Fi Direct occupato',
+      _ =>
+        _dialing ? 'Connessione non riuscita' : 'Wi-Fi Direct non disponibile',
+    };
+    return _retryAfter(
+      message,
+      failure: _dialing ? P9Metric.connectError : P9Metric.radioError,
+      retryBusy: busy && _mayRetryBusy,
+    );
+  }
+
   void _onRadioEvent(Map<String, Object?> event) {
     final id = _radio;
     if (id == null || event['session_id'] != id || !_current(id)) return;
+    if (event['type'] == 'p2p_disconnected') {
+      _lost('Collegamento interrotto', id: id);
+      return;
+    }
+    if (event['type'] == 'p2p_state_changed' && event['enabled'] == false) {
+      _lost('Wi-Fi Direct disattivato', id: id);
+      return;
+    }
     unawaited(
       _queue(() async {
         if (!_current(id)) return;
@@ -490,32 +584,28 @@ class SharedOutingController extends ChangeNotifier {
               }
               _phase = 'negoziazione';
               _dialing = true;
+              matchMs = _elapsed - _radioStart;
               _stopScanClock();
+              status = 'Connessione in corso · controlla le richieste Android';
+              _notify();
               if (!_admission) {
                 _contactDeadline(id, const Duration(seconds: 22));
               }
               attempts++;
-              try {
-                diagnostics?.count(P9Metric.dial);
-                await _platform.connectPeer(
-                  sessionId: id,
-                  peerId: peer['peer_id'] as String,
-                  userConsented: true,
-                );
-              } catch (_) {
-                await _retryAfter('Connessione Wi-Fi Direct in attesa');
-              }
+              diagnostics?.count(P9Metric.dial);
+              unawaited(_negotiate(id, peer: peer['peer_id'] as String));
               return;
             }
           case 'group_formed':
-            if (_socketArmed) return;
+            if (_socketArmed || (!_host && !_dialing)) return;
             final addr = event['group_owner_host'];
             if (addr is! String ||
                 InternetAddress.tryParse(addr) == null ||
-                (event['role'] == 'group_owner') != _host) {
+                event['role'] != (_host ? 'group_owner' : 'client')) {
               return;
             }
             _stopScanClock();
+            groupMs = _elapsed - _radioStart;
             diagnostics?.count(P9Metric.formed);
             _phase = 'socket';
             _socketArmed = true;
@@ -530,6 +620,7 @@ class SharedOutingController extends ChangeNotifier {
                 );
               } catch (_) {
                 if (_current(id)) await _retryAfter('Listener non disponibile');
+                return;
               }
             } else if (_host) {
               if (transport is TcpWifiDirectSocketTransport) {
@@ -543,20 +634,21 @@ class SharedOutingController extends ChangeNotifier {
                 onSocketError: (code, _) => _lost(code, id: id),
               );
             } else {
-              await transport.connectAsClient(
-                host: addr,
-                port: _port,
-                onSocketOpen: (_) => _opened(id),
-                onLineReceived: (line) => _line(id, line),
-                onSocketDisconnected: (reason) => _lost(reason, id: id),
-                onSocketError: (code, _) => _lost(code, id: id),
+              await _contactIo(
+                transport.connectAsClient(
+                  host: addr,
+                  port: _port,
+                  onSocketOpen: (_) => _opened(id),
+                  onLineReceived: (line) => _line(id, line),
+                  onSocketDisconnected: (reason) => _lost(reason, id: id),
+                  onSocketError: (code, _) => _lost(code, id: id),
+                ),
               );
             }
-          case 'p2p_disconnected':
-            await _retryAfter('Collegamento interrotto');
-          case 'p2p_state_changed':
-            if (event['enabled'] == false) {
-              await _retryAfter('Wi-Fi Direct disattivato');
+            if (_current(id) && inviting) {
+              _room = _match!.substring('inv-'.length);
+              status = 'Invito aperto';
+              _notify();
             }
         }
       }),
@@ -619,8 +711,7 @@ class SharedOutingController extends ChangeNotifier {
           if (client != null && !identical(client, _clients[slot])) return;
           if (!connected) {
             _phase = 'autenticazione';
-            _openedAt = _elapsed;
-            socketMs = _openedAt - _radioStart;
+            socketMs = _elapsed - _radioStart;
           }
           if (!_admission && !connected) {
             _contactDeadline(id, const Duration(seconds: 12));
@@ -724,51 +815,98 @@ class SharedOutingController extends ChangeNotifier {
     }
   }
 
-  bool _current(String id) => active && _radio == id;
+  bool _current(String id) => active && !_ending && _radio == id;
 
-  void _contactDeadline(String id, Duration duration) {
+  // Only one I/O runs on the serial queue. Stop or a definitive group loss
+  // must be able to reach cleanup even when a TCP flush never completes.
+  Future<void> _contactIo(Future<void> operation, {Duration? timeout}) async {
+    final cancel = _pendingIo = Completer<void>();
+    try {
+      final result = Future.any([operation, cancel.future]);
+      await (timeout == null ? result : result.timeout(timeout));
+    } finally {
+      _pendingIo = null;
+    }
+  }
+
+  void _interruptContact() {
+    _ending = true;
+    final pending = _pendingIo;
+    if (pending != null && !pending.isCompleted) pending.complete();
+  }
+
+  void _contactDeadline(
+    String id,
+    Duration duration, {
+    String reason = 'Collegamento in attesa',
+  }) {
     _radioTimer?.cancel();
-    _radioTimer = Timer(
-      duration,
-      () => _lost('Collegamento in attesa', id: id),
-    );
+    late final Timer deadline;
+    _radioTimer = deadline = Timer(duration, () {
+      if (!connected && _radioTimer == deadline) _lost(reason, id: id);
+    });
   }
 
   void _lost(String reason, {String? id}) {
     final contact = id ?? _radio;
-    if (contact == null) return;
+    if (contact == null || !_current(contact)) return;
+    _interruptContact();
     unawaited(
       _queue(() async {
-        if (_current(contact)) await _retryAfter(reason);
+        if (active && _radio == contact) await _retryAfter(reason);
       }),
     );
   }
 
-  Future<void> _retryAfter(String reason) async {
-    final cause = switch (reason) {
-      'Wi-Fi Direct in attesa' => P9Metric.radioError,
-      'Connessione Wi-Fi Direct in attesa' => P9Metric.connectError,
-      'Collegamento interrotto' => P9Metric.disconnected,
-      'Wi-Fi Direct disattivato' => P9Metric.disabled,
-      'Ricerca degli altri membri' => P9Metric.rotation,
-      'Finestra Wi-Fi Direct terminata' ||
-      'Collegamento in attesa' ||
-      'Collegamento scaduto' => P9Metric.timeout,
-      'Collegamento rifiutato' ||
-      'Autorizzazione terminata' => P9Metric.rejected,
-      _ => P9Metric.socketLost,
-    };
-    if (cause != P9Metric.rotation) lastFailure = '$_phase · ${cause.name}';
+  Future<void> _retryAfter(
+    String reason, {
+    P9Metric? failure,
+    bool retryBusy = false,
+  }) async {
+    final cause =
+        failure ??
+        switch (reason) {
+          'Collegamento interrotto' => P9Metric.disconnected,
+          'Wi-Fi Direct disattivato' => P9Metric.disabled,
+          'Ricerca degli altri membri' => P9Metric.rotation,
+          'Finestra Wi-Fi Direct terminata' ||
+          'Collegamento in attesa' ||
+          'Collegamento scaduto' => P9Metric.timeout,
+          'Collegamento rifiutato' ||
+          'Autorizzazione terminata' => P9Metric.rejected,
+          _ => P9Metric.socketLost,
+        };
+    if (cause != P9Metric.rotation) {
+      lastFailure = '$_phase · ${failure == null ? cause.name : reason}';
+    }
     diagnostics?.count(cause);
+    // A verified pair already has complementary roles. Try them once on
+    // loss, then fall back to random selection for later misses and trios.
+    final previousHost = connected && _members == 2 ? _host : null;
     if (connected) {
       final now = _lostAt = _elapsed;
       if (now - _connectedAt >= 45000) _retry.linked();
     }
     await _releaseContact();
     if (!active) return;
+    if (!radioReleased) {
+      _notify();
+      return;
+    }
+    if (retryBusy && _elapsed < _inviteEnds) {
+      diagnostics?.count(P9Metric.retry);
+      _beginLater(
+        Duration.zero,
+        host: _host,
+        code: _match!,
+        admission: true,
+        retryUntil: _inviteEnds,
+      );
+      return;
+    }
     final hint = _hint;
     if (hint == null || _members < (deliveringWithdrawal ? 1 : 2)) {
-      status = _scope == null
+      status = _scope == null && failure == null
           ? 'Richiesta chiusa · riprova con un invito aperto'
           : reason;
       _notify();
@@ -777,7 +915,7 @@ class SharedOutingController extends ChangeNotifier {
     status = 'Registro locale · riconnessione in attesa';
     _notify();
     diagnostics?.count(P9Metric.retry);
-    _resumeKnown(_retry.nextDelay());
+    _resumeKnown(_retry.nextDelay(), host: previousHost);
   }
 
   void _stopScanClock() {
@@ -789,7 +927,9 @@ class SharedOutingController extends ChangeNotifier {
   Future<void> _releaseContact() async {
     final id = _radio;
     _radio = null;
+    _ending = false;
     _radioTimer?.cancel();
+    _radioTimer = null;
     _stopScanClock();
     if (connected) diagnostics?.count(P9Metric.linkDown);
     connected = approved = _admission = false;
@@ -878,6 +1018,7 @@ class SharedOutingController extends ChangeNotifier {
     if (radio != null && _current(radio)) {
       diagnostics?.observeLink(result);
       if (sas == null && result['sas'] != null) {
+        sasMs = _elapsed - _radioStart;
         diagnostics?.count(P9Metric.sasShown);
       }
       final wasConnected = connected;
@@ -899,7 +1040,7 @@ class SharedOutingController extends ChangeNotifier {
         if (_clients.containsKey(slot)) _lastFrame[slot] = now;
       }
       if (connected && !wasConnected) {
-        authMs = now - _openedAt;
+        linkMs = now - _radioStart;
         firstFixMs = -1;
         maxIntervalMs = 0;
       }
@@ -992,17 +1133,41 @@ class SharedOutingController extends ChangeNotifier {
     if (radio != null && _current(radio)) {
       final frames = result['frames'] as List? ?? const [];
       final slots = result['slots'] as List?;
+      int? failedSlot;
       for (var i = 0; i < frames.length; i++) {
         final frame = frames[i];
         if (!_current(radio)) break;
+        final slot = _host && _listener != null ? slots![i] as int : null;
+        if (slot != null && slot == failedSlot) continue;
+        final transport = slot == null ? _socket : _clients[slot]!;
         final line = base64Encode(frame as Uint8List);
-        final transport = _host && _listener != null
-            ? _clients[slots![i]]!
-            : _socket;
-        await transport.sendJsonLine(line).timeout(const Duration(seconds: 4));
+        try {
+          await _contactIo(
+            transport.sendJsonLine(line),
+            timeout: const Duration(seconds: 4),
+          );
+        } catch (_) {
+          if (!_current(radio)) return;
+          if (slot == null || _clients.length < 2) rethrow;
+          // A relay write can fail on the other socket. Finish the surviving
+          // stream in order before asking P9 for its drop notification.
+          if (failedSlot != null) {
+            await _retryAfter('Socket interrotti');
+            return;
+          }
+          failedSlot = slot;
+          continue;
+        }
+        if (!_current(radio)) return;
         diagnostics?.count(P9Metric.tx);
         framesOut++;
         bytesOut += line.length + 1;
+      }
+      if (failedSlot != null) {
+        if (_current(radio)) {
+          await _drop(radio, failedSlot, 'Socket interrotto');
+        }
+        return;
       }
       if (transitioned && connected && _host && _admission) {
         _admission = false;

@@ -8,6 +8,49 @@ import org.junit.Test
 
 class WifiDirectSessionTest {
     @Test
+    fun sharedGroupRequiresTheCurrentRoleAndInvalidatesEarlierInfoRequests() {
+        val session = WifiDirectSession("shared", shared = true)
+        val before = session.connectionInfoRevision
+        assertFalse(session.acceptsGroup(true))
+        assertFalse(session.acceptsGroup(false))
+        session.expectSharedGroup(owner = false)
+        assertTrue(session.connectionInfoRevision > before)
+        assertTrue(session.acceptsGroup(false))
+        assertFalse(session.acceptsGroup(true))
+        session.resetTransport()
+        assertFalse(session.acceptsGroup(false))
+        session.expectSharedGroup(owner = true)
+        assertTrue(session.acceptsGroup(true))
+        assertFalse(session.acceptsGroup(false))
+        session.invalidate()
+        assertFalse(session.acceptsGroup(true))
+        val lab = WifiDirectSession("lab")
+        assertTrue(lab.acceptsGroup(true))
+        assertTrue(lab.acceptsGroup(false))
+    }
+
+    @Test
+    fun repeatedMatchingTxtCanRecheckAnEmptyPeerListOncePerDiscovery() {
+        val session = WifiDirectSession("shared", shared = true)
+        session.beginNameDiscovery()
+        session.expectedCode = "inv-31"
+        assertTrue(session.receiveGroupCode("other", "inv-30"))
+        assertFalse(session.recheckMissingPeer("other"))
+        assertTrue(session.receiveGroupCode("first", "inv-31"))
+        assertFalse(session.receiveGroupCode("first", "inv-31"))
+        assertTrue(session.recheckMissingPeer("first"))
+        assertFalse(session.recheckMissingPeer("first"))
+        assertNull(session.addressForPeer("peer-01"))
+        session.beginNameDiscovery()
+        assertFalse(session.recheckMissingPeer("first"))
+        assertTrue(session.receiveGroupCode("first", "inv-31"))
+        assertEquals("peer-01", session.peerForAddress("first"))
+        assertFalse(session.recheckMissingPeer("first"))
+        session.invalidate()
+        assertFalse(session.recheckMissingPeer("first"))
+    }
+
+    @Test
     fun transportResetKeepsAliasForSameAddressUntilSessionEnds() {
         val session = WifiDirectSession("authorized")
         session.beginNameDiscovery()

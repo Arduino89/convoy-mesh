@@ -222,7 +222,7 @@ class SharedOutingPanel extends StatelessWidget {
           (outing.sas != null || outing.room != null || outing.awaitingInvite),
       title: const Text('Uscita condivisa offline'),
       subtitle: Text(
-        ConvoyDesignTokens.maybeOf(context) == null
+        ConvoyDesignTokens.maybeOf(context) == null || outing.awaitingInvite
             ? outing.status
             : 'Inviti, consenso e stato tecnico',
       ),
@@ -238,7 +238,7 @@ class SharedOutingPanel extends StatelessWidget {
                   Text('Codice $room · comunica il codice al partecipante'),
                 if (outing.awaitingInvite)
                   TextButton(
-                    onPressed: () => _retry(context),
+                    onPressed: outing.canRetryJoin ? () => _retry(context) : null,
                     child: const Text('Richiedi ingresso'),
                   ),
                 if (outing.sas case final sas?) ...[
@@ -285,7 +285,7 @@ class SharedOutingPanel extends StatelessWidget {
                     child: Text(
                       outing.approved
                           ? 'Attendo l’altra conferma'
-                          : (outing.canInvite ? 'Autorizza partecipante' : 'Conferma partecipante'),
+                          : (outing.inviting ? 'Autorizza partecipante' : 'Conferma partecipante'),
                     ),
                   ),
                 ],
@@ -328,8 +328,9 @@ class SharedOutingPanel extends StatelessWidget {
                   padding: const EdgeInsets.all(8),
                   child: Text(
                     'Scansioni ${outing.scans} · ${outing.scanMs ~/ 1000} s · tentativi ${outing.attempts} · rotazioni ${outing.rotations}\n'
-                    'Ultimo rientro ${outing.lastRecoveryMs} ms · RX ${outing.bytesIn} B · TX ${outing.bytesOut} B\n'
-                    'Radio → socket ${outing.socketMs} ms · verifica ${outing.authMs} ms\n'
+                    'Ultimo rientro ${outing.lastRecoveryMs ?? "—"} ms · RX ${outing.bytesIn} B · TX ${outing.bytesOut} B\n'
+                    'Dall’avvio radio (ms) · scoperta ${outing.matchMs ?? "—"} · gruppo ${outing.groupMs ?? "—"} · socket ${outing.socketMs ?? "—"}\n'
+                    'SAS ${outing.sasMs ?? "—"} · conferma locale ${outing.confirmMs ?? "—"} · link verificato ${outing.linkMs ?? "—"}\n'
                     'Primo fix remoto ${outing.firstFixMs < 0 ? "—" : "${outing.firstFixMs} ms"} · intervallo max ${outing.maxIntervalMs} ms\n'
                     'Conferme RAM ${outing.ramAck} · archivio ${outing.diskAck} · punti salvati ${outing.stored}'
                     '\nUltima interruzione · ${outing.lastFailure.isEmpty ? "—" : outing.lastFailure}',

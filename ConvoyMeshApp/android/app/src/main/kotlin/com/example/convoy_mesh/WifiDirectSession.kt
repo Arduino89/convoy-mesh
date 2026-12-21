@@ -13,6 +13,8 @@ internal class WifiDirectSession(val id: String, val shared: Boolean = false) {
     private var txtReceived = 0
     private var domainMatched = 0
     private var mapped = 0
+    private var sharedOwner: Boolean? = null
+    private var recheckedHint = false
     var wasGroupFormed = false
     var nameDiscoveryAllowed = false
     var nameRequestRegistered = false
@@ -27,7 +29,17 @@ internal class WifiDirectSession(val id: String, val shared: Boolean = false) {
     var hostCode: String? = null
     var advertisedCode: String? = null
 
+    // A cached group broadcast can predate our advertisement or consented dial.
+    fun expectSharedGroup(owner: Boolean) {
+        if (!shared || !isActive) return
+        connectionInfoRevision++
+        sharedOwner = owner
+    }
+
+    fun acceptsGroup(owner: Boolean) = isActive && (!shared || sharedOwner == owner)
+
     fun beginNameDiscovery(clearNames: Boolean = true) {
+        recheckedHint = false
         nameDiscoveryRevision++
         peerSnapshotRevision++
         nameDiscoveryAllowed = true
@@ -88,6 +100,16 @@ internal class WifiDirectSession(val id: String, val shared: Boolean = false) {
         return groupCodes.put(address, code) != code
     }
 
+    // A TXT record may arrive before Android includes the device in requestPeers.
+    // Allow one extra snapshot on a repeated match, never a generic scan or dial.
+    fun recheckMissingPeer(address: String): Boolean {
+        if (!shared || !isActive || !nameDiscoveryAllowed || recheckedHint ||
+            expectedCode == null || groupCodes[address] != expectedCode || address in addressToPeer
+        ) return false
+        recheckedHint = true
+        return true
+    }
+
     fun cleanCode(code: String?): String? = if (shared) cleanSharedCode(code) else cleanGroupCode(code)
 
     companion object {
@@ -134,6 +156,7 @@ internal class WifiDirectSession(val id: String, val shared: Boolean = false) {
         transportRevision++
         connectionInfoRevision++
         beginNameDiscovery()
+        sharedOwner = null
         wasGroupFormed = false
         nameDiscoveryAllowed = false
         nameRequestRegistered = false

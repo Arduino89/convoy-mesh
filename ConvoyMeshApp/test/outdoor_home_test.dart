@@ -14,7 +14,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  const build = String.fromEnvironment('HOME_BUILD', defaultValue: '48');
+  const build = String.fromEnvironment('HOME_BUILD', defaultValue: '49');
   const directory = String.fromEnvironment('HOME_PNG');
   testWidgets(
     'Outdoor $build • idle, shortcuts, consent, permission, legacy and Test log',
@@ -192,7 +192,7 @@ void main() {
           await tester.pumpAndSettle();
           await tap('Test log');
           expect(
-            find.text('App: 0.7.7-outdoor+48').hitTestable(),
+            find.text('App: 0.7.7-outdoor+$build').hitTestable(),
             findsOneWidget,
           );
           expect(find.textContaining('Build: ').hitTestable(), findsWidgets);
@@ -227,6 +227,72 @@ void main() {
           await tester.pumpAndSettle();
           expect(requests.expand((v) => v).every((p) => p == 5), isTrue);
           expect(ConvoyMeshService.instance.isRunning, isFalse);
+          if (!premium) {
+            // Android can answer before the permission sheet returns focus.
+            const wifi = MethodChannel('convoy_mesh/wifi_direct_lab');
+            final starts = <AppLifecycleState?>[];
+            messenger.setMockMethodCallHandler(system, (call) async {
+              if (call.method == 'startForegroundRuntime') {
+                starts.add(tester.binding.lifecycleState);
+                return false; // End the fixture before real GPS or radio startup.
+              }
+              return null;
+            });
+            messenger.setMockMethodCallHandler(
+              wifi,
+              (call) async => {
+                'requiredRuntimePermissionGranted': true,
+                'wifiDirectFeatureSupported': true,
+                'wifiP2pServiceAvailable': true,
+              },
+            );
+            messenger.setMockMethodCallHandler(permissions, (call) async {
+              if (call.method != 'requestPermissions') return 0;
+              final list = call.arguments as List;
+              requests.add(List<Object?>.of(list));
+              if (list.contains(17)) {
+                tester.binding.handleAppLifecycleStateChanged(
+                  AppLifecycleState.inactive,
+                );
+              }
+              return {for (final value in list) value: 1};
+            });
+            try {
+              for (final leave in [true, false]) {
+                await tap('Crea gruppo Wi-Fi');
+                await tap('Avvia');
+                expect(
+                  tester.binding.lifecycleState,
+                  AppLifecycleState.inactive,
+                );
+                expect(starts, isEmpty);
+                if (leave) {
+                  tester.binding.handleAppLifecycleStateChanged(
+                    AppLifecycleState.hidden,
+                  );
+                  tester.binding.handleAppLifecycleStateChanged(
+                    AppLifecycleState.paused,
+                  );
+                  await tester.pump();
+                  tester.binding.handleAppLifecycleStateChanged(
+                    AppLifecycleState.hidden,
+                  );
+                  tester.binding.handleAppLifecycleStateChanged(
+                    AppLifecycleState.inactive,
+                  );
+                }
+                tester.binding.handleAppLifecycleStateChanged(
+                  AppLifecycleState.resumed,
+                );
+                await tester.pumpAndSettle();
+                expect(starts, leave ? isEmpty : [AppLifecycleState.resumed]);
+                expect(ConvoyMeshService.instance.isRunning, isFalse);
+              }
+              expect(requests.expand((v) => v).toSet(), {5, 17});
+            } finally {
+              messenger.setMockMethodCallHandler(wifi, null);
+            }
+          }
           await tester.pumpWidget(const SizedBox.shrink());
         }
       } finally {

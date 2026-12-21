@@ -548,7 +548,7 @@ class WifiDirectLabController extends ChangeNotifier {
     return Future.value();
   }
 
-  Future<bool> _waitForPositionForeground() async {
+  static Future<bool> waitForPermissionForeground() async {
     final binding = WidgetsBinding.instance;
     if (binding.lifecycleState == AppLifecycleState.resumed) return true;
     if (binding.lifecycleState != AppLifecycleState.inactive) return false;
@@ -625,7 +625,7 @@ class WifiDirectLabController extends ChangeNotifier {
             ? await ph.Permission.locationWhenInUse.status
             : await ph.Permission.locationWhenInUse.request();
         if (!current()) return;
-        if (!permission.isGranted || !await _waitForPositionForeground()) {
+        if (!permission.isGranted || !await waitForPermissionForeground()) {
           if (current()) {
             _gpsPermissionDenied = !permission.isGranted && !passive;
             _updateGpsHealth();
