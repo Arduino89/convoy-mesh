@@ -2,6 +2,12 @@
 
 ## STATUS
 
+**Outdoor +49 · 22 dicembre 2026 · CANDIDATE_READBACK_PASS / HOLD firma** · [Ricevuta e riga personale](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7938088278). Run 50889581812/2, Release 157367352243, MethodChannel 157367352632. Marker 6441f75, sorgente `b292a7e79a1246bf8bde92a3204d24f366152966`. Unica Release, 420 test Flutter, Kotlin e smoke API 35 superati senza recovery ADB. Artefatto 17513663886, scadenza 21 gennaio 2027 05:14:04 UTC. ZIP e CMS verificati. Payload `d2c7c1478feb29d8febbf350d9fe07447b4856fa1ba656e5d16f164620df095d`.
+
+Attendere il commento personale esatto di Arduino89 su PR #10 e l’approvazione ambiente per firma permanente e upgrade +48 → +49. Usare lo stesso payload con candidate_attempt=2 e deliver_sites=false. La Candidate è non distribuibile. Conservare +48 validata (run 50661746624/1) e pubblicata privatamente. Distribuzione +49 soltanto con via libera separato. Prove RF ancora aperte.
+
+## Checkpoint precedente
+
 **Outdoor +49 · 22 dicembre 2026 · MethodChannel PASS · Release in attesa di approvazione umana.** [Diagnosi e prove](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7937508363). La ripresa autorizzata supera lo stop del tentativo 1. [Gate isolato 50973625774/1](https://github.com/Arduino89/convoy-mesh/actions/runs/50973625774/job/157364749241) PASS con sola diagnostica in `643970e`. Quattro attese distinte riprodotte sul banco e controllo positivo superato. Lo StateError originale perde il motivo specifico. Nessuna causa produttiva o dell’emulatore dimostrata. Workflow temporaneo rimosso, diagnostica separata dal candidato. Enterprise `8e58162`, principio 11 livello 6, indicatori nel solo test e riuso del job esistente.
 
 [Candidate 50889581812/2](https://github.com/Arduino89/convoy-mesh/actions/runs/50889581812/attempts/2) sul marker originale `6441f75` e sorgente `b292a7e79a1246bf8bde92a3204d24f366152966`. [MethodChannel originale 157367352632](https://github.com/Arduino89/convoy-mesh/actions/runs/50889581812/job/157367352632) PASS senza recovery. [Release 157367352243](https://github.com/Arduino89/convoy-mesh/actions/runs/50889581812/job/157367352243) attende Arduino89 su convoy-beta-signing. Proseguire su questo tentativo, senza nuove attivazioni. Verificare esito complessivo, ZIP, ricevuta e CMS prima della riga personale. Usare candidate_attempt 2. Firma, upgrade da +48 e distribuzione separati.
