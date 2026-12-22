@@ -189,3 +189,35 @@ impedire scritture e bypass non ammessi, restringere l'environment a quel ref e 
 fidati, riesaminare i 19 entrypoint e fissare anche le action privilegiate. Nessuna modifica live.
 Rollback della prova con commit inverso del solo chiamante [skip ci], poi del controllo se inutilizzato.
 La pipeline beta non richiede ripristino. Prossimo gate separato, fixture EU.
+
+## Blocco 2 · PASS fixture EU · gate Candidate reale conservato
+
+Il [job Candidate](../../.github/workflows/convoy-beta-candidate.yml#L17-L96)
+usa lo stesso environment della firma. Il codice della candidata entra nel job prima
+degli input EU. La [guardia](../../tools/wifi40_release_build.sh#L40-L50) scarta valori
+sintetici, ma il controllo indipendente è condizionato alla presenza del pin.
+Riprodotto il solo frammento di pin sul blob `32c0109` con riferimento assente, exit 0.
+Nessuna esecuzione del build o tentativo di far accettare una chiave sintetica alla pipeline.
+
+```sh
+sed -n '42,50p' tools/wifi40_release_build.sh | env -i PATH=/usr/bin:/bin bash -eu -s -- private-p9-eu-330212
+python3 docs/delivery/check_inert_eu.py -v
+```
+
+Livello 5 per subprocess, SHA-256 e libseccomp.so.2 già installata su Linux,
+6 per l'adattatore [di fixture](check_inert_eu.py). Namespace utente/rete indisponibile
+(uid_map read-only), quindi processo Python isolato con environment vuoto, fd chiusi tranne pipe,
+filtro seccomp default deny caricato prima degli input. Apertura socket IP, Unix e file
+verificata con EPERM in ogni worker. Se manca il filtro la prova fallisce.
+Il controller accetta solo pin indipendente fissato, profilo private-p9-eu-330212,
+modalità p9-eu-330212 e input sintetico. Nessun programma della candidata eseguito.
+Byte inerti restituiti in memoria e riletti con SHA-256
+`fd7b6c064d013f9656458daef7712d7bcf01183d270ce1fa928706d7b811a090`.
+4/4 casi PASS, inclusi pin assente/errato, profili cloud-off, cambio modalità,
+campo inatteso, materiale di firma/trasporto simulato, sostituzione input, sorgente e risultato.
+
+Questa prova non isola Flutter o Gradle reali. Con il contratto attuale la compilazione
+richiede il valore client e produce un binario che lo incorpora. Manca una via autorizzata
+per fornirlo in isolamento senza esporlo al codice della candidata. Resta quindi la review
+Candidate per EU fino a isolamento e autorizzazione esplicita. Nessuna modifica a quel job,
+alla classificazione dell'input o alla telemetria. Per annullare la fixture basta ritirarne il file.

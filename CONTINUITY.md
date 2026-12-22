@@ -2,6 +2,10 @@
 
 ## STATUS
 
+**Lean Single Approval · blocco 2 PASS fixture EU, gate reale invariato.** [Prova Linux e limiti](docs/delivery/lean-single-approval.md), 4/4 incluse sostituzioni e blocco socket. Prossimo gate sul ramo di proposta, intent e consumo esclusivo remoto inerte. Attivazione HOLD.
+
+## Checkpoint precedente
+
 **Lean Single Approval · 22 dicembre 2026 · blocco 1 PASS inerte, attivazione HOLD.** [Run 51089574775/1](https://github.com/Arduino89/convoy-mesh/actions/runs/51089574775) su `b754873`, controllo `76cb1ec`, una sola sorgente ammessa su due. [Evidenza e rollback](docs/delivery/lean-single-approval.md). Prossimo gate sul solo ramo di proposta, isolamento EU con fixture. Nessun consenso personale dedotto dal push, nessun cambiamento a +49/+48.
 
 ## Checkpoint precedente
