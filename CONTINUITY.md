@@ -2,6 +2,14 @@
 
 ## STATUS
 
+**22 dicembre 2026 · LEAN_SINGLE_APPROVAL_PILOT_BLOCKED · GO 703 ricevuto da Cama in sessione.** [Checkpoint precedente](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7959272489) · [pacchetto autorizzato](https://github.com/Arduino89/convoy-mesh/blob/621a0c6b958c5789d4d5ca5c468766e75711649f/docs/delivery/lean-pilot-703.md#installazione-dopo-il-go). Un GO di setup acquisito, zero review del run. Non chiedere un altro GO per lo stesso pacchetto.
+
+Alle 20:52 UTC, su `621a0c6`, verificati identità, SHA-256 dello script di `2bc7cfb`, scope e assenza di conflitti. GitHub ha respinto il primo POST di `Inert 703 immutable` con HTTP 403 `Resource not accessible by integration`. Scritture riuscite 0/4. Rilettura indipendente dopo il rifiuto, nessun ruleset 703, nessun vincolo sui due nuovi ref, nessun ambiente 703, entrambe le destinazioni libere. Nessun run, attempt o job 703. Protezioni 30231667 e 30231927 e slot v2 a `a0bc22b` invariati.
+
+**Ripresa** · Il titolare può applicare il pacchetto fissato dalla sessione amministrativa esistente, senza nuovi privilegi. In Cloud usare prima `cd docs/delivery && python3 -I setup_inert_703.py` in sola lettura. Su installazione parziale verificare gli ID e la causa prima di procedere. Solo dopo `CONFIG_ONLY` confermato, verificare commit radice `96e5d4c3071102d5f44364dff6306d873c15d2ed`, avviare un unico run e fornire a Cama il link e il digest per la review nativa. Se il ref esiste già, identificare il run e lo stato senza ricreare nulla. Nessun cambio a beta, pipeline operativa o Sites.
+
+## Checkpoint precedente
+
 **22 dicembre 2026 · LEAN_SINGLE_APPROVAL_PILOT_BLOCKED · GO di setup 703 in attesa.** [Pacchetto unico e ripresa](docs/delivery/lean-pilot-703.md) · [mandato conclusivo](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7958336134). Base `3682b2e`, tre controprove riprodotte e corrette in `af8b1a1`, catena preparata a `2bc7cfb`. 26/26 prove mirate locali e actionlint PASS. Verificato commit radice riproducibile `96e5d4c3071102d5f44364dff6306d873c15d2ed`, solo locale. Nessun ambiente, ref, regola o run 703 creato. Non ripetere la gara v2 e non estenderne i ruleset. Prima del setup serve il solo `GO SETUP INERTE 703` esplicito di Cama. Dopo la verifica CONFIG_ONLY avviare un solo run e attendere la review personale distinta sul digest. Nessuna attivazione della beta, modifica di +49/+48 o consegna Sites.
 
 ## Checkpoint precedente
