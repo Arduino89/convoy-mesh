@@ -2,6 +2,10 @@
 
 ## STATUS
 
+**22 dicembre 2026 · LEAN_SINGLE_APPROVAL_READY_FOR_REVIEW · solo prototipo · HOLD attivazione.** [Evidenze e limiti](docs/delivery/lean-single-approval.md#esito-della-prova-inerte). Slot v2 prenotato a `a0bc22b` con update e delete negati, due ruleset attivi da conservare. Non ricreare lo slot. Catena offline con recupero, custodia, controllo privato in memoria e 55/55 test a `5bb48ae`. Prossimo gate di review indipendente Jarvis. Restano necessari i consensi esistenti e una decisione specifica di Cama prima di attivare alcunché. Nessuna modifica alla beta.
+
+## Checkpoint precedente
+
 **Blocco 3 · Setup 1/2 · HOLD.** Immutabilità 30231667 attiva, bypass vuoti. [Diagnosi e ripresa](docs/delivery/lean-single-approval.md#ripresa-dopo-il-primo-ruleset). Eseguire il file setup aggiornato con Arduino89 per la sola regola di creazione. Ref v2 assente. Nessuna gara prima del controllo completo.
 
 ## Checkpoint precedente

@@ -357,3 +357,44 @@ Enterprise main `8e58162`, profilo rivalutato READY/CONTROLLED, routing EVIDENCE
 Il comando del titolare ha creato [30231667](https://github.com/Arduino89/convoy-mesh/rules/30231667). Riprodotto `different rule` anche in sola lettura. La definizione e le regole effettive omettono entrambe i parametri di update. Repository 1036940870 con fork=false, nessun parent o source, regole update e deletion attive sul solo slot, bypass_actors vuoto e current_user_can_bypass=never. Il controllo accetta questa coppia esatta soltanto su questo repository non fork e ID di policy. Rifiuta eccezioni, discrepanze tra le letture o provenienza diversa.
 
 44/44 offline. Preflight reale con scrittura intercettata prima della rete, unica richiesta prevista per la creazione. Tentativo reale Cloud sulla seconda regola respinto con HTTP 403. Riletti il solo 30231667 e zero ref. Riprendere con il nuovo [file standalone](setup_inert_slot.py) nella sessione amministrativa esistente, stesso comando. Nessuna modifica al modello. Attendere CONFIG_ONLY e verificare separatamente gara e mutazioni negate.
+
+## Esito della prova inerte
+
+**22 dicembre 2026 · LEAN_SINGLE_APPROVAL_READY_FOR_REVIEW per il prototipo. Attivazione HOLD.** [Mandato iterativo](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7953537199) e [perimetro autorizzato](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7956538259). Questo esito aggiorna i checkpoint parziali precedenti del ramo di proposta. Il codice operativo resta invariato.
+
+### Blocco 3 · Esclusività su GitHub
+
+[Ricevuta](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7957763166). Ricevuta amministrativa CONFIG_ONLY del titolare del 22 dicembre alle 15:55:31 UTC, confermata separatamente alle 15:57:26 UTC. Stesso SHA-256 del modello fissato a `70cbd2c`. Solo `refs/heads/proposal/lean-inert-cas-101-702-v2`. [30231667](https://github.com/Arduino89/convoy-mesh/rules/30231667) vieta update e deletion, nessun bypass. [30231927](https://github.com/Arduino89/convoy-mesh/rules/30231927) limita creation, unica eccezione User 152981025. Entrambi active. Nessun altro attore impersonato.
+
+| Operazione sul ref inizialmente assente | Riscontro |
+| --- | --- |
+| Due richieste REST di creazione lanciate da due thread con barriera | [a0bc22b](https://github.com/Arduino89/convoy-mesh/commit/a0bc22b6e54b22e65f4d15b555f5ade07140bbe2) HTTP 201, request ID `C384:3B74BB:B4C37E:20A9B78:6B2A9DE6`. [535c2eb](https://github.com/Arduino89/convoy-mesh/commit/535c2ebfc4750b3d13e6fb43b736f46d648fec8a) HTTP 422 Reference already exists, `C384:3B74BB:B4C397:20A9BE6:6B2A9DF0`. |
+| Riconciliazione prima di leggere le risposte e replay del vincitore | Un solo ref, run sintetico 20, attempt 1. Replay 422, `8B86:15C255:65C57A:1260E04:6B2A9DF0`. Una prenotazione non autorizza una firma. |
+| Fast-forward al discendente `8c19682` e cancellazione, ciascuno con lease sullo SHA esatto | GitHub GH013 «Cannot update this protected ref» e GH013 «Cannot delete this branch». REST dopo ciascuna prova e Git finale concordi su `a0bc22b6e54b22e65f4d15b555f5ade07140bbe2`. Zero run sul ref. |
+
+Conservare il record. Non ripetere la gara remota. `check_inert_slot.py --live` è un preflight per uno slot vuoto, quindi ora deve fermarsi. Per verificare l’esito usare le letture seguenti e confrontare lo SHA con il vincitore. La gara riguarda un solo slot sperimentale, con un solo attore autorizzato. Non offre protezione contro la modifica amministrativa dei ruleset o contro uno scrittore che prenoti per primo un intento non autorizzato.
+
+### Blocchi 4 e 5 · Firma e recupero
+
+[Prima prova](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7957795065) e [verifica estesa](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7957903512). Il [programma offline](check_inert_handoff.py) usa byte della fixture EU isolata, review sintetica, firma Ed25519 effimera e cifratura AES-GCM temporanea. Verifica prima e dopo il passaggio i byte firmati, l’intento e la baseline. L’upgrade è un controllo di fixture con grafo sintetico. Il predicato jq originale `checkpoint_steps` è eseguito direttamente sul grafo, verificato anche sui metadati storici 50980136997/1. Il percorso storico consente upgrade-only. Per il percorso combinato si esigono entrambe le prove signed e validated, anche al consumo.
+
+- Dopo una validazione fallita il recupero in un processo nuovo riceve solo il pin pubblico e la chiave temporanea di custodia. Stesso SHA firmato, zero firme nel processo di recupero. Dieci ripetizioni con due processi concorrenti hanno ciascuna un solo consumo e un rifiuto. Scadenza, revoca, ciphertext alterato, firma non verificabile, baseline o prenotazione sostituita e grafo ambiguo bloccano la progressione.
+- La custodia temporanea si esaurisce con il test. Il ref GitHub, la fixture di consenso e il processo locale sono prove distinte. Manca una transazione distribuita che li colleghi in produzione. Nessuna prova di Android reale, persistenza dopo perdita delle chiavi o approvazione personale.
+- Il lettore privato esistente ricostruisce 702 e rollback 701 in memoria. Sono respinti accesso anonimo sui singoli percorsi e parti alterate. Lo stato finale è `INERT_CUSTODY_ONLY`. Zero chiamate Sites, zero credenziali reali o pubblicazioni. Il contratto nativo `deploy_site_version` usa l’audience corrente senza vincolo atomico sulla revisione. Né delega OAuth né singolo consenso separato garantiti. Nessun token deve attraversare i contesti. Il percorso minimo mantiene custodia e promozione privata separata nel contesto autorizzato, solo se audience e concorrenza sono sotto controllo. Altrimenti HOLD.
+
+### Blocco 6 · Riproduzione e conteggio
+
+Linux, Python 3.12, Git, jq, PyYAML, cryptography con supporto Ed25519 e libseccomp. Dalla radice del ramo di proposta, test offline e letture remote senza effetti
+
+```sh
+(cd docs/delivery && python3 -B -m unittest -v check_inert_control check_inert_eu check_single_approval check_inert_slot check_site_readback check_inert_handoff)
+python3 -B docs/delivery/check_inert_slot.py --claims
+git ls-remote origin refs/heads/proposal/lean-inert-cas-101-702-v2
+gh api repos/Arduino89/convoy-mesh/rules/branches/proposal%2Flean-inert-cas-101-702-v2
+gh api repos/Arduino89/convoy-mesh/rulesets/30231667
+gh api repos/Arduino89/convoy-mesh/rulesets/30231927
+```
+
+55/55, rispettivamente 8 + 4 + 18 + 11 + 3 + 11. Setup una tantum osservato, un GO specifico e **due esecuzioni amministrative** dopo autenticazione, la seconda necessaria per il confronto corretto della risposta GitHub. Nessun consenso beta utilizzato. La fixture verifica una sola decisione sintetica più volte, senza interventi personali. **Per la beta restano i quattro gate GitHub osservati sulla +49**, oltre a eventuali consensi esterni. Nessun risparmio reale misurato su una nuova versione. Il passaggio a una decisione personale richiede ancora controllo privilegiato e profilo EU autorizzati, equivalenza della review, consumo per versione in produzione, conferma Android e percorso privato verificabile. Nessuno di questi permessi è implicato nel setup.
+
+Prossimo passo di review Jarvis su questo delta, poi autorizzazione Cama specifica prima di qualsiasi attivazione. Lasciando isolato il ramo si conserva la pipeline esistente. Rimozione del record e dei ruleset solo con mandato amministrativo distinto. Enterprise main `8e58162`, riuso livello 5 e delta locale livello 6. Profilo READY/CONTROLLED, routing EVIDENCE_AVAILABLE. EXECUTION `3eeba9129cada2005ba0b3f86b400952904b20111ebf048be94647d9de0e3972`, VALIDATION `6a02e49ac779337571cb64422dca40ee81bd4baee6165ca591c3f1faa13bd964`, medesimi pattern e note della ripresa al blocco 3.
