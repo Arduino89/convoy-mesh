@@ -208,13 +208,29 @@ Future<void> _checkGpsReattach() async {
   var samples = 0;
   int? samplesAtReattach;
   var providerFailed = false;
+  // Keep the failure reason observable without logging coordinates or exceptions.
+  final elapsed = Stopwatch()..start();
+  void trace(String stage) => debugPrint(
+    'CONVOY_GPS_ANDROID_STEP $stage ms=${elapsed.elapsedMilliseconds} '
+    'lifecycle=${WidgetsBinding.instance.lifecycleState?.name} '
+    'requests=$requests samples=$samples baseline=$samplesAtReattach '
+    'providerFailed=$providerFailed',
+  );
   Future<void> waitFor(Future<bool> Function() ready, String message) async {
+    trace('waiting: $message');
     final clock = Stopwatch()..start();
     while (clock.elapsed < const Duration(seconds: 25)) {
-      if (providerFailed) throw StateError('GPS provider failed');
-      if (await ready()) return;
+      if (providerFailed) {
+        trace('provider error: $message');
+        throw StateError('GPS provider failed');
+      }
+      if (await ready()) {
+        trace('satisfied');
+        return;
+      }
       await Future<void>.delayed(const Duration(milliseconds: 150));
     }
+    trace('timeout: $message');
     throw StateError(message);
   }
 
@@ -240,6 +256,7 @@ Future<void> _checkGpsReattach() async {
         !await leaseActive()) {
       throw StateError('Initial LAB lease did not start');
     }
+    trace('starting preview');
     await location.startPreview(
       privateLab: true,
       onLabProviderStarted: () {
@@ -252,6 +269,7 @@ Future<void> _checkGpsReattach() async {
     final before = await activity.invokeMethod<int>(
       'locationActivityGeneration',
     );
+    trace('recreate requested');
     await smoke.invokeMethod<bool>('recreate');
     await waitFor(
       () async =>
