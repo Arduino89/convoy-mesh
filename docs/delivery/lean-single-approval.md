@@ -351,3 +351,9 @@ Il programma installa prima l’immutabilità senza bypass. Solo dopo lettura po
 Riprendere nello stesso blocco confrontando ricevuta, policy correnti e regole effettive. Solo a ref ancora assente e condizioni confermate provare la gara, rilettura prima delle risposte, replay e mutazioni con SHA invariato come sopra. Se occupato, sola riconciliazione. Nessuna attivazione, nessun blocco successivo prima del PASS.
 
 Enterprise main `8e58162`, profilo rivalutato READY/CONTROLLED, routing EVIDENCE_AVAILABLE. Livello 5 per le protezioni native e 6 per il controllo locale e il comando mirato. EXECUTION `f7aa5c67c613d60c480bb7c66bcb40feb7275c718ae96e90ffa4f7e558547da6` (EP-005, 006, 007, 009, 010), VALIDATION `97e9ac1356c7786cdd5e7de4e6d71634ea99e650ea5807fc05bda50504cf4ec8` (EP-001, 002, 003, 004, 009). Sei note operative nella ricevuta di contesto locale.
+
+### Ripresa dopo il primo ruleset
+
+Il comando del titolare ha creato [30231667](https://github.com/Arduino89/convoy-mesh/rules/30231667). Riprodotto `different rule` anche in sola lettura. La definizione e le regole effettive omettono entrambe i parametri di update. Repository 1036940870 con fork=false, nessun parent o source, regole update e deletion attive sul solo slot, bypass_actors vuoto e current_user_can_bypass=never. Il controllo accetta questa coppia esatta soltanto su questo repository non fork e ID di policy. Rifiuta eccezioni, discrepanze tra le letture o provenienza diversa.
+
+44/44 offline. Preflight reale con scrittura intercettata prima della rete, unica richiesta prevista per la creazione. Tentativo reale Cloud sulla seconda regola respinto con HTTP 403. Riletti il solo 30231667 e zero ref. Riprendere con il nuovo [file standalone](setup_inert_slot.py) nella sessione amministrativa esistente, stesso comando. Nessuna modifica al modello. Attendere CONFIG_ONLY e verificare separatamente gara e mutazioni negate.

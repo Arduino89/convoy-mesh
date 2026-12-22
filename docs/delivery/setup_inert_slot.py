@@ -44,11 +44,14 @@ def templates(blob):
     return [lock, creation]  # The approved file lists creation first. Install the lock first.
 
 
-def verify(expected, policies, active):
+def verify(expected, policies, active, *, nonfork=False):
     """Match the exact declared restrictions to their *effective* repository rule IDs."""
     require(len(policies) == len(expected), "missing or extra policy")
     expected_rules = {}
     seen = set()
+    # GitHub omits the upstream-sync setting on this non-fork. Accept only
+    # the exact observed pair of bare update rules on the existing lock.
+    bare_update = False
     for template in expected:
         policy, = [p for p in policies if p["name"] == template["name"]]
         identity = policy["id"]
@@ -63,14 +66,33 @@ def verify(expected, policies, active):
             require(field in policy and policy[field] == template[field], "wrong or hidden " + field)
         require(len(policy["rules"]) == len(template["rules"]), "rule count")
         for rule in template["rules"]:
-            require(rule in policy["rules"], "different rule")
+            if rule["type"] == "update":
+                update, = [r for r in policy["rules"] if r["type"] == "update"]
+                bare_update = nonfork is True and identity == 30231667 and update == {"type": "update"}
+                if not bare_update:
+                    require(update == rule and
+                            update["parameters"]["update_allows_fetch_and_merge"] is False,
+                            "different update rule")
+            else:
+                require(rule in policy["rules"], "different rule")
             expected_rules[rule["type"]] = identity
     require(len(active) == len(expected_rules), "effective rule count")
     for rule in active:
         require(type(rule["ruleset_id"]) is int and
                 expected_rules.pop(rule["type"], None) == rule["ruleset_id"], "effective rule ID")
         if rule["type"] == "update":
-            require(rule["parameters"]["update_allows_fetch_and_merge"] is False, "update exception")
+            if bare_update:
+                require(set(rule) == {"type", "ruleset_id", "ruleset_source_type", "ruleset_source"}
+                        and rule["ruleset_source_type"] == "Repository"
+                        and rule["ruleset_source"] == REPO, "ambiguous update rule")
+            else:
+                require(rule.get("parameters") == {"update_allows_fetch_and_merge": False}
+                        and rule["parameters"]["update_allows_fetch_and_merge"] is False, "update exception")
+
+
+def verified_nonfork(repo):
+    return (repo.get("id") == 1036940870 and repo.get("full_name") == REPO
+            and repo.get("fork") is False and "parent" not in repo and "source" not in repo)
 
 
 def setup(request, apply=False):
@@ -97,7 +119,7 @@ def setup(request, apply=False):
         active = request(EFFECTIVE)
         if pending is not None and not any(r["ruleset_id"] == pending for r in active):
             return None
-        verify(ordered[:len(ids)], policies, active)
+        verify(ordered[:len(ids)], policies, active, nonfork=verified_nonfork(repo))
         return {p["name"]: p["id"] for p in policies}
 
     found = inspect()

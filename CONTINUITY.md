@@ -2,6 +2,10 @@
 
 ## STATUS
 
+**Blocco 3 · Setup 1/2 · HOLD.** Immutabilità 30231667 attiva, bypass vuoti. [Diagnosi e ripresa](docs/delivery/lean-single-approval.md#ripresa-dopo-il-primo-ruleset). Eseguire il file setup aggiornato con Arduino89 per la sola regola di creazione. Ref v2 assente. Nessuna gara prima del controllo completo.
+
+## Checkpoint precedente
+
 **Lean Single Approval · 22 dicembre 2026 · LEAN_SINGLE_APPROVAL_BLOCKED al blocco 3.** [GO di Cama](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7956538259) sul solo slot v2. [Esito e ripresa](docs/delivery/lean-single-approval.md#blocco-3--setup-autorizzato). Primo POST di immutabilità respinto da GitHub con HTTP 403, manca `administration:write` all’integrazione. Nessun ruleset installato, ref assente, nessuna gara v2. 43/43 offline e due intent riletti. Unico passo esterno, eseguire [setup_inert_slot.py](docs/delivery/setup_inert_slot.py) con `--apply` nella sessione amministrativa esistente di Arduino89 e conservare la ricevuta. Riprendere da verifica dei bypass e gara, senza riaprire i blocchi 1–2. Nessun avanzamento al 4 o modifica alla pipeline operativa.
 
 ## Checkpoint precedente

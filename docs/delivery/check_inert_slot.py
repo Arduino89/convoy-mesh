@@ -20,9 +20,9 @@ RULESETS = [dict(p, id=i, source_type="Repository", source=REPO)
             for i, p in enumerate(reversed(APPROVED), 1)]
 
 
-def preflight(policies, effective, current):
+def preflight(policies, effective, current, *, nonfork=False):
     require(current == [], "slot present or ambiguous, reconcile only")
-    verify(APPROVED, policies, effective)
+    verify(APPROVED, policies, effective, nonfork=nonfork)
 
 
 def read(path):
@@ -34,7 +34,8 @@ def inspect():
     current = read("git/matching-refs/heads/" + BRANCH)
     print("effective:", sorted(r["type"] for r in active), "matching refs:", len(current))
     ids = {int(r["ruleset_id"]) for r in active}
-    preflight([read(f"rulesets/{i}") for i in sorted(ids)], active, current)
+    preflight([read(f"rulesets/{i}") for i in sorted(ids)], active, current,
+              nonfork=owner.verified_nonfork(owner.api(owner.ROOT)))
     print("CONFIG ONLY. Test create, competing writer, replay, update, delete and readback separately.")
 
 
@@ -120,6 +121,25 @@ class SlotTest(unittest.TestCase):
             policies[index]["current_user_can_bypass"] = value
             with self.assertRaisesRegex(ValueError, "effective bypass"):
                 preflight(policies, self.rules, [])
+
+    def test_github_nonfork_omission(self):
+        lock = dict(deepcopy(RULESETS[1]), id=30231667, current_user_can_bypass="never")
+        del lock["rules"][0]["parameters"]
+        active = [dict(r, ruleset_id=lock["id"], ruleset_source_type="Repository",
+                       ruleset_source=REPO) for r in lock["rules"]]
+        repo = dict(id=1036940870, full_name=REPO, fork=False)
+        verify(APPROVED[:1], [lock], active, nonfork=owner.verified_nonfork(repo))
+        preflight([RULESETS[0], lock], [self.rules[0]] + active, [], nonfork=True)
+        for delta in (dict(fork=True), dict(fork=None), dict(parent={}), dict(id=1)):
+            with self.subTest(delta=delta), self.assertRaises(ValueError):
+                verify(APPROVED[:1], [lock], active, nonfork=owner.verified_nonfork(dict(repo, **delta)))
+        for target in ("active", "policy"):
+            for value in (True, False, None):
+                changed, live = deepcopy(lock), deepcopy(active)
+                record = live if target == "active" else changed["rules"]
+                record[0]["parameters"] = {"update_allows_fetch_and_merge": value}
+                with self.subTest(target=target, value=value), self.assertRaises(ValueError):
+                    verify(APPROVED[:1], [changed], live, nonfork=True)
 
     def test_uncertain_result(self):
         for sha in CONTENDERS:
