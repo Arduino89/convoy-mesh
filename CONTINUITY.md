@@ -2,6 +2,10 @@
 
 ## STATUS
 
+**Outdoor +49 · 22 dicembre 2026 · SIGNED_READBACK_PASS / HOLD distribuzione** · [Ricevuta verificata](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7942383673). Run 50980136997/1, job 157385999073. Firma permanente sul payload Candidate 50889581812/2 e upgrade +48 → +49 su API 35 superati. Ricevute identiche, ZIP e CMS verificati. Stato validated_distributable, APK SHA-256 `a71d798faaa50ff637f273d4b3908ced30bb51fab496d1671d7598b7906b958d`. Riutilizzare 17524456925 solo dopo autorizzazione separata per Sites. Nessun rebuild o nuova firma. +48 ancora pubblicata e da conservare. Prove RF fisiche aperte.
+
+## Checkpoint precedente
+
 **Outdoor +49 · 22 dicembre 2026 · CANDIDATE_READBACK_PASS / HOLD firma** · [Ricevuta e riga personale](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7938088278). Run 50889581812/2, Release 157367352243, MethodChannel 157367352632. Marker 6441f75, sorgente `b292a7e79a1246bf8bde92a3204d24f366152966`. Unica Release, 420 test Flutter, Kotlin e smoke API 35 superati senza recovery ADB. Artefatto 17513663886, scadenza 21 gennaio 2027 05:14:04 UTC. ZIP e CMS verificati. Payload `d2c7c1478feb29d8febbf350d9fe07447b4856fa1ba656e5d16f164620df095d`.
 
 Attendere il commento personale esatto di Arduino89 su PR #10 e l’approvazione ambiente per firma permanente e upgrade +48 → +49. Usare lo stesso payload con candidate_attempt=2 e deliver_sites=false. La Candidate è non distribuibile. Conservare +48 validata (run 50661746624/1) e pubblicata privatamente. Distribuzione +49 soltanto con via libera separato. Prove RF ancora aperte.
