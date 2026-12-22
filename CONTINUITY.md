@@ -2,6 +2,10 @@
 
 ## STATUS
 
+**Lean Single Approval · 22 dicembre 2026 · LEAN_SINGLE_APPROVAL_BLOCKED al blocco 3.** [GO di Cama](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7956538259) sul solo slot v2. [Esito e ripresa](docs/delivery/lean-single-approval.md#blocco-3--setup-autorizzato). Primo POST di immutabilità respinto da GitHub con HTTP 403, manca `administration:write` all’integrazione. Nessun ruleset installato, ref assente, nessuna gara v2. 43/43 offline e due intent riletti. Unico passo esterno, eseguire [setup_inert_slot.py](docs/delivery/setup_inert_slot.py) con `--apply` nella sessione amministrativa esistente di Arduino89 e conservare la ricevuta. Riprendere da verifica dei bypass e gara, senza riaprire i blocchi 1–2. Nessun avanzamento al 4 o modifica alla pipeline operativa.
+
+## Checkpoint precedente
+
 **Lean Single Approval · 22 dicembre 2026 · LEAN_SINGLE_APPROVAL_BLOCKED al blocco 3.** [Mandato](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7953537199) · [prove e ripresa](docs/delivery/lean-single-approval.md) · [setup isolato proposto](docs/delivery/inert-slot-rulesets.json.example). Blocchi 1 e 2 PASS inerti, 31/31 offline. Su GitHub la creazione concorrente ha un vincitore, ma update e delete riescono. Ref temporaneo rimosso e albero ripristinato. Prossimo gate unico, due ruleset limitati allo slot v2 con autorizzazione Cama e verifica remota. Non avanzare al 4. Decisioni personali, pipeline e +49/+48 invariati.
 
 ## Checkpoint precedente

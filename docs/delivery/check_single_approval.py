@@ -83,15 +83,30 @@ def check_observations(raw, observed, now):
     require(raw == TRUSTED_INTENT, "fixture authority")
 
 
-def check_decision(raw, observed, reviews, now, candidate):
-    """Only a simulation. The attempt comes from the independently pinned run, not the review."""
+def check_decision(raw, observed, read_evidence, now, candidate):
+    """Two independent reads of normalized *fixture* records. Never issues an approval."""
     check_observations(raw, observed, now)
-    require(type(candidate) is bytes and digest(candidate) == observed["apk_sha256"], "candidate bytes")
+    require(observed["initiator_id"] != observed["reviewer_id"], "self-review")
     expected = dict(user=dict(id=observed["reviewer_id"], login="fixture-owner", type="User"),
                     state="approved", comment=fingerprint(raw),
                     environments=[dict(id=observed["environment_id"])])
-    require(type(reviews) is list and encode(reviews) == encode([expected]), "review")
-    require(observed["initiator_id"] != observed["reviewer_id"], "self-review")
+    # Resolve the source of the reviews from the pinned run. Attempts and the protected
+    # job come from independent run metadata, not from fields invented on an approval.
+    key = (observed["repository_id"], observed["delivery_run"])
+    context = dict(repository_id=key[0], run_id=key[1], attempt=observed["delivery_attempt"],
+                   path=".github/workflows/fixture-only.yml", ref=observed["control_ref"],
+                   workflow_id=observed["delivery_workflow_id"], head=observed["delivery_head"],
+                   actor_id=observed["initiator_id"], policy_sha256=observed["policy_sha256"],
+                   protected_jobs=[dict(id=observed["delivery_job"], env=observed["environment_id"])])
+    for phase in ("preflight", "before-use"):
+        if phase == "before-use":
+            require(type(candidate) is bytes and digest(candidate) == observed["apk_sha256"],
+                    "candidate bytes")
+        evidence = read_evidence(*key)
+        require(type(evidence) is dict and set(evidence) == {"context", "reviews"}, "missing evidence")
+        require(encode(evidence["context"]) == encode(context), "run context")
+        require(type(evidence["reviews"]) is list and encode(evidence["reviews"]) == encode([expected]),
+                "review")
 
 
 def closed(record, fields):
@@ -170,20 +185,52 @@ class Binding(unittest.TestCase):
 
 
 class Decision(unittest.TestCase):
+    def setUp(self):
+        self.review = dict(user=dict(id=17, login="fixture-owner", type="User"), state="approved",
+                           comment=fingerprint(TRUSTED_INTENT), environments=[dict(id=21)])
+        self.context = dict(repository_id=101, run_id=20, attempt=1, workflow_id=14, actor_id=16,
+                            path=".github/workflows/fixture-only.yml", ref="refs/heads/fixture-only",
+                            head="c"*40, policy_sha256=digest(b"policy"),
+                            protected_jobs=[dict(id=15, env=21)])
+        self.snapshot = dict(context=self.context, reviews=[self.review])
+
+    def evaluate(self, first, second, candidate=CANDIDATE):
+        snapshots = iter([first, second])
+        def read(repo, run):
+            self.assertEqual((repo, run), (101, 20))
+            return next(snapshots)
+        check_decision(TRUSTED_INTENT, PLAN, read, 1000, candidate)
+        self.assertEqual(list(snapshots), [])
+
     def test_exact_review(self):
-        review = dict(user=dict(id=17, login="fixture-owner", type="User"), state="approved",
-                      comment=fingerprint(TRUSTED_INTENT), environments=[dict(id=21)])
-        check_decision(TRUSTED_INTENT, PLAN, [review], 1000, prepare(FIXTURE, PIN))
-        for delta in (dict(comment=""), dict(comment="0"*64), dict(comment=review["comment"]+" "),
-                      dict(state="rejected"), dict(user=dict(review["user"], type="Bot")),
-                      dict(user=dict(review["user"], id=16)), dict(environments=[dict(id=22)])):
-            with self.subTest(delta=delta), self.assertRaisesRegex(ValueError, "review"):
-                check_decision(TRUSTED_INTENT, PLAN, [dict(review, **delta)], 1000, CANDIDATE)
-        for reviews in ([], [review, review]):
-            with self.assertRaisesRegex(ValueError, "review"):
-                check_decision(TRUSTED_INTENT, PLAN, reviews, 1000, CANDIDATE)
+        self.evaluate(self.snapshot, self.snapshot, prepare(FIXTURE, PIN))
         with self.assertRaisesRegex(ValueError, "candidate bytes"):
-            check_decision(TRUSTED_INTENT, PLAN, [review], 1000, CANDIDATE+b"!")
+            self.evaluate(self.snapshot, self.snapshot, CANDIDATE+b"!")
+
+    def test_wrong_or_withdrawn_review_at_either_read(self):
+        review = self.review
+        changes = (dict(comment=""), dict(comment="0"*64), dict(comment=review["comment"]+" "),
+                   dict(state="rejected"), dict(user=dict(review["user"], type="Bot")),
+                   dict(user=dict(review["user"], login="other")), dict(user=dict(review["user"], id=16)),
+                   dict(environments=[dict(id=22)]), dict(environments=[dict(id=21), dict(id=22)]))
+        for reviews in [[], [review, review]] + [[dict(review, **d)] for d in changes]:
+            bad = dict(self.snapshot, reviews=reviews)
+            for pair in ((bad, self.snapshot), (self.snapshot, bad)):
+                with self.subTest(reviews=reviews), self.assertRaisesRegex(ValueError, "review"):
+                    self.evaluate(*pair)
+
+    def test_detached_review_or_context_drift(self):
+        for delta in (dict(run_id=30), dict(repository_id=102), dict(attempt=2),
+                      dict(workflow_id=15), dict(actor_id=17), dict(head="f"*40),
+                      dict(path="other"), dict(ref="other"), dict(policy_sha256="0"*64),
+                      dict(protected_jobs=[]), dict(protected_jobs=[dict(id=15, env=22)]),
+                      dict(protected_jobs=self.context["protected_jobs"]*2)):
+            bad = dict(self.snapshot, context=dict(self.context, **delta))
+            for pair in ((bad, bad), (self.snapshot, bad)):
+                with self.subTest(delta=delta), self.assertRaisesRegex(ValueError, "run context"):
+                    self.evaluate(*pair)
+        with self.assertRaisesRegex(ValueError, "missing evidence"):
+            self.evaluate(self.snapshot, None)
 
     def test_coordinated_intent_drift(self):
         for key in ("delivery_attempt", "candidate_attempt", "candidate_workflow_id", "delivery_job",

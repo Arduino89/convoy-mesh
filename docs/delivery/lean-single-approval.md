@@ -312,3 +312,42 @@ e bloccato. Per un eventuale rollback amministrativo rimuovere soltanto queste d
 e il ref di prova dopo verifica del suo SHA. Nessuna estensione a ref operativi.
 Blocchi 4–6 non avviati. Restano quattro decisioni GitHub storiche, più eventuali consensi
 esterni. Riduzione per beta non dimostrata.
+
+## Blocco 3 · Setup autorizzato
+
+**22 dicembre 2026 · LEAN_SINGLE_APPROVAL_BLOCKED.** [Cama](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7956538259) ha autorizzato due regole sperimentali sulla sola branch `refs/heads/proposal/lean-inert-cas-101-702-v2`. Ripresa da [70cbd2c](https://github.com/Arduino89/convoy-mesh/commit/70cbd2c194718d610703542bda5f8efb5c93c81f). Il [checkpoint dei blocchi 1–2](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7956239919) resta valido nel suo perimetro inerte.
+
+### Evidenza GitHub
+
+| Verifica | Risultato |
+| --- | --- |
+| [Schema REST](https://docs.github.com/en/rest/repos/rules#create-a-repository-ruleset) e [modello fissato](https://github.com/Arduino89/convoy-mesh/blob/70cbd2c194718d610703542bda5f8efb5c93c81f/docs/delivery/inert-slot-rulesets.json.example) | Schema compatibile con `User`, `always`, `creation`, `update` senza fetch-and-merge e `deletion`. Confronto byte per byte del modello locale con GitHub. Include un solo ref letterale, nessun wildcard. Accettazione effettiva di User da parte del provider ancora da provare. |
+| Prima della scrittura | Repo pubblico 1036940870, login Arduino89, User 152981025. Nessuna corrispondenza REST o Git sul ref. Nessun ruleset elencato o regola effettiva sullo slot. |
+| Primo e unico tentativo di scrittura delle policy | 22 dicembre 2026, 15:26:24 UTC. `POST /repos/Arduino89/convoy-mesh/rulesets` con il solo oggetto di immutabilità, bypass vuoti. HTTP 403 `Resource not accessible by integration`, `X-Accepted-GitHub-Permissions: administration=write`, richiesta `E821:213F6A:3E98A0:B425A3:6B2A969F`. Il ruolo admin dell’utente non conferisce quella capacità all’integrazione. |
+| Riconciliazione | Zero ruleset, zero ref corrispondenti e zero run sullo slot. Liste delle regole effettive prima e dopo identiche su main, ramo operativo, proposta e slot. Nessun POST di creazione del secondo ruleset. Il controllo `--live` restituisce `effective: [] matching refs: 0` e HOLD, exit 2. |
+| Limite | Nessun nuovo permesso, cambio di identità o fallback su ruoli generici. Mancano ancora la gara v2, il rifiuto di update e delete per policy e lo SHA invariato. Nessuna deduzione dalla gara precedente. |
+
+### Prove iterative
+
+- Il modello precedente ammetteva una review esatta estratta da un altro run quando gli veniva passata la sola lista. [Decision](check_single_approval.py) ora esige due letture della sorgente vincolata al repository e al run. Verifica contesto normalizzato, workflow, ref, SHA, job protetto, tentativo, ambiente, attore, policy e nota. Provati run 30 anziché 20, identità incoerente, ambienti aggiuntivi, perdita o revoca della seconda evidenza e cambio policy.
+- Il preflight accettava regole effettive provenienti dall’ID 99 con definizioni aventi ID 1 e 2. [SlotTest](check_inert_slot.py) ora esige la corrispondenza per ciascuna regola, origine, ambito e bypass espliciti. ID scambiati e bypass discordanti sono respinti. I byte dei due intent originali sono stati ricostruiti indipendentemente e confrontati con GitHub sui commit `a0bc22b` e `535c2eb`. Risposta persa, prova dell’altro concorrente o record alterato non consentono un nuovo effetto. La corrispondenza restituisce al massimo `RESERVED_ONLY`.
+- Prove in memoria del setup con ordine obbligato, nessuna mutazione di default, arresto su bypass nascosti, ritardi di lettura, risposta persa, ripartenza da setup parziale e rigetto di ref occupato, attore o modello diversi. Corretto un errore di import nel test di riconciliazione emerso durante il riordino del codice. Suite finale **43/43** (8 controllo, 4 EU, 18 modello, 10 slot, 3 readback offline).
+- Rilette le tre cronologie storiche e quella inerte. Le prime hanno nota vuota, l’ultima nessuna review. Le risposte non attestano il gesto personale o l’attempt. I dati della prova di consenso sono sintetici. Nessuna review live inviata o attribuita a Cama. Mantenere il commento personale e gli environment attuali. Restano quattro decisioni GitHub storiche, più eventuali consensi esterni.
+
+Riproduzione locale e due verifiche GitHub in sola lettura, dalla radice della proposta
+
+```sh
+(cd docs/delivery && python3 -B -m unittest -v check_inert_control check_inert_eu check_single_approval check_inert_slot check_site_readback)
+python3 -B docs/delivery/check_inert_slot.py --claims
+python3 -B docs/delivery/check_inert_slot.py --live
+```
+
+### Singolo intervento amministrativo
+
+Da una sessione di Arduino89 con GitHub CLI già abilitata a scrivere i ruleset, eseguire il solo file [setup_inert_slot.py](setup_inert_slot.py) revisionato con `python3 -I setup_inert_slot.py --apply`. Restituire la riga JSON `CONFIG_ONLY` o l’errore senza credenziali. Il file funziona da solo, scarica il modello dal commit autorizzato e confronta SHA-256 `0c3c0af26e7af25586e0118a7752855c259e3d54c071c3f4dfefa4e22136394a`. Non occorrono modifiche ai permessi dell’integrazione.
+
+Il programma installa prima l’immutabilità senza bypass. Solo dopo lettura positiva crea il vincolo di creazione riservato a User 152981025. Non esegue PUT, PATCH, DELETE o operazioni sui ref. In caso di ritardi ripete solo GET. Dopo un errore riconciliare in lettura prima di qualsiasi altra scrittura. La [lettura dei bypass](https://docs.github.com/en/rest/repos/rules#get-a-repository-ruleset) può richiedere accesso di scrittura. La ricevuta amministrativa conserva il riscontro degli ID e dei bypass.
+
+Riprendere nello stesso blocco confrontando ricevuta, policy correnti e regole effettive. Solo a ref ancora assente e condizioni confermate provare la gara, rilettura prima delle risposte, replay e mutazioni con SHA invariato come sopra. Se occupato, sola riconciliazione. Nessuna attivazione, nessun blocco successivo prima del PASS.
+
+Enterprise main `8e58162`, profilo rivalutato READY/CONTROLLED, routing EVIDENCE_AVAILABLE. Livello 5 per le protezioni native e 6 per il controllo locale e il comando mirato. EXECUTION `f7aa5c67c613d60c480bb7c66bcb40feb7275c718ae96e90ffa4f7e558547da6` (EP-005, 006, 007, 009, 010), VALIDATION `97e9ac1356c7786cdd5e7de4e6d71634ea99e650ea5807fc05bda50504cf4ec8` (EP-001, 002, 003, 004, 009). Sei note operative nella ricevuta di contesto locale.
