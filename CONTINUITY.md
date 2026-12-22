@@ -2,6 +2,12 @@
 
 ## STATUS
 
+**Lean Delivery · 22 dicembre 2026 · Solo ramo di proposta · REVIEW / HOLD attivazione.** [Mandato](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7950529552) · [Studio, prove e limiti](docs/delivery/lean-single-approval.md). Base PR #10 `158e7c2`. Obiettivo condizionato di una decisione GitHub per candidata. Gate operativi invariati. Prossimo passo previsto dalla proposta è la review di Jarvis. Per attivare serve poi l’autorizzazione specifica di Cama.
+
+**Riscontro +49 in sola lettura.** [Consegna 51028478346/1](https://github.com/Arduino89/convoy-mesh/actions/runs/51028478346/job/157546165400) con `SOURCE_PREPARED` al commit privato `7004b71`, rollback +48 preservato. Versione Sites 27 corrispondente e deployment riuscito. Ricevuta HTTP autenticata per entrambe le versioni non reperita nello studio. Nessuna nuova build, firma o pubblicazione.
+
+## Checkpoint precedente
+
 **Outdoor +49 · 22 dicembre 2026 · SIGNED_READBACK_PASS / HOLD distribuzione** · [Ricevuta verificata](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7942383673). Run 50980136997/1, job 157385999073. Firma permanente sul payload Candidate 50889581812/2 e upgrade +48 → +49 su API 35 superati. Ricevute identiche, ZIP e CMS verificati. Stato validated_distributable, APK SHA-256 `a71d798faaa50ff637f273d4b3908ced30bb51fab496d1671d7598b7906b958d`. Riutilizzare 17524456925 solo dopo autorizzazione separata per Sites. Nessun rebuild o nuova firma. +48 ancora pubblicata e da conservare. Prove RF fisiche aperte.
 
 ## Checkpoint precedente
