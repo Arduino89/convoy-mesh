@@ -1,0 +1,88 @@
+name: Lean inert control
+on:
+  workflow_call:
+    inputs:
+      source_ref:
+        type: string
+        required: true
+      source_sha:
+        type: string
+        required: true
+    outputs:
+      decision:
+        value: ${{ jobs.check.outputs.decision }}
+      receipt:
+        value: ${{ jobs.consume.outputs.receipt }}
+permissions: {}
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    outputs:
+      decision: ${{ steps.guard.outputs.decision }}
+    steps:
+      - name: Bind push identity and verify inert source bytes
+        id: guard
+        env:
+          SOURCE_REF: ${{ inputs.source_ref }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
+        shell: python
+        run: |
+          import hashlib
+          import json
+          import os
+          import re
+          import subprocess
+          from pathlib import Path
+
+          repo = 'Arduino89/convoy-mesh'
+          ref = 'refs/heads/proposal/lean-one-approval-20261222'
+          caller = f'{repo}/.github/workflows/lean-inert-probe.yml@{ref}'
+          source_ref = 'refs/heads/experiment/wifi-direct-offline-lab-20261121'
+          source_sha = '158e7c266e0ba8b1e30ee7897b4c78b907d7b16f'
+          digest = 'db54ac360c3e6221f9e037a425e31a435ea3a05e24792f40b427bf0e27de1f79'
+          env = os.environ
+          event = json.loads(Path(env['GITHUB_EVENT_PATH']).read_bytes())
+          required = {
+              'GITHUB_EVENT_NAME': 'push', 'GITHUB_REPOSITORY': repo,
+              'GITHUB_REPOSITORY_ID': '1036940870', 'GITHUB_REF': ref,
+              'GITHUB_WORKFLOW_REF': caller, 'GITHUB_RUN_ATTEMPT': '1',
+              'GITHUB_ACTOR': 'Arduino89', 'GITHUB_ACTOR_ID': '152981025',
+              'GITHUB_TRIGGERING_ACTOR': 'Arduino89',
+          }
+          mismatch = [key for key, value in required.items() if env.get(key) != value]
+          if mismatch:
+              raise SystemExit('DENY context ' + ','.join(mismatch))
+          if not (event['repository']['id'] == 1036940870 and
+                  event['sender']['id'] == 152981025 and event['sender']['type'] == 'User' and
+                  event['ref'] == ref and event['forced'] is False and
+                  event['created'] is False and event['deleted'] is False and
+                  re.fullmatch('[0-9a-f]{40}', env['GITHUB_SHA']) and
+                  event['after'] == env['GITHUB_SHA'] == env['GITHUB_WORKFLOW_SHA']):
+              raise SystemExit('DENY event')
+          decision = 'denied-source'
+          if (env['SOURCE_REF'], env['SOURCE_SHA']) == (source_ref, source_sha):
+              # The source is public text only. Never execute it or accept a caller URL.
+              data = subprocess.check_output([
+                  'curl', '-q', '--fail', '--silent', '--show-error', '--max-time', '20',
+                  '--max-filesize', '2178', '--proto', '=https',
+                  f'https://raw.githubusercontent.com/{repo}/{source_sha}/CHANGELOG.md',
+              ])
+              if len(data) != 2178 or hashlib.sha256(data).hexdigest() != digest:
+                  raise SystemExit('DENY bytes')
+              decision = 'verified'
+          print(f'{decision} run={env["GITHUB_RUN_ID"]} head={env["GITHUB_SHA"]}')
+          with open(env['GITHUB_OUTPUT'], 'a') as out:
+              print('decision=' + decision, file=out)
+
+  consume:
+    needs: check
+    if: needs.check.outputs.decision == 'verified'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    outputs:
+      receipt: ${{ steps.inert.outputs.receipt }}
+    steps:
+      - id: inert
+        name: Record inert handoff only
+        run: echo "receipt=inert-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
