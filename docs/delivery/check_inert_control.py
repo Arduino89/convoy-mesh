@@ -1,5 +1,4 @@
 """Offline regression harness. Run on a reviewed copy only (Python 3 + PyYAML)."""
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -104,6 +103,31 @@ class ControlTest(unittest.TestCase):
         consume = self.control["jobs"]["consume"]
         self.assertEqual(consume["needs"], "check")
         self.assertEqual(consume["if"], "needs.check.outputs.decision == 'verified'")
+
+    def test_probe(self):
+        probe = workflow("probe")
+        self.assertEqual(probe["permissions"], {})
+        self.assertEqual(probe["on"], {"push": {"branches": [REF.removeprefix("refs/heads/")],
+                                               "paths": [".github/workflows/lean-inert-probe.yml"]}})
+        self.assertEqual(set(probe["jobs"]), {"allowed", "rejected", "evidence"})
+        for name, result in (("allowed", "verified"), ("rejected", "denied-source")):
+            job = probe["jobs"][name]
+            self.assertEqual(set(job), {"uses", "with"})
+            self.assertEqual(job["uses"], "Arduino89/convoy-mesh/.github/workflows/lean-inert-control.yml@76cb1ec4ed7b3cdd34d349f5a5f6bb7e49e56eea")
+            self.evaluate(result, **{k.upper(): v for k, v in job["with"].items()})
+        evidence = probe["jobs"]["evidence"]
+        self.assertEqual(evidence["needs"], ["allowed", "rejected"])
+        self.assertEqual(evidence["runs-on"], "ubuntu-24.04")
+        self.assertNotIn("environment", evidence)
+        self.assertNotIn("secrets", str(probe).lower())
+        expected = dict(GOOD="success", BAD="success", VERIFIED="verified", DENIED="denied-source",
+                        RECEIPT="inert-7-1", UNEXPECTED="", GITHUB_RUN_ID="7")
+        with tempfile.TemporaryDirectory() as tmp:
+            for delta in ({}, {"GOOD": "skipped"}, {"BAD": "failure"}, {"RECEIPT": ""},
+                          {"DENIED": ""}, {"UNEXPECTED": "inert-7-1"}):
+                process = subprocess.run(["bash", "-ec", evidence["steps"][0]["run"]],
+                                         env=dict(expected, **delta, GITHUB_STEP_SUMMARY=tmp + "/result"))
+                self.assertEqual(process.returncode == 0, not delta)
 
     def test_inventory(self):
         files = sorted(p for p in WORKFLOWS.glob("*.y*ml") if not p.name.startswith("lean-inert-"))

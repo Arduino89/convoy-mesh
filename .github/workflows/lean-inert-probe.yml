@@ -1,0 +1,40 @@
+name: Lean inert topology probe
+on:
+  push:
+    branches: [proposal/lean-one-approval-20261222]
+    paths: ['.github/workflows/lean-inert-probe.yml']
+permissions: {}
+jobs:
+  allowed:
+    uses: Arduino89/convoy-mesh/.github/workflows/lean-inert-control.yml@76cb1ec4ed7b3cdd34d349f5a5f6bb7e49e56eea
+    with:
+      source_ref: refs/heads/experiment/wifi-direct-offline-lab-20261121
+      source_sha: '158e7c266e0ba8b1e30ee7897b4c78b907d7b16f'
+  rejected:
+    uses: Arduino89/convoy-mesh/.github/workflows/lean-inert-control.yml@76cb1ec4ed7b3cdd34d349f5a5f6bb7e49e56eea
+    with:
+      source_ref: refs/heads/experiment/wifi-direct-offline-lab-20261121
+      source_sha: '93b199af7259f307daa062922cbf634cc9cc31a4'
+  evidence:
+    if: always()
+    needs: [allowed, rejected]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    env:
+      GOOD: ${{ needs.allowed.result }}
+      BAD: ${{ needs.rejected.result }}
+      VERIFIED: ${{ needs.allowed.outputs.decision }}
+      DENIED: ${{ needs.rejected.outputs.decision }}
+      RECEIPT: ${{ needs.allowed.outputs.receipt }}
+      UNEXPECTED: ${{ needs.rejected.outputs.receipt }}
+    steps:
+      - name: Require actual handoff and refusal of the other commit
+        shell: bash
+        run: |
+          test "$GOOD" = success
+          test "$BAD" = success
+          test "$VERIFIED" = verified
+          test "$DENIED" = denied-source
+          test "$RECEIPT" = "inert-$GITHUB_RUN_ID-1"
+          test -z "$UNEXPECTED"
+          echo "INERT_ONLY $RECEIPT verified + denied-source" >> "$GITHUB_STEP_SUMMARY"
