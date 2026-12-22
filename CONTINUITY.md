@@ -2,6 +2,10 @@
 
 ## STATUS
 
+**22 dicembre 2026 · LEAN_SINGLE_APPROVAL_PILOT_BLOCKED · GO di setup 703 in attesa.** [Pacchetto unico e ripresa](docs/delivery/lean-pilot-703.md) · [mandato conclusivo](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7958336134). Base `3682b2e`, tre controprove riprodotte e corrette in `af8b1a1`, catena preparata a `2bc7cfb`. 26/26 prove mirate locali e actionlint PASS. Verificato commit radice riproducibile `96e5d4c3071102d5f44364dff6306d873c15d2ed`, solo locale. Nessun ambiente, ref, regola o run 703 creato. Non ripetere la gara v2 e non estenderne i ruleset. Prima del setup serve il solo `GO SETUP INERTE 703` esplicito di Cama. Dopo la verifica CONFIG_ONLY avviare un solo run e attendere la review personale distinta sul digest. Nessuna attivazione della beta, modifica di +49/+48 o consegna Sites.
+
+## Checkpoint precedente
+
 **22 dicembre 2026 · LEAN_SINGLE_APPROVAL_READY_FOR_REVIEW · solo prototipo · HOLD attivazione.** [Evidenze e limiti](docs/delivery/lean-single-approval.md#esito-della-prova-inerte). Slot v2 prenotato a `a0bc22b` con update e delete negati, due ruleset attivi da conservare. Non ricreare lo slot. Catena offline con recupero, custodia, controllo privato in memoria e 55/55 test a `5bb48ae`. Prossimo gate di review indipendente Jarvis. Restano necessari i consensi esistenti e una decisione specifica di Cama prima di attivare alcunché. Nessuna modifica alla beta.
 
 ## Checkpoint precedente
