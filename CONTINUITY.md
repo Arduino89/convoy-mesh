@@ -2,6 +2,10 @@
 
 ## STATUS
 
+**Lean Single Approval · 22 dicembre 2026 · LEAN_SINGLE_APPROVAL_BLOCKED al blocco 3.** [Mandato](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7953537199) · [prove e ripresa](docs/delivery/lean-single-approval.md) · [setup isolato proposto](docs/delivery/inert-slot-rulesets.json.example). Blocchi 1 e 2 PASS inerti, 31/31 offline. Su GitHub la creazione concorrente ha un vincitore, ma update e delete riescono. Ref temporaneo rimosso e albero ripristinato. Prossimo gate unico, due ruleset limitati allo slot v2 con autorizzazione Cama e verifica remota. Non avanzare al 4. Decisioni personali, pipeline e +49/+48 invariati.
+
+## Checkpoint precedente
+
 **Lean Single Approval · blocco 2 PASS fixture EU, gate reale invariato.** [Prova Linux e limiti](docs/delivery/lean-single-approval.md), 4/4 incluse sostituzioni e blocco socket. Prossimo gate sul ramo di proposta, intent e consumo esclusivo remoto inerte. Attivazione HOLD.
 
 ## Checkpoint precedente

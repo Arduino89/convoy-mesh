@@ -1,0 +1,21 @@
+[
+  {
+    "name": "Lean inert reservation 702 creation",
+    "target": "branch",
+    "enforcement": "active",
+    "conditions": {"ref_name": {"include": ["refs/heads/proposal/lean-inert-cas-101-702-v2"], "exclude": []}},
+    "rules": [{"type": "creation"}],
+    "bypass_actors": [{"actor_type": "User", "actor_id": 152981025, "bypass_mode": "always"}]
+  },
+  {
+    "name": "Lean inert reservation 702 immutability",
+    "target": "branch",
+    "enforcement": "active",
+    "conditions": {"ref_name": {"include": ["refs/heads/proposal/lean-inert-cas-101-702-v2"], "exclude": []}},
+    "rules": [
+      {"type": "update", "parameters": {"update_allows_fetch_and_merge": false}},
+      {"type": "deletion"}
+    ],
+    "bypass_actors": []
+  }
+]

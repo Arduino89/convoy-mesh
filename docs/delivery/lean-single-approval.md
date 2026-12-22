@@ -221,3 +221,94 @@ richiede il valore client e produce un binario che lo incorpora. Manca una via a
 per fornirlo in isolamento senza esporlo al codice della candidata. Resta quindi la review
 Candidate per EU fino a isolamento e autorizzazione esplicita. Nessuna modifica a quel job,
 alla classificazione dell'input o alla telemetria. Per annullare la fixture basta ritirarne il file.
+
+## Blocco 3 · HOLD sul consumo esclusivo remoto
+
+[Mandato](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7953537199) ·
+[blocco 1](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7955903971) ·
+[blocco 2](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7955975482).
+Profilo rivalutato per la prova di esclusività, READY CONTROLLED, stessi pattern e note,
+EXECUTION `c354023ea0aff2a8303edb38c97bafa4cd558103e5a6b3b337937e86013d2ff3`,
+VALIDATION `540ddfabf0105b4c37feb9ee15438577dc58a0c6fb5c89102263f8364cfb27b7`.
+Livello 5 per le API GitHub Contents, Git refs e rulesets. Livello 6 per correggere il modello
+e distinguere il controllo di configurazione dalle prove di enforcement.
+
+### Correzione riprodotta
+
+Prima della modifica il modello accettava tutte e quattro le controprove. Con la ricevuta
+ricalcolata accettava sia not-a-sha sia un digest ben formato inventato, accettava
+not-a-commit nei due documenti e ignorava un rollback difforme nello staging.
+[Fixture v2](check_single_approval.py) ora lega manifest canonico, run, tentativi, job, workflow,
+attori distinti, tempi, profilo, operazione, baseline e destinazione. Impone documenti chiusi,
+tipi, digest e commit, controlla i byte della fixture EU prima dell'ammissione e confronta
+i record con riferimenti esterni ai documenti inviati. Le prove usano byte e identificativi
+sintetici fissati dal test, senza implicare alcuna firma, cifratura o attestazione reale.
+Primo ciclo 14/15, errore del test di mutazione che iterava anche sui byte come dizionari.
+Separato il caso binario, 16/16 PASS, compresi nota, attore, digest, documenti coordinati,
+revoca simulata per stato respinto, replay, scadenza, rerun e sostituzione di byte.
+
+Le GET approvals dei tre run storici 50889581812, 50980136997, 51028478346 mostrano
+ciascuna una review con utente 152981025, environment 28033367362 e nota vuota.
+Il run inerte 51089574775 ne ha zero. Campi restituiti user, state, comment, environments.
+L'account del connettore può comparire come Arduino89. Il consenso personale e l'attempt
+non sono attestati dalla sola cronologia. Riletti prevent_self_review=false,
+can_admins_bypass=true e deployment_branch_policy=null. Mantenere anche il commento
+personale e i gate vigenti. Nessuna review live richiesta o inviata.
+
+### Prove GitHub · due meccanismi, stesso limite
+
+Slot di prova 101/org.example.fixture/702/sign, due intent sintetici. Nessun APK o marker.
+Le risposte di creazione sono state accantonate fino alla rilettura indipendente, simulando
+una risposta persa. Una prenotazione osservata non dimostra l'effetto e non abilita un retry.
+
+| Prova | Risultato osservato |
+|---|---|
+| Due create concorrenti Contents sul medesimo file temporaneo della proposta | Una [creazione](https://github.com/Arduino89/convoy-mesh/commit/a0bc22b6e54b22e65f4d15b555f5ade07140bbe2), un HTTP 422 sha mancante. Riletto il vincitore run fixture 20. |
+| Stesso writer e SHA corrente | [Sostituzione](https://github.com/Arduino89/convoy-mesh/commit/535c2ebfc4750b3d13e6fb43b736f46d648fec8a) e [cancellazione](https://github.com/Arduino89/convoy-mesh/commit/8c1968202cee808d20223b044ee0b2ec67c07775) entrambe consentite. [Delta finale vuoto](https://github.com/Arduino89/convoy-mesh/compare/d83043f184a763eb838bea812a87df4de9ce64dd...8c1968202cee808d20223b044ee0b2ec67c07775), stesso tree 9c74ee98213a08116c3417d14673af86cdbd1f50. |
+| Due POST Git refs concorrenti, barriera a due, sui primi due commit sopra | Un successo, un HTTP 422 Reference already exists. Readback 535c2eb, replay 422. Branch protetto false, regole effettive vuote. |
+| PATCH force=false verso il discendente 8c19682 | Accettato e confermato in lettura. Scrittore capace di aggiornare. |
+| Cancellazione Git vincolata al solo 8c19682 della prova | Accettata. Prima lettura REST ancora obsoleta, poi ls-remote vuoto, GET ref 404 e matching-refs vuoto. Zero run sul ref temporaneo. |
+
+Il solo ref di prova era `refs/heads/proposal/lean-inert-cas-101-702-8c19682`.
+Il ramo dei sorgenti non è stato forzato o cancellato. Writer esistente, login Arduino89.
+GitHub ha restituito zero ruleset anche con includes_parents=true. GET della protezione
+classica tramite integrazione ha dato 403. Il limite è dimostrato dalle scritture riuscite,
+indipendentemente da tale 403. [Creazione, update e cancellazione](https://docs.github.com/en/rest/git/refs)
+condividono Contents write. Un controllo nel client, una concurrency group o una ripetizione
+della gara non possono revocare il potere del writer di cambiare o liberare lo slot.
+
+### Riproduzione e unica richiesta di setup
+
+Su Linux con PyYAML e libseccomp.so.2, dalla radice di questa revisione eseguire
+
+```sh
+(cd docs/delivery && python3 -m unittest -v check_inert_control check_inert_eu check_single_approval check_inert_slot)
+python3 docs/delivery/verify_inert_run.py
+python3 docs/delivery/check_inert_slot.py --live
+```
+
+31/31 offline. Il verificatore pubblico del run è passato anche interrogando direttamente le API.
+Il terzo comando usa solo GET tramite gh. Risultato attuale `effective: [] matching refs: 0`,
+`HOLD: need separate creation and immutability policies`, exit 2. Il [preflight](check_inert_slot.py)
+rifiuta anche bypass assente dal readback, policy allargate o inattive e slot già presente.
+
+**Richiesta a Cama/amministratore, non eseguita.** Autorizzare e far applicare una volta i
+[due ruleset di prova](inert-slot-rulesets.json.example) sul solo
+`refs/heads/proposal/lean-inert-cas-101-702-v2` ancora assente.
+Installare prima il blocco update/delete senza alcun bypass, poi la restrizione di creazione
+con eccezione unicamente per l'ID esistente 152981025, senza nuovi privilegi. Verificare che
+il piano e l'integrazione permettano l'eccezione User e la lettura delle liste di bypass.
+Se nascoste, includere nel setup il readback amministrativo dei due soli ruleset, senza token.
+Non sostituire con una deroga generale. [Regole native](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets)
+e [schema REST](https://docs.github.com/en/rest/repos/rules#create-a-repository-ruleset).
+Configurazione proposta, non collaudata lato provider. Non protegge da chi modifica le policy stesse.
+
+Ripartire dal preflight del blocco 3. Dopo riscontro positivo dei due ruleset, provare sul solo
+slot v2 gli stessi due POST da writer autorizzato, lettura prima delle risposte, replay e tentativi
+di fast-forward e cancellazione. Pretendere un solo vincitore, rifiuto delle due mutazioni per
+policy e identico SHA persistente. Se la risposta è incerta, riconciliare in lettura senza
+ripetere l'effetto. Nessun PASS dalla sola configurazione. Il record riuscito resterà inerte
+e bloccato. Per un eventuale rollback amministrativo rimuovere soltanto queste due policy
+e il ref di prova dopo verifica del suo SHA. Nessuna estensione a ref operativi.
+Blocchi 4–6 non avviati. Restano quattro decisioni GitHub storiche, più eventuali consensi
+esterni. Riduzione per beta non dimostrata.
