@@ -131,3 +131,61 @@ python3 -B docs/delivery/check_site_readback.py -v
 **Governance.** Verificato Cama Enterprise `main` a `8e58162` con indice, modello operativo, principi, manifest Convoy e protocollo di continuità. Il riferimento storico del manifest non sostituisce PR e mandato correnti. Principio 11, livello 5 per comporre i controlli disponibili e livello 6 per il solo delta locale di prova. La configurazione da sola non copre il vincolo al digest né il contratto di provenienza a job singolo. Nessun servizio o nuova autorità introdotti.
 
 Contesto Enterprise risolto con profilo `READY / CONTROLLED`, routing `EVIDENCE_AVAILABLE`. Impronte EXECUTION `90c6a5e324d517c74794c70b42ef82fb88973e498ad3cb009751fdef6789e37f` (EP-005, 006, 007, 009, 010) e VALIDATION `3f9c992cf5a09ac6746bbeb9356061b26a358629d67ad2a11332c9ab69417e49` (EP-001, 002, 003, 004, 009). Sei note operative consultate. Riferimenti completi nella ricevuta di esecuzione locale. Gli impedimenti riguardano il contratto locale. Nessuna estensione di autorità o aggiornamento della governance centrale.
+
+## Pilota iterativo · 22 dicembre 2026 · blocco 1 PASS solo inerte
+
+[Mandato PR #10](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7953537199).
+Codex scrittore sul solo ramo di proposta, Jarvis reviewer indipendente, Cama decide l'attivazione.
+Preflight centrale `8e58162`, profilo rivalutato PROTOTYPE 100/100 READY CONTROLLED, routing EVIDENCE_AVAILABLE.
+EXECUTION `a7d786ec57855da77961ae9537338512b56875ec6ba4bc08ff89332c5921f91b`
+(EP 005/006/007/009/010), VALIDATION `218e44a854c028cbcab286c37c998d80be878b914f3720d9d52d1e33c2536a5c`
+(001/002/003/004/009). Notebook 2026-08-25 012/010/013/001/003 e 2026-09-08 001.
+Livello 5 per comporre push e workflow_call nativi, livello 6 per il filtro esatto e la prova sui byte
+che il solo trigger non offre. Nessun servizio, PAT, dispatch su main o push ricorsivo da GITHUB_TOKEN.
+
+### Prova ripetibile e configurazione minima
+
+Il ramo iniziale `93b199a` non aveva trigger corrispondenti. Il [chiamante a b754873](https://github.com/Arduino89/convoy-mesh/blob/b754873ef72ff74eaf9db155b26b909d5b5e928d/.github/workflows/lean-inert-probe.yml)
+ascolta soltanto push del proprio file sul ramo di proposta. Invoca due volte
+[il controllo a 76cb1ec](https://github.com/Arduino89/convoy-mesh/blob/76cb1ec4ed7b3cdd34d349f5a5f6bb7e49e56eea/.github/workflows/lean-inert-control.yml)
+per SHA intero. Nessun checkout, action esterna, environment, secret, cache o write token.
+Il controller verifica evento e identità GitHub e legge soltanto 2178 byte pubblici di CHANGELOG.md
+dal commit operativo fissato `158e7c2` come dati, senza eseguirli. Il ref sorgente è un'etichetta
+ammessa per quella coppia statica verificata su GitHub, non una risoluzione dinamica. La sorgente
+sostituita `93b199a` ha lo stesso blob e viene rifiutata prima del download.
+
+[Run 51089574775/1](https://github.com/Arduino89/convoy-mesh/actions/runs/51089574775), push Arduino89
+(ID 152981025) da connettore, zero review environment. Due check eseguiti, consume
+157755813739 riuscito, 157755831892 saltato per rifiuto, [evidence 157755881527](https://github.com/Arduino89/convoy-mesh/actions/runs/51089574775/job/157755881527)
+ha controllato gli output. 18 s da creazione a ultimo aggiornamento, 14 s sommando i quattro
+job eseguiti. Runner standard ubuntu-24.04, repository pubblico, nessun artifact o servizio pagato.
+Costo runner $0 secondo [tariffa GitHub](https://docs.github.com/en/billing/concepts/product-billing/github-actions),
+nessuna lettura della fattura. Nessuna identità aggiunta. L'attore del push non prova consenso personale.
+
+- `python3 docs/delivery/check_inert_control.py -v` (PyYAML) passa 8/8 offline. Simula anche attore
+  estraneo, ref, rerun, push forzato, byte alterati ed esiti mancanti.
+- `python3 docs/delivery/verify_inert_run.py` da revisione fidata interroga API pubbliche e controlla
+  l'esperimento fissato, inclusi ID, SHA chiamante e chiamato, job, step e sei mutazioni respinte.
+  Qui eseguito con check_receipt sui due JSON REST letti dal connettore GitHub, senza token locale.
+  L'assenza futura del run dopo retention non costituisce PASS. Non accettare risultati autocertificati dal ramo.
+
+### Inventario e confine
+
+Snapshot dei percorsi workflow sulle 21 teste di ramo e due tag visibili. Su proposta, ramo operativo,
+candidate/outdoor47, candidate/outdoor-48, candidate/outdoor-49 e diagnostic/outdoor-49-activity
+gli stessi 25 file iniziali, di cui 19 dichiarano convoy-beta-signing. Aware Lab2 e Candidate
+richiamano input EU, Aware Sign il keystore LAB e trasporto, Delivery e wifi23/24/31–42 owner signing
+il keystore beta e trasporto (39–41 anche token client), outdoor-beta-signing il keystore beta.
+Anche experiment/frontend-design-studio contiene una variante di outdoor-beta-signing con quel gate.
+Fuori da tale environment android-debug e telemetry-runtime-control hanno varianti con riferimento
+al token client. Main e i due tag non dichiarano l'environment. Nessun valore letto.
+Inventario statico di riferimenti, non attestazione dell'esistenza o visibilità dei secret.
+
+Entrambe le branch operative e di proposta risultano non protette, rulesets restituiti vuoti.
+Il pin e la verifica indipendente delimitano questo esperimento senza privilegi. Non impediscono
+a un writer di proporre altro YAML. Nessuna autorità di firma deve dipendere dal solo chiamante
+o da un controllo nel codice candidato. Prima dell'uso reale isolare il ref di controllo revisionato,
+impedire scritture e bypass non ammessi, restringere l'environment a quel ref e ai soli percorsi
+fidati, riesaminare i 19 entrypoint e fissare anche le action privilegiate. Nessuna modifica live.
+Rollback della prova con commit inverso del solo chiamante [skip ci], poi del controllo se inutilizzato.
+La pipeline beta non richiede ripristino. Prossimo gate separato, fixture EU.

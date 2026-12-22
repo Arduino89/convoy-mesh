@@ -2,6 +2,10 @@
 
 ## STATUS
 
+**Lean Single Approval · 22 dicembre 2026 · blocco 1 PASS inerte, attivazione HOLD.** [Run 51089574775/1](https://github.com/Arduino89/convoy-mesh/actions/runs/51089574775) su `b754873`, controllo `76cb1ec`, una sola sorgente ammessa su due. [Evidenza e rollback](docs/delivery/lean-single-approval.md). Prossimo gate sul solo ramo di proposta, isolamento EU con fixture. Nessun consenso personale dedotto dal push, nessun cambiamento a +49/+48.
+
+## Checkpoint precedente
+
 **Lean Delivery · 22 dicembre 2026 · Solo ramo di proposta · REVIEW / HOLD attivazione.** [Mandato](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7950529552) · [Studio, prove e limiti](docs/delivery/lean-single-approval.md). Base PR #10 `158e7c2`. Obiettivo condizionato di una decisione GitHub per candidata. Gate operativi invariati. Prossimo passo previsto dalla proposta è la review di Jarvis. Per attivare serve poi l’autorizzazione specifica di Cama.
 
 **Riscontro +49 in sola lettura.** [Consegna 51028478346/1](https://github.com/Arduino89/convoy-mesh/actions/runs/51028478346/job/157546165400) con `SOURCE_PREPARED` al commit privato `7004b71`, rollback +48 preservato. Versione Sites 27 corrispondente e deployment riuscito. Ricevuta HTTP autenticata per entrambe le versioni non reperita nello studio. Nessuna nuova build, firma o pubblicazione.
