@@ -2,6 +2,10 @@
 
 ## STATUS
 
+**23 dicembre 2026 · LEAN_SINGLE_APPROVAL_PILOT_BLOCKED · 704 in attesa di GO di setup.** [Pacchetto distinto](docs/delivery/lean-pilot-704.md) su `65e4d81`. Il secondo tentativo 703 ha saltato la review, nessun altro rerun. Accesso Cloud nuovamente operativo in lettura. 11/11 test 704 e actionlint PASS. Verifiche di commento, digest, attore e tentativo conservate. Non usare il digest 703. Nessun ref, protezione, ambiente o run 704 creato. Dopo GO preciso, setup amministrativo e rilettura CONFIG_ONLY, avviare solo il commit radice `81c9ba13894ec0ceb146e146afbdfa98944a71f0` e attendere la review personale distinta. Conservare integralmente 702 e 703.
+
+## Checkpoint precedente
+
 **23 dicembre 2026 · LEAN_SINGLE_APPROVAL_PILOT_BLOCKED · 703 concluso senza firma.** [Run 51356700273/1](https://github.com/Arduino89/convoy-mesh/actions/runs/51356700273) preview 158666013153 PASS. [Review 158666108602](https://github.com/Arduino89/convoy-mesh/actions/runs/51356700273/job/158666108602) FAIL a riga 127, `ValueError: native review`. Cronologia riletta due volte, User Arduino89 152981025, ambiente 31891791420 corretto, approved, commento vuoto invece del digest atteso. Causa dell'assenza del testo non determinabile. Controprova locale del commento vuoto PASS. Claim 158667827237 e recover 158667828618 skipped. Zero artefatti, slot assente. Errore indipendente del processo Cloud durante l'attesa, GET approvals HTTP 401 prima di qualsiasi prenotazione. Il connettore GitHub ha permesso i riscontri indipendenti.
 
 Un GO, esecuzione amministrativa da PC e disattivazione manuale del bypass, una review registrata senza digest valido. Nessun rerun o riuso, il mandato autorizzava un solo run e il codice richiede attempt 1. Conservare ref e regole. Prima di un nuovo collaudo verificare la continuità del collegamento Cloud e ottenere GO per un pacchetto separato. Nessuna riduzione dimostrata per la beta. EU, upgrade Android, commento PR e Sites privato restano separati.
