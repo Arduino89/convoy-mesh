@@ -208,6 +208,27 @@ class ConvoyWifiDirectLabAdapter(
                         }
                     }
                 }
+                "openSharedInvite" -> {
+                    // A verified owner can replace its scoped announcement
+                    // without disconnecting the first client or creating a radio.
+                    val session = p2pSession
+                    val manager = p2pManager
+                    val channel = p2pChannel
+                    val hint = WifiDirectSession.cleanSharedCode(call.argument<String>("hint"))
+                        ?.takeUnless { it.startsWith("inv-") }
+                    val code = WifiDirectSession.cleanSharedCode(call.argument<String>("room"))
+                        ?.takeIf { it.startsWith("inv-") }
+                    if (code != null && hint != null && session?.shared == true &&
+                        session.id == call.argument<String>("sessionId") && session.wasGroupFormed &&
+                        session.acceptsGroup(owner = true) && session.hostCode == hint &&
+                        session.advertisedCode == hint && manager != null && channel != null
+                    ) {
+                        session.hostCode = code
+                        updateNameAdvertisement(manager, channel, session, null) {
+                            result.success(it && session.advertisedCode == code)
+                        }
+                    } else result.success(false)
+                }
                 "closeSharedInvite" -> {
                     val session = p2pSession
                     val manager = p2pManager

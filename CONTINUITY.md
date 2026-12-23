@@ -4,7 +4,9 @@
 
 **Outdoor +50 · sviluppo sul ramo `candidate/outdoor-50` · 23 dicembre 2026.** La [PR #10](https://github.com/Arduino89/convoy-mesh/pull/10) raccoglie i checkpoint. Base funzionale e distribuita +49, sorgente `b292a7e`, [ricevuta](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7942383673). Il ramo operativo contiene la regia delle consegne. Evitare di usarne il codice applicativo come base.
 
-**Continuità del trio** · I due client usano il collegamento reciproco autenticato per ritrovarsi dopo la perdita del proprietario radio. Il vecchio proprietario può tornare come client. [Riproduzione e verifiche](docs/outdoor-50.md). Radio e GPS reali da provare. Prossimo blocco in ordine di lavoro, affidabilità di ingresso e rientro.
+**Continuità del trio** · I due client usano il collegamento reciproco autenticato per ritrovarsi dopo la perdita del proprietario radio. Il vecchio proprietario può tornare come client. [Riproduzione e verifiche](docs/outdoor-50.md) e [primo deposito](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8002517840).
+
+**Ingresso e rientro** · Il proprietario di una coppia verificata può invitare il terzo senza spezzare il primo collegamento. Il ripristino di due iscritti ha ruoli complementari iniziali. Una risposta BUSY transitoria permette un solo nuovo tentativo rapido anche nel rientro privato. Verifiche simulate superate. Radio reale da provare. Prossimo blocco dedicato alla qualità GPS e al primo aggancio.
 
 Nessuna richiesta attiva di compilazione +50, firma, distribuzione o merge. Lean Single Approval rimane separato.
 

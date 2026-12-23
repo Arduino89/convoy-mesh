@@ -131,8 +131,9 @@ class SharedOutingController extends ChangeNotifier {
   void Function()? onWithdrawalContactEnded;
   String? _generation, _radio, _hint, _scope, _own, _match, _room;
   bool _host = false, _admission = false, _dialing = false;
+  bool _extraInvite = false;
   bool _discoveryReady = false, _socketArmed = false;
-  int _leaseStartedAt = 0, _inviteEnds = 0;
+  int _leaseStartedAt = 0, _windowEnds = 0;
   bool _mayRetryBusy = false;
   int _serial = 0, _members = 0, _lastRx = 0, _connectedAt = 0;
   int _scanningSince = -1;
@@ -209,7 +210,11 @@ class SharedOutingController extends ChangeNotifier {
   bool owns(String author) => author == _own;
   bool get awaitingInvite => active && _scope == null;
   bool get canRetryJoin => awaitingInvite && !(_admission && _dialing);
-  bool get inviting => active && _admission && _host && !connected;
+  String get _linkedStatus => _syncIdle
+      ? 'Membro presente · scambio corrente completato'
+      : 'Membro presente · sincronizzazione in corso';
+  bool get inviting =>
+      active && _host && (_extraInvite || _admission && !connected);
   String? get room => inviting ? _room : null;
 
   void beginDiagnostics() => diagnostics?.begin(_elapsed);
@@ -288,7 +293,12 @@ class SharedOutingController extends ChangeNotifier {
           admission: true,
         );
       } else {
-        _resumeKnown(Duration.zero);
+        _resumeKnown(
+          Duration.zero,
+          host: mode == SharedOutingStart.resume && _knownGroup && _members == 2
+              ? result['pairOwner'] as bool?
+              : null,
+        );
       }
     } catch (_) {
       diagnostics?.count(P9Metric.startError);
@@ -310,6 +320,18 @@ class SharedOutingController extends ChangeNotifier {
 
   Future<void> invite() => _queue(() async {
     if (!canInvite) return;
+    final id = _radio;
+    if (id != null &&
+        _current(id) &&
+        _host &&
+        connected &&
+        _members == 2 &&
+        _knownGroup &&
+        _clients.length == 1 &&
+        _verified.contains(_clients.keys.single)) {
+      await _inviteAlongside(id);
+      return;
+    }
     await _releaseContact();
     if (!canInvite) return;
     _beginLater(
@@ -319,6 +341,61 @@ class SharedOutingController extends ChangeNotifier {
       admission: true,
     );
   });
+
+  // Reuse a verified owner's remaining slot. Only the DNS-SD announcement
+  // changes. Neither the existing socket nor its consent is transferred.
+  Future<void> _inviteAlongside(String id) async {
+    final code = WifiDirectGroupOnboarding.roomCode();
+    approved = false;
+    _extraInvite = true;
+    _windowEnds = _elapsed + 60000;
+    _notify();
+    var ready = false;
+    try {
+      ready = await _platform.openSharedInvite(id, _hint!, 'inv-$code');
+    } on PlatformException {
+      diagnostics?.count(P9Metric.radioError);
+    }
+    if (!_current(id)) return;
+    if (!ready || _elapsed >= _windowEnds) {
+      await _retireExtraInvite(id);
+      return;
+    }
+    _room = code;
+    status = 'Invito aperto · collegamento attivo';
+    _radioTimer?.cancel();
+    _radioTimer = Timer(Duration(milliseconds: _windowEnds - _elapsed), () {
+      unawaited(
+        _queue(() async {
+          if (!_current(id) || !_extraInvite || _room != code) return;
+          diagnostics?.count(P9Metric.timeout);
+          final pending = _clients.keys.where((s) => !_verified.contains(s));
+          if (pending.isNotEmpty) {
+            await _drop(id, pending.first, 'Finestra Wi-Fi Direct terminata');
+          } else {
+            await _retireExtraInvite(id);
+          }
+        }),
+      );
+    });
+    _notify();
+  }
+
+  Future<void> _retireExtraInvite(String id) async {
+    if (!_current(id) || !_extraInvite) return;
+    _radioTimer?.cancel();
+    _radioTimer = null;
+    _room = null;
+    _extraInvite = approved = false;
+    if (connected) status = _linkedStatus;
+    _notify();
+    try {
+      if (await _platform.closeSharedInvite(id, hint: _hint)) return;
+    } on PlatformException {
+      diagnostics?.count(P9Metric.radioError);
+    }
+    _lost('Chiusura dell’invito da confermare', id: id);
+  }
 
   Future<void> retryJoin(String room) => _queue(() async {
     if (!canRetryJoin ||
@@ -337,14 +414,25 @@ class SharedOutingController extends ChangeNotifier {
     }
   });
 
-  Future<void> approve() => _queue(() async {
-    if (sas == null || approved || _radio == null || !active) return;
-    diagnostics?.count(P9Metric.confirmed);
-    confirmMs = _elapsed - _radioStart;
-    approved = true;
-    _notify();
-    await _onContactCommand('approve', _radio!);
-  });
+  Future<void> approve() {
+    final shown = sas;
+    final id = _radio;
+    return _queue(() async {
+      if (shown == null ||
+          shown != sas ||
+          approved ||
+          id == null ||
+          !_current(id) ||
+          _extraInvite && _elapsed >= _windowEnds) {
+        return;
+      }
+      diagnostics?.count(P9Metric.confirmed);
+      confirmMs = _elapsed - _radioStart;
+      approved = true;
+      _notify();
+      await _onContactCommand('approve', id);
+    });
+  }
 
   Future<void> revoke(String ticket) => _queue(() async {
     if (active && revocable.containsKey(ticket)) {
@@ -492,6 +580,9 @@ class SharedOutingController extends ChangeNotifier {
             _radioTimer = null;
             _admission = false;
             if (_cleanupId == null) status = 'Finestra Wi-Fi Direct terminata';
+            if (_cleanupId == null && !admission && _knownGroup) {
+              _resumeKnown(_retry.nextDelay());
+            }
             _notify();
             return;
           }
@@ -502,8 +593,10 @@ class SharedOutingController extends ChangeNotifier {
           _phase = 'avvio radio';
           diagnostics?.contactStarted();
           diagnostics?.count(P9Metric.radioStart);
-          _mayRetryBusy = admission && retryUntil == null;
-          _inviteEnds = retryUntil ?? _radioStart + 60000;
+          _mayRetryBusy =
+              retryUntil == null && (admission || _knownGroup && code == _hint);
+          final windowMs = admission ? 60000 : (host ? 32000 : 16000);
+          _windowEnds = retryUntil ?? _radioStart + windowMs;
           status = admission
               ? (host ? 'Preparazione dell’invito' : 'Ricerca dell’invito')
               : 'Ricerca dei membri ammessi';
@@ -516,9 +609,7 @@ class SharedOutingController extends ChangeNotifier {
             _phase = host ? 'annuncio' : 'ricerca';
             _contactDeadline(
               id,
-              admission
-                  ? Duration(milliseconds: _inviteEnds - _elapsed)
-                  : Duration(seconds: host ? 32 : 16),
+              Duration(milliseconds: _windowEnds - _elapsed),
               reason: 'Finestra Wi-Fi Direct terminata',
             );
             if (host) {
@@ -701,6 +792,7 @@ class SharedOutingController extends ChangeNotifier {
     if (!_current(id) ||
         _clients.length >= 2 ||
         _waitingClient != null ||
+        (_extraInvite && (_room == null || _elapsed >= _windowEnds)) ||
         (_clients.isNotEmpty && (_admission || deliveringWithdrawal))) {
       return false;
     }
@@ -758,6 +850,7 @@ class SharedOutingController extends ChangeNotifier {
     _lastFrame.remove(slot);
     await _clients.remove(slot)?.close();
     await _onContactCommand('drop', id, args: {'slot': slot});
+    await _retireExtraInvite(id);
   }
 
   void _opened(String id, [int slot = 0, WifiDirectIncomingSocket? client]) =>
@@ -778,7 +871,11 @@ class SharedOutingController extends ChangeNotifier {
           await _onContactCommand(
             'open',
             id,
-            args: {'slot': slot, 'host': _host, 'admission': _admission},
+            args: {
+              'slot': slot,
+              'host': _host,
+              'admission': _admission || _extraInvite,
+            },
           );
         }),
       );
@@ -791,6 +888,10 @@ class SharedOutingController extends ChangeNotifier {
   ]) => _queue(() async {
     if (client != null && !identical(client, _clients[slot])) return;
     if (!_current(id)) return;
+    if (_extraInvite && !_verified.contains(slot) && _elapsed >= _windowEnds) {
+      await _drop(id, slot, 'Finestra Wi-Fi Direct terminata');
+      return;
+    }
     try {
       if (line.length > 21900) {
         throw const FormatException('Frame troppo grande');
@@ -853,6 +954,11 @@ class SharedOutingController extends ChangeNotifier {
     if (!active || !connected || _radio == null) return;
     final now = _elapsed;
     for (final entry in _lastFrame.entries.toList()) {
+      // Reading the SAS may take longer than the ordinary link handshake.
+      // The public invitation still ends after at most one minute.
+      if (_extraInvite && !_verified.contains(entry.key) && sas != null) {
+        continue;
+      }
       if (now - entry.value >=
           (_verified.contains(entry.key) ? 30000 : 12000)) {
         await _drop(_radio!, entry.key, 'Collegamento scaduto');
@@ -950,6 +1056,7 @@ class SharedOutingController extends ChangeNotifier {
     diagnostics?.count(cause);
     final run = _generation;
     final recoveryHost = _recoveryRole(cause);
+    final wasAdmission = _admission;
     if (connected || recoveryHost != null) {
       final now = _lostAt = _elapsed;
       if (now - _connectedAt >= 45000) _retry.linked();
@@ -966,14 +1073,16 @@ class SharedOutingController extends ChangeNotifier {
       _notify();
       return;
     }
-    if (retryBusy && _elapsed < _inviteEnds) {
+    if (retryBusy &&
+        _elapsed < _windowEnds &&
+        (wasAdmission || _knownGroup && _match == _hint)) {
       diagnostics?.count(P9Metric.retry);
       _beginLater(
         Duration.zero,
         host: _host,
         code: _match!,
-        admission: true,
-        retryUntil: _inviteEnds,
+        admission: wasAdmission,
+        retryUntil: _windowEnds,
       );
       return;
     }
@@ -1007,7 +1116,7 @@ class SharedOutingController extends ChangeNotifier {
     _radioTimer = null;
     _stopScanClock();
     if (connected) diagnostics?.count(P9Metric.linkDown);
-    connected = approved = _admission = false;
+    connected = approved = _admission = _extraInvite = false;
     _liveTimer?.cancel();
     _fixes.clear();
     _lastUpdate.clear();
@@ -1193,11 +1302,7 @@ class SharedOutingController extends ChangeNotifier {
         diagnostics?.count(P9Metric.linkDown);
         status = 'Autorizzazione del collegamento terminata';
       }
-      if (connected) {
-        status = idle
-            ? 'Membro presente · scambio corrente completato'
-            : 'Membro presente · sincronizzazione in corso';
-      }
+      if (connected) status = _linkedStatus;
       if ((!deliveringWithdrawal && !_member && _scope != null) ||
           (wasConnected && !connected)) {
         _lost('Autorizzazione terminata', id: radio);
@@ -1272,6 +1377,10 @@ class SharedOutingController extends ChangeNotifier {
             !_accept(radio, waiting.$1, waiting.$2)) {
           await waiting.$1.close();
         }
+      }
+      if (_extraInvite && _verified.length == 2) {
+        diagnostics?.count(P9Metric.admitted);
+        await _retireExtraInvite(radio);
       }
       if (transitioned && connected && _host && _admission) {
         _admission = false;

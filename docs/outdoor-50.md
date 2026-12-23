@@ -38,3 +38,21 @@ I test che ascoltano sulla porta 41072 vanno eseguiti in sequenza. Un'esecuzione
 | Come sopra con tentativi simultanei e precedente proprietario predisposto a creare di nuovo | 2/2 | Una sola ricerca dei due ex client per il cambio di proprietario |
 
 Sul banco, dall'ultimo distacco al nuovo collegamento 2,114–3,447 s, alle posizioni reciproche 2,132–3,469 s. Nessun nuovo SAS, tutte le radio simulate rilasciate a fine prova. I limiti di 7,1 s per il contatto e 11,5 s successivi per entrambe le posizioni sono controlli di regressione del banco. Su Android incidono i tempi di rilevamento della perdita, i permessi, la negoziazione, la raggiungibilità radio e l'eventuale richiesta del sistema operativo.
+
+## 2 · Ingresso del terzo e tentativi di riconnessione
+
+La sessione +49 più interessata dalle ricerche ripetute riporta un recupero di 433.422 ms. Questo intervallo può comprendere un'attesa umana. Nei dati storici manca il tipo di contatto, quindi non si può attribuirlo interamente al Wi-Fi. Il codice e i test isolano tre problemi riproducibili.
+
+| Riproduzione prima della modifica | Intervento verificato |
+|---|---|
+| Il proprietario di una coppia apre un invito e il primo collegamento viene chiuso. | Se la coppia è verificata e il proprietario dispone del secondo socket, si aggiorna solo l'annuncio DNS-SD. Il primo collegamento resta attivo. L'ospite deve superare la doppia conferma. |
+| Due membri ripristinano l'uscita e possono scegliere entrambi di creare o di cercare. | Per il primo tentativo si usa l'ordine reciproco dei due iscritti attivi nel registro locale. In caso di insuccesso resta la ricerca a intervalli variabili. Il ritiro e i registri più grandi non attivano questa scelta. |
+| Android risponde BUSY dopo la perdita del proprietario. Il nuovo proprietario rinuncia al suo ruolo e non si ricompone una coppia entro 7,165 s. | Un solo nuovo tentativo rapido nel tempo residuo dopo la pulizia confermata, conservando il ruolo e la modalità privata. Un nuovo abbinamento richiede comunque la scoperta del codice corrispondente. |
+
+**Verifiche sul banco.** 39/39 Flutter del controller, 25/25 JVM e 8/8 integrazioni P9 Kotlin. Analyzer mirato senza rilievi. Nelle prove con tre istanze il gruppo accetta il terzo membro senza nuova acquisizione radio sui due già collegati. La coppia continua a scambiarsi le posizioni mentre si attende la seconda conferma. Provati sia l'abbandono sia la scadenza completa a 60 s. Il tentativo successivo richiede entrambe le conferme. L'adapter rifiuta codice errato, gruppo, sessione o ruolo diversi e ripristina l'annuncio privato. Se il ripristino resta incerto, la sessione viene rilasciata.
+
+Il percorso con invito senza disconnessione riguarda il proprietario radio con un posto libero. Per l'invito da un client o con entrambi i posti occupati rimane la transizione della +49. Controllare sul campo entrambe le direzioni e la compatibilità dei produttori con il cambio di annuncio a gruppo formato.
+
+**Regressione della +49.** 20/20 primi ingressi con ruoli invertiti e callback in ordine variabile, due ulteriori casi BUSY di ingresso, 13/13 riconnessioni di coppia senza nuovo SAS (mediana 3,056 s, massimo 3,438 s). Due prove aggiuntive con BUSY sia in creazione sia in chiamata dopo la perdita del proprietario, 2,113 e 3,155 s al nuovo collegamento. Tutti i tempi sono di loopback con approvazioni simulate.
+
+Ripetuti anche gli otto scenari del blocco 1 dopo la modifica agli inviti. Tutti superati con primo collegamento mantenuto fino al distacco esplicito, terzo ingresso simulato in 0,336–0,808 s e posizioni dei superstiti ripristinate in 2,136–3,265 s.

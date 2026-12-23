@@ -217,6 +217,13 @@ internal class SharedOutingReplica(
         save(initial.with(initial.consent(member, flags)), SharedOutingWire.random(32))
     }
     fun isMember(id: String = member.id) = active && authority?.membership(id) != null
+    // Both restored replicas can pick complementary initial roles offline.
+    // Never use an incomplete, withdrawn or larger roster to elect an owner.
+    fun pairOwner(): Boolean? {
+        if (!isMember()) return null
+        val peer = authority?.memberIds()?.singleOrNull { it != member.id } ?: return null
+        return member.id < peer
+    }
     fun mayInvite() = isMember() && authority?.membership(member.id)?.sponsor == true &&
         authority?.hasRoom() == true && issued.size < 32
     fun discoveryHint(): String? = secret?.takeIf { isMember() || pendingWithdrawal() != null }?.let {

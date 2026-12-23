@@ -22,6 +22,8 @@ class _Radio extends MethodChannelWifiDirectPlatformBridge {
   final acquired = <String>[];
   final released = <String>[];
   final advertised = <String>[];
+  final extraInvites = <(String, String, String)>[];
+  final retiredInvites = <String?>[];
   final dialed = <String>[];
   String hostAddress = '192.168.49.1';
   int scans = 0;
@@ -52,7 +54,16 @@ class _Radio extends MethodChannelWifiDirectPlatformBridge {
   }
 
   @override
-  Future<bool> closeSharedInvite(String sessionId, {String? hint}) async => true;
+  Future<bool> openSharedInvite(String sessionId, String hint, String room) async {
+    extraInvites.add((sessionId, hint, room));
+    return true;
+  }
+
+  @override
+  Future<bool> closeSharedInvite(String sessionId, {String? hint}) async {
+    retiredInvites.add(hint);
+    return true;
+  }
 
   @override
   Future<void> discoverGroupPeers({
@@ -213,13 +224,13 @@ void main() {
     late SharedOutingController outing;
     late List<String> calls;
     late bool owner;
-    Map<String, Object?>? onApprove, onReceive;
+    Map<String, Object?>? onApprove, onReceive, onStart;
     late int now;
     void pairing(String name, Future<void> Function(WidgetTester) run) {
       testWidgets(name, (tester) async {
         now = 0;
         owner = false;
-        onApprove = onReceive = null;
+        onApprove = onReceive = onStart = null;
         calls = [];
         radio = _PendingRadio();
         socket = _Socket();
@@ -248,6 +259,7 @@ void main() {
               if (call.method == 'approve') 'connected': true,
               if (call.method == 'approve') ...?onApprove,
               if (call.method == 'receive') ...?onReceive,
+              if (call.method == 'start') ...?onStart,
             };
           },
         );
@@ -699,6 +711,36 @@ void main() {
       });
     }
 
+    pairing('two restored members use the scoped role for the initial rendezvous only', (tester) async {
+      onStart = {
+        'scope': 'test', 'member': true, 'members': 2,
+        'hint': 'aaaaaaaaaaaaaaaa', 'pairOwner': false,
+      };
+      await outing.start(SharedOutingStart.resume, 0);
+      await tester.pump(Duration.zero);
+      expect(radio.scans, 1);
+      expect(radio.advertised, isEmpty);
+      await tester.pump(const Duration(seconds: 16));
+      await tester.pump(const Duration(seconds: 4));
+      expect(radio.advertised, ['aaaaaaaaaaaaaaaa']);
+      expect(outing.room, isNull);
+    });
+
+    pairing('one BUSY retry keeps the known role, hint and private admission', (tester) async {
+      onApprove = trio(true);
+      await loseVerifiedPair(tester);
+      radio.blockCleanup = false;
+      radio.busyCreates = 2;
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pump(Duration.zero);
+      await tester.pump(Duration.zero);
+      expect(radio.advertised, ['aaaaaaaaaaaaaaaa', 'aaaaaaaaaaaaaaaa']);
+      expect(radio.acquired, hasLength(3));
+      expect(radio.released, radio.acquired);
+      expect(outing.room, isNull);
+      expect(outing.inviting, isFalse);
+    });
+
     pairing('preflight failure is actionable and local, next invitation works', (tester) async {
       radio.preflightError = 'WIFI_DISABLED';
       await outing.start(SharedOutingStart.join, 0, room: '31');
@@ -789,17 +831,19 @@ void main() {
     });
   }
 
-  for (final members in [3, 4]) {
+  for (final members in [2, 3, 4]) {
     test('$members members, two active sockets survive excess clients and reuse a freed slot', () async {
       const channel = MethodChannel('shared-loopback');
       final radio = _Radio()..hostAddress = '127.0.0.1';
       final active = <int>{};
+      final admissions = <bool>[];
       final forwarding = Completer<void>();
       Completer<void>? releaseForward;
       final controller = SharedOutingController(channel: channel, platform: radio, runtimePulse: () async {});
       final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       messenger.setMockMethodCallHandler(channel, (call) async {
         final slot = call.arguments['slot'] as int?;
+        if (call.method == 'open') admissions.add(call.arguments['admission'] as bool);
         if (call.method == 'receive') active.add(slot!);
         if (call.method == 'drop') active.remove(slot);
         if (call.method == 'closeLink') active.clear();
@@ -809,7 +853,7 @@ void main() {
           await releaseForward.future;
         }
         return {
-          'scope': 'test', 'member': true, 'members': members, 'invite': true,
+          'scope': 'test', 'member': true, 'members': max(members, active.length + 1), 'invite': true,
           'hint': 'aaaaaaaaaaaaaaaa',
           'connected': active.isNotEmpty, 'verifiedSlots': active.toList(),
           'peers': [for (final i in active) 'peer$i'],
@@ -854,7 +898,22 @@ void main() {
         await socket.sendJsonLine(commit);
         final line = await replies[index].future.timeout(const Duration(seconds: 3));
         expect(base64Decode(line), [expected]);
+        if (members == 2 && clients.length == 1) {
+          await until(() => !controller.inviting && radio.retiredInvites.isNotEmpty);
+          await controller.invite();
+          await controller.invite();
+          expect(radio.extraInvites.single,
+              (radio.acquired.single, 'aaaaaaaaaaaaaaaa', 'inv-${controller.room}'));
+          expect(controller.connected && controller.inviting, isTrue);
+          expect(radio.released, isEmpty);
+          expect(controller.present, 1);
+        }
         if (clients.length == 2) {
+          if (members == 2) {
+            await until(() => radio.retiredInvites.length == 2);
+            expect(controller.room, isNull);
+            expect(radio.retiredInvites, ['aaaaaaaaaaaaaaaa', 'aaaaaaaaaaaaaaaa']);
+          }
           expect(controller.directs.keys, unorderedEquals(['peer0', 'peer1']));
           // The extra socket sends a well-shaped first frame. Admission must
           // stop before the native bridge sees a third slot.
@@ -883,6 +942,7 @@ void main() {
         }
       }
       expect(controller.present, 2);
+      expect(admissions, [true, members == 2, false]);
       if (members == 3) {
         // Hold a reply from slot 1 until the destination has received FIN.
         // The sender must still receive its own frame in the same batch.

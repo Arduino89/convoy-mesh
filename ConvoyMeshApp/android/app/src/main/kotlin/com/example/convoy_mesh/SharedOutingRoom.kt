@@ -18,7 +18,8 @@ internal class SharedOutingRoom(
     val links get() = sockets.values.toList() + listOfNotNull(inner)
     val connected get() = links.filter { it.authenticated }
     val verifiedSlots get() = sockets.filterValues { it.authenticated }.keys.toList()
-    val sas get() = sockets.values.singleOrNull()?.sas
+    private val verifying get() = sockets.entries.singleOrNull { it.value.sas != null }
+    val sas get() = verifying?.value?.sas
     // Reuse the inner link's complementary roles for a direct rendezvous
     // if the relay disappears. A routing offer alone proves nothing.
     val relayOwnerNext: Boolean? get() = inner?.connectedPeer
@@ -34,7 +35,10 @@ internal class SharedOutingRoom(
 
     fun open(slot: Int, admission: Boolean): List<Write> {
         require(slot in 0..(if (host) 1 else 0) && slot !in sockets)
-        require(sockets.isEmpty() || !admission && sockets.values.single().authenticated)
+        if (sockets.isNotEmpty()) {
+            require(host && sockets.values.single().authenticated)
+            if (admission) require(replica.mayInvite() && replica.authority?.memberIds()?.size == 2)
+        }
         val session = SharedOutingLink(replica, host, admission, flags, route = { id, data ->
             inbound = id to data
         })
@@ -42,7 +46,10 @@ internal class SharedOutingRoom(
         return listOf(Write(slot, session.start()))
     }
 
-    fun approve() = send(sockets.keys.single(), sockets.values.single().approve())
+    fun approve(): List<Write> {
+        val target = checkNotNull(verifying)
+        return send(target.key, target.value.approve())
+    }
 
     fun receive(slot: Int, frame: ByteArray, sample: (SharedOutingLink) -> SharedOutingFix?): List<Write> {
         val link = sockets.getValue(slot)

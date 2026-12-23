@@ -10,19 +10,36 @@ class SharedOutingIntegrationTest {
     @Test fun threeIndependentLinksDuringBacklogAndAfterOwnerLoss() = triangle(false)
     @Test fun previouslyUnknownPeersLearnOneAnotherAndEnforceRevocation() = triangle(true)
 
-    private fun triangle(history: Boolean) {
+    @Test fun thirdMemberNeedsBothApprovalsWhilePairStaysAuthenticated() = triangle(true, true)
+
+    @Test fun onlyTwoActiveMembersCanPlanComplementaryResume() {
+        val a = Phone().apply { replica.create(flags) }
+        val b = Phone()
+        assertNull(a.replica.pairOwner())
+        assertNull(b.replica.pairOwner())
+        a.invite(b).close()
+        a.reboot(); b.reboot()
+        assertEquals(a.key.id < b.key.id, a.replica.pairOwner())
+        assertEquals(b.key.id < a.key.id, b.replica.pairOwner())
+        a.invite(Phone()).close()
+        assertNull(a.replica.pairOwner())
+        b.replica.withdraw()
+        assertNull(b.replica.pairOwner())
+    }
+
+    private fun triangle(history: Boolean, thirdAdmission: Boolean = false) {
         val rights = if (history) SharedOutingAuthority.allRights else SharedOutingAuthority.relay
         val a = Phone(rights).apply { replica.create(flags) }
         val b = Phone(rights)
         val c = Phone(rights)
         a.invite(b).close()
-        a.invite(c).close() // B has not yet learned C.
+        if (!thirdAdmission) a.invite(c).close() // B has not yet learned C.
         if (!history) {
             a.reconnect(b).close()
             b.reconnect(c).close() // All consent floors precede the first vertex.
         }
         val phones = listOf(a, b, c)
-        phones.forEach { phone -> repeat(96) { phone.point(it) } }
+        phones.filter { it !== c || !thirdAdmission }.forEach { phone -> repeat(96) { phone.point(it) } }
         val rooms = phones.map { SharedOutingRoom(it.replica, it === a, it.flags) }
         val traffic = ArrayDeque<Pair<Int, SharedOutingRoom.Write>>()
         fun enqueue(from: Int, frames: List<SharedOutingRoom.Write>) {
@@ -44,12 +61,32 @@ class SharedOutingIntegrationTest {
             phones.forEach { it.wall += 5000; it.elapsed += 5000 }
             rooms.forEachIndexed { index, room -> enqueue(index, room.pulse()) }
         }
-        fun open(i: Int) {
-            enqueue(0, rooms[0].open(i - 1, false))
-            enqueue(i, rooms[i].open(0, false))
+        fun open(i: Int, admission: Boolean = false) {
+            enqueue(0, rooms[0].open(i - 1, admission))
+            enqueue(i, rooms[i].open(0, admission))
         }
         open(1)
         while (rooms[0].connected.isEmpty()) step()
+        if (thirdAdmission) {
+            drain()
+            val first = rooms[0].connected.single()
+            open(2, true); drain()
+            assertNotNull(rooms[0].sas)
+            assertEquals(rooms[0].sas, rooms[2].sas)
+            assertNull(rooms[1].sas)
+            enqueue(0, rooms[0].approve()); drain()
+            tick(); drain()
+            assertSame(first, rooms[0].connected.single())
+            assertNotNull(first.direct())
+            assertTrue(rooms[2].connected.isEmpty())
+            assertFalse(a.replica.isMember(c.key.id))
+            enqueue(2, rooms[2].approve()); drain()
+            assertTrue(rooms.all { it.connected.size == 2 && it.sas == null })
+            assertSame(first, rooms[0].connected.first())
+            assertTrue(runCatching { rooms[0].approve() }.isFailure)
+            rooms.forEach { it.close() }
+            return
+        }
         open(2)
         assertTrue(rooms.all { it.relayOwnerNext == null })
         while (rooms.any { it.connected.size < 2 }) step()

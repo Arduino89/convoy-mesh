@@ -58,7 +58,7 @@ internal class SharedOutingBridge(context: Context, private val ownerRunning: ()
                     else -> error("Invalid outing start")
                 }
                 generation = checkNotNull(token)
-                return reply()
+                return reply() + ("pairOwner" to replica?.pairOwner())
             }
             "finish" -> {
                 if (token != null && token == generation) {
