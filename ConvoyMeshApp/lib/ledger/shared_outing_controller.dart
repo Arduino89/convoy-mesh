@@ -166,6 +166,7 @@ class SharedOutingController extends ChangeNotifier {
   StreamSubscription<Map<String, Object?>>? _events;
   Timer? _radioTimer, _runtimeTimer, _viewTimer, _deliveryTimer;
   bool _withdrawalPending = false;
+  Completer<void>? _leaving;
   bool deliveringWithdrawal = false;
   void Function()? onWithdrawalContactEnded;
   String? _generation, _radio, _hint, _scope, _own, _match, _room;
@@ -506,13 +507,38 @@ class SharedOutingController extends ChangeNotifier {
   });
 
   Future<void> withdraw() async {
-    await _queue(() async {
-      if (active && _member) {
-        await _apply(await _call('withdraw'), radio: _radio);
+    final run = _generation;
+    if (run == null || _leaving != null) return;
+    Timer? deadline;
+    var committed = false;
+    try {
+      await _queue(() async {
+        if (run != _generation || !_member) return;
+        final id = _radio;
+        final result = await _call('withdraw');
+        committed = true;
         diagnostics?.count(P9Metric.withdrawn);
-      }
-    });
-    await stop();
+        if (run != _generation) return;
+        if (id != null &&
+            _current(id) &&
+            result['withdrawalPending'] == true &&
+            (result['frames'] as List?)?.isNotEmpty == true) {
+          // P9 already removed our membership. Use only the existing
+          // sockets and allow the receipt to enter the serial queue.
+          _leaving = Completer<void>();
+          _liveTimer?.cancel();
+          _radioTimer?.cancel();
+          _room = null;
+          deadline = Timer(const Duration(seconds: 2), _interruptContact);
+        }
+        await _apply(result, radio: id);
+      });
+      await _leaving?.future;
+    } finally {
+      deadline?.cancel();
+      if (committed) _leaving = null;
+      if (committed && run == _generation) await stop();
+    }
   }
 
   void capture(LedgerPoint point, DateTime measuredAt) {
@@ -859,6 +885,7 @@ class SharedOutingController extends ChangeNotifier {
   // without opening another P9 session until the first is authenticated.
   bool _accept(String id, WifiDirectIncomingSocket client, String first) {
     if (!_current(id) ||
+        _leaving != null ||
         _clients.length >= 2 ||
         _waitingClient != null ||
         (_extraInvite && (_room == null || _elapsed >= _windowEnds)) ||
@@ -908,6 +935,11 @@ class SharedOutingController extends ChangeNotifier {
   }
 
   Future<void> _drop(String id, int slot, String reason) async {
+    if (_leaving != null) {
+      await _clients.remove(slot)?.close();
+      if (_clients.isEmpty) _interruptContact();
+      return;
+    }
     if (_clients.length < 2 || !_verified.any((s) => s != slot)) {
       await _retryAfter(reason);
       return;
@@ -1005,9 +1037,12 @@ class SharedOutingController extends ChangeNotifier {
     String id, {
     Map<String, Object?> args = const {},
   }) async {
-    if (!_current(id)) return;
+    if (!_current(id) || _leaving != null && method != 'receive') return;
     try {
       final result = await _call(method, contact: id, args: args);
+      // Only local completion matters after we have sent the notice. In-flight
+      // requests must not trigger more writes or reopen an admission.
+      if (_leaving != null && result['withdrawalPending'] != false) return;
       if (_current(id)) await _apply(result, radio: id);
     } catch (_) {
       if (!_current(id)) return;
@@ -1062,6 +1097,8 @@ class SharedOutingController extends ChangeNotifier {
 
   void _interruptContact() {
     _ending = true;
+    final leaving = _leaving;
+    if (leaving != null && !leaving.isCompleted) leaving.complete();
     final pending = _pendingIo;
     if (pending != null && !pending.isCompleted) pending.complete();
   }
@@ -1082,6 +1119,7 @@ class SharedOutingController extends ChangeNotifier {
     final contact = id ?? _radio;
     if (contact == null || !_current(contact)) return;
     _interruptContact();
+    if (_leaving != null) return;
     unawaited(
       _queue(() async {
         if (active && _radio == contact) await _retryAfter(reason);
@@ -1106,6 +1144,10 @@ class SharedOutingController extends ChangeNotifier {
     P9Metric? failure,
     bool retryBusy = false,
   }) async {
+    if (_leaving != null) {
+      _interruptContact();
+      return;
+    }
     final cause =
         failure ??
         switch (reason) {
@@ -1285,6 +1327,7 @@ class SharedOutingController extends ChangeNotifier {
       {};
 
   Future<void> _apply(Map<String, Object?> result, {String? radio}) async {
+    var releaseAfterReceipt = false;
     final scope = result['scope'] as String?;
     if (scope != _scope || result['hint'] != _hint) {
       _relayOwnerNext = null;
@@ -1302,6 +1345,13 @@ class SharedOutingController extends ChangeNotifier {
     _own = result['own'] as String?;
     _hint = result['hint'] as String?;
     _member = result['member'] == true;
+    if (_withdrawalPending &&
+        result['withdrawalPending'] == false &&
+        (_leaving != null || deliveringWithdrawal) &&
+        radio != null &&
+        _current(radio)) {
+      diagnostics?.count(P9Metric.withdrawalConfirmed);
+    }
     _withdrawalPending = result['withdrawalPending'] == true;
     // Keep names through a temporary radio gap only while this authority
     // still recognises both members. Never recover them from stored trails.
@@ -1447,9 +1497,15 @@ class SharedOutingController extends ChangeNotifier {
         status = 'Autorizzazione del collegamento terminata';
       }
       if (connected) status = _linkedStatus;
-      if ((!deliveringWithdrawal && !_member && _scope != null) ||
+      if (_leaving != null) {
+        status = 'Consenso ritirato · attendo la ricevuta';
+        if (!_withdrawalPending) _interruptContact();
+      } else if ((!deliveringWithdrawal && !_member && _scope != null) ||
           (wasConnected && !connected)) {
-        _lost('Autorizzazione terminata', id: radio);
+        // Only the native receipt for a verified and committed withdrawal
+        // may outlive this link. Other authority losses still cancel now.
+        releaseAfterReceipt = _member && result['withdrawalReceipt'] == true;
+        if (!releaseAfterReceipt) _lost('Autorizzazione terminata', id: radio);
       }
     }
     final expected = (result['authors'] as Map?)?.cast<String, int>() ?? {};
@@ -1491,6 +1547,13 @@ class SharedOutingController extends ChangeNotifier {
           );
         } catch (_) {
           if (!_current(radio)) return;
+          if (_leaving != null &&
+              (slot == null || _clients.length < 2 || failedSlot != null)) {
+            // The local change is durable. An unreachable peer leaves an
+            // undelivered notice for explicit retry after this outing.
+            _interruptContact();
+            return;
+          }
           if (slot == null || _clients.length < 2) rethrow;
           // A relay write can fail on the other socket. Finish the surviving
           // stream in order before asking P9 for its drop notification.
@@ -1512,6 +1575,11 @@ class SharedOutingController extends ChangeNotifier {
         }
         return;
       }
+      if (releaseAfterReceipt) {
+        _lost('Autorizzazione terminata', id: radio);
+        return;
+      }
+      if (_leaving != null) return;
       final waiting = _waitingClient;
       if (waiting != null && connected) {
         _waitingClient = null;

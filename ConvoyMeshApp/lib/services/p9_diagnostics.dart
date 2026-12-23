@@ -8,6 +8,7 @@ enum P9Metric {
   permissionDenied,
   finishError,
   withdrawn,
+  withdrawalConfirmed,
   background,
   resumed,
   radioStart,

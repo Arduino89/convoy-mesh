@@ -146,6 +146,7 @@ internal class SharedOutingBridge(context: Context, private val ownerRunning: ()
             "hint" to replica?.discoveryHint(),
             "member" to replica?.isMember(),
             "withdrawalPending" to (replica?.pendingWithdrawal() != null),
+            "withdrawalReceipt" to (frames.singleOrNull()?.receipt == true),
             "invite" to replica?.mayInvite(),
             "sas" to room?.sas,
             "connected" to active.isNotEmpty(),

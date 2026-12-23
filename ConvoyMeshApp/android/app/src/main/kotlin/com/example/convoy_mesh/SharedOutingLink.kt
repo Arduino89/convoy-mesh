@@ -25,6 +25,9 @@ internal class SharedOutingLink(
     private var terminal = replica.pendingWithdrawal() != null
     private var remoteTerminal = false
     private var withdrawalSent = false
+    // Marks only the response to the current, successfully committed notice.
+    var acknowledgingWithdrawal = false
+        private set
     private var localApproved = false
     private var peerApproved = false
     private var offerSent = false
@@ -125,6 +128,7 @@ internal class SharedOutingLink(
 
     fun receive(frame: ByteArray, sample: (() -> SharedOutingFix?)? = null): List<ByteArray> {
         check(!closed)
+        acknowledgingWithdrawal = false
         require(frame.size in 2..SharedOutingWire.maxFrame + 17)
         receivedBytes += frame.size
         return try {
@@ -480,6 +484,7 @@ internal class SharedOutingLink(
                 replica.receiveWithdrawal(peerId, event)
                 remoteTerminal = true
                 authenticated = false
+                acknowledgingWithdrawal = true
                 listOf(secure(withdrawalReceipt) {
                     write(SharedOutingWire.bytes(SharedOutingAuthority.ticket(event), 32))
                 })

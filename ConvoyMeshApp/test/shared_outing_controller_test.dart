@@ -224,13 +224,13 @@ void main() {
     late SharedOutingController outing;
     late List<String> calls;
     late bool owner;
-    Map<String, Object?>? onApprove, onReceive, onStart;
+    Map<String, Object?>? onApprove, onReceive, onStart, onWithdraw, onFinish;
     late int now;
     void pairing(String name, Future<void> Function(WidgetTester) run) {
       testWidgets(name, (tester) async {
         now = 0;
         owner = false;
-        onApprove = onReceive = onStart = null;
+        onApprove = onReceive = onStart = onWithdraw = onFinish = null;
         calls = [];
         radio = _PendingRadio();
         socket = _Socket();
@@ -260,6 +260,8 @@ void main() {
               if (call.method == 'approve') ...?onApprove,
               if (call.method == 'receive') ...?onReceive,
               if (call.method == 'start') ...?onStart,
+              if (call.method == 'withdraw') ...?onWithdraw,
+              if (call.method == 'finish') ...?onFinish,
             };
           },
         );
@@ -740,6 +742,72 @@ void main() {
       });
       await tester.pump();
       await tester.pump(Duration.zero);
+    }
+
+    for (final outcome in ['receipt', 'missing', 'send error', 'blocked', 'stop']) {
+      pairing('live withdrawal finishes safely with $outcome', (tester) async {
+        await joinedTrio(tester);
+        const pending = {
+          'scope': 'test', 'member': false, 'members': 2,
+          'withdrawalPending': true, 'hint': 'aaaaaaaaaaaaaaaa',
+        };
+        onWithdraw = {...pending, 'frames': [Uint8List.fromList([7])]};
+        onFinish = pending;
+        if (outcome == 'blocked' || outcome == 'send error') {
+          socket.writeReply = Completer();
+        }
+        final done = outing.withdraw();
+        await tester.pump();
+        expect(outing.connected, isFalse);
+        expect(outing.directs, isEmpty);
+        expect(outing.canInvite, isFalse);
+        expect(outing.participantNames, isEmpty);
+        expect(socket.sent, [base64Encode([7])]);
+        expect(radio.released, isEmpty);
+        if (outcome == 'receipt') {
+          onReceive = {...pending, 'frames': [Uint8List.fromList([9])]};
+          await socket.peerLine!(base64Encode([6]));
+          await tester.pump();
+          expect(socket.sent, [base64Encode([7])]);
+          expect(radio.released, isEmpty);
+          onReceive = onFinish = {...pending, 'withdrawalPending': false};
+          await socket.peerLine!(base64Encode([8]));
+        } else if (outcome == 'stop') {
+          await outing.stop();
+        } else if (outcome == 'send error') {
+          socket.writeReply!.completeError(StateError('unreachable'));
+        } else {
+          await tester.pump(const Duration(milliseconds: 1999));
+          expect(radio.released, isEmpty);
+          await tester.pump(const Duration(milliseconds: 1));
+        }
+        await tester.pump();
+        await done;
+        if (outcome == 'blocked') socket.writeReply!.complete();
+        await tester.pump(const Duration(seconds: 70));
+        expect(outing.active, isFalse);
+        expect(outing.canDeliverWithdrawal, outcome != 'receipt');
+        expect(calls.where((method) => method == 'finish'), hasLength(1));
+        expect(calls, isNot(contains('pulse')));
+        expect(radio.stopRequests, [radio.acquired.single]);
+        expect(radio.released, radio.acquired);
+      });
+    }
+
+    for (final receipt in [true, false]) {
+      pairing('only a committed withdrawal can flush a last receipt ($receipt)', (tester) async {
+        await joinedTrio(tester);
+        onReceive = {
+          'scope': 'test', 'member': true, 'members': 2,
+          'hint': 'aaaaaaaaaaaaaaaa', 'connected': false,
+          'withdrawalReceipt': receipt, 'frames': [Uint8List.fromList([8])],
+        };
+        await socket.peerLine!(base64Encode([7]));
+        await tester.pump();
+        expect(socket.sent, receipt ? [base64Encode([8])] : isEmpty);
+        expect(radio.released, radio.acquired);
+        expect(outing.connected, isFalse);
+      });
     }
 
     pairing('isolated successor checks for the intact group during backoff', (tester) async {

@@ -327,13 +327,51 @@ class SharedOutingIntegrationTest {
         assertNotNull(host.replica.pendingWithdrawal())
     }
 
+    @Test fun liveWithdrawalReceiptsOnlyFollowAnAuthorityCommit() {
+        for (rollback in listOf(false, true)) {
+            val host = Phone().apply { replica.create(flags); replica.displayName = "Ponte" }
+            val guest = Phone()
+            val contact = host.invite(guest)
+            assertEquals("Ponte", guest.replica.participantNames[host.key.id])
+            val latePulse = contact.b.presence().single()
+            host.replica.withdraw()
+            val notice = contact.a.authorityChanged().single()
+            // A pulse already in flight cannot produce a fix after withdrawal.
+            assertTrue(contact.a.receive(latePulse) { error("No GPS after withdrawal") }.isEmpty())
+            assertFalse(contact.a.authenticated)
+            assertNotNull(host.replica.pendingWithdrawal())
+            guest.journal.failNextState = rollback
+            if (rollback) {
+                assertThrows(IllegalStateException::class.java) { contact.b.receive(notice) }
+                assertFalse(contact.b.acknowledgingWithdrawal)
+            } else {
+                val receipt = contact.b.receive(notice).single()
+                assertTrue(contact.b.acknowledgingWithdrawal)
+                assertTrue(guest.replica.participantNames.isEmpty())
+                assertNotNull(host.replica.pendingWithdrawal())
+                assertTrue(contact.a.receive(receipt).isEmpty())
+                assertFalse(contact.a.acknowledgingWithdrawal)
+            }
+            contact.close()
+            guest.reboot(); host.reboot()
+            assertFalse(host.replica.isMember())
+            assertEquals(rollback, guest.replica.isMember(host.key.id))
+            assertEquals(rollback, host.replica.pendingWithdrawal() != null)
+        }
+    }
+
     private class Journal : SharedOutingStore {
         var state: SharedOutingState? = null
         val disk = linkedMapOf<Pair<String, Int>, SharedOutingPoint>()
         var failNextData = false
+        var failNextState = false
         val batches = mutableListOf<Int>()
         override fun commit(state: SharedOutingState?, points: List<SharedOutingPoint>, scope: String) {
             check(state == null || state.scope == scope)
+            if (state != null && failNextState) {
+                failNextState = false
+                error("Synthetic authority rollback")
+            }
             if (points.isNotEmpty() && failNextData) {
                 failNextData = false
                 error("Synthetic SQLite rollback")

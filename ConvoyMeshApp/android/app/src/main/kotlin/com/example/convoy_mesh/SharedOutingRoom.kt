@@ -26,7 +26,7 @@ internal class SharedOutingRoom(
         ?.takeIf { replica.isMember() && replica.isMember(it) }
         ?.let { replica.member.id < it }
 
-    data class Write(val slot: Int, val frame: ByteArray)
+    data class Write(val slot: Int, val frame: ByteArray, val receipt: Boolean = false)
     private fun send(slot: Int, frames: List<ByteArray>) = frames.map { Write(slot, it) }
     private fun toInner(frames: List<ByteArray>): List<Write> {
         val outer = sockets.values.single()
@@ -55,7 +55,8 @@ internal class SharedOutingRoom(
         val link = sockets.getValue(slot)
         val revision = replica.authorityRevision
         inbound = null
-        val out = send(slot, link.receive(frame) { sample(link) }).toMutableList()
+        val reply = link.receive(frame) { sample(link) }
+        val out = reply.mapTo(mutableListOf()) { Write(slot, it, link.acknowledgingWithdrawal) }
         val message = inbound
         inbound = null
         var source = link
