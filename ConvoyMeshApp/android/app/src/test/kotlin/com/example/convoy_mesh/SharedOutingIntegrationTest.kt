@@ -12,6 +12,62 @@ class SharedOutingIntegrationTest {
 
     @Test fun thirdMemberNeedsBothApprovalsWhilePairStaysAuthenticated() = triangle(true, true)
 
+    @Test fun namesRequireMutualAdmissionAndNeverEnterHistory() {
+        val a = Phone(0).apply { replica.create(flags); replica.displayName = "  Lù 🥾  " }
+        val b = Phone(0).apply { replica.displayName = "Ari" }
+        val before = Contact(a, b, true)
+        before.begin()
+        before.queue(before.b, before.a.approve()); before.drive()
+        assertTrue(a.replica.participantNames.isEmpty() && b.replica.participantNames.isEmpty())
+        before.queue(before.a, before.b.approve()); before.drive()
+        assertEquals(mapOf(b.key.id to "Ari"), a.replica.participantNames)
+        assertEquals(mapOf(a.key.id to "Lù 🥾"), b.replica.participantNames)
+        assertNull(before.a.direct())
+        assertTrue(a.journal.disk.isEmpty() && b.journal.disk.isEmpty())
+        before.close()
+        assertEquals("Ari", a.replica.participantNames[b.key.id])
+        b.reboot()
+        assertTrue(b.replica.participantNames.isEmpty())
+        assertNull(b.replica.displayName)
+        b.reconnect(a).close()
+        assertTrue(a.replica.participantNames.isEmpty())
+        assertEquals("Lù 🥾", b.replica.participantNames[a.key.id])
+        b.replica.displayName = "Cielo"
+        a.reconnect(b).close()
+        assertEquals("Cielo", a.replica.participantNames[b.key.id])
+        b.replica.withdraw()
+        assertNull(b.replica.displayName)
+        assertTrue(b.replica.participantNames.isEmpty())
+        a.replica.finish()
+        assertTrue(a.replica.participantNames.isEmpty())
+        assertNull(a.replica.displayName)
+    }
+
+    @Test fun malformedNamesAreAnonymousAndCannotOverrideAnotherMember() {
+        val a = Phone().apply { replica.create(flags) }
+        val b = Phone()
+        val outsider = Phone()
+        a.invite(b).close()
+        val value = "🥾".repeat(10)
+        a.replica.displayName = value
+        assertEquals(value, a.replica.displayName)
+        val good = value.toByteArray()
+        assertEquals(40, good.size)
+        for (invalid in listOf("", "            ", "0123456789Z", "a\nb", "a\u202eb", "b\u2066c", "a\u0085b")) {
+            a.replica.displayName = invalid
+            assertNull(a.replica.displayName)
+            a.replica.receivedName(b.key.id, good)
+            assertEquals(value, a.replica.participantNames[b.key.id])
+            a.replica.receivedName(b.key.id, invalid.toByteArray())
+            assertTrue(a.replica.participantNames.isEmpty())
+        }
+        a.replica.receivedName(b.key.id, byteArrayOf(0xc3.toByte(), 0x28))
+        assertTrue(a.replica.participantNames.isEmpty())
+        for (other in listOf(outsider, a)) {
+            assertThrows(IllegalArgumentException::class.java) { a.replica.receivedName(other.key.id, good) }
+        }
+    }
+
     @Test fun onlyTwoActiveMembersCanPlanComplementaryResume() {
         val a = Phone().apply { replica.create(flags) }
         val b = Phone()
@@ -39,6 +95,12 @@ class SharedOutingIntegrationTest {
             b.reconnect(c).close() // All consent floors precede the first vertex.
         }
         val phones = listOf(a, b, c)
+        val labels = listOf("Riva 1", "Colle", "Lù 🥾")
+        phones.forEachIndexed { i, phone -> phone.replica.displayName = labels[i] }
+        fun checkNames() {
+            val allNames = phones.mapIndexed { i, phone -> phone.key.id to labels[i] }.toMap()
+            phones.forEach { phone -> assertEquals(allNames - phone.key.id, phone.replica.participantNames) }
+        }
         phones.filter { it !== c || !thirdAdmission }.forEach { phone -> repeat(96) { phone.point(it) } }
         val rooms = phones.map { SharedOutingRoom(it.replica, it === a, it.flags) }
         val traffic = ArrayDeque<Pair<Int, SharedOutingRoom.Write>>()
@@ -80,7 +142,10 @@ class SharedOutingIntegrationTest {
             assertNotNull(first.direct())
             assertTrue(rooms[2].connected.isEmpty())
             assertFalse(a.replica.isMember(c.key.id))
+            assertTrue(c.replica.participantNames.isEmpty())
+            assertFalse(a.replica.participantNames.containsKey(c.key.id))
             enqueue(2, rooms[2].approve()); drain()
+            checkNames()
             assertTrue(rooms.all { it.connected.size == 2 && it.sas == null })
             assertSame(first, rooms[0].connected.first())
             assertTrue(runCatching { rooms[0].approve() }.isFailure)
@@ -110,6 +175,7 @@ class SharedOutingIntegrationTest {
         }
         gps = false
         tick(); drain()
+        checkNames()
         assertTrue(rooms.all { it.connected.all { link -> link.direct() == null } })
         gps = true
         tick(); drain()
@@ -119,6 +185,9 @@ class SharedOutingIntegrationTest {
             enqueue(0, rooms[0].changed()); drain()
             assertEquals(0, b.count(c))
             assertEquals(0, a.count(c))
+            assertFalse(a.replica.participantNames.containsKey(c.key.id))
+            assertFalse(b.replica.participantNames.containsKey(c.key.id))
+            assertTrue(c.replica.participantNames.isEmpty())
             assertTrue(rooms[2].connected.isEmpty())
             assertTrue(rooms.all { it.relayOwnerNext == null })
             assertEquals(a.key.id, rooms[1].connected.single().connectedPeer)
@@ -141,6 +210,7 @@ class SharedOutingIntegrationTest {
         assertTrue(rooms.all { it.relayOwnerNext == null })
         b.point(96); c.point(96)
         c.reconnect(b).close()
+        checkNames()
         assertEquals(97, b.count(c))
         assertEquals(97, c.count(b))
         b.reconnect(a).close()

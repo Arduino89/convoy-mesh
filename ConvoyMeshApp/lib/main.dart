@@ -177,6 +177,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     await DiagnosticRecorder.instance.initialize();
     final shared = _shared;
     if (shared != null && !shared.active) {
+      unawaited(_mesh.sharedNamePreference().then<void>((_) {}, onError: (Object _) {}));
       unawaited(shared.restore().catchError((Object _) {}));
     }
     if (outingArchiveEnabled) {
@@ -409,13 +410,24 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     try {
       final shared = _shared;
       if (shared != null) {
+        final profile = await _mesh.sharedNamePreference()
+            .onError<Exception>((_, _) => (name: null, visible: null));
+        if (!mounted) return;
+        final name = SharedOutingController.checkedName(profile.name);
         final choice = await chooseOuting(context,
           shortcut: shortcut,
+          displayName: name,
+          nameVisible: profile.visible,
           canResume: shared.canResume,
           canDeliverWithdrawal: shared.canDeliverWithdrawal,
         );
         if (!mounted || choice == null) return;
         if (choice.mode != null) {
+          if (name != null && !(shared.canDeliverWithdrawal && choice.mode == SharedOutingStart.resume)) {
+            await _mesh.rememberSharedNameVisibility(choice.displayName != null)
+                .onError<Exception>((_, _) {});
+            if (!mounted) return;
+          }
           await _startSharedOuting(shared, choice);
           return;
         }
@@ -511,7 +523,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     }
     await _runtime.start();
     if (!_runtime.isRunning) throw StateError(_runtime.lastError ?? 'Runtime non attivo');
-    await shared.start(choice.mode!, choice.flags, room: choice.room);
+    await shared.start(choice.mode!, choice.flags, room: choice.room, displayName: choice.displayName);
     if (!_runtime.isRunning || !_usingShared || !mounted || shared.deliveringWithdrawal) return;
     loc.onP9Fix = (age, fresh) {
       shared.diagnostics?.count(P9Metric.gps);
@@ -725,7 +737,13 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                       : _usingShared
                           ? tokens!=null && shared!=null
                               ? SharedGroup(outing:shared,onWithdraw:_withdrawSharedConsent,tokens:tokens)
-                              : const Center(child: Text('Uscita condivisa · Wi-Fi Direct'))
+                              : Center(child: SingleChildScrollView(
+                                  padding: const EdgeInsets.all(16),
+                                  child: Column(children: [
+                                    const Text('Uscita condivisa · Wi-Fi Direct'),
+                                    if (shared != null) SharedParticipants(shared),
+                                  ]),
+                                ))
                           : BlePage(
                               outingActions: shared != null && !_runtime.isRunning
                                   ? _outingActions(tokens)

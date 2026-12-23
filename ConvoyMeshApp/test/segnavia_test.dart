@@ -68,6 +68,12 @@ class _Outing extends SharedOutingController {
     ]);
   }
   bool hasFix = true;
+  @override
+  final Map<String, String> participantNames = {};
+  @override
+  Iterable<String> get presentPeers => !connected
+      ? const []
+      : ['a4f20000', if (second) 'b6710000'];
   int age = 4;
   @override
   bool get active => true;
@@ -88,11 +94,13 @@ class _Outing extends SharedOutingController {
         }
       : null;
   bool second = false;
+  bool together = false;
   @override
   Map<String, Map<String, Object?>> get directs => {
     if (connected && direct != null) 'a4f20000': direct!,
     if (connected && second) 'b6710000': {
-      'author': 'b6710000', 'latitude': 452540000, 'longitude': 107540000,
+      'author': 'b6710000', 'latitude': together ? 452535000 : 452540000,
+      'longitude': together ? 107539000 : 107540000,
       'accuracy': 50, 'ageMs': 5000,
     },
   };
@@ -104,6 +112,28 @@ class _Outing extends SharedOutingController {
 }
 
 void main() {
+  testWidgets('classic map separates labels without changing coincident positions', (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final outing = _Outing()
+      ..second = true
+      ..together = true
+      ..participantNames.addAll({'a4f20000': 'Alessandra', 'b6710000': 'Marta'});
+    addTearDown(outing.dispose);
+    await tester.pumpWidget(MaterialApp(home: MapPage(sharedOuting: outing)));
+    await tester.pump(const Duration(milliseconds: 300));
+    final first = tester.getRect(find.text('Alessandra · 4 s'));
+    final second = tester.getRect(find.text('Marta · 5 s'));
+    expect(first.inflate(2).overlaps(second.inflate(2)), isFalse);
+    final layer = tester.widget<CircleLayer>(find.byType(CircleLayer));
+    expect(layer.circles, hasLength(2));
+    expect(layer.circles.first.point, layer.circles.last.point);
+    expect(find.bySemanticsLabel('Alessandra · fix diretto fresco · 4 s'), findsOneWidget);
+    expect(find.bySemanticsLabel('Marta · fix diretto fresco · 5 s'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   for (final compact in [false, true]) {
     testWidgets(
       'Segnavia ${compact ? "360 scaled night" : "day"} preserves P9 choices, link, history and Stop',
@@ -265,6 +295,7 @@ void main() {
         expect(find.text('Conferma partecipante').hitTestable(), findsOneWidget);
         outing.sas = null;
         outing.connected = true;
+        outing.status = 'Membro presente · scambio corrente completato';
         outing.hasFix = !compact;
         await show(MapPage(sharedOuting: outing), page: 1);
         await snap('map');
@@ -303,6 +334,56 @@ void main() {
           final layer = tester.widget<CircleLayer>(find.byType(CircleLayer));
           expect(layer.circles.single.color.a, closeTo(age == 15 ? 0.12 : 0.04, 0.001));
         }
+        outing
+          ..age = 3
+          ..second = true
+          ..participantNames.addAll({'a4f20000': 'Lù 🥾', 'b6710000': 'Ari'})
+          ..refresh();
+        await tester.pump();
+        expect(find.text('Lù 🥾 · 3 s'), findsOneWidget);
+        expect(find.text('Ari · 5 s'), findsOneWidget);
+        expect(find.text('Lù 🥾 e Ari · 2 posizioni recenti'), findsOneWidget);
+        expect(find.bySemanticsLabel('Lù 🥾 · fix diretto fresco · 3 s'), findsOneWidget);
+        outing.participantNames['a4f20000'] = 'Ari';
+        outing.refresh();
+        await tester.pump();
+        expect(find.text('Ari (A4F2) · 3 s'), findsOneWidget);
+        expect(find.text('Ari (B671) · 5 s'), findsOneWidget);
+        final firstName = tester.getRect(find.text('Ari (A4F2) · 3 s'));
+        final secondName = tester.getRect(find.text('Ari (B671) · 5 s'));
+        expect(firstName.inflate(2).overlaps(secondName.inflate(2)), isFalse,
+            reason: 'Two nearby walkers must remain readable: $firstName / $secondName.');
+        await snap('member-map');
+        outing.together = true;
+        outing.refresh();
+        await tester.pump();
+        final pins = find.descendant(of: find.byType(DesignedMapMarker), matching: find.byIcon(Icons.circle));
+        expect(pins, findsNWidgets(2));
+        expect(tester.getCenter(pins.first), tester.getCenter(pins.last));
+        final unchanged = tester.getRect(find.text('Ari (A4F2) · 3 s'));
+        final adjacent = tester.getRect(find.text('Ari (B671) · 5 s'));
+        expect(unchanged.inflate(2).overlaps(adjacent.inflate(2)), isFalse);
+        outing.together = false;
+        outing
+          ..hasFix = false
+          ..participantNames['a4f20000'] = 'Lù 🥾';
+        outing.refresh();
+        await tester.pump();
+        expect(find.text('Lù 🥾 · storico'), findsOneWidget);
+        expect(find.text('Lù 🥾 e Ari · 1 posizione recente'), findsOneWidget);
+        outing.trails.clear();
+        outing.status = '2 membri presenti · scambio corrente completato';
+        await show(SharedGroup(outing: outing, tokens: tokens, onWithdraw: () async {}));
+        expect(find.text('Lù 🥾'), findsOneWidget);
+        expect(find.text('Ari'), findsOneWidget);
+        expect(find.text('Senza posizione'), findsOneWidget);
+        expect(find.text('GPS · 5 s fa'), findsOneWidget);
+        expect(find.text('Nessuna traccia disponibile'), findsOneWidget);
+        outing.participantNames['a4f20000'] = 'Luca';
+        outing.refresh();
+        await tester.pump();
+        await snap('member-group');
+
         final stop = find.byKey(const Key('designed-outing-toggle'));
         expect(tester.getSize(stop).height, greaterThanOrEqualTo(48));
         await tester.tap(stop);

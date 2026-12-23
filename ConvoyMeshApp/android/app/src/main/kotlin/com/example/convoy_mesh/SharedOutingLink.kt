@@ -41,6 +41,8 @@ internal class SharedOutingLink(
     private var lastDirect: SharedOutingFix? = null
     private var liveAvailable = false
     private var liveSequence = 0
+    private var firstPeerPulse = true
+    private var profileReceived = false
     private var liveSentAt: Long? = null
     var sas: String? = null
         private set
@@ -222,7 +224,8 @@ internal class SharedOutingLink(
     fun presence(): List<ByteArray> {
         if (closed || !maySync()) return emptyList()
         liveSentAt = replica.clock.elapsedMillis()
-        return listOf(secure(pulse) { writeInt(++liveSequence) })
+        liveSequence = if (liveSequence == 0) profileRequest else liveSequence + 1
+        return listOf(secure(pulse) { writeInt(liveSequence) })
     }
 
     private fun startSync() = (if (liveSequence == 0) presence() else emptyList()) + pump()
@@ -424,6 +427,8 @@ internal class SharedOutingLink(
                 val sequence = readInt()
                 require(sequence > 0 && available() == 0)
                 if (!maySync()) return emptyList()
+                val wantsName = firstPeerPulse && sequence == profileRequest
+                firstPeerPulse = false
                 val fix = if (sample == null) replica.directFix(peerId, replica.clock.elapsedMillis()) else sample()
                 val now = replica.clock.elapsedMillis()
                 val fresh = fix?.takeIf { it.ageAt(now) in 0..SharedOutingFix.maxAgeMs }
@@ -431,15 +436,25 @@ internal class SharedOutingLink(
                     writeInt(sequence)
                     writeInt(fresh?.ageAt(now)?.toInt() ?: -1)
                     fresh?.point?.writeTo(this)
+                    if (wantsName) replica.displayName?.let { blob(it.toByteArray()) }
                 })
             }
             live -> {
                 val sequence = readInt()
                 val sourceAge = readInt().toLong()
-                require(sequence in 1..liveSequence && sourceAge in -1..SharedOutingFix.maxAgeMs)
+                require(sequence in profileRequest..liveSequence && sourceAge in -1..SharedOutingFix.maxAgeMs)
                 val point = if (sourceAge < 0) null else SharedOutingPoint.readFrom(this, peerId)
+                val profile = sequence == profileRequest && !profileReceived
+                val name = if (profile && available() != 0) blob(40) else null
                 require(available() == 0)
-                if (!maySync() || sequence != liveSequence) return emptyList()
+                if (!maySync()) return emptyList()
+                if (profile) {
+                    // This authenticated channel determines the only author.
+                    // A late first reply can identify them but never revive a fix.
+                    profileReceived = true
+                    replica.receivedName(peerId, name)
+                }
+                if (sequence != liveSequence) return emptyList()
                 val requestedAt = liveSentAt ?: return emptyList()
                 liveSentAt = null
                 val now = replica.clock.elapsedMillis()
@@ -534,6 +549,10 @@ internal class SharedOutingLink(
         private const val withdrawal = 14
         private const val withdrawalReceipt = 15
         private const val tunnel = 16
+        // The positive sequence is an application echo, independent of AEAD
+        // counters. Only this first PULSE requests an optional UTF-8 suffix on
+        // its LIVE reply. +49 starts at 1 and echoes any positive value as-is.
+        private const val profileRequest = 0x50010001
         private const val maxLiveRoundTripMs = 5_000L
     }
 }

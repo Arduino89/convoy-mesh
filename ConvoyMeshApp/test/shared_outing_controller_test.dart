@@ -275,6 +275,49 @@ void main() {
       });
     }
 
+    pairing('names follow current membership, not socket order, fixes or another outing', (tester) async {
+      await outing.start(SharedOutingStart.join, 0, room: '31', displayName: 'Lù 🥾');
+      await tester.pump(Duration.zero);
+      radio.match();
+      await tester.pump();
+      radio.group('client');
+      await tester.pump();
+      expect(outing.participantNames, isEmpty);
+      onApprove = {
+        'peers': ['aaaa1111', 'aaaa2222'], 'members': 3,
+        'names': {'aaaa2222': 'Ari', 'aaaa1111': 'ari'},
+        'displayName': 'Lù 🥾',
+      };
+      await outing.approve();
+      expect(outing.presentPeers, ['aaaa1111', 'aaaa2222']);
+      expect(outing.status, startsWith('2 membri presenti'));
+      expect(outing.directs, isEmpty);
+      expect(outing.displayName, 'Lù 🥾');
+      expect(outing.participantLabel('aaaa1111'), 'ari (AAAA1111)');
+      expect(outing.participantLabel('aaaa2222'), 'Ari (AAAA2222)');
+      onReceive = {
+        ...onApprove!, 'connected': true, 'member': true, 'scope': 'test',
+        'peers': ['aaaa2222', 'aaaa1111'],
+      };
+      await socket.peerLine!('AQI=');
+      await tester.pump();
+      expect(outing.participantLabel('aaaa1111'), 'ari (AAAA1111)');
+      onReceive = {
+        ...onReceive!, 'peers': ['aaaa2222'], 'members': 2,
+        'names': {'aaaa2222': 'Ari'}, 'authorityRevision': 2,
+      };
+      await socket.peerLine!('AQI=');
+      await tester.pump();
+      expect(outing.participantNames, {'aaaa2222': 'Ari'});
+      expect(outing.status, startsWith('Membro presente'));
+      expect(outing.participantLabel('aaaa2222'), 'Ari');
+      await outing.stop();
+      expect(outing.participantNames, isEmpty);
+      expect(outing.displayName, isNull);
+      await outing.start(SharedOutingStart.create, 0);
+      expect(outing.participantNames, isEmpty);
+    });
+
     pairing('invite is visible only after owner is ready and survives double taps', (tester) async {
       owner = true;
       await outing.start(SharedOutingStart.create, 0);

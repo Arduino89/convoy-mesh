@@ -161,7 +161,7 @@ internal class SharedOutingAuthority private constructor(
 
     fun revocableBy(issuer: String): Map<String, String> = admissions.values.asSequence()
         .filter { it.issuer == issuer && (issuer to it.id) !in revoked }
-        .associate { it.id to PeerOutingAuthority.keyId(it.subject).take(8) }
+        .associate { it.id to PeerOutingAuthority.keyId(it.subject) }
 
     fun revoke(member: MemberKeys, ticket: String): ByteArray {
         require(admissions[ticket]?.issuer == member.id)

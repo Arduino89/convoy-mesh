@@ -296,6 +296,35 @@ class DesignedMapScaffold extends StatelessWidget {
   }
 }
 
+/// A shared position stays on its exact map point. Only its text can move
+/// to avoid covering another label. Other markers keep their original layout.
+Widget mapMarkerBody({
+  required Widget pin,
+  required Widget caption,
+  Offset? labelOffset,
+  double gap = 3,
+}) {
+  if (labelOffset == null) {
+    return Column(mainAxisSize: MainAxisSize.min, children: [
+      pin, SizedBox(height: gap), caption,
+    ]);
+  }
+  return Stack(
+    alignment: Alignment.center,
+    clipBehavior: Clip.none,
+    children: [
+      pin,
+      Transform.translate(
+        offset: labelOffset,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 30),
+          child: FittedBox(fit: BoxFit.scaleDown, child: caption),
+        ),
+      ),
+    ],
+  );
+}
+
 /// Marker widget styled for Outdoor Premium.
 class DesignedMapMarker extends StatelessWidget {
   const DesignedMapMarker({
@@ -305,6 +334,7 @@ class DesignedMapMarker extends StatelessWidget {
     required this.label,
     required this.fresh,
     this.isSelf = false,
+    this.labelOffset,
   });
 
   final ConvoyDesignTokens tokens;
@@ -312,6 +342,7 @@ class DesignedMapMarker extends StatelessWidget {
   final String label;
   final bool fresh;
   final bool isSelf;
+  final Offset? labelOffset;
 
   @override
   Widget build(BuildContext context) {
@@ -322,10 +353,9 @@ class DesignedMapMarker extends StatelessWidget {
     final labelBg = fresh ? colour : t.inkMuted;
     final labelFg = DesignPresets.contrastingInkOn(labelBg);
     return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
+      child: mapMarkerBody(
+          labelOffset: labelOffset,
+          pin: Container(
             width: 26,
             height: 26,
             decoration: BoxDecoration(
@@ -349,8 +379,7 @@ class DesignedMapMarker extends StatelessWidget {
               size: 17,
             ),
           ),
-          const SizedBox(height: 3),
-          Container(
+          caption: Container(
             padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
             decoration: BoxDecoration(
               color: labelBg,
@@ -376,7 +405,6 @@ class DesignedMapMarker extends StatelessWidget {
               ),
             ),
           ),
-        ],
       ),
     );
   }

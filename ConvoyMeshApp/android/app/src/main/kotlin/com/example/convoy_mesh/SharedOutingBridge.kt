@@ -57,6 +57,9 @@ internal class SharedOutingBridge(context: Context, private val ownerRunning: ()
                     }
                     else -> error("Invalid outing start")
                 }
+                if (replica?.pendingWithdrawal() == null) {
+                    replica?.displayName = call.argument<String>("displayName")
+                }
                 generation = checkNotNull(token)
                 return reply() + ("pairOwner" to replica?.pairOwner())
             }
@@ -138,6 +141,8 @@ internal class SharedOutingBridge(context: Context, private val ownerRunning: ()
             "slots" to frames.map { it.slot },
             "scope" to replica?.scope,
             "own" to replica?.member?.id,
+            "names" to replica?.participantNames,
+            "displayName" to replica?.displayName,
             "hint" to replica?.discoveryHint(),
             "member" to replica?.isMember(),
             "withdrawalPending" to (replica?.pendingWithdrawal() != null),

@@ -6,15 +6,28 @@ import '../design/segnavia.dart';
 import '../wifi_direct_lab/wifi_direct_group_onboarding.dart';
 import 'shared_outing_controller.dart';
 
-typedef SharedOutingChoice = ({SharedOutingStart? mode, int flags, String? room});
+typedef SharedOutingChoice = ({SharedOutingStart? mode, int flags, String? room, String? displayName});
 
 Future<SharedOutingChoice?> chooseOuting(
   BuildContext context, {
   required bool canResume,
   SharedOutingStart? shortcut,
   bool canDeliverWithdrawal = false,
+  String? displayName,
+  bool? nameVisible,
 }) async {
   final t = ConvoyDesignTokens.maybeOf(context);
+  final name = SharedOutingController.checkedName(displayName);
+  // An older outing has no P9 preference. Keep resume anonymous until chosen.
+  var showOnResume = nameVisible ?? false;
+  var showOnStart = nameVisible ?? true;
+  Widget visibility(bool enabled, ValueChanged<bool> changed) => SwitchListTile(
+    key: const Key('shared-name-visibility'),
+    title: Text('Mostra “$name” ai membri verificati'),
+    subtitle: const Text('Il nome resta fuori dalla traccia. Ricorderemo la scelta.'),
+    value: enabled,
+    onChanged: changed,
+  );
   final mode = shortcut?.name ?? await showModalBottomSheet<String>(
     context: context,
     isScrollControlled: true,
@@ -75,6 +88,10 @@ Future<SharedOutingChoice?> chooseOuting(
               subtitle: t == null ? null : const Text('Usa Bluetooth e GPS'),
               onTap: () => Navigator.pop(context, 'legacy'),
             ),
+            if (canResume && !canDeliverWithdrawal && name != null)
+              StatefulBuilder(builder: (_, update) => visibility(
+                showOnResume, (value) => update(() => showOnResume = value),
+              )),
             if (canResume || canDeliverWithdrawal)
               ListTile(
                 title: Text(
@@ -90,9 +107,10 @@ Future<SharedOutingChoice?> chooseOuting(
     ),
   );
   if (!context.mounted || mode == null) return null;
-  if (mode == 'legacy') return (mode: null, flags: 0, room: null);
+  if (mode == 'legacy') return (mode: null, flags: 0, room: null, displayName: null);
   if (mode == 'resume') {
-    return (mode: SharedOutingStart.resume, flags: 0, room: null);
+    return (mode: SharedOutingStart.resume, flags: 0, room: null,
+        displayName: !canDeliverWithdrawal && showOnResume ? name : null);
   }
   final joining = mode == 'join';
   var consent = false;
@@ -121,6 +139,8 @@ Future<SharedOutingChoice?> chooseOuting(
                   child: Text('La tua traccia', style: t.display(21, color: t.inkOnCanvas)),
                 ),
               if (joining) _roomField((value) => update(() => code = value)),
+              if (name != null)
+                visibility(showOnStart, (value) => update(() => showOnStart = value)),
               CheckboxListTile(
                 value: consent,
                 title: const Text(
@@ -167,6 +187,7 @@ Future<SharedOutingChoice?> chooseOuting(
                           (consent && history ? 4 : 0) |
                           (keepCopies ? 8 : 0),
                       room: joining ? code : null,
+                      displayName: showOnStart ? name : null,
                     ));
                   },
             child: Text(joining ? 'Invia richiesta' : 'Avvia'),
@@ -189,6 +210,12 @@ class SharedOutingPanel extends StatelessWidget {
 
   final SharedOutingController outing;
   final Future<void> Function() onWithdraw;
+
+  String _revocableLabel(String id) {
+    final name = outing.participantNames[id];
+    final code = id.substring(0, id.length.clamp(0, 8));
+    return name == null ? code : '$name ($code)';
+  }
 
   Future<void> _retry(BuildContext context) async {
     var code = '';
@@ -333,12 +360,12 @@ class SharedOutingPanel extends StatelessWidget {
                       if (await _confirm(
                         context,
                         'Revoca ammissione',
-                        'Revocare l’ammissione del membro ${entry.value}?',
+                        'Revocare l’ammissione del membro ${_revocableLabel(entry.value)}?',
                       )) {
                         await outing.revoke(entry.key);
                       }
                     },
-                    child: Text('Revoca ammissione ${entry.value}'),
+                    child: Text('Revoca ammissione ${_revocableLabel(entry.value)}'),
                   ),
                 Padding(
                   padding: const EdgeInsets.all(8),

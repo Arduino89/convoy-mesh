@@ -236,6 +236,26 @@ class ConvoyMeshService extends ChangeNotifier {
     return stored == null ? null : _cleanName(stored);
   }
 
+  // Reading the chosen label in Outdoor does not allocate a BLE identity,
+  // request nearby permissions or start advertising.
+  Future<({String? name, bool? visible})> sharedNamePreference() async {
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getString('my_name')?.trim();
+    final name = saved == null || saved.isEmpty ? null : _cleanName(saved);
+    if (_myName != (name ?? 'User') && !_running) {
+      _myName = name ?? 'User';
+      notifyListeners();
+    }
+    return (name: name, visible: prefs.getBool('p9_show_name'));
+  }
+
+  Future<void> rememberSharedNameVisibility(bool visible) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (prefs.getBool('p9_show_name') != visible) {
+      await prefs.setBool('p9_show_name', visible);
+    }
+  }
+
   Future<void> _loadIdentity() async {
     final prefs = await SharedPreferences.getInstance();
     _myId = prefs.getInt('my_id') ?? 0;

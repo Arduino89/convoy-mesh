@@ -8,7 +8,9 @@
 
 **Ingresso e rientro** · Il proprietario di una coppia verificata può invitare il terzo senza spezzare il primo collegamento. Il ripristino di due iscritti ha ruoli complementari iniziali. Una risposta BUSY transitoria permette un solo nuovo tentativo rapido anche nel rientro privato. Verifiche simulate superate. Radio reale da provare. [Secondo deposito](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8002821732).
 
-**GPS e primo aggancio** · Correzioni su stimatore, servizio e schermata iniziale. Verificati 145 test Flutter e due serie di 3.200 e 1.800 percorsi sintetici. Una deriva indistinguibile da una camminata può ancora produrre movimento se manca una velocità attendibile. Il primo aggancio richiede verifica sui telefoni. Prossimo blocco sui nomi condivisi.
+**GPS e primo aggancio** · Correzioni su stimatore, servizio e schermata iniziale. Verificati 145 test Flutter e due serie di 3.200 e 1.800 percorsi sintetici. Una deriva indistinguibile da una camminata può ancora produrre movimento se manca una velocità attendibile. Il primo aggancio richiede verifica sui telefoni. [Terzo deposito](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8003542481).
+
+**Nomi condivisi** · Nome configurato disponibile anche senza BLE. Scelta visibile al momento di avviare, entrare o riprendere. Associazione in RAM alla chiave di ciascun membro verificato, senza modifica ai diritti o alle tracce. Nomi distinti per gli omonimi e disposizione delle etichette anche a coordinate coincidenti. Verificati i passaggi tra topologie e tre gruppi misti +49/+50 sul banco. Le posizioni della +49 restano contrassegnate dal codice breve. Prossimo blocco sulla diagnostica.
 
 Nessuna richiesta attiva di compilazione +50, firma, distribuzione o merge. Lean Single Approval rimane separato.
 

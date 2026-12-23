@@ -182,6 +182,7 @@ class _MapPageState extends State<_OutdoorMapPage> {
         }
 
         final markers = <Marker>[];
+        final participants = <_DirectMarker>[];
         final circles = <CircleMarker>[];
         final lines = <Polyline>[];
 
@@ -353,27 +354,20 @@ class _MapPageState extends State<_OutdoorMapPage> {
               point:LatLng(coords[coords.length-3]/1e7,coords[coords.length-2]/1e7),
               width:156,height:68,
               child:DesignedMapMarker(tokens:tokens,colour:tokens.inkMuted,
-                label:'${authorLabel(entry.key)} · storico',fresh:false)));
+                label:'${shared.participantLabel(entry.key)} · storico',fresh:false)));
           }
         }
         for (final direct in positions.values) {
           final author = direct['author'] as String;
+          final label = shared!.participantLabel(author);
           final age = (direct['ageMs'] as int) ~/ 1000;
           if (age >= 0 && age <= 30) {
             final position = LatLng((direct['latitude'] as int) / 1e7, (direct['longitude'] as int) / 1e7);
             final colour = Color(ConvoyMeshService.colorForUser(int.parse(author.substring(0, 7), radix: 16)));
             final fresh = directFixFresh(age);
             circle(position, (direct['accuracy'] as int) / 10, colour, fresh);
-            markers.add(Marker(
-              point: position, width: 170, height: 68,
-              child: Semantics(
-                container: true,
-                excludeSemantics: true,
-                label: '${tokens == null ? "Membro diretto" : authorLabel(author)} · fix diretto ${fresh ? "fresco" : "non fresco"} · $age s',
-                child: _marker(tokens, colour,
-                  tokens == null ? 'Membro diretto · $age s' : '${authorLabel(author)} · $age s', fresh),
-              ),
-            ));
+            participants.add((point: position, author: author, label: label,
+                colour: colour, age: age, fresh: fresh));
             peerWithFixCount++;
           }
         }
@@ -390,7 +384,7 @@ class _MapPageState extends State<_OutdoorMapPage> {
           _ => null,
         };
         final historyStatus = privateView
-            ? '${shared!.status}\nTracce degli altri membri puntinate · presenza separata'
+            ? '${shared!.connected ? linkLabel(shared) : shared.status}\nTracce degli altri membri puntinate · presenza separata'
             : ledgerStatus == null
             ? archiveStatus
             : '${ledgerStatus.active ? 'Registro locale' : 'Ultima uscita locale'}'
@@ -419,6 +413,10 @@ class _MapPageState extends State<_OutdoorMapPage> {
             if (sharedLines.isNotEmpty)
               PolylineLayer(polylines: sharedLines, polylineCulling: true),
             if (markers.isNotEmpty) MarkerLayer(markers: markers),
+            if (participants.isNotEmpty)
+              Builder(builder: (context) => _directLayer(
+                MapCamera.of(context), participants, markers, tokens,
+              )),
             if (onlineBasemap)
               Align(
                 alignment: Alignment.bottomRight,
@@ -531,12 +529,64 @@ class _MapPageState extends State<_OutdoorMapPage> {
 
 }
 
+typedef _DirectMarker = ({
+  LatLng point, String author, String label, Color colour, int age, bool fresh,
+});
+
+// Two live peers can be just a few metres apart. Lay out their labels in
+// screen space again on zoom or rotation. Never offset a geographic fix.
+Widget _directLayer(MapCamera camera, List<_DirectMarker> peers,
+    List<Marker> existing, ConvoyDesignTokens? tokens) {
+  Offset screen(LatLng point) {
+    final p = camera.latLngToScreenPoint(point);
+    return Offset(p.x, p.y);
+  }
+  final bounds = camera.nonRotatedSize;
+  const width = 186.0;
+  final occupied = [
+    for (final m in existing)
+      Rect.fromCenter(center: screen(m.point), width: m.width, height: m.height),
+    for (final p in peers)
+      Rect.fromCenter(center: screen(p.point), width: 32, height: 32),
+  ];
+  final markers = <Marker>[];
+  final ordered = [...peers]..sort((a, b) => a.author.compareTo(b.author));
+  for (final p in ordered) {
+    final at = screen(p.point);
+    final x = bounds.x > width && at.dx >= 0 && at.dx <= bounds.x
+        ? at.dx.clamp(width / 2, bounds.x - width / 2) : at.dx;
+    final options = [
+      for (final dy in const [34.0, -34.0, 68.0, -68.0, 102.0, -102.0])
+        Rect.fromCenter(center: Offset(x, at.dy + dy), width: width, height: 32),
+    ];
+    final free = options.where((rect) => !occupied.any(rect.overlaps));
+    final margin = tokens == null ? 0.0 : bounds.y * .2;
+    final place = free.firstWhere(
+      (rect) => rect.top >= margin && rect.bottom <= bounds.y - margin,
+      orElse: () => free.firstOrNull ?? options.first,
+    );
+    occupied.add(place);
+    markers.add(Marker(
+      point: p.point, width: width, height: 68, rotate: true,
+      child: Semantics(
+        container: true,
+        excludeSemantics: true,
+        label: '${p.label} · fix diretto ${p.fresh ? "fresco" : "non fresco"} · ${p.age} s',
+        child: _marker(tokens, p.colour, '${p.label} · ${p.age} s', p.fresh,
+            labelOffset: place.center - at),
+      ),
+    ));
+  }
+  return MarkerLayer(markers: markers);
+}
+
 Widget _marker(
   ConvoyDesignTokens? tokens,
   Color colour,
   String label,
   bool fresh, {
   bool isSelf = false,
+  Offset? labelOffset,
 }) {
   if (tokens != null) {
     return DesignedMapMarker(
@@ -545,14 +595,15 @@ Widget _marker(
       label: label,
       fresh: fresh,
       isSelf: isSelf,
+      labelOffset: labelOffset,
     );
   }
   return Opacity(
     opacity: fresh ? 1 : 0.55,
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
+    child: mapMarkerBody(
+        gap: 2,
+        labelOffset: labelOffset,
+        pin: Container(
           width: 30,
           height: 30,
           decoration: BoxDecoration(
@@ -562,8 +613,7 @@ Widget _marker(
           ),
           child: const Icon(Icons.person, color: Colors.white, size: 18),
         ),
-        const SizedBox(height: 2),
-        Container(
+        caption: Container(
           padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
           decoration: BoxDecoration(
             color: Colors.black54,
@@ -576,7 +626,6 @@ Widget _marker(
             style: const TextStyle(color: Colors.white, fontSize: 10),
           ),
         ),
-      ],
     ),
   );
 }

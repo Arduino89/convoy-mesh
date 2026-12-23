@@ -113,6 +113,38 @@ class SharedOutingController extends ChangeNotifier {
   Set<int> _verified = {};
   Set<String> _peers = {};
   int get present => _peers.length;
+  Iterable<String> get presentPeers => _peers.where((id) => !owns(id));
+  Map<String, String> _participantNames = const {};
+  Map<String, String> get participantNames => _participantNames;
+  String? _displayName;
+  String? get displayName => _displayName;
+
+  static String? checkedName(String? value) {
+    final name = value?.trim();
+    if (name == null || name.isEmpty || name.length > 20 || name.runes.length > 10 ||
+        RegExp(r'[\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069\ufffd]').hasMatch(name)) {
+      return null;
+    }
+    return name;
+  }
+
+  // Labels cannot confer access. A duplicate nickname gets a short
+  // per-outing suffix, independent of socket order and radio ownership.
+  String participantLabel(String author) {
+    final name = participantNames[author];
+    final ids = {...participantNames.keys, ...presentPeers, ...trails.keys};
+    var length = 4;
+    while (length < author.length && ids.any((id) =>
+        id != author && id.startsWith(author.substring(0, length)))) {
+      length = min(length + 4, author.length);
+    }
+    final short = author.substring(0, min(length, author.length)).toUpperCase();
+    if (name == null) return short;
+    final duplicate = displayName?.toLowerCase() == name.toLowerCase() ||
+        participantNames.entries.any((e) =>
+            e.key != author && e.value.toLowerCase() == name.toLowerCase());
+    return duplicate ? '$name ($short)' : name;
+  }
   final SharedOutingRetry _retry;
   final Future<void> Function() runtimePulse;
   final _clock = Stopwatch()..start();
@@ -210,9 +242,12 @@ class SharedOutingController extends ChangeNotifier {
   bool owns(String author) => author == _own;
   bool get awaitingInvite => active && _scope == null;
   bool get canRetryJoin => awaitingInvite && !(_admission && _dialing);
-  String get _linkedStatus => _syncIdle
-      ? 'Membro presente · scambio corrente completato'
-      : 'Membro presente · sincronizzazione in corso';
+  String get _linkedStatus {
+    final who = present > 1 ? '$present membri presenti' : 'Membro presente';
+    return _syncIdle
+        ? '$who · scambio corrente completato'
+        : '$who · sincronizzazione in corso';
+  }
   bool get inviting =>
       active && _host && (_extraInvite || _admission && !connected);
   String? get room => inviting ? _room : null;
@@ -246,7 +281,7 @@ class SharedOutingController extends ChangeNotifier {
     }
   }
 
-  Future<void> start(SharedOutingStart mode, int flags, {String? room}) async {
+  Future<void> start(SharedOutingStart mode, int flags, {String? room, String? displayName}) async {
     if (active) return;
     if (mode == SharedOutingStart.join &&
         !WifiDirectGroupOnboarding.validRoom(room ?? '')) {
@@ -262,7 +297,11 @@ class SharedOutingController extends ChangeNotifier {
         () => _call(
           'start',
           generation: run,
-          args: {'mode': mode.name, 'flags': flags},
+          args: {
+            'mode': mode.name,
+            'flags': flags,
+            if (checkedName(displayName) case final name?) 'displayName': name,
+          },
         ),
       );
       if (run != _generation) return;
@@ -499,6 +538,8 @@ class SharedOutingController extends ChangeNotifier {
     if (run == null) return;
     _generation =
         null; // Reject late GPS, socket events and writes immediately.
+    _participantNames = const {};
+    _displayName = null;
     _runtimeTimer?.cancel();
     _liveTimer?.cancel();
     _radioTimer?.cancel();
@@ -1194,6 +1235,24 @@ class SharedOutingController extends ChangeNotifier {
     _hint = result['hint'] as String?;
     _member = result['member'] == true;
     _withdrawalPending = result['withdrawalPending'] == true;
+    // Keep names through a temporary radio gap only while this authority
+    // still recognises both members. Never recover them from stored trails.
+    final names = <String, String>{};
+    if (active && _member && _scope != null && !_withdrawalPending) {
+      for (final entry in (result['names'] as Map? ?? const {}).entries) {
+        if (entry.key is! String || entry.key == _own || entry.value is! String) continue;
+        if (checkedName(entry.value as String) case final name?) {
+          names[entry.key as String] = name;
+        }
+      }
+    }
+    final local = active && !_withdrawalPending && (_member || _scope == null)
+        ? checkedName(result['displayName'] as String?) : null;
+    if (!mapEquals(names, _participantNames) || local != _displayName) {
+      _participantNames = Map.unmodifiable(names);
+      _displayName = local;
+      transitioned = true;
+    }
     _mayInvite = result['invite'] == true;
     _members = result['members'] as int? ?? 0;
     stored = result['stored'] as int? ?? 0;

@@ -49,7 +49,7 @@ void main() {
       tester.view.devicePixelRatio = 1;
       tester.view.padding = FakeViewPadding(top: 24, bottom: 16);
       addTearDown(tester.view.reset);
-      SharedPreferences.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues({'my_name': 'Lù 2'});
       PackageInfo.setMockInitialValues(
         appName: 'Convoy',
         packageName: 'example',
@@ -153,7 +153,10 @@ void main() {
             continue;
           }
           expect(requests.expand((v) => v).every((p) => p == 5), isTrue);
+          expect(ConvoyMeshService.instance.myName, 'Lù 2');
+          expect((await SharedPreferences.getInstance()).containsKey('my_id'), isFalse);
           await tap('Crea gruppo Wi-Fi');
+          expect(find.text('Mostra “Lù 2” ai membri verificati'), findsOneWidget);
           expect(find.text('Uscita condivisa offline'), findsOneWidget);
           expect(find.byType(TextField), findsNothing);
           expect(
@@ -201,6 +204,14 @@ void main() {
           for (final joining in [false, true]) {
             final before = requests.length;
             await tap(joining ? 'Richiedi ingresso' : 'Crea gruppo Wi-Fi');
+            final visibility = find.byKey(const Key('shared-name-visibility'));
+            if (premium && !joining) {
+              expect(tester.widget<SwitchListTile>(visibility).value, isTrue);
+              await tester.ensureVisible(visibility);
+              await tester.tap(visibility);
+              await tester.pumpAndSettle();
+            }
+            expect(tester.widget<SwitchListTile>(visibility).value, isFalse);
             if (joining) {
               await tester.enterText(find.byType(TextField), '12');
               await tester.pumpAndSettle();

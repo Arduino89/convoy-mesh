@@ -120,6 +120,30 @@ internal class SharedOutingReplica(
     val incarnation = SharedOutingWire.hex(SharedOutingWire.random(16))
     private var active = restored?.active ?: true
     private var withdrawalDelivered = restored?.withdrawalDelivered ?: false
+    // Display labels belong to this outing in RAM. They are never authority,
+    // a point attribute, an archive field or input to radio discovery.
+    private val labels = mutableMapOf<String, String>()
+    val participantNames: Map<String, String> get() = labels.toMap()
+    var displayName: String? = null
+        set(value) { field = value?.trim()?.takeIf(::validLabel) }
+
+    private fun validLabel(value: String) = value.length in 1..20 &&
+        value.codePointCount(0, value.length) <= 10 && value.trim() == value &&
+        value.none { it.isISOControl() || it in '\u2028'..'\u202e' ||
+            it in '\u2066'..'\u2069' || it in "\u061c\u200e\u200f\ufffd" }
+
+    fun receivedName(peer: String, raw: ByteArray?) {
+        require(peer != member.id && isMember() && isMember(peer))
+        val name = raw?.toString(Charsets.UTF_8)
+        if (name != null && validLabel(name) && name.toByteArray().contentEquals(raw)) {
+            labels[peer] = name
+        } else labels.remove(peer)
+    }
+
+    private fun forgetNames() {
+        displayName = null
+        labels.clear()
+    }
     // Separate signed identities outside the DATA/WANT range. Neither
     // history adjacency nor the durable id reservation advances for live.
     private var liveId = maxPointId
@@ -205,6 +229,8 @@ internal class SharedOutingReplica(
         this.secret = state.secret.copyOf()
         this.issued = issued; this.reserved = reserved; this.active = active
         this.withdrawalDelivered = withdrawalDelivered
+        if (!isMember()) forgetNames()
+        else labels.keys.retainAll(authority.memberIds())
         if (changed) {
             visibilityEpoch = ++revision
             authorityRevision++
@@ -299,6 +325,7 @@ internal class SharedOutingReplica(
         save(current.with(current.revoke(member, ticket)))
     }
     fun finish() {
+        forgetNames()
         val current = authority ?: return
         if (active) save(current, active = false)
         val iterator = records.values.iterator()
