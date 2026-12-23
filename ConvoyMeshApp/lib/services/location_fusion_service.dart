@@ -11,6 +11,7 @@ import '../ledger/outing_archive.dart';
 import '../ledger/outing_ledger.dart';
 import '../location/fused_location.dart';
 import '../location/gps_pedestrian_filter.dart';
+import '../location/outing_gps_diagnostics.dart';
 import '../location/pedestrian_motion_classifier.dart';
 import '../location/pedestrian_position_estimator.dart';
 import 'diagnostic_recorder.dart';
@@ -47,7 +48,8 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
   final List<TrackPoint> _track = [];
   List<TrackPoint> get trackPoints => List.unmodifiable(_track);
   OutingLedger? _outingLedger;
-  void Function(int ageMs, bool fresh)? onP9Fix;
+  ValueChanged<OutingProviderEvent>? onP9Provider;
+  ValueChanged<OutingGpsReading>? onP9Fix;
   void Function(LedgerPoint, DateTime)? onAcceptedOutingPoint;
   OutingArchive? _outingArchive;
   int _historyRevision = 0;
@@ -235,7 +237,8 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
     if (startup != null) await startup;
     // Permission may have been granted by the outing dialog without an
     // Activity restart. Reuse a healthy preview and repair only a missing one.
-    if (_running && epoch == _generation && !hasActivePositionStream) {
+    final reuse = hasActivePositionStream;
+    if (_running && epoch == _generation && !reuse) {
       await onActivityResumed();
     }
     if (!_running || epoch != _generation) {
@@ -253,6 +256,9 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
     }
     _segment++;
     _recordTrack = true;
+    onP9Provider?.call(!hasActivePositionStream
+        ? OutingProviderEvent.unavailable
+        : reuse ? OutingProviderEvent.reused : OutingProviderEvent.requested);
     final current = _last;
     final fresh = current?.hasFreshFixAt(boundary) ?? false;
     DiagnosticRecorder.instance.record('gps', 'mode_transition', data: {
@@ -355,6 +361,7 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
 
   void _onPositionError(Object error, {bool duringStartup = false}) {
     _positionStreamEnded = true;
+    if (_recordTrack) onP9Provider?.call(OutingProviderEvent.unavailable);
     if (error is LocationServiceDisabledException) {
       _serviceStatusRevision++;
       _serviceEnabled = false;
@@ -448,6 +455,7 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
       _posSub = null;
       if (!_running || epoch != _generation || stillAllowed?.call() == false) return;
       if (!_hasPerm || !_serviceEnabled) {
+        if (_recordTrack) onP9Provider?.call(OutingProviderEvent.unavailable);
         _reportProviderIssue(null);
         _emit(_estimator.snapshot(!_hasPerm ? 'permission_denied' : 'location_off'));
         return;
@@ -466,6 +474,7 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
       _emit(_estimator.snapshot('acquiring'));
       if (!current()) return;
       _positionStreamEnded = false;
+      if (_recordTrack) onP9Provider?.call(OutingProviderEvent.requested);
       _posSub = Geolocator.getPositionStream(locationSettings: settings).listen(
         (position) {
           if (!current()) return;
@@ -478,6 +487,7 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
         onDone: () {
           if (current()) {
             _positionStreamEnded = true;
+            if (_recordTrack) onP9Provider?.call(OutingProviderEvent.unavailable);
             _reportProviderIssue(LocationProviderIssue.streamClosed);
           }
         },
@@ -506,7 +516,6 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
       moving: _motion.moving,
       motionReliable: _motionReliable,
     );
-    onP9Fix?.call(received.difference(observation.at).inMilliseconds, result.isFreshAt(received));
     _onLabSample?.call((
       preview: result,
       motionScore: _motion.score,
@@ -589,6 +598,26 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
       });
     }
     _emit(result);
+    // Eligibility depends on the new filtered fix and this outing's boundary.
+    // A fresh anchor may still be too coarse or predate the outing.
+    if (_recordTrack && onP9Fix != null) {
+      final fresh = result.isFreshAt(received);
+      onP9Fix!((
+        ageMs: received.difference(observation.at).inMilliseconds,
+        fresh: fresh,
+        usable: liveOutingFix != null,
+        coarse: result.decision == 'poor_accuracy' ||
+            fresh && (result.accuracyM ?? 0) > PedestrianPositionEstimator.maxOutingAccuracyM,
+        rejected: const {
+          'invalid_fix', 'stale_or_future_fix', 'out_of_order_fix',
+          'rejected_jump', 'stationary_outlier',
+        }.contains(result.decision),
+        reanchored: result.decision == 'reacquired' ||
+            result.decision == 'reanchored_better_cluster',
+        advance: result.addToTrack,
+        fallback: result.addToTrack && !result.motionCorroborated,
+      ));
+    }
   }
 
   void _emit(PositionEstimate result) {

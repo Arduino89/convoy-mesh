@@ -11,9 +11,13 @@ enum P9Metric {
   background,
   resumed,
   radioStart,
+  admissionAttempt,
+  inviteKept,
+  busyRetry,
   discover,
   create,
   dial,
+  matchMs,
   formed,
   socketOpen,
   socketLost,
@@ -29,10 +33,17 @@ enum P9Metric {
   rotation,
   sasShown,
   confirmed,
+  localConfirmMs,
+  postConfirmMs,
   admitted,
   linked,
   linkUp,
   linkDown,
+  peersNow,
+  trioUp,
+  relayUp,
+  relayRecovery,
+  peerDrop,
   recoveryMs,
   rx,
   tx,
@@ -40,9 +51,22 @@ enum P9Metric {
   gps,
   gpsFresh,
   gpsAgeMs,
+  gpsRequested,
+  gpsReused,
+  gpsUnavailable,
+  gpsFirstSampleMs,
+  gpsFirstUsableMs,
+  gpsCoarse,
+  gpsRejected,
+  gpsReanchor,
+  gpsAdvance,
+  gpsAdvanceFallback,
   captured,
   captureError,
   directUpdates,
+  firstDirectMs,
+  directNow,
+  freshNow,
   directAgeMs,
   directFresh,
   syncIdle,
@@ -72,6 +96,8 @@ class P9Diagnostics {
   String? _session;
   String? _manualId;
   int? _since;
+  int? _providerAt;
+  bool _sampleSeen = false, _usableSeen = false;
   bool get _enabled =>
       _session != null &&
       beta.collecting &&
@@ -100,6 +126,46 @@ class P9Diagnostics {
   }
 
   void contactStarted() => _last.clear();
+
+  // First request or promotion within this outing. This is not hardware
+  // time-to-first-fix. Keep the baseline across buckets and stream repairs.
+  void provider(int now, OutingProviderEvent event) {
+    if (!recording) return;
+    if (event == OutingProviderEvent.unavailable) {
+      count(P9Metric.gpsUnavailable);
+      return;
+    }
+    _providerAt ??= now;
+    count(
+      event == OutingProviderEvent.reused
+          ? P9Metric.gpsReused
+          : P9Metric.gpsRequested,
+    );
+  }
+
+  void gps(int now, OutingGpsReading reading) {
+    if (!recording) return;
+    count(P9Metric.gps);
+    gauge(P9Metric.gpsAgeMs, reading.ageMs);
+    if (reading.fresh) count(P9Metric.gpsFresh);
+    if (reading.coarse) count(P9Metric.gpsCoarse);
+    if (reading.rejected) count(P9Metric.gpsRejected);
+    if (reading.reanchored) count(P9Metric.gpsReanchor);
+    if (reading.advance) {
+      count(P9Metric.gpsAdvance);
+      if (reading.fallback) count(P9Metric.gpsAdvanceFallback);
+    }
+    final start = _providerAt;
+    if (start == null) return;
+    if (!_sampleSeen) {
+      gauge(P9Metric.gpsFirstSampleMs, now - start);
+      _sampleSeen = true;
+    }
+    if (!_usableSeen && reading.usable) {
+      gauge(P9Metric.gpsFirstUsableMs, now - start);
+      _usableSeen = true;
+    }
+  }
 
   void observeLink(Map<String, Object?> result) {
     if (!recording) return;
@@ -142,6 +208,8 @@ class P9Diagnostics {
     _since = end ? null : now;
     if (end) {
       _session = _manualId = null;
+      _providerAt = null;
+      _sampleSeen = _usableSeen = false;
       _last.clear();
     }
   }

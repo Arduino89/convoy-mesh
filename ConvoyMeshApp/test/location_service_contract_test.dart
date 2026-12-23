@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:convoy_mesh/ledger/ledger_foundation.dart';
+import 'package:convoy_mesh/location/outing_gps_diagnostics.dart';
 import 'package:convoy_mesh/main.dart' show AppShell;
 import 'package:convoy_mesh/services/diagnostic_capture_bridge.dart';
 import 'package:convoy_mesh/services/diagnostic_recorder.dart';
@@ -231,6 +232,62 @@ void main() {
     expect(h.service.last!.measurementAt, ready.measurementAt);
     expect(h.platform.requestedSettings, hasLength(1));
     expect(h.service.trackPoints, isEmpty);
+  });
+
+  contractTest('P9 observes only active outings, including a reused preview', (h) async {
+    final events = <OutingProviderEvent>[];
+    final readings = <OutingGpsReading>[];
+    h.service
+      ..onP9Provider = events.add
+      ..onP9Fix = readings.add;
+    await h.service.startPreview();
+    for (final second in [1, 6, 11]) {
+      h.receive(second, 0);
+    }
+    expect(events, isEmpty);
+    expect(readings, isEmpty);
+    await h.service.startOuting();
+    expect(events, [OutingProviderEvent.reused]);
+    h.receive(11, 0, receivedSeconds: 12);
+    expect(readings.single.rejected, isTrue);
+    expect(readings.single.ageMs, 1000);
+    expect(readings.single.fresh, isTrue);
+    expect(readings.single.usable, isFalse);
+    h.receive(16, 0);
+    expect(readings.last.usable, isTrue);
+    await h.service.finishOuting(keepPreview: true);
+    h.receive(21, 0);
+    expect(readings, hasLength(2));
+  });
+
+  contractTest('P9 distinguishes coarse support, rejected fixes and motion decisions', (h) async {
+    final events = <OutingProviderEvent>[];
+    final readings = <OutingGpsReading>[];
+    h.service
+      ..onP9Provider = events.add
+      ..onP9Fix = readings.add;
+    await h.service.startOuting();
+    expect(events, [OutingProviderEvent.requested]);
+    for (final t in [1, 6, 11]) {
+      h.receive(t, 0, accuracy: 65);
+    }
+    expect(readings.last.fresh && readings.last.coarse, isTrue);
+    expect(readings.last.usable, isFalse);
+    for (final t in [16, 21, 26, 31, 36, 41]) {
+      h.receive(t, 1);
+    }
+    expect(readings.last.usable, isTrue);
+    expect(readings.any((r) => r.advance), isFalse);
+    h.receive(46, 500);
+    expect(readings.last.rejected, isTrue);
+    for (var t = 51; t <= 96; t += 5) {
+      h.receive(t, 1 + (t - 51) * 0.3, speed: 0.3, speedAccuracy: 0.05);
+    }
+    expect(readings.any((r) => r.advance && !r.fallback), isTrue);
+    h.walk(from: 101, until: 166, origin: 16);
+    expect(readings.any((r) => r.advance && r.fallback), isTrue);
+    h.platform.positions.addError(PlatformException(code: 'no-native-error-text'));
+    expect(events.last, OutingProviderEvent.unavailable);
   });
 
   contractTest('running GPS resubscribes only for a recreated Activity', (

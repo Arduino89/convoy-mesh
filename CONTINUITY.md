@@ -10,7 +10,9 @@
 
 **GPS e primo aggancio** · Correzioni su stimatore, servizio e schermata iniziale. Verificati 145 test Flutter e due serie di 3.200 e 1.800 percorsi sintetici. Una deriva indistinguibile da una camminata può ancora produrre movimento se manca una velocità attendibile. Il primo aggancio richiede verifica sui telefoni. [Terzo deposito](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8003542481).
 
-**Nomi condivisi** · Nome configurato disponibile anche senza BLE. Scelta visibile al momento di avviare, entrare o riprendere. Associazione in RAM alla chiave di ciascun membro verificato, senza modifica ai diritti o alle tracce. Nomi distinti per gli omonimi e disposizione delle etichette anche a coordinate coincidenti. Verificati i passaggi tra topologie e tre gruppi misti +49/+50 sul banco. Le posizioni della +49 restano contrassegnate dal codice breve. Prossimo blocco sulla diagnostica.
+**Nomi condivisi** · Nome configurato disponibile anche senza BLE. Scelta visibile al momento di avviare, entrare o riprendere. Associazione in RAM alla chiave di ciascun membro verificato, senza modifica ai diritti o alle tracce. Nomi distinti per gli omonimi e disposizione delle etichette anche a coordinate coincidenti. Verificati i passaggi tra topologie e tre gruppi misti +49/+50 sul banco. Le posizioni della +49 restano contrassegnate dal codice breve. [Quarto deposito](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8004145399).
+
+**Diagnostica** · [Lettura delle finestre +50](docs/diagnostic-study-contract.md#lettura-delle-finestre-outdoor-dalla-50). Contatori di presenza, recupero, tempi di ingresso e acquisizione GPS, esiti del filtro. Verificati il consenso, la revoca, il ritentativo isolato e il numero invariato di eventi. Nessun invio o modifica su PostHog. Seguono le verifiche di insieme della candidata.
 
 Nessuna richiesta attiva di compilazione +50, firma, distribuzione o merge. Lean Single Approval rimane separato.
 

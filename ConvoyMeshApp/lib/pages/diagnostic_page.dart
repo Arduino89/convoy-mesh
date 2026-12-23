@@ -117,15 +117,16 @@ class _DiagnosticPageState extends State<DiagnosticPage> {
       const Text(
         'La scelta solo locale registra il GPS di questo telefono, la traccia personale e misure '
         'tecniche del gruppo durante l’uso. Dalla prossima Uscita condivisa P9 '
-        'registra automaticamente solo contatori, tempi e un identificativo '
-        'pseudonimo del gruppo, senza coordinate. Le coordinate dei partecipanti '
-        'restano escluse. I dati locali restano fino a 7 giorni, entro il '
+        'registra automaticamente solo contatori e tempi di collegamento, '
+        'acquisizione e filtro GPS e un identificativo pseudonimo del gruppo. '
+        'Nessuna coordinata del gruppo. I dati locali restano fino a 7 giorni, entro il '
         'limite della coda. La revoca elimina la coda locale.',
       ),
       if (beta.canUpload)
         const Text('PostHog EU 330212 · Solo nuove uscite P9. Con il tuo consenso '
-            'invia automaticamente contatori, tempi e identificativi pseudonimi '
-            'quando Android convalida Internet. Esclusi GPS, tracce, LAB e log precedenti. '
+            'invia automaticamente contatori e tempi di collegamento, acquisizione e '
+            'filtro GPS e identificativi pseudonimi quando Android convalida Internet. '
+            'Non invia coordinate, velocità, nomi, tracce, dati LAB o log precedenti. '
             'La revoca blocca ulteriori invii ed elimina la coda locale. '
             'La cancellazione remota non è verificata. I dati già inviati possono restare su PostHog.')
       else

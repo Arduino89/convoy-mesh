@@ -172,6 +172,24 @@ Nella normale Uscita condivisa il consenso deve essere già caricato all’avvio
 - Offers conta pagine, requested/received punti richiesti e ricevuti, sent punti predisposti, volatileAck/durableAck ricevute per punti. Sono delta di contatto, non punti univoci globali. Stored e verified sono fotografie del registro. Projected e vertices descrivono le proiezioni in memoria. Breaks conta discontinuità durante la ricostruzione delle linee, inclusi cambi segmento legittimi e nuove ricostruzioni. Non prova perdita di pacchetti o rendering fisico.
 - Conservazione v2 invariata (7 giorni, 16.000 righe, 16 MiB, primo limite raggiunto). Il consenso locale non autorizza il cloud. L’export e il conteggio degli scarti restano disponibili. Il test su loopback non è una ricevuta PostHog.
 
+### Lettura delle finestre Outdoor dalla +50
+
+Stessi eventi e cadenza. Le righe +49 non permettono di ricostruire i nuovi valori. Sulle versioni che li emettono, sommare i contatori e leggere le fotografie all'istante di campionamento. I tempi indicano l'ultimo esito osservato nella finestra. Non sommare tempi, dedurre abbinamenti fra tentativi multipli o sostituire i tempi mancanti con zero.
+
+| Misure | Come leggerle |
+|---|---|
+| `peersNow`, `directNow`, `freshNow` | Altri partecipanti autenticati, posizioni dirette valide entro 30 s, posizioni con età intera fino a 15 s. Le ultime due dipendono anche dal GPS dei mittenti. Alla chiusura i valori possono già essere zero. |
+| `trioUp`, `relayUp`, `peerDrop` | Passaggio a due interlocutori verificati in un trio, sottoinsieme in cui questo dispositivo gestisce il gruppo radio, passaggio da due a uno mantenendo il collegamento. |
+| `relayRecovery`, `busyRetry` | Decisione di recupero con ruoli complementari dopo la perdita del ponte, nuovo tentativo immediato per BUSY. Per gli esiti verificare anche rilascio, `linkUp`, `recoveryMs` e ritorno delle posizioni. |
+| `admissionAttempt`, `inviteKept` | Tentativi di ingresso o apertura, inclusi i ritentativi radio, e inviti effettivamente aperti sulla coppia esistente. Controllare anche `admitted`. |
+| `matchMs`, `localConfirmMs`, `postConfirmMs`, `firstDirectMs` | Avvio radio → corrispondenza in ricerca, codice mostrato → conferma locale, conferma → ammissione (può includere attesa dell'altro partecipante), collegamento → prima posizione diretta di almeno un interlocutore. |
+| `gpsRequested`, `gpsReused`, `gpsUnavailable` | Richiesta del flusso o promozione dopo riparazione, promozione di un'anteprima già attiva, indisponibilità o errore del fornitore. Nessun dato dall'anteprima precedente. |
+| `gpsFirstSampleMs`, `gpsFirstUsableMs` | Tempi monotoni dall'avvio del flusso nell'uscita o dalla promozione dell'anteprima. Primo callback anche scartato e prima stima locale idonea per P9, con supporto successivo all'avvio, età valida e precisione entro 50 m. Una volta per uscita, anche attraverso finestre diverse. Non misurano il primo aggancio satellitare hardware. |
+| `gpsCoarse`, `gpsRejected`, `gpsReanchor` | Campione con precisione oltre il limite di ingresso o stima fresca oltre la soglia per P9, campione non valido/vecchio/futuro/fuori ordine o salto respinto, riaggancio o ancoraggio a un gruppo di punti migliore. Le condizioni possono sovrapporsi a `gpsFresh`. |
+| `gpsAdvance`, `gpsAdvanceFallback` | Avanzamenti candidati del filtro e relativo sottoinsieme senza conferma della velocità. Il registro applica ulteriori controlli. Confrontare con `captured` e con le fasi dichiarate di sosta o cammino. |
+
+Nessuna nuova identità, nome, valore di velocità, misura grezza, coordinata, tipo di evento o destinazione. Gli esiti tecnici possono essere correlati fra le installazioni dello stesso gruppo tramite gli pseudonimi esistenti. Resta necessario il consenso. Il collaudo di queste misure usa soltanto dati sintetici e rete locale isolata.
+
 ### Decisione proprietario — eccezione cloud per beta private dal 13 dicembre 2026
 
 Cama conferma espressamente l'eccezione alla cancellazione sintetica ancora PENDING per la prossima beta (+44) e le successive APK private Convoy Mesh. Questa decisione sostituisce, per tale perimetro, il precedente requisito di una nuova eccezione per ogni versione; non dichiara completata la cancellazione, non certifica la retention o la cancellabilità dei dati reali e non è autorizzazione di rilascio pubblico. Resta valida fino a revoca o modifica materiale del perimetro, dei dati, della destinazione, delle condizioni di trattamento o del rischio. Il rischio residuo è che gli eventi già ricevuti da PostHog restino leggibili anche dopo una richiesta di cancellazione: al readback del 13 dicembre il bersaglio sintetico conservava 4 righe, i controlli 6. Mantenere visibile il gate di cancellazione e verificarlo separatamente; nessun reinvio o nuova cancellazione autorizzata qui.

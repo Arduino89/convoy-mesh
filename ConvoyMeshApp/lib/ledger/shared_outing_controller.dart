@@ -6,6 +6,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../location/outing_gps_diagnostics.dart';
 import '../services/beta_diagnostics.dart';
 import '../services/location_fusion_service.dart' show TrackPoint;
 import '../wifi_direct_lab/wifi_direct_group_onboarding.dart';
@@ -86,8 +87,14 @@ class SharedOutingController extends ChangeNotifier {
     final d = diagnostics;
     if (d == null) return;
     if (d.recording) {
-      final age = connected ? (direct?['ageMs'] as int?) : null;
+      final ages = connected
+          ? directs.values.map((fix) => fix['ageMs'] as int)
+          : const <int>[];
+      final age = ages.firstOrNull;
       d.gauge(P9Metric.linked, connected ? 1 : 0);
+      d.gauge(P9Metric.peersNow, connected ? present : 0);
+      d.gauge(P9Metric.directNow, ages.length);
+      d.gauge(P9Metric.freshNow, ages.where((a) => a ~/ 1000 <= 15).length);
       d.gauge(P9Metric.rxAgeMs, connected ? _elapsed - _lastRx : -1);
       d.gauge(P9Metric.directAgeMs, age ?? -1);
       d.gauge(P9Metric.directFresh, age != null && age ~/ 1000 <= 15 ? 1 : 0);
@@ -253,6 +260,10 @@ class SharedOutingController extends ChangeNotifier {
   String? get room => inviting ? _room : null;
 
   void beginDiagnostics() => diagnostics?.begin(_elapsed);
+  void observeGpsProvider(OutingProviderEvent event) =>
+      diagnostics?.provider(_elapsed, event);
+  void observeGps(OutingGpsReading reading) =>
+      diagnostics?.gps(_elapsed, reading);
 
   void failedStartup() {
     diagnostics?.count(P9Metric.startError);
@@ -385,6 +396,8 @@ class SharedOutingController extends ChangeNotifier {
   // changes. Neither the existing socket nor its consent is transferred.
   Future<void> _inviteAlongside(String id) async {
     final code = WifiDirectGroupOnboarding.roomCode();
+    diagnostics?.count(P9Metric.admissionAttempt);
+    sasMs = confirmMs = null;
     approved = false;
     _extraInvite = true;
     _windowEnds = _elapsed + 60000;
@@ -401,6 +414,7 @@ class SharedOutingController extends ChangeNotifier {
       return;
     }
     _room = code;
+    diagnostics?.count(P9Metric.inviteKept);
     status = 'Invito aperto · collegamento attivo';
     _radioTimer?.cancel();
     _radioTimer = Timer(Duration(milliseconds: _windowEnds - _elapsed), () {
@@ -467,6 +481,9 @@ class SharedOutingController extends ChangeNotifier {
       }
       diagnostics?.count(P9Metric.confirmed);
       confirmMs = _elapsed - _radioStart;
+      if (sasMs != null) {
+        diagnostics?.gauge(P9Metric.localConfirmMs, confirmMs! - sasMs!);
+      }
       approved = true;
       _notify();
       await _onContactCommand('approve', id);
@@ -634,6 +651,7 @@ class SharedOutingController extends ChangeNotifier {
           _phase = 'avvio radio';
           diagnostics?.contactStarted();
           diagnostics?.count(P9Metric.radioStart);
+          if (admission) diagnostics?.count(P9Metric.admissionAttempt);
           _mayRetryBusy =
               retryUntil == null && (admission || _knownGroup && code == _hint);
           final windowMs = admission ? 60000 : (host ? 32000 : 16000);
@@ -756,6 +774,7 @@ class SharedOutingController extends ChangeNotifier {
               _phase = 'negoziazione';
               _dialing = true;
               matchMs = _elapsed - _radioStart;
+              diagnostics?.gauge(P9Metric.matchMs, matchMs!);
               _stopScanClock();
               status = 'Connessione in corso · controlla le richieste Android';
               _notify();
@@ -1097,6 +1116,9 @@ class SharedOutingController extends ChangeNotifier {
     diagnostics?.count(cause);
     final run = _generation;
     final recoveryHost = _recoveryRole(cause);
+    if (_relayOwnerNext != null && recoveryHost != null) {
+      diagnostics?.count(P9Metric.relayRecovery);
+    }
     final wasAdmission = _admission;
     if (connected || recoveryHost != null) {
       final now = _lostAt = _elapsed;
@@ -1118,6 +1140,7 @@ class SharedOutingController extends ChangeNotifier {
         _elapsed < _windowEnds &&
         (wasAdmission || _knownGroup && _match == _hint)) {
       diagnostics?.count(P9Metric.retry);
+      diagnostics?.count(P9Metric.busyRetry);
       _beginLater(
         Duration.zero,
         host: _host,
@@ -1274,6 +1297,9 @@ class SharedOutingController extends ChangeNotifier {
       final peers = (result['peers'] as List?)?.cast<String>().toSet() ?? {};
       if (!setEquals(_peers, peers)) transitioned = true;
       final now = _elapsed;
+      if (connected && present == 2 && peers.length == 1) {
+        diagnostics?.count(P9Metric.peerDrop);
+      }
       // A long complete session must not expire the surviving pair on drop.
       if (_members == 3 && present == 2 && peers.length == 1) {
         _leaseStartedAt = now;
@@ -1283,6 +1309,8 @@ class SharedOutingController extends ChangeNotifier {
           _members == 3 &&
           present < 2 &&
           peers.length == 2) {
+        diagnostics?.count(P9Metric.trioUp);
+        if (_host) diagnostics?.count(P9Metric.relayUp);
         // A complete, authenticated triangle resolves previous misses, even
         // when a second relay disappears within the usual 45 s grace period.
         _retry.linked();
@@ -1320,7 +1348,10 @@ class SharedOutingController extends ChangeNotifier {
           continue;
         }
         _fixes[author] = (position, now - age);
-        if (firstFixMs < 0) firstFixMs = wasConnected ? now - _connectedAt : 0;
+        if (firstFixMs < 0) {
+          firstFixMs = wasConnected ? now - _connectedAt : 0;
+          diagnostics?.gauge(P9Metric.firstDirectMs, firstFixMs);
+        }
         final prior = _lastUpdate[author];
         if (prior != null) maxIntervalMs = max(maxIntervalMs, now - prior);
         _lastUpdate[author] = now;
@@ -1333,7 +1364,7 @@ class SharedOutingController extends ChangeNotifier {
       if (connected && !wasConnected) {
         final now = _elapsed;
         diagnostics?.count(P9Metric.linkUp);
-        if (_admission) diagnostics?.count(P9Metric.admitted);
+        if (_admission) _recordAdmission();
         if (_lostAt != null) {
           diagnostics?.gauge(P9Metric.recoveryMs, now - _lostAt!);
         }
@@ -1438,7 +1469,7 @@ class SharedOutingController extends ChangeNotifier {
         }
       }
       if (_extraInvite && _verified.length == 2) {
-        diagnostics?.count(P9Metric.admitted);
+        _recordAdmission();
         await _retireExtraInvite(radio);
       }
       if (transitioned && connected && _host && _admission) {
@@ -1447,6 +1478,16 @@ class SharedOutingController extends ChangeNotifier {
           _lost('Chiusura dell’invito da confermare', id: radio);
         }
       }
+    }
+  }
+
+  void _recordAdmission() {
+    diagnostics?.count(P9Metric.admitted);
+    if (confirmMs != null) {
+      diagnostics?.gauge(
+        P9Metric.postConfirmMs,
+        _elapsed - _radioStart - confirmMs!,
+      );
     }
   }
 

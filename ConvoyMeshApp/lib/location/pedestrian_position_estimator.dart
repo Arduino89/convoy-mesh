@@ -41,6 +41,7 @@ class PositionEstimate {
     required this.supportedAt,
     required this.decision,
     required this.addToTrack,
+    this.motionCorroborated = false,
     this.acquisitionBranch,
   });
 
@@ -49,6 +50,7 @@ class PositionEstimate {
   final String decision;
   final String? acquisitionBranch;
   final bool addToTrack;
+  final bool motionCorroborated;
 
   bool isFreshAt(DateTime now) {
     final t = supportedAt;
@@ -269,6 +271,7 @@ class PedestrianPositionEstimator {
       sample.at,
       motionReliable && moving ? 'walking' : 'gps_motion',
       true,
+      motionCorroborated: speedMotion == true,
     );
   }
 
@@ -523,6 +526,7 @@ class PedestrianPositionEstimator {
     String decision,
     bool track, {
     String? acquisitionBranch,
+    bool motionCorroborated = false,
   }) {
     _anchor = point;
     _displayAccuracy = point.accuracyM;
@@ -537,6 +541,7 @@ class PedestrianPositionEstimator {
       supportedAt: support,
       decision: decision,
       addToTrack: track && point.accuracyM <= maxOutingAccuracyM,
+      motionCorroborated: motionCorroborated,
       acquisitionBranch: acquisitionBranch,
     );
   }

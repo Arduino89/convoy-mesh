@@ -1289,6 +1289,18 @@ void main() {
         'members': 1,
         'invite': true,
       };
+      final trio = {
+        ...host,
+        'members': 3,
+        'hint': 'aaaaaaaaaaaaaaaa',
+        'connected': true,
+        'peers': ['aaaa1111', 'aaaa2222'],
+        'names': {'aaaa1111': 'PrivateName'},
+        'directs': [
+          {'author': 'aaaa1111', 'ageMs': 18000},
+          {'author': 'aaaa2222', 'ageMs': 10},
+        ],
+      };
       var fail = true;
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
         call,
@@ -1297,7 +1309,7 @@ void main() {
           if (fail) throw PlatformException(code: 'not-for-export');
           return {...host, 'sas': '471239'};
         }
-        if (call.method == 'approve') return {...host, 'connected': true};
+        if (call.method == 'approve' || call.method == 'pulse') return trio;
         return host;
       });
       await controller.start(SharedOutingStart.create, 0);
@@ -1309,6 +1321,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 5));
       await controller.approve();
       expect(controller.connected, true);
+      await tester.pump(const Duration(seconds: 15));
       await controller.stop();
       await controller.stop();
       await controller.start(SharedOutingStart.resume, 0);
@@ -1319,13 +1332,26 @@ void main() {
           .where((r) => r['category'] == 'p9')
           .map((r) => r['data'])
           .toList();
-      expect(rows, hasLength(2));
+      expect(rows, hasLength(3));
+      expect(rows.first['admissionAttempt'], 2);
+      expect(rows.first['localConfirmMs'], isNonNegative);
+      expect(rows.first['postConfirmMs'], isNonNegative);
+      expect(rows.first['peersNow'], 2);
+      expect(rows.first['freshNow'], 1);
+      expect(rows.first['directNow'], 2);
+      expect(rows.first['firstDirectMs'], 0);
+      expect(rows.first['trioUp'], 1);
+      expect(rows.first['relayUp'], 1);
+      expect(rows[1]['trioUp'], isNull);
+      expect(rows[1]['peersNow'], 0);
+      expect(rows[1]['freshNow'], 0);
+      expect(rows[1]['directNow'], 0);
+      expect(rows[1]['stop'], 1);
       for (final key in [
         'rejected',
         'sasShown',
         'confirmed',
         'admitted',
-        'stop',
       ]) {
         expect(rows.first[key], 1, reason: key);
       }
@@ -1336,7 +1362,7 @@ void main() {
       }
       expect(
         jsonEncode(rows),
-        isNot(matches('471239|synthetic|not-for-export|inv-')),
+        isNot(matches('471239|synthetic|not-for-export|inv-|PrivateName|aaaa1111')),
       );
       controller.dispose();
       await radio.callbacks.close();

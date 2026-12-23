@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:convoy_mesh/location/outing_gps_diagnostics.dart';
 import 'package:convoy_mesh/services/beta_diagnostics.dart';
 import 'package:convoy_mesh/services/diagnostic_recorder.dart';
 import 'package:convoy_mesh/services/detailed_diagnostic_upload.dart';
@@ -8,6 +9,78 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   const scope = '0123456789abcdef0123456789abcdef';
+  const sample = (
+    ageMs: 200,
+    fresh: true,
+    usable: true,
+    coarse: false,
+    rejected: false,
+    reanchored: false,
+    advance: true,
+    fallback: true,
+  );
+  test(
+    'P9 GPS baselines cross windows, reset at Stop and honor consent',
+    () async {
+      final folder = await Directory.systemTemp.createTemp();
+      addTearDown(() => folder.delete(recursive: true));
+      final beta = BetaDiagnostics(validatedInternet: () async => false);
+      await beta.initialize(directory: folder);
+      addTearDown(beta.dispose);
+      final d = P9Diagnostics(beta, DiagnosticRecorder.forTest());
+      d.begin(0);
+      d.provider(1, OutingProviderEvent.reused);
+      d.gps(2, sample);
+      d.window(3, scope, end: true);
+      expect(beta.retained, 0);
+      expect(beta.enable('synthetic', upload: false, p9Counters: true), isTrue);
+      d.begin(100);
+      d.provider(200, OutingProviderEvent.requested);
+      d.gps(3200, (
+        ageMs: 0,
+        fresh: true,
+        usable: false,
+        coarse: true,
+        rejected: false,
+        reanchored: false,
+        advance: false,
+        fallback: false,
+      ));
+      d.window(15100, scope);
+      d.provider(15200, OutingProviderEvent.unavailable);
+      d.provider(18500, OutingProviderEvent.requested);
+      d.gps(20200, sample);
+      d.gps(22200, sample);
+      d.window(22500, scope, end: true);
+      d.begin(30000);
+      d.provider(31000, OutingProviderEvent.reused);
+      d.gps(31900, sample);
+      d.window(32000, scope, end: true);
+      final windows = LineSplitter.split(await beta.exportJsonl())
+          .map(jsonDecode)
+          .where((r) => r['event'] == 'cm_diag_p9_window')
+          .map((r) => r['properties'] as Map)
+          .toList();
+      expect(windows, hasLength(3));
+      expect(windows.first['gpsFirstSampleMs'], 3000);
+      expect(windows.first['gpsCoarse'], 1);
+      expect(windows.first['gpsFirstUsableMs'], isNull);
+      expect(windows[1]['gpsFirstSampleMs'], isNull);
+      expect(windows[1]['gpsUnavailable'], 1);
+      expect(windows[1]['gpsRequested'], 1);
+      expect(windows[1]['gpsFirstUsableMs'], 20000);
+      expect(windows.last['gpsReused'], 1);
+      expect(windows.last['gpsFirstSampleMs'], 900);
+      expect(windows.last['gpsFirstUsableMs'], 900);
+      d.begin(40000);
+      d.provider(40000, OutingProviderEvent.reused);
+      expect(await beta.revoke(), isTrue);
+      d.gps(40600, sample);
+      d.window(41000, scope, end: true);
+      expect(beta.retained, 0);
+    },
+  );
+
   test('P9 consent isolated from legacy, restart and revocation', () async {
     final folder = await Directory.systemTemp.createTemp();
     addTearDown(() => folder.delete(recursive: true));
@@ -184,9 +257,15 @@ void main() {
       );
       final d = P9Diagnostics(beta, DiagnosticRecorder.forTest());
       d.begin(0);
+      d.provider(100, OutingProviderEvent.requested);
+      d.gauge(P9Metric.peersNow, 2);
+      d.count(P9Metric.relayRecovery);
       for (var i = 0; i < 500; i++) {
+        d.gps(500 + i, sample);
         d.count(P9Metric.rx);
         d.observeLink({
+          'participantNames': {'synthetic': 'never-send-me'},
+          'rawSpeed': 1.23456789,
           'offers': 2,
           'sas': '123456',
           'latitude': 123456,
@@ -212,6 +291,12 @@ void main() {
         .toList();
     expect(windows, hasLength(2));
     expect(windows.first['rx'], 500);
+    expect(windows.first['peersNow'], 2);
+    expect(windows.first['relayRecovery'], 1);
+    expect(windows.first['gpsFirstUsableMs'], 400);
+    expect(windows.first['gpsAdvanceFallback'], 500);
+    expect(windows.first['gpsAdvance'], 500);
+    expect(windows.first['gps'], 500);
     expect(windows.first['offers'], 2);
     expect(windows.first['group_corr_id'], isNotNull);
     expect(windows.first['group_corr_id'], windows.last['group_corr_id']);
@@ -222,6 +307,10 @@ void main() {
       'tester_b',
       'latitude',
       'longitude',
+      'participantNames',
+      'never-send-me',
+      'rawSpeed',
+      '1.23456789',
       'ticket',
       '"sas"',
       'self_geometry',

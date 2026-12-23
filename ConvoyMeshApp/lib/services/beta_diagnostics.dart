@@ -8,6 +8,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../location/outing_gps_diagnostics.dart';
 import 'detailed_diagnostic_upload.dart';
 import 'manual_ping_service.dart';
 import 'diagnostic_recorder.dart';

@@ -525,17 +525,15 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     if (!_runtime.isRunning) throw StateError(_runtime.lastError ?? 'Runtime non attivo');
     await shared.start(choice.mode!, choice.flags, room: choice.room, displayName: choice.displayName);
     if (!_runtime.isRunning || !_usingShared || !mounted || shared.deliveringWithdrawal) return;
-    loc.onP9Fix = (age, fresh) {
-      shared.diagnostics?.count(P9Metric.gps);
-      if (fresh) shared.diagnostics?.count(P9Metric.gpsFresh);
-      shared.diagnostics?.gauge(P9Metric.gpsAgeMs, age);
-    };
+    loc.onP9Provider = shared.observeGpsProvider;
+    loc.onP9Fix = shared.observeGps;
     loc.onAcceptedOutingPoint = shared.capture;
     await loc.startOuting();
   }
 
   Future<void> _finishSharedOuting({bool keepGpsPreview = false}) async {
     final loc = LocationFusionService.instance;
+    loc.onP9Provider = null;
     loc.onP9Fix = null;
     loc.onAcceptedOutingPoint = null;
     await _shared?.stop();
@@ -631,7 +629,12 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     _runtime.onStopped = null;
     _wifiLab?.removeListener(_wifiLabChanged);
     _wifiLab?.dispose();
-    if (_usingShared) LocationFusionService.instance.onAcceptedOutingPoint = null;
+    if (_usingShared) {
+      LocationFusionService.instance
+        ..onP9Provider = null
+        ..onP9Fix = null
+        ..onAcceptedOutingPoint = null;
+    }
     _shared?.removeListener(_changed);
     _shared?.dispose();
     AppLifecycleCoordinator.instance.dispose();
