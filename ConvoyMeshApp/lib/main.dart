@@ -182,14 +182,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     if (outingArchiveEnabled) {
       unawaited(LocationFusionService.instance.restoreOutingArchive());
     }
-    if (widget.wifiDirectIntegrated && mounted) {
-      unawaited(LocationFusionService.instance.warmUpForeground(
-        stillAllowed: () => mounted && !_busy && !_runtime.isRunning &&
-            !_wifiLabActive && !_wifiLabSwitching && !_usingShared &&
-            WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
-      ).catchError((Object _) {}));
-    }
-    // Keep Outdoor's first-run location prompt without requesting BLE.
+    // On first use the warm-up used to check before Android granted access
+    // and never start. Wait for the existing prompt and foreground return.
     if (shared != null && !_nearbyChosen && mounted && !_busy &&
         !_usingShared && !_wifiLabActive && !_wifiLabSwitching &&
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
@@ -198,12 +192,23 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         if (mounted && !_busy && !_usingShared && !_nearbyChosen &&
             !_wifiLabActive && !_wifiLabSwitching &&
             WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
-          await ph.Permission.locationWhenInUse.request();
+          final grant = await ph.Permission.locationWhenInUse.request();
+          if (!grant.isGranted ||
+              !await WifiDirectLabController.waitForPermissionForeground()) {
+            return;
+          }
         }
       } on PlatformException {
         // Explicit map/outing actions check permission again.
+        return;
       }
-      return;
+    }
+    if (widget.wifiDirectIntegrated && mounted) {
+      unawaited(LocationFusionService.instance.warmUpForeground(
+        stillAllowed: () => mounted && !_busy && !_runtime.isRunning &&
+            !_wifiLabActive && !_wifiLabSwitching && !_usingShared &&
+            WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
+      ).catchError((Object _) {}));
     }
     if (mounted) await _ensureNearby();
   }

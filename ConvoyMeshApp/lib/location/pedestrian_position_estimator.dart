@@ -63,6 +63,7 @@ class PositionEstimate {
 class PedestrianPositionEstimator {
   static const maxAge = Duration(seconds: 15);
   static const maxFutureSkew = Duration(seconds: 2);
+  static const maxOutingAccuracyM = 50.0;
   static const windowAge = Duration(seconds: 25);
   // Original five fixes at the requested 5 s cadence covered 20 s. Preserve
   // that motion horizon, while allowing faster/uneven delivery within it.
@@ -211,6 +212,25 @@ class PedestrianPositionEstimator {
       final d = displacement;
       if (!supportedDisplacement) {
         return snapshot('stationary_outlier');
+      }
+
+      // The first coarse lock may already be in the right place. Waiting
+      // for a 2 m shift would keep the old uncertainty (and P9 unavailable)
+      // indefinitely. Bound a refinement at the original coordinates by
+      // both the consensus and the newest measurement, including offsets.
+      if (consensus != null) {
+        final radius = max(
+          consensus.accuracyM + _distance(anchor, consensus),
+          sample.accuracyM + d,
+        );
+        if (radius <= anchor.accuracyM * 0.70 ||
+            anchor.accuracyM > maxOutingAccuracyM &&
+                radius <= maxOutingAccuracyM) {
+          _anchor = GpsObservation(anchor.lat, anchor.lon, radius, anchor.at);
+          _displayAccuracy = radius;
+          _supportedAt = sample.at;
+          return snapshot('refined_accuracy');
+        }
       }
 
       // A recent observation supports the held point, but its uncertainty must
@@ -516,7 +536,7 @@ class PedestrianPositionEstimator {
       coordinateAt: point.at,
       supportedAt: support,
       decision: decision,
-      addToTrack: track && point.accuracyM <= 50,
+      addToTrack: track && point.accuracyM <= maxOutingAccuracyM,
       acquisitionBranch: acquisitionBranch,
     );
   }

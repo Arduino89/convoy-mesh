@@ -114,7 +114,8 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
     final boundary = _outingStartedAt;
     if (!isRecordingTrack || !hasActivePositionStream || boundary == null ||
         fix == null || !fix.hasFreshFixAt(_now()) ||
-        !fix.measurementAt!.isAfter(boundary) || fix.accuracyM! > 50) {
+        !fix.measurementAt!.isAfter(boundary) ||
+        fix.accuracyM! > PedestrianPositionEstimator.maxOutingAccuracyM) {
       return null;
     }
     return TrackPoint(lat: fix.lat!, lon: fix.lon!, ts: fix.measurementAt!,
@@ -232,6 +233,11 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
     // Permission/provider startup may still be in flight.
     final startup = _startFuture;
     if (startup != null) await startup;
+    // Permission may have been granted by the outing dialog without an
+    // Activity restart. Reuse a healthy preview and repair only a missing one.
+    if (_running && epoch == _generation && !hasActivePositionStream) {
+      await onActivityResumed();
+    }
     if (!_running || epoch != _generation) {
       throw StateError('Anteprima GPS interrotta durante l’avvio dell’uscita.');
     }
@@ -320,17 +326,15 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
       if (!current()) return true;
       final reattached = generation != null && generation != _activityGeneration;
       var prerequisitesChanged = false;
-      if (isLab || !_serviceEnabled) {
-        final permission = isLab
-            ? (await readState(ph.Permission.locationWhenInUse.status)).isGranted
-            : _hasPerm;
+      if (isLab || !_hasPerm || !_serviceEnabled || _positionStreamEnded) {
+        final permission = (await readState(ph.Permission.locationWhenInUse.status)).isGranted;
         if (!current()) return true;
         final enabled = await readState(Geolocator.isLocationServiceEnabled());
         if (!current()) return true;
         prerequisitesChanged = _hasPerm != permission;
         _hasPerm = permission;
         // A service event received during the query is newer than its snapshot.
-        if (revision == _serviceStatusRevision && (isLab || enabled)) {
+        if (revision == _serviceStatusRevision) {
           prerequisitesChanged |= _serviceEnabled != enabled;
           _serviceEnabled = enabled;
         }

@@ -1,12 +1,17 @@
 import 'dart:async';
 
 import 'package:convoy_mesh/ledger/ledger_foundation.dart';
+import 'package:convoy_mesh/main.dart' show AppShell;
+import 'package:convoy_mesh/services/diagnostic_capture_bridge.dart';
 import 'package:convoy_mesh/services/diagnostic_recorder.dart';
 import 'package:convoy_mesh/services/location_fusion_service.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/material.dart' show AppLifecycleState, MaterialApp, SizedBox;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:sensors_plus/sensors_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// Exercises the real service, estimator and track writer. Only the platform
 /// input and wall clock are substituted. This does not validate Android GNSS,
@@ -129,6 +134,75 @@ void main() {
     });
   }
 
+  testWidgets('Outdoor first grant warms one foreground stream, without recording', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    PackageInfo.setMockInitialValues(appName: 'Convoy', packageName: 'example',
+        version: '0.7.7-outdoor', buildNumber: '50', buildSignature: '');
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final platform = _LocationPlatform(), sensors = _SilentSensors();
+    final original = GeolocatorPlatform.instance;
+    final originalSensors = SensorsPlatform.instance;
+    GeolocatorPlatform.instance = platform;
+    SensorsPlatform.instance = sensors;
+    final location = LocationFusionService.instance;
+    var grants = 0;
+    const system = MethodChannel('convoy_mesh/system');
+    messenger.setMockMethodCallHandler(system,
+        (call) async => call.method == 'getDeviceCapabilities' ? {'sdkInt': 35} : null);
+    messenger.setMockMethodCallHandler(permissionChannel, (call) async {
+      if (call.method != 'requestPermissions') return grants;
+      expect(call.arguments, [5]);
+      grants++;
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      return {5: 1};
+    });
+    Timer? bridge;
+    runZoned(() => DiagnosticCaptureBridge.instance.attach(),
+        zoneSpecification: ZoneSpecification(
+          createPeriodicTimer: (self, parent, zone, duration, callback) =>
+              bridge = parent.createPeriodicTimer(zone, duration, callback),
+        ));
+    try {
+      await tester.pumpWidget(const MaterialApp(
+        home: AppShell(wifiDirectIntegrated: true, sharedOuting: true),
+      ));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(grants, 1);
+      expect(platform.requestedSettings, isEmpty);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(platform.requestedSettings, hasLength(1));
+      expect(location.hasActivePositionStream, isTrue);
+      expect(location.isRecordingTrack, isFalse);
+      expect(location.liveOutingFix, isNull);
+      expect(platform.positions.hasListener, isTrue);
+      await tester.pump(LocationFusionService.foregroundWarmupLimit);
+      expect(location.hasActivePositionStream, isFalse);
+      // Flush the fake platform's subscription cancellations and their
+      // widget-side continuations. Check actual listeners, not just flags.
+      for (var i = 0; i < 4 && platform.positions.hasListener; i++) {
+        await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+        await tester.pump();
+      }
+      expect(platform.positions.hasListener, isFalse);
+      expect(platform.statuses.hasListener, isFalse);
+      expect(sensors.events.hasListener, isFalse);
+      expect(platform.requestedSettings, hasLength(1));
+      expect(grants, 1);
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      bridge?.cancel();
+      messenger.setMockMethodCallHandler(permissionChannel, null);
+      messenger.setMockMethodCallHandler(system, null);
+      GeolocatorPlatform.instance = original;
+      SensorsPlatform.instance = originalSensors;
+      await platform.positions.close();
+      await platform.statuses.close();
+      await sensors.events.close();
+    }
+  });
+
   contractTest('foreground warmup checks permission and service without a prompt', (h) async {
     h.platform.serviceEnabled = false;
     await h.service.warmUpForeground(stillAllowed: () => true);
@@ -197,6 +271,52 @@ void main() {
     expect(h.service.liveOutingFix, isNull);
     expect(h.platform.requestedSettings, isEmpty);
   });
+
+  for (final (initial, refined) in [(65.0, 4.0), (55.0, 45.0)]) {
+    contractTest('weak $initial m start recovers on a precise cluster at the same spot', (h) async {
+      await h.service.startOuting();
+      for (final t in [1, 6, 11]) {
+        h.receive(t, 0, accuracy: initial);
+      }
+      final anchor = h.service.last!.coordinateAt;
+      expect(h.service.liveOutingFix, isNull);
+      h.receive(16, 1, accuracy: refined);
+      expect(h.service.liveOutingFix, isNull, reason: 'One reading is insufficient.');
+      for (final t in [21, 26, 31, 36, 41]) {
+        h.receive(t, 1, accuracy: refined);
+      }
+      expect(h.service.liveOutingFix, isNotNull);
+      expect(h.service.liveOutingFix!.accuracyM, inInclusiveRange(refined + 0.99, 50));
+      expect(h.service.liveOutingFix!.ts, h.now);
+      expect(h.service.last!.coordinateAt, anchor);
+      expect(h.service.last!.lon, closeTo(0, 1e-8));
+      expect(h.service.trackPoints, isEmpty);
+      expect(h.service.outingLedgerStatus!.count, 0);
+    });
+  }
+
+  for (final resume in [false, true]) {
+    contractTest('preview denied then granted, resume=$resume, uses a single provider', (h) async {
+      var authorized = false;
+      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(permissionChannel, (call) async {
+        expect(call.method, 'checkPermissionStatus');
+        return authorized ? 1 : 0;
+      });
+      await h.service.startPreview();
+      expect(h.platform.requestedSettings, isEmpty);
+      authorized = true;
+      if (resume) {
+        await h.service.onActivityResumed();
+        expect(h.platform.requestedSettings, hasLength(1));
+      }
+      await h.service.startOuting();
+      expect(h.platform.requestedSettings, hasLength(1));
+      for (final t in [1, 6, 11]) { h.receive(t, 0); }
+      expect(h.service.liveOutingFix!.ts, h.now);
+      expect(h.service.trackPoints, isEmpty);
+    });
+  }
 
   contractTest('P9 stationary support advances without manufacturing history', (h) async {
     TrackPoint? live() => h.service.liveOutingFix;

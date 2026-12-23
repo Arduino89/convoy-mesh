@@ -82,3 +82,15 @@ La seconda serie ha 1.800 sequenze di 80 campioni a intervalli di 3,5–6,5 s e 
 | Cammino a 1,2 m/s | 100 | 100 | 100 |
 
 **Limite fisico.** Senza dati indipendenti, una deriva perfettamente coerente e una camminata con gli stessi ingressi sono indistinguibili. Il test esistente che lo dimostra resta attivo. Provare sui telefoni anche curve, inversioni, partenze lente e passaggio da fermo a cammino.
+
+## 3b · Primo aggancio e prima posizione utilizzabile
+
+Nelle tre sessioni +49, la prima finestra con almeno un campione fresco termina circa 30, 45 e 15 s dopo l'avvio di P9. Non indica quando il provider ha iniziato a cercare, quando ha risposto o se la precisione era già sufficiente per condividere un punto. Non permette di diagnosticare il ricevitore di uno specifico telefono.
+
+Sono riproducibili tre problemi applicativi. I cinque test in `test/location_service_contract_test.dart` fallivano prima delle modifiche.
+
+1. Al primo uso Outdoor provava l'anteprima prima del permesso. Dopo l'unica richiesta già prevista attende il ritorno in primo piano e avvia l'anteprima locale solo se le altre condizioni sono ancora valide. Il test della schermata con Android simulato controlla anche la scadenza a 30 s, il rilascio dei flussi di posizione, stato e accelerometro, l'assenza di registrazione e l'assenza di una posizione condivisibile.
+2. Se l'anteprima era partita senza permesso, la successiva concessione poteva lasciare il servizio acceso senza alcuna sottoscrizione alle posizioni. Con o senza un evento di ripresa intermedio, la promozione a uscita recupera il provider mancante. I test verificano una sola sottoscrizione senza richieste aggiuntive all'utente.
+3. Una prima stima centrata ma incerta oltre 50 m poteva rimanere esclusa da P9 indefinitamente, anche con misure successive molto migliori a meno di due metri. Il filtro conserva coordinate e istante originali e affina l'incertezza solo con conferma del gruppo di campioni. Include nel raggio anche lo scarto dal punto conservato e l'incertezza dell'ultima lettura. Prove a 65 → 4 m e 55 → 45 m, scarto 1 m. Una lettura isolata non basta. Nessun vertice aggiunto, stessa soglia di condivisione.
+
+Superati 145 test Flutter GPS, schermata Outdoor e passaggi tra modalità. Analisi statica mirata senza rilievi. Ripetendo le due serie del blocco 3a si ottengono gli stessi risultati. Restano da misurare sul campo il tempo di risposta del ricevitore a freddo e il ritardo fino al punto effettivamente visibile all'altro partecipante.
