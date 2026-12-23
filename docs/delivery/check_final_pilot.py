@@ -1,4 +1,4 @@
-"""No network or real review. Exercise 703 with a local Git server and distinct disks."""
+"""No network or real review. Exercise 704 with a local Git server and distinct disks."""
 from contextlib import chdir
 from copy import deepcopy
 from datetime import datetime, timezone
@@ -16,7 +16,7 @@ from cryptography.exceptions import InvalidSignature
 import yaml
 import inert_pilot as p
 import pilot_relay as relay
-import setup_inert_703 as admin
+import setup_inert_704 as admin
 
 
 class Setup(unittest.TestCase):
@@ -202,7 +202,7 @@ class Integrated(unittest.TestCase):
         for role in p.ROLES:
             self.step(role, "consume")
             self.assertEqual((self.root/role/"receipt.json").exists(), role == winner)
-            self.assertFalse((self.root/role/"pilot-703-private").exists())
+            self.assertFalse((self.root/role/"pilot-704-private").exists())
         self.assertEqual(self.posts.count("git/refs"), 2)
         with self.assertRaisesRegex(ValueError, "already present"):
             relay.submit(self.manifest, self.tree, offers, self.read, self.write, self.fail)
@@ -239,6 +239,32 @@ class Integrated(unittest.TestCase):
             relay.recover(self.manifest, self.read, self.fail)
         self.assertEqual(len(self.posts), 4)
 
+    def test_review_transport_loss_before_any_write(self):
+        self.prepare()
+        failures = [subprocess.CalledProcessError(1, ["gh", "api", "approvals"])]
+        delays = []
+        def disconnected(path):
+            if failures:
+                raise failures.pop()
+            return self.read(path)
+        relay.wait_for_review(self.manifest, self.intent, disconnected, delays.append)
+        self.assertEqual(delays, [5])
+        def offline(path):
+            raise subprocess.CalledProcessError(1, ["gh", "api", "approvals"])
+        delays.clear()
+        with self.assertRaises(subprocess.CalledProcessError):
+            relay.wait_for_review(self.manifest, self.intent, offline, delays.append)
+        self.assertEqual(delays, [5, 15, 30, 60])
+        self.assertFalse(self.posts)
+
+    def test_empty_note_diagnostic_and_copyable_digest(self):
+        self.prepare()
+        self.review[0]["comment"] = ""
+        with self.assertRaisesRegex(ValueError, "empty review comment"):
+            self.step("review", "gate")
+        self.assertIn("\n```\n"+self.intent+"\n```", (self.root/"preview/summary").read_text())
+        self.assertFalse(self.posts)
+
     def test_review_visibility_lag_and_rejection(self):
         self.prepare()
         states = iter(["waiting", "queued", "in_progress"])
@@ -258,7 +284,7 @@ class Integrated(unittest.TestCase):
         role = json.loads(owner)["role"]
         with patch.object(p, "verify_receipt", side_effect=OSError("lost before receipt")), self.assertRaises(OSError):
             self.step(role, "consume")
-        self.assertTrue((self.root/role/"pilot-703-spent").exists())
+        self.assertTrue((self.root/role/"pilot-704-spent").exists())
         self.assertFalse((self.root/role/"receipt.json").exists())
         with self.assertRaises(FileNotFoundError):
             self.step(role, "consume")

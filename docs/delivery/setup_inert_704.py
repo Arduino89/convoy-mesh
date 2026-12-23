@@ -6,9 +6,9 @@ import time
 from urllib.parse import quote
 
 REPO = "Arduino89/convoy-mesh"
-BRANCH = "proposal/lean-pilot-703"
-LOCK = "proposal/lean-reservation-703"
-ENV = "lean-inert-review-703"
+BRANCH = "proposal/lean-pilot-704"
+LOCK = "proposal/lean-reservation-704"
+ENV = "lean-inert-review-704"
 ACTOR = 152981025
 REFS = ["refs/heads/" + b for b in (BRANCH, LOCK)]
 SETTINGS = dict(prevent_self_review=False, reviewers=[dict(type="User", id=ACTOR)],
@@ -16,10 +16,10 @@ SETTINGS = dict(prevent_self_review=False, reviewers=[dict(type="User", id=ACTOR
 POLICY = dict(type="branch", name=BRANCH)
 TARGET = dict(target="branch", enforcement="active",
               conditions=dict(ref_name=dict(include=REFS, exclude=[])))
-LOCKDOWN = dict(TARGET, name="Inert 703 immutable", bypass_actors=[],
+LOCKDOWN = dict(TARGET, name="Inert 704 immutable", bypass_actors=[],
                 rules=[dict(type="update", parameters=dict(update_allows_fetch_and_merge=False)),
                        dict(type="deletion")])
-CREATION = dict(TARGET, name="Inert 703 owner create", rules=[dict(type="creation")],
+CREATION = dict(TARGET, name="Inert 704 owner create", rules=[dict(type="creation")],
                 bypass_actors=[dict(actor_type="User", actor_id=ACTOR, bypass_mode="always")])
 ENV_PATH = "environments/" + ENV
 BRANCH_PATH = ENV_PATH + "/deployment-branch-policies"
@@ -162,7 +162,7 @@ def setup(request=api, *, apply=False, live=False):
     check(env and scoped and set(ids) == {"creation", "update", "deletion"} and
           policies(request, repo) == ids, "setup incomplete")
     check(env["can_admins_bypass"] is False,
-          "Settings > Environments > lean-inert-review-703 > clear Allow administrators to bypass configured protection rules, save, then check without --apply")
+          "Settings > Environments > lean-inert-review-704 > clear Allow administrators to bypass configured protection rules, save, then check without --apply")
     if not live:
         empty()
     return dict(status="CONFIG_ONLY", environment=env["id"], rules=ids, reviewer=ACTOR,
@@ -171,7 +171,7 @@ def setup(request=api, *, apply=False, live=False):
 
 if __name__ == "__main__":
     if sys.argv[1:] not in ([], ["--apply"]):
-        sys.exit("usage: python3 -I setup_inert_703.py [--apply]")
+        sys.exit("usage: python3 -I setup_inert_704.py [--apply]")
     try:
         print(json.dumps(setup(apply=sys.argv[1:] == ["--apply"])))
     except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError) as error:

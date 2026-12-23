@@ -1,4 +1,4 @@
-"""Operator side of 703. No activation by default. Never approves a deployment."""
+"""Operator side of 704. No activation by default. Never approves a deployment."""
 from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
 from zipfile import ZipFile
@@ -11,7 +11,7 @@ import time
 
 import inert_pilot as pilot
 from inert_pilot import check
-import setup_inert_703 as admin
+import setup_inert_704 as admin
 
 HERE = Path(__file__).resolve().parent
 
@@ -35,7 +35,7 @@ def build():
     root = tree(f"040000 tree {github}\t.github\n", f"100644 blob {script}\tinert_pilot.py\n")
     who = "Codex <noreply@github.com> 1797948000 +0000"
     commit = obj("commit", (f"tree {root}\nauthor {who}\ncommitter {who}\n\n"
-                            "Inert 703: one GitHub review, synthetic bytes only\n").encode())
+                            "Inert 704: one GitHub review, synthetic bytes only\n").encode())
     return commit, root
 
 
@@ -115,9 +115,19 @@ def decision(run, head, *, approved, live=True):
 def wait_for_review(manifest, digest, read=pilot.get, sleep=time.sleep):
     path = f"actions/runs/{manifest['run']}"
     check(pilot.sha(pilot.encode(manifest)) == digest, "wrong preview")
+    delays = iter((5, 15, 30, 60))
     while time.time() < manifest["expires"]:
-        entries = read(path + "/approvals")
-        status = read(path)["status"]
+        try:
+            entries = read(path + "/approvals")
+            status = read(path)["status"]
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+            # One bounded budget for this run. Never repeat a write or reuse a partial read.
+            delay = next(delays, None)
+            if delay is None:
+                raise
+            print("Review GET unavailable, retrying reads in", delay, "seconds", flush=True)
+            sleep(delay)
+            continue
         check(status in ("waiting", "pending", "queued", "in_progress"), "run ended without decision")
         if entries:
             entry, = entries

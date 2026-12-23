@@ -16,9 +16,9 @@ REPO = "Arduino89/convoy-mesh"
 REPO_ID = 1036940870
 OWNER = 152981025
 LOGIN = "Arduino89"
-BRANCH = "proposal/lean-pilot-703"
-LOCK = "proposal/lean-reservation-703"
-ENV = "lean-inert-review-703"
+BRANCH = "proposal/lean-pilot-704"
+LOCK = "proposal/lean-reservation-704"
+ENV = "lean-inert-review-704"
 ROLES = ("left", "right")
 
 
@@ -42,7 +42,7 @@ def claim(intent, *, run, attempt, job, actor, ref, role, public):
     check(attempt == 1 and role in ROLES and actor == OWNER and ref == "refs/heads/" + BRANCH,
           "unexpected execution")
     check(type(public) is bytes and len(public) == 32, "public key")
-    return encode(dict(schema="convoy-inert-claim-703", repository=REPO_ID, intent=intent, run=run,
+    return encode(dict(schema="convoy-inert-claim-704", repository=REPO_ID, intent=intent, run=run,
                        attempt=attempt, job=job, actor=actor, ref=ref, role=role,
                        slot="refs/heads/" + LOCK, public=public.hex(), operation="sign-inert-once"))
 
@@ -61,9 +61,9 @@ def sign_reserved(key, data, expected, read):
 
 # Everything below this line is for the isolated pilot, never the beta workflows.
 FLOW = ".github/workflows/lean-pilot.yml"
-DATA = b"CONVOY-INERT-703\nno-apk-no-release\n"
+DATA = b"CONVOY-INERT-704\nno-apk-no-release\n"
 ROOT = "repos/" + REPO + "/"
-LABEL = "inert-custody-703"
+LABEL = "inert-custody-704"
 
 
 def get(path):
@@ -114,10 +114,10 @@ def evidence(run, head, *, approved, read=get, now=None):
                       for r in effective), "unprotected scope")
         policies.append(by_type)
     check(policies[0] == policies[1], "inconsistent protections")
-    manifest = dict(policy_ids=policies[0], schema="pilot-703-v1", repository=REPO_ID, actor=OWNER, ref="refs/heads/" + BRANCH,
+    manifest = dict(policy_ids=policies[0], schema="pilot-704-v1", repository=REPO_ID, actor=OWNER, ref="refs/heads/" + BRANCH,
                     head=head, workflow=r["workflow_id"], path=FLOW, run=run, attempt=1,
                     environment=env["id"], reviewer=OWNER, operation="sign-inert-once",
-                    slot="refs/heads/" + LOCK, roles=list(ROLES), version=703,
+                    slot="refs/heads/" + LOCK, roles=list(ROLES), version=704,
                     payload=sha(DATA), custody=LABEL, expires=expires)
     intent = sha(encode(manifest))
     if approved:
@@ -125,7 +125,9 @@ def evidence(run, head, *, approved, read=get, now=None):
         target, = entry["environments"]
         user(entry["user"])
         check(target["id"] == env["id"] and target["name"] == ENV
-              and entry["state"] == "approved" and entry["comment"] == intent, "native review")
+              and entry["state"] == "approved", "native review")
+        check(entry["comment"] != "", "empty review comment")
+        check(entry["comment"] == intent, "review digest mismatch")
     if now is not None:
         check(expires - 86400 <= now < expires and r["status"] == "in_progress", "not live")
     return manifest, intent
@@ -191,8 +193,12 @@ def runner(mode, read=get):
     if mode == "preview":
         check(lookup(manifest, read) is None, "occupied slot")
         with open(e["GITHUB_STEP_SUMMARY"], "a") as out:
-            print("### Inert 703 only — one synthetic signature, no APK or deployment",
-                  encode(manifest).decode(), "Review note (exact SHA-256)", intent, sep="\n\n", file=out)
+            print("### Prova inerte 704 · Una firma sintetica, nessun APK o pubblicazione",
+                  "In **Review deployments** seleziona solo `lean-inert-review-704`. "
+                  "Incolla nel commento i 64 caratteri qui sotto. Verifica il testo prima di approvare. "
+                  "Se il campo manca o resta vuoto, chiudi senza approvare.",
+                  "```\n" + intent + "\n```", "Intento verificabile", "```json\n" + encode(manifest).decode() + "\n```",
+                  sep="\n\n", file=out)
         with open(e["GITHUB_OUTPUT"], "a") as out:
             print("intent=" + intent, file=out)
         return
@@ -207,7 +213,7 @@ def runner(mode, read=get):
     role = e["ROLE"]
     check(role in ROLES, "role")
     root = Path(e["RUNNER_TEMP"])
-    secret = root / "pilot-703-private"
+    secret = root / "pilot-704-private"
     if mode == "offer":
         check(lookup(manifest, read) is None, "late worker")
         key = Ed25519PrivateKey.generate()
@@ -236,7 +242,7 @@ def runner(mode, read=get):
               bytes.fromhex(other["public"]), read), "unknown reservation")
     if won:
         check(evidence(run, head, approved=True, read=read, now=time.time())[1] == intent, "decision drift")
-        with (root / "pilot-703-spent").open("xb") as spent:
+        with (root / "pilot-704-spent").open("xb") as spent:
             spent.write(owner)
         signature = sign_reserved(key, owner + DATA, owner, lambda: lookup(manifest, read))
         receipt = encode(dict(claim=json.loads(owner), signature=signature.hex(), data=DATA.decode()))
