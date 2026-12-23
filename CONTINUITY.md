@@ -2,6 +2,10 @@
 
 ## STATUS
 
+**Outdoor +50 · 23 dicembre 2026 · CANDIDATE_ACTIVATED / HOLD environment Release** · [Ricevuta attivazione](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8008198355). Autorizzazione Cama solo Candidate. Marker `dd84d6b5a5ea861e2610a05babc5201701f4e2c4`, sorgente `70b32aedc891a67dfd83f768bcec9360deb6869f`, richiesta SHA-256 `2ec471a7055d65079a34076ffb03521d32954c30ef138c58e47750e26bd1fcec`, profilo private-p9-eu-330212. [Run 51433960297](https://github.com/Arduino89/convoy-mesh/actions/runs/51433960297): job Release 158933840588 waiting ambiente protetto; MethodChannel 158933841372 in_progress, preflight iniziale successful. Prossimo gate: approvazione environment da Cama, verifica entrambi i job e ricevuta Candidate cifrata; firma permanente, upgrade e pubblicazione restano fasi successive non autorizzate. Nessun APK Candidate ancora attestato.
+
+## Checkpoint revisione +50
+
 **Outdoor +50 · 23 dicembre 2026 · INDEPENDENT_REVIEW_GO / HOLD attivazione Candidate** · [Verdetto indipendente e gate preparato](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8008099889). Sorgente `70b32aedc891a67dfd83f768bcec9360deb6869f` (base +49 `b292a7e79a1246bf8bde92a3204d24f366152966`). Verifica statica favorevole; test produttore non rieseguiti da Jarvis; nessuna prova RF fisica +50. Richiesta Candidate inerte `private-p9-eu-330212`, SHA-256 `2ec471a7055d65079a34076ffb03521d32954c30ef138c58e47750e26bd1fcec`. Prossimo gate: autorizzazione Cama, preflight e pipeline Candidate esistente, poi ricevuta reale e autorizzazioni distinte per firma, upgrade +49→+50 e possibile distribuzione. Nessuna modifica alle richieste operative, nessun APK +50, merge, firma o pubblicazione. Lean Single Approval separato/HOLD.
 
 ## Checkpoint +49 (ricevuta firma)
