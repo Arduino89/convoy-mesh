@@ -2,6 +2,10 @@
 
 ## STATUS
 
+**Outdoor +50 · 23 dicembre 2026 · HTTP_VERIFIED / PRIVATE_DELIVERY_PASS** · [Ricevuta conclusiva](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8009806592). Sorgente `70b32aedc891a67dfd83f768bcec9360deb6869f`, Candidate 51433960297/1, firma+upgrade 51438802861/1, promozione 51442279856/1. Artifact validato 17707888501, APK 60907944 byte SHA-256 `8289c92f674ea635e921037b1f719bafe6c6a78ad108cba04070290773261980`, firma invariata. Sito privato v28 deployment `appgdep_6b2c3e4711ac8191a9bfc15457aeeca2`, source `dacb072a2b4102cd95193b636f406b29d5a3c9fe`; 8+8 parti e hash APK +50/+49 verificati via HTTP autenticato, accesso anonimo negato. +49 preservata. Prossimo gate: collaudo fisico a tre secondo docs/outdoor-50/collaudo.md. Nessun merge, nuova firma o rebuild; Lean Single Approval separato.
+
+## Checkpoint attivazione +50
+
 **Outdoor +50 · 23 dicembre 2026 · CANDIDATE_ACTIVATED / HOLD environment Release** · [Ricevuta attivazione](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8008198355). Autorizzazione Cama solo Candidate. Marker `dd84d6b5a5ea861e2610a05babc5201701f4e2c4`, sorgente `70b32aedc891a67dfd83f768bcec9360deb6869f`, richiesta SHA-256 `2ec471a7055d65079a34076ffb03521d32954c30ef138c58e47750e26bd1fcec`, profilo private-p9-eu-330212. [Run 51433960297](https://github.com/Arduino89/convoy-mesh/actions/runs/51433960297): job Release 158933840588 waiting ambiente protetto; MethodChannel 158933841372 in_progress, preflight iniziale successful. Prossimo gate: approvazione environment da Cama, verifica entrambi i job e ricevuta Candidate cifrata; firma permanente, upgrade e pubblicazione restano fasi successive non autorizzate. Nessun APK Candidate ancora attestato.
 
 ## Checkpoint revisione +50
