@@ -213,11 +213,13 @@ void main() {
     late SharedOutingController outing;
     late List<String> calls;
     late bool owner;
+    Map<String, Object?>? onApprove, onReceive;
     late int now;
     void pairing(String name, Future<void> Function(WidgetTester) run) {
       testWidgets(name, (tester) async {
         now = 0;
         owner = false;
+        onApprove = onReceive = null;
         calls = [];
         radio = _PendingRadio();
         socket = _Socket();
@@ -244,6 +246,8 @@ void main() {
               if (call.method == 'open') 'sas': 'synthetic',
               if (call.method == 'open' && socket.writeReply != null) 'frames': [Uint8List(1)],
               if (call.method == 'approve') 'connected': true,
+              if (call.method == 'approve') ...?onApprove,
+              if (call.method == 'receive') ...?onReceive,
             };
           },
         );
@@ -636,6 +640,65 @@ void main() {
       expect(radio.advertised, hasLength(1));
     });
 
+    Map<String, Object?> trio(bool role) => {
+      'members': 3,
+      'verifiedSlots': [0],
+      'relayOwnerNext': role,
+      'own': 'local',
+      'peers': ['owner', 'other'],
+      'peer': 'owner',
+    };
+
+    for (final nextHost in [true, false]) {
+      pairing('lost verified trio chooses complementary role $nextHost after cleanup', (tester) async {
+        onApprove = trio(nextHost);
+        final old = await loseVerifiedPair(tester);
+        expect(radio.acquired, [old]);
+        radio.blockCleanup = false;
+        await tester.pump(const Duration(seconds: 4));
+        expect(radio.stopRequests, [old, old]);
+        expect(radio.scans, nextHost ? 1 : 2);
+        expect(radio.advertised, nextHost ? ['aaaaaaaaaaaaaaaa'] : isEmpty);
+        expect(outing.sas, isNull);
+        expect(outing.directs, isEmpty);
+        await outing.stop();
+        await tester.pump(const Duration(minutes: 2));
+        expect(radio.acquired, hasLength(2));
+      });
+    }
+
+    for (final withdrawal in [true, false]) {
+      pairing('inner role expires on client loss, survives relay withdrawal=$withdrawal', (tester) async {
+        onApprove = trio(!withdrawal);
+        await outing.start(SharedOutingStart.join, 0, room: '31');
+        await tester.pump(Duration.zero);
+        radio.match();
+        await tester.pump();
+        radio.group('client');
+        await tester.pump();
+        await outing.approve();
+        onReceive = {
+          'scope': 'test', 'member': true, 'members': withdrawal ? 2 : 3,
+          'hint': 'aaaaaaaaaaaaaaaa',
+          'peers': [if (!withdrawal) 'owner'],
+          'connected': !withdrawal,
+          'verifiedSlots': [if (!withdrawal) 0],
+        };
+        await socket.peerLine!(base64Encode([1]));
+        await tester.pump();
+        if (!withdrawal) {
+          expect(outing.present, 1);
+          expect(outing.connected, isTrue);
+          radio.callbacks.add({'type': 'p2p_disconnected', 'session_id': radio.acquired.single});
+          await tester.pump();
+        }
+        await tester.pump(const Duration(seconds: 4));
+        expect(radio.scans, 2);
+        expect(radio.advertised, isEmpty);
+        expect(radio.acquired, hasLength(2));
+      });
+    }
+
     pairing('preflight failure is actionable and local, next invitation works', (tester) async {
       radio.preflightError = 'WIFI_DISABLED';
       await outing.start(SharedOutingStart.join, 0, room: '31');
@@ -650,6 +713,81 @@ void main() {
       await outing.stop();
     });
   });
+
+  for (final stop in [false, true]) {
+    test('simultaneous known clients wait for authentication, Stop=$stop', () async {
+      const channel = MethodChannel('shared-simultaneous');
+      const limit = Duration(seconds: 3);
+      final radio = _Radio()..hostAddress = '127.0.0.1';
+      final controller = SharedOutingController(
+        channel: channel,
+        platform: radio,
+        retry: _HostFirst(),
+        runtimePulse: () async {},
+      );
+      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final opened = <int>[];
+      final first = Completer<void>(), second = Completer<void>(), verify = Completer<void>();
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        final slot = call.arguments['slot'] as int?;
+        if (call.method == 'open') opened.add(slot!);
+        if (call.method == 'receive') {
+          if (slot == 0) {
+            first.complete();
+            await verify.future;
+          } else {
+            second.complete();
+          }
+        }
+        return {
+          'scope': 'test', 'member': true, 'members': 3,
+          'hint': 'aaaaaaaaaaaaaaaa',
+          'connected': verify.isCompleted,
+          'verifiedSlots': [if (verify.isCompleted) 0],
+          'peers': [if (verify.isCompleted) 'p0'],
+        };
+      });
+      final clients = <Socket>[];
+      addTearDown(() async {
+        if (!verify.isCompleted) verify.complete();
+        for (final socket in clients) { socket.destroy(); }
+        await controller.stop();
+        controller.dispose();
+        await radio.callbacks.close();
+        messenger.setMockMethodCallHandler(channel, null);
+      });
+      await controller.start(SharedOutingStart.resume, 1);
+      for (var n = 0; n < 200 && controller.groupMs == null; n++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      Future<Socket> connect() async {
+        final s = await Socket.connect('127.0.0.1', 41072, timeout: limit);
+        clients.add(s);
+        s.writeln(base64Encode([1, ...List.filled(32, 0)]));
+        await s.flush();
+        return s;
+      }
+      await connect();
+      await first.future.timeout(limit);
+      final waiting = await connect();
+      final excess = await connect();
+      expect(await excess.isEmpty.timeout(limit), isTrue);
+      expect(opened, [0]);
+      expect(controller.connected, isFalse);
+      final stopping = stop ? controller.stop() : null;
+      verify.complete();
+      if (stop) {
+        await stopping!.timeout(limit);
+        expect(await waiting.isEmpty.timeout(limit), isTrue);
+        expect(opened, [0]);
+        expect(radio.released, radio.acquired);
+      } else {
+        await second.future.timeout(limit);
+        expect(opened, [0, 1]);
+        expect(controller.connected, isTrue);
+      }
+    });
+  }
 
   for (final members in [3, 4]) {
     test('$members members, two active sockets survive excess clients and reuse a freed slot', () async {

@@ -51,7 +51,11 @@ class SharedOutingIntegrationTest {
         open(1)
         while (rooms[0].connected.isEmpty()) step()
         open(2)
+        assertTrue(rooms.all { it.relayOwnerNext == null })
         while (rooms.any { it.connected.size < 2 }) step()
+        assertNull(rooms[0].relayOwnerNext)
+        assertEquals(b.key.id < c.key.id, rooms[1].relayOwnerNext)
+        assertEquals(c.key.id < b.key.id, rooms[2].relayOwnerNext)
         assertTrue(rooms.any { it.links.any { link -> !link.idle } })
         tick()
         while (rooms.any { it.connected.any { link -> link.direct() == null } }) step()
@@ -79,6 +83,7 @@ class SharedOutingIntegrationTest {
             assertEquals(0, b.count(c))
             assertEquals(0, a.count(c))
             assertTrue(rooms[2].connected.isEmpty())
+            assertTrue(rooms.all { it.relayOwnerNext == null })
             assertEquals(a.key.id, rooms[1].connected.single().connectedPeer)
             rooms.forEach { it.close() }
             return
@@ -86,6 +91,7 @@ class SharedOutingIntegrationTest {
         val stale = rooms[2].pulse().last()
         rooms[2].close()
         enqueue(0, rooms[0].drop(1)); drain()
+        assertTrue(rooms.all { it.relayOwnerNext == null })
         assertEquals(1, rooms[1].connected.size)
         open(2); drain()
         tick(); drain()
@@ -95,6 +101,7 @@ class SharedOutingIntegrationTest {
         assertTrue(runCatching { rooms[0].receive(1, stale.frame) { null } }.isFailure)
         rooms.forEach { it.close() }
         assertTrue(rooms.all { it.links.isEmpty() })
+        assertTrue(rooms.all { it.relayOwnerNext == null })
         b.point(96); c.point(96)
         c.reconnect(b).close()
         assertEquals(97, b.count(c))

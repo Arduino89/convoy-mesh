@@ -108,6 +108,7 @@ class SharedOutingController extends ChangeNotifier {
   final WifiDirectSocketTransport _socket;
   final WifiDirectGroupListener? _listener;
   final _clients = <int, WifiDirectIncomingSocket>{};
+  (WifiDirectIncomingSocket, String)? _waitingClient;
   final _lastFrame = <int, int>{};
   Set<int> _verified = {};
   Set<String> _peers = {};
@@ -171,8 +172,9 @@ class SharedOutingController extends ChangeNotifier {
 
   int rotations = 0;
   String? _cleanupId;
-  // Only a lost, verified pair can recheck a failed release automatically.
-  String? _pairReleaseId;
+  // Only a lost, verified contact can recheck a failed release automatically.
+  String? _verifiedReleaseId;
+  bool? _relayOwnerNext;
   bool get radioReleased => _cleanupId == null && _radio == null;
   String? sas;
   String status = 'Registro locale';
@@ -187,16 +189,19 @@ class SharedOutingController extends ChangeNotifier {
   final Map<String, Int64List> trails = {};
 
   bool get active => _generation != null;
-  bool get _knownPair =>
-      _member && _members == 2 && _hint != null && !deliveringWithdrawal;
-  bool get _recoveringPair =>
-      _pairReleaseId != null && _knownPair && _hint == _match;
+  bool get _knownGroup =>
+      _member &&
+      (_members == 2 || _members == 3) &&
+      _hint != null &&
+      !deliveringWithdrawal;
+  bool get _recoveringGroup =>
+      _verifiedReleaseId != null && _knownGroup && _hint == _match;
   bool get canRetryRelease =>
       active &&
-      _recoveringPair &&
+      _recoveringGroup &&
       _radioTimer == null &&
-      _cleanupId == _pairReleaseId;
-  bool get canInvite => active && _mayInvite && !inviting && !_recoveringPair;
+      _cleanupId == _verifiedReleaseId;
+  bool get canInvite => active && _mayInvite && !inviting && !_recoveringGroup;
   bool get canResume => !active && _member;
   bool get canDeliverWithdrawal =>
       !active && _withdrawalPending && _members > 0;
@@ -295,9 +300,9 @@ class SharedOutingController extends ChangeNotifier {
   Future<void> retryRelease() {
     // A stale tap must not become a fresh retry when an in-flight check fails.
     if (!canRetryRelease) return Future.value();
-    final id = _pairReleaseId;
+    final id = _verifiedReleaseId;
     return _queue(() async {
-      if (!canRetryRelease || id != _pairReleaseId) return;
+      if (!canRetryRelease || id != _verifiedReleaseId) return;
       _resumeKnown(Duration.zero, host: _host);
       _notify();
     });
@@ -464,7 +469,7 @@ class SharedOutingController extends ChangeNotifier {
     _match = code;
     _dialing = _discoveryReady = _socketArmed = false;
     final run = _generation;
-    final releaseId = _pairReleaseId;
+    final releaseId = _verifiedReleaseId;
     late final Timer scheduled;
     bool current() => active && run == _generation && _radioTimer == scheduled;
     _radioTimer = scheduled = Timer(
@@ -476,8 +481,8 @@ class SharedOutingController extends ChangeNotifier {
           }
           await _confirmCleanup();
           if (!current()) return;
-          if (releaseId != null && !_recoveringPair) {
-            _pairReleaseId = null;
+          if (releaseId != null && !_recoveringGroup) {
+            _verifiedReleaseId = null;
             if (radioReleased) status = 'Registro locale';
             _notify();
             return;
@@ -490,7 +495,7 @@ class SharedOutingController extends ChangeNotifier {
             _notify();
             return;
           }
-          _pairReleaseId = null;
+          _verifiedReleaseId = null;
           final id = _radio = '${_generation!}-${++_serial}';
           _radioStart = _elapsed;
           matchMs = groupMs = socketMs = sasMs = confirmMs = linkMs = null;
@@ -689,13 +694,14 @@ class SharedOutingController extends ChangeNotifier {
     );
   }
 
-  // The client sends its P9 commitment first. Keep the listener bound to
-  // the P2P address and accept a second socket only after authentication.
+  // Keep the listener on the P2P address. Two clients can reach a new
+  // relay together. Stage one commitment under the first link's deadline,
+  // without opening another P9 session until the first is authenticated.
   bool _accept(String id, WifiDirectIncomingSocket client, String first) {
     if (!_current(id) ||
         _clients.length >= 2 ||
-        (_clients.isNotEmpty &&
-            (!connected || _admission || deliveringWithdrawal))) {
+        _waitingClient != null ||
+        (_clients.isNotEmpty && (_admission || deliveringWithdrawal))) {
       return false;
     }
     try {
@@ -703,6 +709,22 @@ class SharedOutingController extends ChangeNotifier {
       if (commit.length != 33 || commit.first != 1) return false;
     } on FormatException {
       return false;
+    }
+    if (_clients.isNotEmpty && !connected) {
+      if (!_knownGroup || _members != 3 || _match != _hint) return false;
+      _waitingClient = (client, first);
+      void reject() {
+        if (!identical(_waitingClient?.$1, client)) return;
+        _waitingClient = null;
+        unawaited(client.close());
+      }
+
+      client.bind(
+        line: (_) => reject(),
+        disconnected: (_) => reject(),
+        failed: (_, _) => reject(),
+      );
+      return true;
     }
     final slot = _clients.containsKey(0) ? 1 : 0;
     _clients[slot] = client;
@@ -892,6 +914,18 @@ class SharedOutingController extends ChangeNotifier {
     );
   }
 
+  // On relay loss the two clients were both scanners. Use their verified
+  // inner link's roles once instead. A planned rotation stays independent.
+  bool? _recoveryRole(P9Metric cause) {
+    if (!_knownGroup || cause == P9Metric.rotation) return null;
+    if (_relayOwnerNext != null) return _relayOwnerNext;
+    if (!connected) return null;
+    if (_members == 2 || present == 1) return _host;
+    // A returning relay looks for the new group formed by its clients.
+    if (_host && present == 2) return false;
+    return null;
+  }
+
   Future<void> _retryAfter(
     String reason, {
     P9Metric? failure,
@@ -914,11 +948,9 @@ class SharedOutingController extends ChangeNotifier {
       lastFailure = '$_phase · ${failure == null ? cause.name : reason}';
     }
     diagnostics?.count(cause);
-    // A verified pair already has complementary roles. Try them once on
-    // loss, then fall back to random selection for later misses and trios.
     final run = _generation;
-    final previousHost = connected && _members == 2 ? _host : null;
-    if (connected) {
+    final recoveryHost = _recoveryRole(cause);
+    if (connected || recoveryHost != null) {
       final now = _lostAt = _elapsed;
       if (now - _connectedAt >= 45000) _retry.linked();
     }
@@ -927,9 +959,9 @@ class SharedOutingController extends ChangeNotifier {
     if (!radioReleased) {
       // Reuse the normal reconnect delay for one stopAll on the same ID.
       // A second failure leaves only the explicit release action.
-      if (previousHost != null && _knownPair) {
-        _pairReleaseId = _cleanupId;
-        _resumeKnown(_retry.nextDelay(), host: previousHost);
+      if (recoveryHost != null && _knownGroup) {
+        _verifiedReleaseId = _cleanupId;
+        _resumeKnown(_retry.nextDelay(), host: recoveryHost);
       }
       _notify();
       return;
@@ -956,7 +988,7 @@ class SharedOutingController extends ChangeNotifier {
     status = 'Registro locale · riconnessione in attesa';
     _notify();
     diagnostics?.count(P9Metric.retry);
-    _resumeKnown(_retry.nextDelay(), host: previousHost);
+    _resumeKnown(_retry.nextDelay(), host: recoveryHost);
   }
 
   void _stopScanClock() {
@@ -967,7 +999,8 @@ class SharedOutingController extends ChangeNotifier {
 
   Future<void> _releaseContact() async {
     final id = _radio;
-    _pairReleaseId = null;
+    _relayOwnerNext = null;
+    _verifiedReleaseId = null;
     _radio = null;
     _ending = false;
     _radioTimer?.cancel();
@@ -981,7 +1014,8 @@ class SharedOutingController extends ChangeNotifier {
     _peers.clear();
     _verified.clear();
     _lastFrame.clear();
-    final clients = _clients.values.toList();
+    final clients = [..._clients.values, ?_waitingClient?.$1];
+    _waitingClient = null;
     _clients.clear();
     await _listener?.close();
     await Future.wait(clients.map((client) => client.close()));
@@ -1037,6 +1071,7 @@ class SharedOutingController extends ChangeNotifier {
 
   Future<void> _apply(Map<String, Object?> result, {String? radio}) async {
     final scope = result['scope'] as String?;
+    if (scope != _scope || result['hint'] != _hint) _relayOwnerNext = null;
     var transitioned =
         scope != _scope ||
         _member != (result['member'] == true) ||
@@ -1075,9 +1110,26 @@ class SharedOutingController extends ChangeNotifier {
       if (_members == 3 && present == 2 && peers.length == 1) {
         _leaseStartedAt = now;
       }
+      if (connected &&
+          _knownGroup &&
+          _members == 3 &&
+          present < 2 &&
+          peers.length == 2) {
+        // A complete, authenticated triangle resolves previous misses, even
+        // when a second relay disappears within the usual 45 s grace period.
+        _retry.linked();
+      }
       _peers = peers;
       final priorSlots = _verified;
       _verified = (result['verifiedSlots'] as List?)?.cast<int>().toSet() ?? {};
+      // On signed withdrawal the outer and inner links close in the same
+      // reply. Keep the last role only until this generation is released.
+      if (connected) {
+        _relayOwnerNext =
+            !_host && _members == 3 && present == 2 && _verified.contains(0)
+            ? result['relayOwnerNext'] as bool?
+            : null;
+      }
       for (final slot in _verified.difference(priorSlots)) {
         if (_clients.containsKey(slot)) _lastFrame[slot] = now;
       }
@@ -1210,6 +1262,16 @@ class SharedOutingController extends ChangeNotifier {
           await _drop(radio, failedSlot, 'Socket interrotto');
         }
         return;
+      }
+      final waiting = _waitingClient;
+      if (waiting != null && connected) {
+        _waitingClient = null;
+        if (!_knownGroup ||
+            _members != 3 ||
+            _match != _hint ||
+            !_accept(radio, waiting.$1, waiting.$2)) {
+          await waiting.$1.close();
+        }
       }
       if (transitioned && connected && _host && _admission) {
         _admission = false;

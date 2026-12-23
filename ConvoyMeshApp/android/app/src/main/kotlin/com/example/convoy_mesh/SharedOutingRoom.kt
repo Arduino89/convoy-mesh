@@ -19,6 +19,11 @@ internal class SharedOutingRoom(
     val connected get() = links.filter { it.authenticated }
     val verifiedSlots get() = sockets.filterValues { it.authenticated }.keys.toList()
     val sas get() = sockets.values.singleOrNull()?.sas
+    // Reuse the inner link's complementary roles for a direct rendezvous
+    // if the relay disappears. A routing offer alone proves nothing.
+    val relayOwnerNext: Boolean? get() = inner?.connectedPeer
+        ?.takeIf { replica.isMember() && replica.isMember(it) }
+        ?.let { replica.member.id < it }
 
     data class Write(val slot: Int, val frame: ByteArray)
     private fun send(slot: Int, frames: List<ByteArray>) = frames.map { Write(slot, it) }

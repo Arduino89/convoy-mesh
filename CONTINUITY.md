@@ -2,6 +2,14 @@
 
 ## STATUS
 
+**Outdoor +50 · sviluppo sul ramo `candidate/outdoor-50` · 23 dicembre 2026.** La [PR #10](https://github.com/Arduino89/convoy-mesh/pull/10) raccoglie i checkpoint. Base funzionale e distribuita +49, sorgente `b292a7e`, [ricevuta](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7942383673). Il ramo operativo contiene la regia delle consegne. Evitare di usarne il codice applicativo come base.
+
+**Continuità del trio** · I due client usano il collegamento reciproco autenticato per ritrovarsi dopo la perdita del proprietario radio. Il vecchio proprietario può tornare come client. [Riproduzione e verifiche](docs/outdoor-50.md). Radio e GPS reali da provare. Prossimo blocco in ordine di lavoro, affidabilità di ingresso e rientro.
+
+Nessuna richiesta attiva di compilazione +50, firma, distribuzione o merge. Lean Single Approval rimane separato.
+
+## Archivio +49 prima della compilazione
+
 **Outdoor +49 · R49-1 · 21 dicembre 2026 · correzione verificata sul banco, Candidate in HOLD.** [Mandato Jarvis](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7923588488) dopo la [riproduzione indipendente](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7923442483) su `ba29d3123fc7145593af454171d33acf52a4cede`. Su `candidate/outdoor-49` sottoporre a Jarvis solo il delta di questo commit rispetto a quella base. La PR #10 resta su `2bee598` e la versione distribuita resta +48.
 
 **Rilascio della coppia** · Il test sulla base si fermava alla prima chiamata fallita. Ora, persa una coppia verificata, il timer di rientro riconferma una sola volta lo stesso ID nella coda esistente. Generazione, timer e Stop proteggono l’attesa. Solo il rilascio confermato e la coppia ancora autorizzata consentono di riprendere i ruoli nella stessa uscita. Al secondo errore compare «Riprova rilascio» anche per chi non può invitare. Nessun nuovo invito. Invariati i 60 s e il singolo retry BUSY. Enterprise `8e58162`, EXECUTION e VALIDATION READY/CONTROLLED. Principio 11, livello 6. Serviva ripristinare il passaggio mancante nel controller e rendere accessibile la riprova nel pannello condiviso. Riutilizzate le fixture, senza dipendenze o modifiche native.
