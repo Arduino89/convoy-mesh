@@ -492,6 +492,8 @@ class LocationFusionService extends ChangeNotifier with WidgetsBindingObserver {
       position.longitude,
       position.accuracy,
       position.timestamp.toUtc(),
+      speedMps: position.speed,
+      speedAccuracyMps: position.speedAccuracy,
     );
     _raw = observation;
     final result = _estimator.add(

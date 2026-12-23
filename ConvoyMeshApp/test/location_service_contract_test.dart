@@ -55,6 +55,8 @@ class _Harness {
     double eastMeters, {
     int? receivedSeconds,
     double accuracy = 3,
+    double speed = 0,
+    double speedAccuracy = 0,
   }) {
     now = epoch.add(Duration(seconds: receivedSeconds ?? sourceSeconds));
     platform.positions.add(
@@ -67,8 +69,8 @@ class _Harness {
         altitudeAccuracy: 0,
         heading: 0,
         headingAccuracy: 0,
-        speed: 0,
-        speedAccuracy: 0,
+        speed: speed,
+        speedAccuracy: speedAccuracy,
       ),
     );
   }
@@ -722,6 +724,46 @@ void main() {
     expect(h.service.trackPoints, isEmpty);
     expect(h.service.last!.lat, isNull);
   });
+
+  contractTest('stationary speed contradicts coherent drift on map and trail', (h) async {
+    await h.service.startOuting();
+    final forwarded = <DateTime>[];
+    h.service.onAcceptedOutingPoint = (_, time) => forwarded.add(time);
+    for (var second = 0; second <= 60; second += 5) {
+      await h.quietImu();
+      final distance = second < 10 ? 0.0 : (second - 10) * 0.7;
+      h.receive(second, distance, accuracy: 5, speed: 0.02, speedAccuracy: 0.08);
+      if (second >= 10) {
+        expect(h.service.last!.lon! * 111195, closeTo(0, 0.05));
+        if (h.service.liveOutingFix case final live?) {
+          expect(live.lon * 111195, closeTo(0, 0.05));
+        }
+      }
+    }
+    expect(h.service.trackPoints, isEmpty);
+    expect(forwarded, isEmpty);
+    expect(h.service.liveOutingFix, isNull, reason: 'Unsupported anchor must age out.');
+  });
+
+  for (final speed in [0.15, 0.3]) {
+    for (final quality in [0.0, 0.05]) {
+      contractTest('slow ${speed}m/s, speed uncertainty $quality, no IMU, stays live', (h) async {
+        await h.service.startOuting();
+        final forwarded = <DateTime>[];
+        h.service.onAcceptedOutingPoint = (_, time) => forwarded.add(time);
+        for (var second = 0; second <= 130; second += 5) {
+          final distance = second < 10 ? 0.0 : (second - 10) * speed;
+          h.receive(second, distance, accuracy: 10,
+              speed: second <= 10 || quality == 0 ? 0 : speed, speedAccuracy: quality);
+        }
+        expect(h.service.liveOutingFix, isNotNull);
+        expect(h.service.liveOutingFix!.lon * 111195, closeTo(120 * speed, 2));
+        expect(h.service.trackPoints.length, greaterThanOrEqualTo(2));
+        expect(forwarded, isNotEmpty);
+        expect(h.service.trackPoints.last.lon * 111195, closeTo(120 * speed, 6));
+      });
+    }
+  }
 
   contractTest('ordinary GPS walk records with a reliable quiet IMU', (
     h,

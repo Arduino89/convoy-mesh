@@ -56,3 +56,29 @@ Il percorso con invito senza disconnessione riguarda il proprietario radio con u
 **Regressione della +49.** 20/20 primi ingressi con ruoli invertiti e callback in ordine variabile, due ulteriori casi BUSY di ingresso, 13/13 riconnessioni di coppia senza nuovo SAS (mediana 3,056 s, massimo 3,438 s). Due prove aggiuntive con BUSY sia in creazione sia in chiamata dopo la perdita del proprietario, 2,113 e 3,155 s al nuovo collegamento. Tutti i tempi sono di loopback con approvazioni simulate.
 
 Ripetuti anche gli otto scenari del blocco 1 dopo la modifica agli inviti. Tutti superati con primo collegamento mantenuto fino al distacco esplicito, terzo ingresso simulato in 0,336–0,808 s e posizioni dei superstiti ripristinate in 2,136–3,265 s.
+
+## 3a · Movimento apparente e passo molto lento
+
+Le sessioni +49 riportano rispettivamente 118, 139 e 38 campioni GPS, 116, 126 e 38 callback con stima ancora fresca, 1, 19 e nessuna cattura osservata. Una chiamata a `capture` non equivale a una distanza percorsa. La prima finestra con una stima fresca termina circa 30, 45 e 15 s dopo l'avvio. Sono estremi di finestre aggregate, non tempi di primo fix GNSS né identificazioni dei telefoni. La causa esatta della prova fisica resta da misurare.
+
+**Riproduzione sul servizio.** La +49 non usava velocità e incertezza della velocità già disponibili nel flusso Android. L'accelerazione ripetuta di un telefono maneggiato poteva sbloccare anche coordinate oscillanti. Una deriva coerente poteva superare la prova GPS. Viceversa una passeggiata a 0,3 m/s con accuratezza dichiarata di 10 m non copre 15 m nella finestra di 20 s. Cinque nuovi casi su `LocationFusionService` fallivano sulla base, uno di deriva e quattro di cammino.
+
+**Correzione.** Due osservazioni con tempi sorgente distinti e velocità attendibile possono corroborare la quiete o un passo vicino. L'incertezza assente o nulla resta ignota. La sola accelerazione ripetuta non autorizza lo spostamento. Lo stimatore confronta più passi e la progressione della posizione rispetto al punto tenuto, anche se il moto tra singole letture è inferiore al rumore. Rimangono il limite di 26 campioni, i vincoli di freschezza, i segmenti e la distanza minima per scrivere il registro. Una misura incompatibile non ringiovanisce il punto. Una deriva prolungata contraddetta dalla velocità di quiete può quindi rendere temporaneamente indisponibile la posizione. Nessun nuovo sensore, richiesta al provider o invio di velocità.
+
+**Prove sintetiche.** 138 test Flutter, inclusi il servizio con uscita P9, la regressione di 30 minuti da fermo e le cadenze irregolari. Una variante troppo permissiva è stata scartata proprio perché falliva la prova di 30 minuti. Con `dart tool/pedestrian_candidate_probe.dart` restano invariate 31 serie su 33. A 0,3 m/s senza IMU, errore massimo durante freschezza da 24 a 4,5 m e proposte di vertice da 0 a 21. Con telefono maneggiato e salto singolo di 20 m si passa da una proposta a zero. Il filtro del servizio applica ancora la propria distanza minima ai vertici proposti.
+
+Due ulteriori serie sintetiche usano 100 semi ripetibili per combinazione. La prima copre 3.200 percorsi, cadenza 5 s, tre posizioni iniziali coincidenti, con e senza indicazione di movimento e velocità. Nelle passeggiate di 120 s a 0,15 e 0,30 m/s con rumore uniforme di ±1,5 m per asse e senza IMU la +49 non proponeva alcun vertice. La correzione ne propone almeno uno in 100/100 casi per velocità. Al percentile 95 l'errore finale è 8,4 e 12,9 m senza velocità, 1,5 e 1,7 m con la velocità sintetica attendibile. Non si presume che quest'ultima sia disponibile sui telefoni.
+
+La seconda serie ha 1.800 sequenze di 80 campioni a intervalli di 3,5–6,5 s e rumore fin dalla partenza. Ogni cella indica le sequenze con almeno una proposta di vertice su 100, anche se poi il servizio non la salva.
+
+| Scenario | +49 | +50 senza velocità | +50 con velocità attendibile |
+|---|---:|---:|---:|
+| Fermo, rumore uniforme ±3 m e telefono maneggiato | 100 | 2 | 0 |
+| Fermo, rumore uniforme ±5 o ±10 m, per serie | 100 | 0 | 0 |
+| Oscillazione periodica | 100 | 7 | 0 |
+| Rumore correlato nel tempo | 100 | 7 | 0 |
+| Deriva uniforme di 0,7 m/s, telefono fermo | 100 | 100 | 0 |
+| Cammino a 0,15 o 0,30 m/s, per serie | 0 | 100 | 100 |
+| Cammino a 1,2 m/s | 100 | 100 | 100 |
+
+**Limite fisico.** Senza dati indipendenti, una deriva perfettamente coerente e una camminata con gli stessi ingressi sono indistinguibili. Il test esistente che lo dimostra resta attivo. Provare sui telefoni anche curve, inversioni, partenze lente e passaggio da fermo a cammino.

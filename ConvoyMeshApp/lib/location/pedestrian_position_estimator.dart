@@ -2,9 +2,33 @@ import 'dart:math';
 import 'gps_pedestrian_filter.dart';
 
 class GpsObservation {
-  const GpsObservation(this.lat, this.lon, this.accuracyM, this.at);
+  const GpsObservation(
+    this.lat,
+    this.lon,
+    this.accuracyM,
+    this.at, {
+    this.speedMps = 0,
+    this.speedAccuracyMps = 0,
+  });
   final double lat, lon, accuracyM;
   final DateTime at;
+  final double speedMps, speedAccuracyMps;
+
+  // Android supplies zero uncertainty by default if the field is missing.
+  // Treat missing, unreliable or non-pedestrian velocity as unknown.
+  bool? get motionFromSpeed {
+    if (!speedMps.isFinite ||
+        !speedAccuracyMps.isFinite ||
+        speedMps < 0 ||
+        speedMps > 4.2 ||
+        speedAccuracyMps <= 0 ||
+        speedAccuracyMps > 0.35) {
+      return null;
+    }
+    if (speedMps <= 0.08 && speedAccuracyMps <= 0.2) return false;
+    if (speedMps >= 0.12 && speedMps - speedAccuracyMps >= 0.05) return true;
+    return null;
+  }
 }
 
 /// Accuracy describes the displayed estimate, never a different rejected fix.
@@ -49,7 +73,7 @@ class PedestrianPositionEstimator {
   GpsObservation? _anchor;
   DateTime? _supportedAt, _lastInputAt;
   double? _displayAccuracy;
-  DateTime? _lastMovingSample;
+  DateTime? _lastWalking;
 
   /// One representative per source-time second, over at most 25 seconds.
   /// Exposed for bounded-memory diagnostics; not a confidence score.
@@ -90,12 +114,6 @@ class PedestrianPositionEstimator {
     _lastInputAt = sample.at;
     if (sample.accuracyM > 120) return snapshot('poor_accuracy');
 
-    final previousMovingSample = _lastMovingSample;
-    _lastMovingSample = motionReliable && moving ? sample.at : null;
-    final sustainedMotion = _lastMovingSample != null &&
-        previousMovingSample != null &&
-        sample.at.difference(previousMovingSample) <= maxAge;
-
     final anchor = _anchor;
     final gap = _supportedAt == null
         ? null
@@ -130,10 +148,18 @@ class PedestrianPositionEstimator {
       _window.add(sample);
     }
 
+    final speedMotion = _speedAgreement();
     if (anchor == null || reacquiring) {
+      // Continuous drift can outlast the support timeout. Conflicting
+      // stationary speed still requires the new cluster to settle.
+      if (speedMotion == false &&
+          reacquiring &&
+          _distance(_window.first, sample) > sample.accuracyM.clamp(4.0, 8.0)) {
+        return snapshot('reacquiring');
+      }
       // A static spatial cluster is not a prerequisite for a walking start.
       // Prefer the current supported endpoint to a lagging cluster centroid.
-      final moving = _movingAcquisition();
+      final moving = speedMotion == false ? null : _movingAcquisition();
       final consensus = moving ?? _consensus();
       if (consensus == null) {
         return snapshot(anchor == null ? 'acquiring' : 'reacquiring');
@@ -143,23 +169,32 @@ class PedestrianPositionEstimator {
         sample.at,
         anchor == null ? 'acquired' : 'reacquired',
         false,
-        acquisitionBranch: moving == null ? 'static_consensus' : 'moving_acquisition',
+        acquisitionBranch: moving == null
+            ? 'static_consensus'
+            : 'moving_acquisition',
       );
     }
 
-    final gpsWalking = _hasWalkingEvidence();
     final displacement = _distance(anchor, sample);
     final supportedDisplacement =
         displacement <= max(12.0, anchor.accuracyM + sample.accuracyM);
-    // Moving the phone is not proof that the person translated. IMU alone may
-    // follow nearby fixes but cannot authorize a large unsupported innovation.
-    // A precise, already resolvable step can respond at the first callback.
-    // Inside the accuracy radius, require IMU agreement at successive fixes.
-    final resolvedStep = motionReliable && moving &&
-        displacement + 0.5 >= max(anchor.accuracyM, sample.accuracyM);
-    final imuWalking = supportedDisplacement && (resolvedStep || sustainedMotion);
-
-    if (!imuWalking && !gpsWalking) {
+    final continuing =
+        _lastWalking != null && sample.at.difference(_lastWalking!) <= maxAge;
+    // Speed can corroborate a nearby displacement, never a distant jump.
+    // Allow two nominal 5 s intervals for the independent observations.
+    final speedStep =
+        speedMotion == true &&
+        displacement >= 0.3 &&
+        displacement <= max(4.0, sample.speedMps * 10 + 3);
+    final imuStep =
+        motionReliable &&
+        moving &&
+        _resolvedStep(anchor, displacement, continuing);
+    final walking =
+        speedMotion != false &&
+        (supportedDisplacement && (speedStep || imuStep) ||
+            _hasWalkingEvidence(anchor, continuing));
+    if (!walking) {
       final consensus = _consensus();
       // One allegedly accurate outlier never moves a stationary anchor.
       if (consensus != null &&
@@ -217,7 +252,76 @@ class PedestrianPositionEstimator {
     );
   }
 
-  bool _hasWalkingEvidence() {
+  // Require independent source times. A single zero, a missing field or
+  // disagreement keeps the ordinary GPS/IMU path available.
+  bool? _speedAgreement() {
+    final latest = _window.last;
+    final signal = latest.motionFromSpeed;
+    if (signal == null) return null;
+    for (final p in _window.reversed.skip(1)) {
+      final gap = latest.at.difference(p.at);
+      if (gap > maxAge || p.motionFromSpeed != signal) return null;
+      if (gap >= const Duration(seconds: 2)) return signal;
+    }
+    return null;
+  }
+
+  // A handled phone can report sustained acceleration without translation.
+  // Respond to a resolvable first step from a tight origin, then check the
+  // direction of the latest steps instead of trusting an IMU flag alone.
+  bool _resolvedStep(GpsObservation anchor, double distance, bool continuing) {
+    final sample = _window.last;
+    final radius = max(anchor.accuracyM, sample.accuracyM);
+    if (_window.length < 3) return false;
+    if (!continuing) {
+      if (radius <= 6 &&
+          distance >= radius &&
+          _window.length >= 4 &&
+          _steadyCourse(
+            _timeSpacedPoints(4, horizon: const Duration(seconds: 15)),
+          )) {
+        return true;
+      }
+      return radius <= 6 &&
+          distance + 0.5 >= radius &&
+          distance <= 8 &&
+          _window.reversed
+              .skip(1)
+              .take(3)
+              .every((p) => _distance(p, anchor) <= 1.0);
+    }
+    final points = _timeSpacedPoints(3, horizon: const Duration(seconds: 10));
+    final path =
+        _distance(points.first, points[1]) + _distance(points[1], sample);
+    return path >= 2 && _distance(points.first, sample) >= path * 0.85;
+  }
+
+  // Weak absolute precision can coexist with consistent relative progress.
+  // All intervals must carry similar speeds and point the same way.
+  bool _steadyCourse(List<GpsObservation> points) {
+    final span =
+        points.last.at.difference(points.first.at).inMilliseconds / 1000;
+    if (span < 12 || span > 25) return false;
+    final net = _distance(points.first, points.last);
+    if (net < 1.8 || net < span * 0.1) return false;
+    var path = 0.0;
+    for (var i = 1; i < points.length; i++) {
+      final dt =
+          points[i].at.difference(points[i - 1].at).inMilliseconds / 1000;
+      final step = _distance(points[i - 1], points[i]);
+      final expected = net * dt / span;
+      if (dt <= 0 ||
+          step > dt * 4.2 ||
+          step < expected * 0.6 ||
+          step > expected * 1.5) {
+        return false;
+      }
+      path += step;
+    }
+    return net >= path * 0.97;
+  }
+
+  bool _hasWalkingEvidence(GpsObservation anchor, bool continuing) {
     if (_window.length < 5) return false;
     final points = _timeSpacedPoints(5, horizon: walkingEvidenceAge);
     if (points.length < 5) return false;
@@ -227,7 +331,16 @@ class PedestrianPositionEstimator {
     }
     final accs = points.map((p) => p.accuracyM).toList()..sort();
     final net = _distance(points.first, points.last);
-    if (net < max(10.0, accs[2] * 1.5)) return false;
+    if (net < max(10.0, accs[2] * 1.5)) {
+      return _slowProgress(points, anchor, continuing, net, accs[2]);
+    }
+    // A broad oscillation can span two accuracy radii briefly. When the
+    // fixes are coarse, require the departure to survive a second reading.
+    if (!continuing &&
+        accs[2] > 6 &&
+        points.skip(3).any((p) => _distance(anchor, p) < accs[2] * 2)) {
+      return false;
+    }
 
     // Net/path alone accepts a stationary cluster plus ONE distant endpoint:
     // the jump (or the return from it as the window slides) dominates the path.
@@ -253,6 +366,41 @@ class PedestrianPositionEstimator {
         path > 0 &&
         largestStep <= path * 0.50 &&
         net / path >= 0.85;
+  }
+
+  // At a very slow pace adjacent 5 s displacements can be smaller than
+  // the noise. Require a departure supported by three separate fixes,
+  // then compare the two ends of the window, not individual footfalls.
+  bool _slowProgress(
+    List<GpsObservation> points,
+    GpsObservation anchor,
+    bool continuing,
+    double net,
+    double accuracy,
+  ) {
+    if (accuracy > 35 || net < 1.8) return false;
+    final steady = _steadyCourse(points);
+    if (!continuing) {
+      final departure = steady && net <= 8.0 ? 3.0 : accuracy.clamp(5.5, 10.0);
+      if (points.skip(2).any((p) => _distance(anchor, p) < departure)) {
+        return false;
+      }
+      if (_distance(anchor, points.last) <
+          _distance(anchor, points.first) + 1.0) {
+        return false;
+      }
+    }
+    if (steady) return true;
+    if (accuracy > 20) return false;
+    final spread = continuing ? max(3.5, net * 0.55) : 3.8;
+    for (var i = 1; i < points.length; i++) {
+      if (_distance(points[i - 1], points[i]) > spread) return false;
+    }
+    final start = points.first;
+    final end = points.last;
+    return _distance(start, points[3]) > _distance(start, points[1]) &&
+        _distance(end, points[1]) > _distance(end, points[3]) &&
+        _distance(points[1], points[3]) >= 0.7;
   }
 
   /// Select actual observations near equally spaced source times, including
@@ -343,8 +491,9 @@ class PedestrianPositionEstimator {
     }
     // Compare rates rather than fractions of travelled distance: equally
     // plausible 1 s + 9 s intervals must not look like one dominant jump.
-    if (min(speeds[0], speeds[1]) < max(speeds[0], speeds[1]) * 0.20)
+    if (min(speeds[0], speeds[1]) < max(speeds[0], speeds[1]) * 0.20) {
       return null;
+    }
     return points.last;
   }
 
@@ -358,6 +507,7 @@ class PedestrianPositionEstimator {
     _anchor = point;
     _displayAccuracy = point.accuracyM;
     _supportedAt = support;
+    _lastWalking = track ? support : null;
 
     return PositionEstimate(
       lat: point.lat,

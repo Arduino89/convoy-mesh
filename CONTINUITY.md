@@ -6,7 +6,9 @@
 
 **Continuità del trio** · I due client usano il collegamento reciproco autenticato per ritrovarsi dopo la perdita del proprietario radio. Il vecchio proprietario può tornare come client. [Riproduzione e verifiche](docs/outdoor-50.md) e [primo deposito](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8002517840).
 
-**Ingresso e rientro** · Il proprietario di una coppia verificata può invitare il terzo senza spezzare il primo collegamento. Il ripristino di due iscritti ha ruoli complementari iniziali. Una risposta BUSY transitoria permette un solo nuovo tentativo rapido anche nel rientro privato. Verifiche simulate superate. Radio reale da provare. Prossimo blocco dedicato alla qualità GPS e al primo aggancio.
+**Ingresso e rientro** · Il proprietario di una coppia verificata può invitare il terzo senza spezzare il primo collegamento. Il ripristino di due iscritti ha ruoli complementari iniziali. Una risposta BUSY transitoria permette un solo nuovo tentativo rapido anche nel rientro privato. Verifiche simulate superate. Radio reale da provare. [Secondo deposito](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8002821732).
+
+**GPS in movimento e da fermo** · Correzione verificata su servizio e stimatore, incluse due serie di 3.200 e 1.800 percorsi sintetici. Una deriva indistinguibile da una camminata può ancora produrre movimento se manca una velocità attendibile. Verificare ora il primo aggancio.
 
 Nessuna richiesta attiva di compilazione +50, firma, distribuzione o merge. Lean Single Approval rimane separato.
 
