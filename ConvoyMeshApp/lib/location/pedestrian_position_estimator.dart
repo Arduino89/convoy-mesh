@@ -67,6 +67,7 @@ class PedestrianPositionEstimator {
   static const maxFutureSkew = Duration(seconds: 2);
   static const maxOutingAccuracyM = 50.0;
   static const windowAge = Duration(seconds: 25);
+  static const _slowSpeedMps = 0.5;
   // Original five fixes at the requested 5 s cadence covered 20 s. Preserve
   // that motion horizon, while allowing faster/uneven delivery within it.
   static const walkingEvidenceAge = Duration(seconds: 20);
@@ -151,7 +152,9 @@ class PedestrianPositionEstimator {
       _window.add(sample);
     }
 
-    final speedMotion = _speedAgreement();
+    final continuing =
+        _lastWalking != null && sample.at.difference(_lastWalking!) <= maxAge;
+    final speedMotion = _speedAgreement(continuing);
     if (anchor == null || reacquiring) {
       // Continuous drift can outlast the support timeout. Conflicting
       // stationary speed still requires the new cluster to settle.
@@ -181,14 +184,15 @@ class PedestrianPositionEstimator {
     final displacement = _distance(anchor, sample);
     final supportedDisplacement =
         displacement <= max(12.0, anchor.accuracyM + sample.accuracyM);
-    final continuing =
-        _lastWalking != null && sample.at.difference(_lastWalking!) <= maxAge;
-    // Speed can corroborate a nearby displacement, never a distant jump.
-    // Allow two nominal 5 s intervals for the independent observations.
+    // At a very slow pace allow for the longer departure window. Retain
+    // the local displacement bound while already walking.
     final speedStep =
         speedMotion == true &&
         displacement >= 0.3 &&
-        displacement <= max(4.0, sample.speedMps * 10 + 3);
+        displacement <=
+            (!continuing && sample.speedMps < _slowSpeedMps
+                ? min(12.0, sample.speedMps * windowAge.inSeconds + 4)
+                : sample.speedMps * 10 + 3);
     final imuStep =
         motionReliable &&
         moving &&
@@ -275,18 +279,73 @@ class PedestrianPositionEstimator {
     );
   }
 
-  // Require independent source times. A single zero, a missing field or
-  // disagreement keeps the ordinary GPS/IMU path available.
-  bool? _speedAgreement() {
+  // Require independent source times. An inconclusive speed check keeps
+  // the ordinary GPS/IMU path available.
+  bool? _speedAgreement(bool continuing) {
     final latest = _window.last;
     final signal = latest.motionFromSpeed;
     if (signal == null) return null;
+    if (signal && latest.speedMps < _slowSpeedMps) {
+      return _slowSpeedProgress(latest, continuing) ? true : null;
+    }
     for (final p in _window.reversed.skip(1)) {
       final gap = latest.at.difference(p.at);
       if (gap > maxAge || p.motionFromSpeed != signal) return null;
       if (gap >= const Duration(seconds: 2)) return signal;
     }
     return null;
+  }
+
+  // Two low positive speeds can be a burst of noise at rest. Check several
+  // source times, then compare the reported speed with the actual fixes.
+  bool _slowSpeedProgress(GpsObservation latest, bool continuing) {
+    final anchor = _anchor;
+    if (anchor == null) return false;
+    var first = latest;
+    var count = 1;
+    var wasStill = false;
+    for (final p in _window.reversed.skip(1)) {
+      final motion = p.motionFromSpeed;
+      if (motion == false) {
+        wasStill = true;
+        break;
+      }
+      if (motion == true) {
+        first = p;
+        count++;
+      }
+    }
+    final span = latest.at.difference(first.at).inMilliseconds / 1000;
+    if (count < 3 || span < 12) return false;
+    final net = _distance(first, latest);
+    if (net < 1 || (net - latest.speedMps * span).abs() > 3) return false;
+    final points = _timeSpacedPoints(
+      5,
+      observations: _window.sublist(_window.indexOf(first)),
+    );
+    // A transition from a measured stop supports an earlier departure.
+    // With continuously positive speed, demand a distinct new cluster.
+    if (!continuing) {
+      final radius = wasStill ? 1.0 : 4.0;
+      final distance = _distance(anchor, latest);
+      for (final p in points.reversed.take(wasStill ? 2 : 3)) {
+        if (_distance(p, anchor) < radius ||
+            _distance(p, latest) >= max(2.5, distance)) {
+          return false;
+        }
+      }
+    }
+    // At the start every interval must be plausible. Once walking, an
+    // isolated noisy interval should not suppress the next good steps.
+    final from = continuing ? points.length - 1 : 1;
+    for (var i = from; i < points.length; i++) {
+      final dt =
+          points[i].at.difference(points[i - 1].at).inMilliseconds / 1000;
+      if (_distance(points[i - 1], points[i]) > latest.speedMps * dt + 2.5) {
+        return false;
+      }
+    }
+    return true;
   }
 
   // A handled phone can report sustained acceleration without translation.

@@ -148,3 +148,20 @@ Sul banco TCP, 8/8 prove di ricomposizione con le posizioni nuovamente disponibi
 Con 24 s di scarto il primo client poteva terminare la ricerca prima che il secondo si accorgesse del distacco. Forzando la stessa scelta casuale successiva, nessuna chiamata in 7,154 s dal secondo distacco. Il contatto verificato può scadere dopo 30 s di silenzio e il controllo avviene ogni 5 s. Finché il gruppo è lo stesso e l'utente ne fa parte, un ruolo già verificato copre ora fino a 35 s di differenza. Per un solo tentativo dopo la perdita del ponte, la disponibilità radio dei due client del trio può durare fino a 40 s, incluso un intervallo di margine. Dopo un successo la ricerca finisce subito. Nessuna estensione di un invito, di una verifica di autenticazione, di una rotazione o dei tentativi ordinari successivi. In assenza totale del peer la prima ricerca può durare di più. Il costo in batteria va misurato sul campo.
 
 Superati 58 test del controller. Con orologio controllato, provati i limiti a 34.999 e 35.001 ms, chiusura del tentativo a 40.000 ms e ritorno alla durata normale. Su TCP locale i quattro distacchi a 24 e 31,2 s, invertendo i ruoli e tenendo invisibile il vecchio proprietario, hanno ripristinato le posizioni in 2,121–3,619 s dal secondo distacco.
+
+## 9 · Velocità intermittente durante la sosta
+
+Sul checkpoint `1dfde1d`, un telefono fermo con rumore alternato di ±2 m e due letture di velocità a 0,2 m/s con incertezza dichiarata di 0,07 m/s spostava il punto mostrato di 1,70 m. Riprodotto anche con velocità continuamente errata. Entrambi i test del servizio sono ora verdi per mappa, traccia e uscita verso il registro.
+
+Sotto 0,5 m/s, per usare la velocità come conferma occorrono almeno tre letture su almeno 12 s, senza un'indicazione di quiete interposta. Si verifica la coerenza con le distanze osservate. Una transizione da fermo ha una soglia di partenza inferiore rispetto a un segnale sempre positivo. Restano disponibili le altre prove di moto e la conferma di quiete della sezione 3a. La regola iniziale con il solo rapporto tra distanza netta e percorso è stata scartata. A 0,15 m/s portava il 95º percentile del ritardo di rilevamento a 82 s nella prima serie.
+
+Da `ConvoyMeshApp` eseguire `dart tool/outdoor50_pause_probe.dart 81200`, poi ripetere con `102400` e `57310`. Sono 8.400 sequenze sintetiche complessive, con 78 letture a intervalli di 3,5–6,5 s. Prova di sosta con rumore uniforme di ±3 m per asse e accuratezza dichiarata di 6 m. Cammino con rumore di ±1,2 m e accuratezza di 10 m, partenza a 20 s, svolta a 110 s e sosta da 175 s. Lo strumento interroga lo stimatore di produzione e applica la distanza minima tra punti del servizio. Le colonne misurano le sequenze con almeno un punto. Per chi cammina si considerano i punti durante il movimento.
+
+| Condizione | Prima della rifinitura +50 | Dopo |
+|---|---:|---:|
+| Fermo, coppia di letture spurie ogni 17 campioni | 300/300 | 0/300 |
+| Fermo, letture spurie con probabilità 20% | 277/300 | 6/300 |
+| Fermo, indicazione errata continua di 0,2 m/s | 300/300 | 31/300 |
+| Cammino a 0,15 e 0,30 m/s con velocità coerente, per passo | 300/300 | 300/300 |
+
+Con velocità coerente il primo punto arriva dopo una mediana di 17–18 s a 0,15 m/s e di 17 s a 0,30 m/s, rispetto ai 7 s della prima serie prima dell'intervento. Senza velocità le mediane sono 80–81 s e 45–46 s. La minore prontezza è il costo per contenere le false partenze. Persistono falsi positivi con un segnale cronicamente errato. Nel primo confronto della sezione 3a, ripetuto a cadenza fissa con la regola definitiva, gli errori finali al 95º percentile con velocità attendibile e senza IMU sono ora 1,7 e 1,8 m. Le 33 serie storiche non cambiano rispetto al primo intervento e i 125 test Flutter mirati passano. Le sequenze sintetiche non identificano la causa sul telefono del collaudo.

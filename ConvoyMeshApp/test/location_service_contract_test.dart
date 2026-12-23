@@ -922,6 +922,25 @@ void main() {
     expect(h.service.liveOutingFix, isNull, reason: 'Unsupported anchor must age out.');
   });
 
+  for (final sustained in [false, true]) {
+    contractTest('low speed without displacement, sustained=$sustained, keeps a still map', (h) async {
+      await h.service.startOuting();
+      final forwarded = <DateTime>[];
+      h.service.onAcceptedOutingPoint = (_, time) => forwarded.add(time);
+      for (var i = 0; i <= 36; i++) {
+        await h.quietImu();
+        final spurious = i > 2 && (sustained || i % 9 == 4 || i % 9 == 5);
+        final noise = i < 3 ? 0.0 : (i.isOdd ? 2.0 : -2.0);
+        h.receive(i * 5, noise, accuracy: 6, speed: spurious ? 0.2 : 0.02, speedAccuracy: 0.07);
+        if (i >= 2) {
+          expect(h.service.liveOutingFix!.lon * 111195, closeTo(0, 0.05), reason: 'fix $i');
+        }
+      }
+      expect(h.service.trackPoints, isEmpty);
+      expect(forwarded, isEmpty);
+    });
+  }
+
   for (final speed in [0.15, 0.3]) {
     for (final quality in [0.0, 0.05]) {
       contractTest('slow ${speed}m/s, speed uncertainty $quality, no IMU, stays live', (h) async {
