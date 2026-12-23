@@ -2,6 +2,10 @@
 
 ## STATUS
 
+**Outdoor +50 · 23 dicembre 2026 · INDEPENDENT_REVIEW_GO / HOLD attivazione Candidate** · [Verdetto indipendente e gate preparato](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8008099889). Sorgente `70b32aedc891a67dfd83f768bcec9360deb6869f` (base +49 `b292a7e79a1246bf8bde92a3204d24f366152966`). Verifica statica favorevole; test produttore non rieseguiti da Jarvis; nessuna prova RF fisica +50. Richiesta Candidate inerte `private-p9-eu-330212`, SHA-256 `2ec471a7055d65079a34076ffb03521d32954c30ef138c58e47750e26bd1fcec`. Prossimo gate: autorizzazione Cama, preflight e pipeline Candidate esistente, poi ricevuta reale e autorizzazioni distinte per firma, upgrade +49→+50 e possibile distribuzione. Nessuna modifica alle richieste operative, nessun APK +50, merge, firma o pubblicazione. Lean Single Approval separato/HOLD.
+
+## Checkpoint +49 (ricevuta firma)
+
 **Outdoor +49 · 22 dicembre 2026 · SIGNED_READBACK_PASS / HOLD distribuzione** · [Ricevuta verificata](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7942383673). Run 50980136997/1, job 157385999073. Firma permanente sul payload Candidate 50889581812/2 e upgrade +48 → +49 su API 35 superati. Ricevute identiche, ZIP e CMS verificati. Stato validated_distributable, APK SHA-256 `a71d798faaa50ff637f273d4b3908ced30bb51fab496d1671d7598b7906b958d`. Riutilizzare 17524456925 solo dopo autorizzazione separata per Sites. Nessun rebuild o nuova firma. +48 ancora pubblicata e da conservare. Prove RF fisiche aperte.
 
 ## Checkpoint precedente
