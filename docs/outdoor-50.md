@@ -1,5 +1,9 @@
 # Outdoor +50 · prove di affidabilità
 
+**Stato della candidata** · [Risultati cumulativi](#12--verifica-conclusiva-e-confini-della-prova) · [Scheda di collaudo a tre](outdoor-50/collaudo.md) · [Rientro dei due superstiti](#1--perdita-del-proprietario-wi-fi-direct) · [Primo aggancio](#3b--primo-aggancio-e-prima-posizione-utilizzabile) · [Nomi e privacy](#4--nomi-dei-partecipanti)
+
+Le sezioni 1–11 documentano le prove eseguite su ciascun checkpoint, inclusi i difetti trovati dopo un primo risultato positivo. La sezione 12 raccoglie la verifica del codice finale. Le osservazioni sui telefoni provengono dal collaudo della +49. I risultati della +50 sono misure di banco.
+
 La [PR #10](https://github.com/Arduino89/convoy-mesh/pull/10) raccoglie i risultati. La base è il [sorgente +49](https://github.com/Arduino89/convoy-mesh/commit/b292a7e79a1246bf8bde92a3204d24f366152966) della [Candidate](https://github.com/Arduino89/convoy-mesh/actions/runs/50889581812/attempts/2) poi [firmata](https://github.com/Arduino89/convoy-mesh/actions/runs/50980136997). Il ramo `candidate/outdoor-50` resta isolato dalla procedura di consegna.
 
 ## Perimetro e metodo
@@ -19,7 +23,7 @@ Enterprise `323bdd89ee7caf081224ff45d40505fbc4498fec`, profilo `convoy_ledger_p9
 | 15:39:23–39 | Nuove scadenze e due nuove creazioni |
 | Fino ai due Stop | Nessuna chiamata al peer, ricezione o nuova autenticazione osservata |
 
-Il dato spiega quali tentativi sono avvenuti. Non consente di attribuire la perdita iniziale a un particolare componente Android o di dedurre la distanza fra i telefoni.
+**Controllo della sequenza.** [Interrogazione aggregata rieseguita in lettura](outdoor-50/lettura-49.sql) sul [progetto EU 330212](https://eu.posthog.com/project/330212). Le fasi contengono 130 finestre prima dello Stop, una allo Stop, due con perdita del socket e 12 successive. In ciascuna fase il numero di UUID distinti coincide con quello delle righe. Le due finestre di perdita comprendono ancora cinque ricezioni. Non si può stabilire se siano precedenti o successive al distacco all'interno di quei 15 s. Le 12 successive, dalle 15:38:53 alle 15:40:07 UTC, contengono quattro creazioni, quattro segnalazioni di gruppo formato e cinque scadenze. Nessuna riga espone una chiamata, una nuova connessione o una ricezione in quest'ultima fase. I valori assenti descrivono ciò che manca nei contatori registrati. I dati non consentono di attribuire la perdita iniziale a un particolare componente Android o di dedurre la distanza fra i telefoni.
 
 **Riproduzione.** Tre controller Flutter, P9 Kotlin e adapter Android reali su JVM, TCP in loopback, radio, archivio, servizio di primo piano e punti di posizione simulati. Ammissioni sequenziali con verifica bilaterale, due peer verificati e due posizioni per istanza prima della perdita. Sulla +49, forzando la stessa scelta casuale di ricerca dopo lo Stop, in 7,125 s entrambi i client cercano, nessuno chiama. Anche il test di rilascio fallisce, con una sola richiesta di pulizia su due attese.
 
@@ -201,3 +205,70 @@ Due test Flutter prima fallivano e ora passano. Sul banco con tre istanze, verif
 | Orologi invariati | Nessuna prova sulla versione precedente | 3.082 ms |
 
 In ogni prova positiva si osservano una creazione, una ricerca, una chiamata e nessun nuovo SAS. Il tempo indicato nella colonna finale decorre dalla rotazione. La relativa durata su telefoni fisici dipende dal sistema e dalla radio.
+
+## 12 · Verifica conclusiva e confini della prova
+
+La versione proposta è `0.7.7-outdoor+50`. Verifiche in Cloud con Flutter 3.47.4, JDK 17, Kotlin 2.2.20 e API di compilazione Android 36. Risoluzione offline con lockfile imposto. Impronte dei 182 file tracciati in `lib`, `android/app/src`, `test`, `tool`, `pubspec.yaml` e `pubspec.lock` confrontate prima e dopo le prove.
+
+| Controllo | Esito |
+|---|---|
+| `flutter --no-version-check test --no-pub -r expanded` | 484/484. Il client simulato delle prove widget risponde anche con HTTP 400 alle richieste di tessere online. Nessuna verifica della cartografia remota. |
+| `flutter --no-version-check analyze --no-pub --no-fatal-warnings --no-fatal-infos` | Zero errori, 5 avvisi e 16 indicazioni già presenti sulla +49. Confronto a parità di messaggio e file, escludendo il numero di riga. Nessun nuovo rilievo rispetto ai 22 iniziali. |
+| JVM | Compilati 29 sorgenti Kotlin di produzione e test con un segnaposto per l'icona Android. 45/45 JUnit. Il banco ha inoltre superato 25 controlli sull'adapter, sessione e pulizia e 10 integrazioni P9. Copertura in parte sovrapposta. |
+| Carico del registro | 8 ore simulate, fino a 20 autori e 115.200 punti. Verificati 109.440 punti remoti in 3.420 lotti. Nessuna deduzione sull'autonomia. |
+| Percorso GPS del controllo Android | 12/12 sul servizio Flutter. Tre campioni fermi, poi avanzamenti di 0,00006° di latitudine ogni 5 s. Quattro accuratezze da 3 a 15 m e tre condizioni di velocità. Un'unica sottoscrizione da anteprima a uscita e ritorno. Da 1 a 5 punti nei primi 6 avanzamenti e da 7 a 14 nei successivi 14. Nessuna estensione della traccia dopo Stop. |
+| Cadenze pedonali | Nuova esecuzione dei generatori, 150 righe identiche al [CSV depositato](outdoor-50/cadenze.csv). |
+
+**Limite Android.** Nessun APK prodotto. I test su JVM e i campioni GPS iniettati non eseguono Android, la sospensione dello schermo, l'effettivo cambio Activity, la radio, il Keystore o la persistenza fisica. I controlli API 35 di Outdoor Release e MethodChannel restano necessari nel ciclo Candidate. Nessun cambiamento a workflow, procedura di firma, strumenti di distribuzione, dipendenze o autorizzazioni Android.
+
+**Riproducibilità.** Dalla radice del sorgente, l'impronta SHA-256 dell'elenco ordinato delle impronte dei 182 file dell'app è `ac89a7ea87e596e88cf612466417177832a355b16763245e764f68f619f42591`. Il calcolo usa gli strumenti GNU su Linux.
+
+```bash
+git ls-files -z -- ConvoyMeshApp/lib ConvoyMeshApp/android/app/src \
+  ConvoyMeshApp/test ConvoyMeshApp/tool ConvoyMeshApp/pubspec.yaml ConvoyMeshApp/pubspec.lock |
+  LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum
+```
+
+Il pacchetto di prova consegnato a Cama contiene sorgenti del banco, comandi, dati sintetici, esiti, profilo Enterprise e impronte. Il riepilogo delle finestre +49 contiene unicamente conteggi e orari aggregati. Il banco richiede dipendenze locali già disponibili. Le prove TCP che usano la porta 41072 vanno eseguite in sequenza.
+
+### Rete e gruppo
+
+[36 scenari sul banco radio e TCP](outdoor-50/banco-radio.csv) eseguiti in sequenza sullo stesso sorgente. Ogni riga corrisponde a un caso di prova. Il caso `pair` comprende più ingressi e rientri. I tempi sono in millisecondi, una cella vuota indica l'assenza di una misura per quel caso.
+
+| Scenario | Risultato finale sul banco |
+|---|---|
+| Coppie | 20/20 primi ingressi con ruoli alternati e 2/2 BUSY aggiuntivi. Mediana 67 ms dall'ingresso al collegamento, 95º percentile 116 ms con approvazioni simulate. 13/13 riconnessioni senza nuovo SAS, mediana 3.034 ms, massimo 3.110 ms. |
+| Perdita del ponte | 8/8 con posizioni di entrambi in 2.119–3.156 ms dall'ultimo distacco. `base` usa il fondatore come ponte, `transfer` usa un altro membro e `tied` aggiunge tentativi simultanei. `scan` e `create` forzano la stessa scelta casuale iniziale. Quattro ritiri su quattro con ricevuta e due membri rimasti su entrambi i telefoni. |
+| Radio occupata | 2/2 ulteriori casi BUSY dopo perdita del ponte. In entrambi, posizioni dei due superstiti entro 3.261 ms. |
+| Terzo telefono | Verificati invito, abbandono, scadenza di 60 s, perdita isolata di ciascun client e ritiro dei due client in prove distinte. La coppia rimasta attiva ha conservato il contatto. |
+| Distacchi sfalsati | 10/10 con posizioni reciproche in 2.075–3.413 ms dall'ultimo distacco. Scarti di 0,8, 5,8, 11,8, 24 e 31,2 s nei due ordini. |
+| Diagnostica | 4/4 casi strumentati con rilevazione di ruoli e recuperi, conferma solo in presenza di ricevuta. La misura del volume su 240 finestre conferma il delta di 13.028 byte. |
+| Convivenza +49 e +50 | 3/3 trii con un nodo +49 a turno e identità correttamente attribuite. Nel caso con ponte +49 verificato anche il ritorno delle due +50 dopo lo Stop. Per i casi con una +49 fra i superstiti non si deduce un recupero deterministico. |
+
+Una misura preliminare degli avvii radio di un solo client era stata presa dopo aver già simulato la perdita. È stata spostata prima del distacco conservando il requisito di una sola scansione. Durante una successiva ripetizione ho aggiornato lo script di avvio mentre era in esecuzione e la shell ha interpretato una riga incompleta. La serie parziale è stata esclusa. La tabella usa un'unica serie completa su copia fissa dei 60 file del banco, con verifica delle impronte. Le rotazioni della sezione 11 e la prova integrata qui sotto sono aggiuntive.
+
+### Tre servizi GPS collegati ai contatti P9
+
+Il controllo aggiuntivo di 86 s sostituisce i punti pronti del banco radio con tre istanze di `LocationFusionService`. Usa il flusso di posizione, la registrazione dei punti accettati, il controller e le risposte P9 di produzione. Le posizioni sono iniettate localmente ogni 5 s con orologio reale, accelerometro senza eventi, permessi simulati e TCP di loopback. I nomi sono fittizi. Il profilo di velocità è sintetico e ha incertezza di 0,05 m/s. Nessuna associazione alle tre installazioni PostHog.
+
+1. Prima di ricevere campioni GPS tutti e tre vedevano i due nomi verificati, con zero posizioni disponibili.
+2. Il ponte fermo riceveva una velocità di 0,02 m/s e misure oscillanti fino a 4,1 m dal riferimento. Sui due client, 16 controlli su 16 con punto fresco rimasto sul riferimento. Zero vertici di traccia.
+3. Il secondo telefono camminava a 0,15 m/s dopo 10 s di sosta. Sul terzo il movimento osservato è passato da 5,87 m prima dello Stop del ponte a 10,36 m alla fine. Tre punti di traccia conservati sul mittente.
+4. Il terzo telefono è rimasto privo di campioni per 20 s. Dopo tre misure con incertezza di 65 m il nome era visibile e il punto ancora escluso. Misure successive a 1 m dal riferimento e con incertezza di 4 m hanno permesso di mostrare la posizione, senza scrivere un movimento in traccia.
+5. Al secondo 55 tutti e tre vedevano nomi e posizioni recenti degli altri due. Dopo Stop del ponte, nuovo contatto fra i superstiti in 2,064 s senza SAS. Entrambe le posizioni disponibili al controllo del secondo 65. Un solo flusso di posizione per istanza, radio rilasciate e nomi remoti svuotati allo Stop.
+
+È una verifica integrata con ingressi noti e ripetibili. La velocità di quiete dichiarata dal provider resta una fonte di incertezza su un telefono reale.
+
+### Tracciabilità della decisione
+
+Riletta la governance Enterprise su `323bdd89ee7caf081224ff45d40505fbc4498fec`, con le impronte in apertura. Le due letture della memoria di instradamento hanno dato `EVIDENCE_AVAILABLE`. Note selezionate in entrambe le fasi `JON-2026-08-25-001`, `003`, `005`, `009`, `010`, `011` con lo stesso prefisso.
+
+| Fase e riferimenti | Applicazione ed evidenza |
+|---|---|
+| EXECUTION · EP-005, EP-006 | Limiti a retry, pulizia, invito, ritiro e rotazione nelle sezioni 1, 2, 6–8 e 11. In caso di rilascio incerto resta il blocco esplicito. Arresto delle modifiche dopo riproduzione, regressioni superate e confronto con le sentinelle. I restanti dubbi dipendono da osservazioni fisiche. Se la revisione fallisce, mantenere la +49 distribuita e correggere solo il delta sul ramo candidato. |
+| EXECUTION · EP-007, EP-010 | Letti README, CONTINUITY, checkpoint della PR e sorgente attestato dalla Candidate +49. Principio 11, livello 2 per prove, flussi e contratti già disponibili, livello 5 per comporli nel banco, livello 6 per le lacune dimostrate. Nessun servizio, dipendenza o flusso di consegna aggiunto. Sezione 4 per identità verificata e rifiuto di etichette improprie, sezioni 2 e 7 per consenso e ricevute. Richiesta locale vincolata al commit finale. |
+| VALIDATION · EP-001, EP-002 | Sorgente applicativo in `candidate/outdoor-50`, regia sulla PR #10 e rapporto in questo file. Codice e prove a cura di Codex su mandato di Cama. I CSV sono derivati da input sintetici. Le osservazioni PostHog sono aggregate. Misure mancanti o non attribuibili restano incognite. |
+| VALIDATION · EP-003, EP-004 | Le segnalazioni della prova su tre telefoni sono le sentinelle. L'analisi automatica della +49 da sola non dimostra i due peer per dispositivo, il movimento fisico o i nomi. Riproduzione dei guasti indipendentemente dall'attribuzione dei telefoni. Verifica fino a dati freschi, nomi, ricevute e rilascio col banco integrato. |
+| Entrambe · EP-009 | Escalation dai test locali a tre controller, Kotlin, TCP e servizio GPS. Mancano piattaforma Android, dispositivi reali e review indipendente. La decisione del produttore è **READY_FOR_INDEPENDENT_REVIEW**. |
+
+Il prossimo ciclo parte dalla revisione del delta con la [scheda di collaudo](outdoor-50/collaudo.md). Il riferimento per l'eventuale compilazione è il commit esatto nella ricevuta conclusiva sulla PR #10. I gate di consegna restano invariati. Separata la procedura Lean Single Approval.

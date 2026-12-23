@@ -1,8 +1,16 @@
 # Convoy Mesh
 
-App Android/Flutter per camminate e trekking di gruppo in aree con scarsa connettività: scambio offline di posizioni GNSS via BLE e sperimentazione Wi-Fi Direct. Nessun adattamento alle strade o ipotesi automobilistica. Non è uno strumento di soccorso certificato.
+App Android/Flutter per escursioni a piedi in gruppo. Outdoor usa in primo luogo Wi-Fi Direct per lo scambio di posizioni offline. Il percorso BLE resta selezionabile. Nessun adattamento alle strade o ipotesi automobilistica. Non è uno strumento di soccorso certificato.
 
-## Stato operativo — 14 dicembre 2026
+## Outdoor +50 · sorgente per revisione · 23 dicembre 2026
+
+La [beta privata di riferimento è la +49](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7942383673). Il ramo `candidate/outdoor-50` contiene la candidata `0.7.7-outdoor+50`. I checkpoint di sviluppo sono sulla [PR #10](https://github.com/Arduino89/convoy-mesh/pull/10). Nessun APK +50 è disponibile in questa fase.
+
+La +50 interviene sul rientro dei due superstiti quando si perde il ponte radio, sull'invito del terzo partecipante, sulla stabilità GPS da fermi e sulla rilevazione del cammino lento. I nomi sono facoltativi per gli interlocutori verificati. La diagnostica P9 distingue presenza, freschezza della posizione e tempi del primo punto utilizzabile.
+
+[Stato e ripresa del lavoro](CONTINUITY.md) · [Prove, limiti e protocollo sui telefoni](docs/outdoor-50.md) · [Contratto diagnostico](docs/diagnostic-study-contract.md#lettura-delle-finestre-outdoor-dalla-50)
+
+## Archivio fino al 14 dicembre 2026
 
 **Outdoor +46 · READY_FOR_REVIEW.** [Sorgente 7ba7cfd](https://github.com/Arduino89/convoy-mesh/commit/7ba7cfd19ae0332e529587647c6208ece6fb6db0) per il collaudo Wi-Fi Direct a tre. Due client possono autenticarsi anche tra loro attraverso il proprietario radio temporaneo. Per la prova servono tre +46. [Contratto e prova fisica](experiments/wifi_direct_offline_lab/README.md#outdoor-46) · [Checkpoint](CONTINUITY.md).
 

@@ -2,25 +2,59 @@
 
 ## STATUS
 
-**Outdoor +50 · sviluppo sul ramo `candidate/outdoor-50` · 23 dicembre 2026.** La [PR #10](https://github.com/Arduino89/convoy-mesh/pull/10) raccoglie i checkpoint. Base funzionale e distribuita +49, sorgente `b292a7e`, [ricevuta](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7942383673). Il ramo operativo contiene la regia delle consegne. Evitare di usarne il codice applicativo come base.
+**Outdoor +50 · READY_FOR_INDEPENDENT_REVIEW · 23 dicembre 2026.** Sorgente `0.7.7-outdoor+50` sul ramo `candidate/outdoor-50`. Verifiche locali superate. APK, API 35 e prove fisiche ancora da eseguire. La [beta privata di riferimento rimane la +49](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7942383673), sorgente `b292a7e79a1246bf8bde92a3204d24f366152966`.
 
-**Continuità del trio** · I due client usano il collegamento reciproco autenticato per ritrovarsi dopo la perdita del proprietario radio. Il vecchio proprietario può tornare come client. [Riproduzione e verifiche](docs/outdoor-50.md) e [primo deposito](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8002517840).
+## CURRENT ARCHITECTURE
 
-**Ingresso e rientro** · Il proprietario di una coppia verificata può invitare il terzo senza spezzare il primo collegamento. Il ripristino di due iscritti ha ruoli complementari iniziali. Una risposta BUSY transitoria permette un solo nuovo tentativo rapido anche nel rientro privato. Verifiche simulate superate. Radio reale da provare. [Secondo deposito](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8002821732).
+Outdoor usa Wi-Fi Direct come prima scelta. La gestione del gruppo radio è temporanea. Il controller Dart coordina la radio e i limiti di ritentativo. Il nucleo P9 Kotlin verifica i membri, gli eventi del registro e i dati diretti, anche tra client attraverso il ponte. Il nome facoltativo proviene dal contatto verificato e resta in RAM sul ricevente.
 
-**GPS e primo aggancio** · Correzioni su stimatore, servizio e schermata iniziale. Verificati 145 test Flutter e due serie di 3.200 e 1.800 percorsi sintetici. Una deriva indistinguibile da una camminata può ancora produrre movimento se manca una velocità attendibile. Il primo aggancio richiede verifica sui telefoni. [Terzo deposito](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8003542481).
+Il servizio di posizione conserva la distinzione tra anteprima, punto diretto e traccia. Lo stimatore pedonale mantiene al massimo 26 osservazioni, 25 s per la stima recente e fino a 55 s per riconoscere il moto. La freschezza locale resta di 15 s. I nuovi tempi e contatori P9 usano le finestre esistenti, con consenso specifico.
 
-**Nomi condivisi** · Nome configurato disponibile anche senza BLE. Scelta visibile al momento di avviare, entrare o riprendere. Associazione in RAM alla chiave di ciascun membro verificato, senza modifica ai diritti o alle tracce. Nomi distinti per gli omonimi e disposizione delle etichette anche a coordinate coincidenti. Verificati i passaggi tra topologie e tre gruppi misti +49/+50 sul banco. Le posizioni della +49 restano contrassegnate dal codice breve. [Quarto deposito](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8004145399).
+## CANONICAL SOURCES
 
-**Diagnostica** · [Lettura delle finestre +50](docs/diagnostic-study-contract.md#lettura-delle-finestre-outdoor-dalla-50). Contatori di presenza, recupero, tempi di ingresso e acquisizione GPS, esiti del filtro. Verificati il consenso, la revoca, il ritentativo isolato e il numero invariato di eventi. Nessun invio o modifica su PostHog. [Quinto deposito](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8004528742).
+- Verificare [Enterprise su main](https://github.com/Arduino89/Cama-Enterprise/blob/main/00_company/source_of_truth_index.md), [PR #10](https://github.com/Arduino89/convoy-mesh/pull/10), revisione candidata e richiesta effettiva prima di agire.
+- [Rapporto e risultati](docs/outdoor-50.md) · [Contratto diagnostico](docs/diagnostic-study-contract.md#lettura-delle-finestre-outdoor-dalla-50) · [Collaudo sui telefoni](docs/outdoor-50/collaudo.md).
+- Sorgenti e test in `ConvoyMeshApp`. Il ramo operativo `experiment/wifi-direct-offline-lab-20261121` gestisce le consegne. Per l'app ripartire dal sorgente candidato verificato sulla PR.
 
-**Verifica di insieme** · Corretto il caso di perdita di un solo client e quello di due distacchi sfalsati. Il ruolo verificato può coprire lo scarto di rilevamento fino a 35 s. Il primo tentativo nel trio ha un massimo di 40 s, con uscita immediata al successo. [Prove](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8004939298).
+## STABILIZED DECISIONS
 
-**Ritiro con collegamento attivo** · [Deposito](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8005199773). Il controller interrompe la condivisione e consente la notifica già firmata sui canali esistenti, con attesa della ricevuta fino a due secondi. Ritiro consegnato a entrambi i superstiti in 4/4 prove simulate del ponte, con altri due ritiri di client senza interruzione della coppia. Rimane il percorso esplicito di consegna differita per gli eventi senza ricevuta. [Causa e prove](docs/outdoor-50.md#7--ritiro-esplicito-sul-collegamento-attivo).
+Uso pedonale offline, Wi-Fi First, BLE selezionabile. Il ruolo radio non conferisce diritti nel gruppo. Ammissione con conferma bilaterale e rientro noto autenticato. Nessuna dipendenza da PostHog per l'uscita. Il profilo privato EU richiede il consenso individuale. L'eccezione privata e la mancata verifica della cancellazione remota restano documentate nel contratto diagnostico.
 
-**Soste e cammino** · [Prova su 8.400 sequenze](docs/outdoor-50.md#9--velocità-intermittente-durante-la-sosta) e [deposito](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8005936926). Sotto 0,5 m/s la conferma tramite velocità richiede tre letture su almeno 12 s e progressione compatibile. [Prova di cadenza](docs/outdoor-50.md#10--camminata-di-un-minuto-e-letture-distanti) su altre 12.000 sequenze. Il moto può usare fino a 55 s di osservazioni mantenendo il limite di 26 campioni in RAM e la freschezza di 15 s. Sul campo controllare partenze lentissime, inversioni, assenza di velocità e deriva durante la sosta.
+## COMPLETED
 
-Nessuna richiesta attiva di compilazione +50, firma, distribuzione o merge. Lean Single Approval rimane separato.
+Verifica finale su banco con 484/484 test Flutter, 45/45 JUnit, [36/36 scenari radio](docs/outdoor-50/banco-radio.csv), 4/4 rotazioni e tre servizi GPS collegati al protocollo P9. La [scheda Enterprise](docs/outdoor-50/outcome.json) registra la decisione di sottoporre la candidata a revisione e le impronte delle evidenze.
+
+- [Perdita del ponte](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8002517840) e [ingresso del terzo sulla coppia](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8002821732).
+- [GPS e primo aggancio](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8003542481), [nomi](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8004145399) e [diagnostica](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8004528742).
+- [Perdita isolata e sfalsata](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8004939298), [ritiro con ricevuta](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8005199773), [silenzio prolungato e sosta](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8005936926), [cammino lento e campioni distanti](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8006613314) e [rotazione a cinque minuti](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8007227423).
+
+## CURRENT WORK
+
+La candidata è pronta per la revisione indipendente del delta rispetto alla +49. Il commento conclusivo sulla PR #10 identifica lo SHA completo e l'impronta della richiesta locale predisposta per la procedura Candidate vigente. Il controllo preliminare va ripetuto sulla richiesta esatta al momento dell'eventuale attivazione. Il file `.github/convoy-beta-candidate-request.json` ereditato sul ramo dei sorgenti si riferisce ancora alla +45. Sul ramo operativo la richiesta verificata è della +49. Nessuno dei due file identifica la candidata +50.
+
+## NEXT GATE
+
+1. Revisione indipendente di codice, prove, privacy e limiti. Verificare anche la scelta di visibilità proposta per un nome già impostato e il tempo massimo del primo tentativo nel trio.
+2. Solo nel successivo ciclo autorizzato, compilazione Candidate sullo SHA approvato. Verificare i test Android API 35 di Outdoor e MethodChannel, con attenzione al cambio Activity e alla continuità del GPS. Restano i controlli previsti per firma, aggiornamento +49 → +50, consenso, rete e distribuzione privata.
+3. [Collaudo fisico sui tre telefoni](docs/outdoor-50/collaudo.md) dopo i gate. Registrare esiti e tempi per ruolo radio effettivo, separando Stop, ritiro e perdita del segnale.
+
+## DO NOT
+
+Nessuna attivazione di compilazione, firma permanente, distribuzione, merge o modifica ai dati storici in questo mandato. Lean Single Approval rimane separato e richiede verifica e autorizzazione proprie.
+
+## OPEN RISKS / DEBT
+
+Il certificato pubblico di trasporto in `docs/delivery/convoy-transport-recipient.pem` scade il 7 gennaio 2027 alle 15:05:25 UTC. Il preflight Candidate richiede almeno 24 ore residue. Per una compilazione dal 6 gennaio alle 15:05:25 UTC in poi occorre prima verificare l'avvenuta rotazione autorizzata del certificato e del destinatario previsto dalla procedura. Questo limite riguarda il trasporto della candidata.
+
+Le sessioni +49 non identificano i telefoni. Restano da verificare radio fisica, prompt Android, primo aggancio, deriva senza velocità indipendente, inversioni molto lente, consumo e schermo spento. Controllare anche la coesistenza con +49, che mostra i codici brevi e mantiene il comportamento precedente sugli inviti. Una ricevuta di ritiro attesta almeno una consegna. Per un ritiro rimasto in attesa esiste la consegna esplicita.
+
+## CLEANUP PENDING
+
+Conservare il sorgente +49, gli artefatti autorizzati e le evidenze della candidata. Nessuna pulizia remota prevista.
+
+## LAST CHECKPOINT
+
+23 dicembre 2026 · Ultima modifica alla logica applicativa `b04aa5796267816191ed174f7d704a307d2b3663`. Il commit successivo fissa la versione +50, aggiorna la documentazione e deposita le [prove cumulative](docs/outdoor-50.md#12--verifica-conclusiva-e-confini-della-prova). Per lo SHA della candidata leggere la ricevuta conclusiva sulla PR #10. I checkpoint sottostanti sono storici e descrivono lo stato di ciascuna prova alla data indicata.
 
 ## Archivio +49 prima della compilazione
 
@@ -608,7 +642,7 @@ Al momento della pausa il checkout conteneva modifiche locali a diagnostica del 
 
 User authorized implementation, branch, commits, draft PR and build on 2026-10-03, replacing the earlier read-only phase. Fix demonstrated acquisition/cadence defects first; preserve provider/5 s request/BLE/HISTORY. Do not restart from main or PR #3.
 
-## CURRENT ARCHITECTURE
+## Archivio storico · CURRENT ARCHITECTURE
 
 Nearby: native BLE without continuous GNSS/FGS. Map preview: location without outing track. Outing: GNSS/track plus native foreground owner. Source freshness, UI time and radio presence remain separate. HISTORY ACK/retry is bounded and never overwrites live position.
 
@@ -618,7 +652,7 @@ Diagnostics remain independent of outing lifetime, local and capped at four minu
 
 Experimental distribution: native GitHub Releases, fixed tag `experimental-latest` and asset `Convoy-Mesh-Experimental.apk`; a separate versioned prerelease preserves each promoted APK. The branch-local `.github/workflows/experimental-download.yml` explicitly selects an approved successful CI run/source/hash, validates and publishes existing bytes. No automatic publication of ordinary builds, rebuild or signing change.
 
-## CANONICAL SOURCES
+## Archivio storico · CANONICAL SOURCES
 
 - [README](README.md): current install/artifact checkpoint and fixed download URL.
 - [Experimental download](https://github.com/Arduino89/convoy-mesh/releases/tag/experimental-latest); `.github/workflows/experimental-download.yml`: reviewed distribution, archived version and byte verification.
@@ -627,7 +661,7 @@ Experimental distribution: native GitHub Releases, fixed tag `experimental-lates
 - `ConvoyMeshApp/test/`, `.github/workflows/android-debug.yml`, `tools/android_smoke.sh`: actual estimator/service and APK/emulator evidence.
 - PR #1 continuity at `c3ef471` retains older milestone details; this is the current handoff, not another changelog.
 
-## STABILIZED DECISIONS
+## Archivio storico · STABILIZED DECISIONS
 
 Cama authorized public experimental APK distribution with one fixed download link on 2026-10-06. Reuse-first level 4: native GitHub Releases/Actions; no website, account service or updater added. Promote only an explicitly reviewed candidate; versioned archive assets are not overwritten. Keep DRAFT/no merge. The debug signing limitation remains; fixed URLs do not guarantee Android update compatibility.
 
@@ -637,7 +671,7 @@ Previous candidate untouched on `fix/v0.4-stability` / PR #1: **0.7.6+8**, execu
 
 Experiment installs beside it as `com.example.convoy_mesh.pedestrianexp1` / **Convoy Mesh Exp**. Separate permissions/identity/data; only one app active per phone. No uninstall needed. Old certificate unavailable and debug keys not retained: future upgrade compatibility must be verified. Uninstall deletes local data.
 
-## COMPLETED
+## Archivio storico · COMPLETED
 
 - `7248589`: shared estimator regressions/probe. Baseline: 122 pass/19 fail; all 107 original tests pass.
 - `be04599`: bounded temporal evidence and supported moving acquisition; independent irregular-interval/minority counterexamples included.
@@ -650,7 +684,7 @@ Experiment installs beside it as `com.example.convoy_mesh.pedestrianexp1` / **Co
 - Run #121 built/tested exact source `9ca9107f229af91354116278c9970b39d0a4e81e`; signature/package/version/minSDK 24/arm64 checks and API35 emulator passed. Post-sleep GPS 14 -> 28 and trail 4 -> 18; all 14 new points fresh over 69.01 s / 86.52 m. Resume, preview isolation and diagnostic survival after outing stop passed.
 - Reconstructed APK matches CI and emulator SHA-256 `9737bf12b116a4321f0e7a54f9b09b1d0e13ff0c95e682aba3ba0d9b793dba11` / 164,372,655 bytes. Independent signed-content/RSA verification passed. Keep the exact delivered APK; README holds install identity.
 
-## CURRENT WORK
+## Archivio storico · CURRENT WORK
 
 `experiment/frontend-design-studio` (branched from PR #8 checkpoint `c56b8c329f7d6880c54f4270b96fd3b7aa66096b`; earlier 3-direction checkpoint preserved untouched at `5dbdedf0834a4581479d49e3817292d69bc1d665`; consolidated from `22ff8fe` on 2026-11-19): Exclusive **Outdoor Premium** design system & 6-axis customiser built on `ConvoyDesignTokens` (`ThemeExtension` with value equality, `inkOnCanvas`/`inkMutedOnCanvas`/`onCritical`/`heroOfflineInk`, black-alpha dark shadows, bundled font `resolveWeight`), `DesignPresets.buildOutdoor` + 12-pair `evaluateContrast`, `OutdoorCustomConfig` (opaque ARGB coercion, monotonic radii/motion, strict `tryParseJsonString`) & `OutdoorCopyTokens` (grapheme-safe `sanitize`, immutable protected `radarCaption`), memoized & write-serialized `DesignDirectionController` (`SharedPreferences` keys `design_studio.direction` and `design_studio.outdoor_config`), read-only `RadarLiveAdapter`, and modularised Outdoor Studio (`lib/design/studio/`: `frontend_design_studio_page.dart`, `studio_controls.dart`, `studio_customize_pane.dart`, `studio_preview_pane.dart`, `studio_json_dialog.dart`) with local JSON import/export, all 8 colour role pickers, live WCAG contrast diagnostics card, and `PopScope` unsaved-changes guard. PostHog cloud uploads are explicitly paused in Outdoor LAB builds via `--dart-define=CONVOY_POSTHOG_TEMPORARILY_DISABLED=true` in `.github/workflows/android-debug.yml` (calm neutral informational notice; future reactivation requires no Dart edits), paired with process-scoped single-shot duplicate-upload trackers (`ManualPingAttemptTracker`, `DetailedDiagnosticUploadAttemptStore`) and `AutomaticKeepAliveClientMixin` across `ManualPingCard` and `DetailedDiagnosticUploadCard`. Static vs. dynamic `RepaintBoundary` layers (`RadarScope`, `LiveDot`, `DesignedMapScaffold`), `maybeDisableAnimationsOf`, cached `Listenable.merge`, 48dp+ touch targets, and Classic↔Outdoor palette access across `BlePage`, `MapPage`, and `DiagnosticPage` are enforced by 24 new automated regression tests (`test/outdoor_hardening_test.dart`, total `207/207` passing). Bundled static OFL fonts (`Fraunces`, `Manrope`, `JetBrainsMono`) with **zero new pub dependencies** (`pubspec.lock` unchanged). Zero edits to BLE protocol/scanning, GPS estimator, trails, background runtime service, or `DiagnosticRecorder` JSONL schema.
 
@@ -661,7 +695,7 @@ The exact experimental APK is available at https://github.com/Arduino89/convoy-m
 
 Run #120 diagnosis is complete: ~0.44 m/s with reliable quiet IMU gives only ~8.9 m over 20 s, below the existing 10 m GPS-motion gate. Run #121 corrected the smoke to ordinary walking and passed stronger assertions without changing the application thresholds. Historical runs #118/#119 were cancelled by later pushes; run #120 failed. Original Work execution/error telemetry remains unavailable, so its chat interruption cause is unverified.
 
-## NEXT GATE
+## Archivio storico · NEXT GATE
 
 For `experiment/frontend-design-studio` (this branch): verify green CI build + API 35 emulator smoke on the consolidated commit (push triggers `.github/workflows/android-debug.yml` with `CONVOY_POSTHOG_TEMPORARILY_DISABLED=true`, `CONVOY_DEFAULT_OUTDOOR=true`, `Convoy Outdoor LAB` `com.example.convoy_mesh.outdoor` / `0.7.7-outdoor+16`). Next step after CI verification is private side-by-side physical Android handset testing (sunlight legibility across all 4 Outdoor palettes, 6-axis customiser + JSON import ergonomics with gloves, small `320-360dp` displays, notched screens, permission flows, battery/thermal behavior during active radar animations, and instant revert to Originale `LAB +15`). Keep PostHog temporarily paused on Outdoor builds until the separate consent/retention/deletion gate is verified, and keep real coordinates/logs private; no merge, public GitHub Release, or existing APK replacement.
 
@@ -670,11 +704,11 @@ For PR #8 (operational base): install **+15 Radar BLE visual candidate** private
 Legacy PR #4 field procedure, not the current PR #8 gate:
 Use the three existing Cama/Francesca sessions in `docs/pedestrian-exp1.md`, each below four minutes, on Mi9Lite/API29 and M2101K6G/API33. Confirm both logs show 0.7.7-exp1+9 / `9ca9107`, preserve private exports and annotate failures. Field evidence precedes accuracy claims or merge; no need to rerun the passed automated gate unless executable changes or new counterexamples warrant it.
 
-## DO NOT
+## Archivio storico · DO NOT
 
 No merge of PR #4 or #1. No old main/ledger base. Do not present old APK as improved. Do not promise zero drift and zero lag from indistinguishable inputs, metre-level accuracy, lossless HISTORY or guaranteed force-stop survival. Do not invent lines across missing history. Do not touch Cama-Enterprise, Sagre, NUC/Bridge or shared workers.
 
-## OPEN RISKS / DEBT
+## Archivio storico · OPEN RISKS / DEBT
 
 - Automated screen-off evidence now passes for ordinary injected walking; very slow walking/quiet IMU and real GNSS/BLE/OEM behavior are not certified by it.
 - GPS-only 0.3 m/s/accuracy 10 m still misses track movement; synthetic fresh error reaches 24 m.
@@ -684,11 +718,11 @@ No merge of PR #4 or #1. No old main/ledger base. Do not present old APK as impr
 - Original lock was incomplete. New lock matches all 76 versions recoverable from old CI logs; no old APK byte-reproducibility claim.
 - Debug signing and analyzer/deprecation debt remain; on extra-narrow `320x640` CI emulator width, three secondary labels (`Convoy Me...`, `Centra su di ...`, `Sfondo OpenStreetMap onl...`) show minor ellipsis while staying functional (`360dp+` renders unclipped).
 
-## CLEANUP PENDING
+## Archivio storico · CLEANUP PENDING
 
 No automatic removal of branches/builds. Keep the exact delivered APK; CI retention is finite 90 days. Superseded intermediate CI runs are not candidate identities. No public/private-log duplication.
 
-## LAST CHECKPOINT
+## Archivio storico · LAST CHECKPOINT
 
 2026-11-21 — **Wi-Fi Direct Offline Lab (First Gate) implemented, tested, and debug-APK verified on `experiment/wifi-direct-offline-lab-20261121` (executable commit `37b348ef150315b4b955a5b7e8046aa1edc9cb2c`, parent `313287247ab6bdde1500a56598e3566b11593042`, status `BUILD_ONLY / PHONE_UNVERIFIED`)**: Implemented the isolated Wi-Fi Direct offline laboratory specified in `experiments/wifi_direct_offline_lab/README.md` without modifying Outdoor +20 runtime, BLE, GPS estimator, foreground service, PostHog, or `pubspec.lock`. (1) **Compile-time & package isolation**: added `kConvoyWifiDirectLab` (`--dart-define=CONVOY_WIFI_DIRECT_LAB=true`) in `ConvoyMeshApp/lib/main.dart`, dedicated entrypoint `ConvoyMeshApp/lib/wifi_direct_lab/wifi_direct_lab_main.dart`, and Gradle flag `ORG_GRADLE_PROJECT_convoyWifiDirectLab=true` in `ConvoyMeshApp/android/app/build.gradle.kts` producing side-by-side application ID `com.example.convoy_mesh.wifilab`, label `Convoy Wi-Fi Direct LAB`, `versionCode 1`, `versionName 0.7.7-wifilab`; when active, `AppShell._boot()`, `ConvoyMeshService.startNearby()`, `BackgroundRuntimeService`, `LocationFusionService`, and PostHog are never mounted or invoked. (2) **Native Android Wi-Fi Direct P2P adapter (`ConvoyWifiDirectLabAdapter.kt` + `MainActivity.kt` + `AndroidManifest.xml`)**: declares `ACCESS_WIFI_STATE`, `CHANGE_WIFI_STATE`, `ACCESS_NETWORK_STATE`, `NEARBY_WIFI_DEVICES` (without `neverForLocation`) and optional `android.hardware.wifi.direct`; lazily initializes `WifiP2pManager` channel and `BroadcastReceiver` only when invoked by the lab; enforces `PackageManager.FEATURE_WIFI_DIRECT`, Bluetooth OFF (`BLUETOOTH_MUST_BE_OFF`), Wi-Fi ON (`WIFI_DISABLED`), runtime `NEARBY_WIFI_DEVICES` on SDK >= 33 (or `ACCESS_FINE_LOCATION` + Location toggle on SDK < 33 for legacy Android Wi-Fi P2P without ever querying GPS), and translates hardware peer MAC addresses in-memory only to ephemeral session slot IDs (`peer-01`, `peer-02`, ...) wiped on `stopAll`/`onDestroy`. (3) **Bidirectional synthetic TCP protocol, ACK confirmation, deduplication & privacy guard (`lib/wifi_direct_lab/`)**: `TcpWifiDirectSocketTransport` binds a local `ServerSocket` on the P2P Group Owner and connects a client `Socket` from the P2P Client once `group_formed` arrives; `WifiDirectLabController` requires explicit local user consent for peer connection and probe batch start, exchanges 20 synthetic probes (`seq` 1..20, 32-hex cryptographic random `nonce`, `SYNTH_PROBE_OK`, local monotonic `elapsed_ms`) and matching `ACK` frames in both directions, rejects forged/mismatched/unsolicited ACKs (`0` false confirmations), deduplicates retransmitted probes across link loss and `resumeAfterReconnect` without duplicating application deliveries, logs all 10 required events (`discover_requested`, `peer_seen`, `connect_requested`, `group_formed`, `socket_open`, `probe_sent`, `probe_received`, `ack_received`, `disconnect`, `error`) separated by evidence layer (`system`/`transport`/`application`) through fail-closed `WifiDirectLabPrivacyGuard` (stripping/rejecting MAC, IPv4, SSID, coordinates, nicknames), and closes all sockets/receivers/groups on `Stop`, page disposal, or app backgrounding. (4) **Verification & limits**: verified locally with Flutter `3.47.4` (`flutter pub get --enforce-lockfile`, `flutter test --no-pub --coverage --reporter expanded` **223/223 passed** including 6 new suites in `test/wifi_direct_offline_lab_test.dart`, `flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings` **0 errors / 0 new warnings or infos**, `dart run tool/pedestrian_candidate_probe.dart candidate` exit `0`, `bash -n tools/android_smoke.sh` exit `0`). Compiled debug APK from exact executable commit `37b348ef150315b4b955a5b7e8046aa1edc9cb2c`: **`189998394` bytes**, SHA-256 **`b267543a40a8486ebffa591ac3707f4f26bf5802818263bd6917acbf5f305123`**, verified v2 debug signature (cert SHA-256 `2a62ba5d613ffdb90e9007c7c9789804588ae4eef780c0eae9762e287f742b29`) and `aapt` badging (`com.example.convoy_mesh.wifilab`, `versionCode 1`, `versionName 0.7.7-wifilab`, `minSdk 24`, `targetSdk 36`, `arm64-v8a`/`armeabi-v7a`/`x86_64`). **Limits:** no physical two-phone Wi-Fi Direct radio proof in this container (`BUILD_ONLY / PHONE_UNVERIFIED`); unauthenticated TCP carries synthetic probes only and must not carry real coordinates before group pairing, peer authentication, encryption, consent, and retention gates. Next: independent review, CI run on `experiment/wifi-direct-offline-lab-20261121`, and Cama's two-phone field test with Bluetooth off and Internet absent. **No merge, no release, no beta key usage, no real coordinates, no Rescue integration.**
 

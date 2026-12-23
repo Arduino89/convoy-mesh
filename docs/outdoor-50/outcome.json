@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 4,
+  "gateResults": {
+    "decision": "READY_FOR_INDEPENDENT_REVIEW"
+  },
+  "discoveredCapabilityGaps": [
+    "Conteggio delle presenze verificate durante il ripristino del trio e diagnosi dell'attesa GPS al primo utilizzo."
+  ],
+  "rejectedOutputs": [
+    "Serie incompleta o non rappresentativa sul banco P9, esclusa dagli esiti cumulativi."
+  ],
+  "learningSweep": {
+    "reason": "Le finestre P9 della +49 non permettevano di distinguere una connessione dalla visibilità del trio o un campione ricevuto da un punto utilizzabile. I nuovi contatori e i test distinguono questi stati entro gli stessi limiti. La correzione è specifica di P9 e la verifica su dispositivi rimane aperta.",
+    "dispositions": [
+      "LOCAL_FIX"
+    ],
+    "triggerDecisions": [
+      {
+        "trigger": "DISCOVERED_CAPABILITY_GAP",
+        "disposition": "LOCAL_FIX",
+        "reason": "Le finestre P9 della +49 non permettevano di distinguere una connessione dalla visibilità del trio o un campione ricevuto da un punto utilizzabile. I nuovi contatori e i test distinguono questi stati entro gli stessi limiti. La correzione è specifica di P9 e la verifica su dispositivi rimane aperta.",
+        "evidence": [
+          {
+            "path": "docs/outdoor-50.md",
+            "sha256": "69697f997baeaa82c16411adde908e7003fbdfc9117dbf457e4745de2c8eb1d2"
+          },
+          {
+            "path": "docs/outdoor-50/banco-radio.csv",
+            "sha256": "a0ea1b1d1ba0a77d0406a98062cec2e24a8175c6f169f3b0929c6c156c6f9595"
+          },
+          {
+            "path": "docs/outdoor-50/cadenze.csv",
+            "sha256": "a986fe5045fa070567519532c31dd62654995bb441c83c874d2e2a3ba3d9e92b"
+          },
+          {
+            "path": "docs/diagnostic-study-contract.md",
+            "sha256": "324ef85219aafb5757e743707a02e5a341bd9298a035ccc88c76ca52bbe40638"
+          },
+          {
+            "path": "docs/outdoor-50/lettura-49.sql",
+            "sha256": "8d8263733b473798c08f2222b21c174029d0703dda1d07b87a9d2ea01da4f953"
+          }
+        ]
+      },
+      {
+        "trigger": "REJECTED_OUTPUT",
+        "disposition": "LOCAL_FIX",
+        "reason": "Scartate le prove sovrapposte sulla stessa porta, la combinazione di due versioni sullo stesso telefono di prova e la serie parziale con lo script in modifica. Eseguita una serie integra in sequenza su una copia fissa. Questa correzione riguarda il banco locale. Il controllo è documentato insieme alle impronte e al CSV.",
+        "evidence": [
+          {
+            "path": "docs/outdoor-50.md",
+            "sha256": "69697f997baeaa82c16411adde908e7003fbdfc9117dbf457e4745de2c8eb1d2"
+          },
+          {
+            "path": "docs/outdoor-50/banco-radio.csv",
+            "sha256": "a0ea1b1d1ba0a77d0406a98062cec2e24a8175c6f169f3b0929c6c156c6f9595"
+          },
+          {
+            "path": "docs/outdoor-50/collaudo.md",
+            "sha256": "2eeb0db62d00e4b195ace9b8071b63e2201acd026a023b2866ccb25d83d7f988"
+          }
+        ]
+      }
+    ]
+  },
+  "learningSignals": [],
+  "operationalLessons": []
+}
