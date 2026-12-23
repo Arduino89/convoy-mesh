@@ -2,6 +2,10 @@
 
 ## STATUS
 
+**23 dicembre 2026 · LEAN_SINGLE_APPROVAL_PILOT_READY_FOR_REVIEW · PASS inerte 704 · review Jarvis.** [Rapporto, hash e rilettura](docs/delivery/lean-pilot-704.md) · [run 51359042164/1](https://github.com/Arduino89/convoy-mesh/actions/runs/51359042164/attempts/1). Un GO di setup, comando amministrativo e salvataggio del bypass disabilitato. Una review nativa con digest esatto per la prova. Cinque job riusciti. Una sola prenotazione `b69a36ce610ec07b105c25cb6fcfaf0cef1760bb` per left, una firma sintetica verificata, ZIP 17673058033. Recupero su runner separato e rilettura indipendente con il connettore GitHub dopo Forbidden sul download diretto da Cloud. Scadenza ZIP 30 dicembre 2026 14:44:28 UTC. Nessun rerun o riuso. Non rimuovere configurazioni o ref. Resta necessaria la review Jarvis prima di considerare un futuro candidato autorizzato. Gate reali, +49/+48, profilo EU, upgrade Android e Sites invariati.
+
+## Checkpoint precedente
+
 **23 dicembre 2026 · LEAN_SINGLE_APPROVAL_PILOT_READY_FOR_REVIEW · 704.** [Run 51359042164/1](https://github.com/Arduino89/convoy-mesh/actions/runs/51359042164), workflow 465559956, sorgente `81c9ba13894ec0ceb146e146afbdfa98944a71f0`. Setup CONFIG_ONLY con ruleset 30330473 e 30330485, ambiente 31893440851 senza bypass amministrativo. Preview 158674145273 riuscita, review 158674325843 in attesa alla prima verifica. Digest `50df7110c6f3efa39f2773d53e467f971c1bd18648612849307afa76e6af3ce2`. Scadenza 24 dicembre 14:41:59 UTC. Processo Cloud avviato. Consultare lo stato reale del run, i job e la prenotazione prima di qualsiasi ripresa. Se lo slot esiste, sola riconciliazione. Non ripetere il run né l'approvazione.
 
 ## Checkpoint precedente
