@@ -826,7 +826,7 @@ void main() {
       expect(radio.acquired, hasLength(2));
     });
 
-    for (final elapsed in [800, 17000]) {
+    for (final elapsed in [800, 17000, 34999, 35001]) {
       pairing('sequential loss uses only a recent verified relay role ($elapsed ms)', (tester) async {
         await joinedTrio(tester);
         onReceive = {
@@ -845,7 +845,7 @@ void main() {
         await tester.pump(const Duration(seconds: 4));
         await tester.pump(Duration.zero);
         expect(radio.scans, 2);
-        if (elapsed < 16000) {
+        if (elapsed < 35000) {
           expect(radio.advertised, ['aaaaaaaaaaaaaaaa']);
           expect(radio.released, radio.acquired.take(2));
         } else {
@@ -864,6 +864,32 @@ void main() {
       expect(radio.released, radio.acquired);
       expect(radio.advertised, isEmpty);
     });
+
+    for (final successor in [false, true]) {
+      pairing('a verified relay loss covers a silent peer once ($successor)', (tester) async {
+        onApprove = trio(successor);
+        final old = await loseVerifiedPair(tester);
+        radio.blockCleanup = false;
+        // Start measuring on the exact 2 s or 3 s jitter boundary.
+        await tester.pump(const Duration(seconds: 2));
+        if (radio.acquired.length == 1) {
+          await tester.pump(const Duration(seconds: 1));
+        }
+        expect(radio.stopRequests, [old, old]);
+        final recovering = radio.acquired.last;
+        await tester.pump(const Duration(milliseconds: 39999));
+        expect(radio.acquired, [old, recovering]);
+        expect(radio.released, [old]);
+        expect(radio.advertised, successor ? ['aaaaaaaaaaaaaaaa'] : isEmpty);
+        await tester.pump(const Duration(milliseconds: 1));
+        expect(radio.released, [old, recovering]);
+        await tester.pump(const Duration(seconds: 7));
+        expect(radio.acquired, hasLength(3));
+        // The next randomized host must use its normal 32-second deadline.
+        await tester.pump(const Duration(seconds: 32));
+        expect(radio.released, radio.acquired);
+      });
+    }
 
     pairing('a changed private hint cancels the previous successor role', (tester) async {
       await joinedTrio(tester);
@@ -940,7 +966,7 @@ void main() {
         if (!withdrawal) {
           expect(outing.present, 1);
           expect(outing.connected, isTrue);
-          now += 17000;
+          now += 35001;
           radio.callbacks.add({'type': 'p2p_disconnected', 'session_id': radio.acquired.single});
           await tester.pump();
         }

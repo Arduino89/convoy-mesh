@@ -14,9 +14,9 @@
 
 **Diagnostica** · [Lettura delle finestre +50](docs/diagnostic-study-contract.md#lettura-delle-finestre-outdoor-dalla-50). Contatori di presenza, recupero, tempi di ingresso e acquisizione GPS, esiti del filtro. Verificati il consenso, la revoca, il ritentativo isolato e il numero invariato di eventi. Nessun invio o modifica su PostHog. [Quinto deposito](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8004528742).
 
-**Verifica di insieme** · Corretto il caso di perdita di un solo client e quello di due distacchi sfalsati. [Prove](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8004939298).
+**Verifica di insieme** · Corretto il caso di perdita di un solo client e quello di due distacchi sfalsati. Il ruolo verificato può coprire lo scarto di rilevamento fino a 35 s. Il primo tentativo nel trio ha un massimo di 40 s, con uscita immediata al successo. [Prove](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8004939298).
 
-**Ritiro con collegamento attivo** · Il controller interrompe la condivisione e consente la notifica già firmata sui canali esistenti, con attesa della ricevuta fino a due secondi. Ritiro consegnato a entrambi i superstiti in 4/4 prove simulate del ponte, con altri due ritiri di client senza interruzione della coppia. Rimane il percorso esplicito di consegna differita per gli eventi senza ricevuta. [Causa e prove](docs/outdoor-50.md#7--ritiro-esplicito-sul-collegamento-attivo).
+**Ritiro con collegamento attivo** · [Deposito](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8005199773). Il controller interrompe la condivisione e consente la notifica già firmata sui canali esistenti, con attesa della ricevuta fino a due secondi. Ritiro consegnato a entrambi i superstiti in 4/4 prove simulate del ponte, con altri due ritiri di client senza interruzione della coppia. Rimane il percorso esplicito di consegna differita per gli eventi senza ricevuta. [Causa e prove](docs/outdoor-50.md#7--ritiro-esplicito-sul-collegamento-attivo).
 
 Nessuna richiesta attiva di compilazione +50, firma, distribuzione o merge. Lean Single Approval rimane separato.
 

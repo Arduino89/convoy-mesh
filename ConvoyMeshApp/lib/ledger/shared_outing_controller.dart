@@ -159,6 +159,12 @@ class SharedOutingController extends ChangeNotifier {
   int get _elapsed => _elapsedMillis?.call() ?? _clock.elapsedMilliseconds;
   final _rotation = SharedOutingRotation();
   static const _port = 41072;
+  static const _pulseMs = 5000;
+  static const _silentLinkMs = 30000;
+  // The other client can first notice a silent relay on the next heartbeat.
+  // Cover that skew plus one tick for jitter, once, on verified trio loss.
+  static const _detectionMs = _silentLinkMs + _pulseMs;
+  static const _rendezvousMs = _detectionMs + _pulseMs;
 
   Future<void> _tail = Future.value();
   Completer<void>? _pendingIo;
@@ -617,7 +623,7 @@ class SharedOutingController extends ChangeNotifier {
     }
   }
 
-  void _resumeKnown(Duration delay, {bool? host}) {
+  void _resumeKnown(Duration delay, {bool? host, bool afterRelay = false}) {
     final code = _hint;
     if (!active || code == null || _members < (deliveringWithdrawal ? 1 : 2)) {
       status = active && _scope == null
@@ -631,6 +637,7 @@ class SharedOutingController extends ChangeNotifier {
       host: host ?? _retry.hostNext(),
       code: code,
       admission: false,
+      afterRelay: afterRelay,
     );
   }
 
@@ -641,6 +648,7 @@ class SharedOutingController extends ChangeNotifier {
     required bool admission,
     int? retryUntil,
     Duration? checkRelayFor,
+    bool afterRelay = false,
   }) {
     _radioTimer?.cancel();
     _host = host;
@@ -689,7 +697,12 @@ class SharedOutingController extends ChangeNotifier {
           _mayRetryBusy =
               retryUntil == null && (admission || _knownGroup && code == _hint);
           final windowMs = checkRelayFor?.inMilliseconds ??
-              (admission ? 60000 : (host ? 32000 : 16000));
+              switch ((admission, afterRelay, host)) {
+                (true, _, _) => 60000,
+                (_, true, _) => _rendezvousMs,
+                (_, _, true) => 32000,
+                _ => 16000,
+              };
           _windowEnds = retryUntil ?? _radioStart + windowMs;
           status = admission
               ? (host ? 'Preparazione dell’invito' : 'Ricerca dell’invito')
@@ -1064,12 +1077,12 @@ class SharedOutingController extends ChangeNotifier {
         continue;
       }
       if (now - entry.value >=
-          (_verified.contains(entry.key) ? 30000 : 12000)) {
+          (_verified.contains(entry.key) ? _silentLinkMs : 12000)) {
         await _drop(_radio!, entry.key, 'Collegamento scaduto');
         return;
       }
     }
-    if (now - _lastRx >= 30000) {
+    if (now - _lastRx >= _silentLinkMs) {
       await _retryAfter('Collegamento scaduto');
     } else if (_rotation.shouldYield(_members, now - _leaseStartedAt,
         idle: _syncIdle, present: present)) {
@@ -1171,6 +1184,8 @@ class SharedOutingController extends ChangeNotifier {
     final run = _generation;
     final role = _recentRelayRole;
     final recoveryHost = checked ? true : _recoveryRole(cause, role);
+    final afterRelay = _members == 3 &&
+        recoveryHost != null && (checked || role != null);
     if (role != null && recoveryHost != null) {
       diagnostics?.count(P9Metric.relayRecovery);
     }
@@ -1196,7 +1211,7 @@ class SharedOutingController extends ChangeNotifier {
       // A second failure leaves only the explicit release action.
       if (recoveryHost != null && _knownGroup) {
         _verifiedReleaseId = _cleanupId;
-        _resumeKnown(_retry.nextDelay(), host: recoveryHost);
+        _resumeKnown(_retry.nextDelay(), host: recoveryHost, afterRelay: afterRelay);
       }
       _notify();
       return;
@@ -1217,7 +1232,7 @@ class SharedOutingController extends ChangeNotifier {
       return;
     }
     if (emptyCheck) {
-      _resumeKnown(Duration.zero, host: true);
+      _resumeKnown(Duration.zero, host: true, afterRelay: afterRelay);
       return;
     }
     final hint = _hint;
@@ -1242,7 +1257,7 @@ class SharedOutingController extends ChangeNotifier {
         checkRelayFor: delay,
       );
     } else {
-      _resumeKnown(delay, host: recoveryHost);
+      _resumeKnown(delay, host: recoveryHost, afterRelay: afterRelay);
     }
   }
 
@@ -1395,9 +1410,9 @@ class SharedOutingController extends ChangeNotifier {
       if (connected && present == 2 && peers.length == 1) {
         diagnostics?.count(P9Metric.peerDrop);
         // The relay can see one radio drop before the other. Keep the
-        // already authenticated role for no longer than one private scan.
+        // already authenticated role for at most one loss detection cycle.
         // More pulses from the same relay must not renew this deadline.
-        if (_relayOwnerNext != null) _relayGapUntil = now + 16000;
+        if (_relayOwnerNext != null) _relayGapUntil = now + _detectionMs;
       }
       // A long complete session must not expire the surviving pair on drop.
       if (_members == 3 && present == 2 && peers.length == 1) {
@@ -1476,7 +1491,7 @@ class SharedOutingController extends ChangeNotifier {
         _phase = 'sessione';
         final run = _generation;
         _liveTimer?.cancel();
-        _liveTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+        _liveTimer = Timer.periodic(const Duration(milliseconds: _pulseMs), (_) {
           if (!connected || _pulseQueued || run != _generation) return;
           _pulseQueued = true;
           unawaited(
