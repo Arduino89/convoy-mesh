@@ -109,7 +109,10 @@ class _Socket extends TcpWifiDirectSocketTransport {
     required FutureOr<void> Function(String) onLineReceived,
     required void Function(String) onSocketDisconnected,
     required void Function(String, String) onSocketError,
-  }) async => onSocketOpen(port);
+  }) async {
+    peerLine = onLineReceived;
+    onSocketOpen(port);
+  }
 
   @override
   Future<void> connectAsClient({
@@ -139,6 +142,16 @@ class _HostFirst extends SharedOutingRetry {
 class _ListenFirst extends SharedOutingRetry {
   @override
   bool hostNext() => false;
+}
+
+class _ConflictingRetry extends SharedOutingRetry {
+  _ConflictingRetry(this.first);
+
+  final bool first;
+  var rolls = 0;
+
+  @override
+  bool hostNext() => rolls++ == 0 ? first : !first;
 }
 
 // Android can deliver connection info independently of ActionListener replies.
@@ -1621,6 +1634,80 @@ void main() {
     rotation.linked('peer-C');
     expect(rotation.shouldYield(3, 300000, idle: false), isTrue);
   });
+
+  for (final host in [false, true]) {
+    testWidgets('trio lease expires on just one side (owner=$host)', (
+      tester,
+    ) async {
+      const channel = MethodChannel('shared-outing-asymmetric-lease');
+      const hint = '0011223344556677';
+      const member = {
+        'scope': 'synthetic',
+        'member': true,
+        'members': 3,
+        'hint': hint,
+      };
+      final retry = _ConflictingRetry(host);
+      final radio = _Radio();
+      final socket = _Socket();
+      var elapsed = 0;
+      final controller = SharedOutingController(
+        channel: channel,
+        platform: radio,
+        socket: socket,
+        retry: retry,
+        elapsedMillis: () => elapsed,
+        runtimePulse: () async {},
+      );
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+        call,
+      ) async {
+        if (['open', 'pulse', 'receive'].contains(call.method)) {
+          return {
+            ...member,
+            'connected': true,
+            'peer': 'peer-B',
+            'peers': ['peer-B'],
+            'verifiedSlots': [0],
+            'idle': true,
+          };
+        }
+        return member;
+      });
+      await controller.start(SharedOutingStart.resume, 0);
+      await tester.pump(const Duration(milliseconds: 1));
+      final original = radio.acquired.single;
+      if (!host) {
+        radio.callbacks.add({
+          'type': 'peers_updated',
+          'session_id': original,
+          'peers': [
+            {'peer_id': 'peer-02', 'group_hint': hint},
+          ],
+        });
+        await tester.pump(const Duration(milliseconds: 1));
+      }
+      expect(controller.connected, isTrue);
+      expect(controller.present, 1);
+      // The peer is still within its own lease. It sees a lost socket
+      // and retries in its current role. Do not select the same role.
+      for (var tick = 1; tick <= 60; tick++) {
+        elapsed = tick * 5000;
+        await socket.peerLine!('AQ==');
+        await tester.pump(const Duration(seconds: 5));
+      }
+      expect(controller.rotations, 1);
+      expect(radio.released, [original]);
+      await tester.pump(const Duration(seconds: 4));
+      expect(radio.acquired, hasLength(2));
+      expect(radio.scans, host ? 0 : 2);
+      expect(radio.advertised, host ? [hint, hint] : isEmpty);
+      expect(retry.rolls, 1);
+      await controller.stop();
+      expect(radio.released, radio.acquired);
+      controller.dispose();
+    });
+  }
 
   testWidgets('a busy verified pair yields a third-member opportunity', (
     tester,

@@ -184,3 +184,20 @@ Con velocità coerente il primo punto arriva dopo una mediana di 17–18 s a 0,1
 **Prove aggiuntive e limiti.** Su 500 camminate di 60 s a 0,15 m/s dopo 40 s di sosta, letture distanti 3,5–6,5 s e rumore di ±1,2 m, i percorsi con un punto durante il cammino passano da 1 a 452. Con ±2 m se ne riconoscono solo 9 su 500. Il caso di rumore correlato più forte passa da 15 a 16 falsi positivi su 500. Una deriva che percorre un cerchio regolare di raggio 6 m, senza alcuna indicazione di quiete indipendente, produce proposte in 499 prove su 500 sia prima che dopo. È compatibile anche con una vera camminata circolare. Scartata la variante che censurava le curve strette perché perdeva svolte reali. Con 6,9 s nominali, 60 camminate rettilinee su 60 a 1,2 m/s hanno punti già entro il minuto, contro zero in precedenza. A 0,15 m/s sono 56 su 60. In un'inversione dopo 30 s a 0,15 m/s possono mancare del tutto i primi 60 s.
 
 Ripetendo la sezione 9, senza velocità le mediane iniziali diventano 49 e 42–43 s e restano invariati i conteggi della tabella. Nella serie a 5 s e rumore ±1,5 m della sezione 3a l'errore finale al percentile 95 senza IMU né velocità passa da 8,4 a 10,4 m a 0,15 m/s e da 12,9 a 7,1 m a 0,30 m/s. Il massimo durante il percorso al percentile 95 scende da 14,3 a 13,5 e da 18 a 14,5 m. Le 33 serie storiche mantengono gli stessi risultati del checkpoint. Superati 137 test Flutter mirati, inclusi il passaggio al registro dal servizio, la correttezza attraverso l'antimeridiano e il limite di memoria. Rimane necessaria la prova fisica.
+
+## 11 · Rotazione della coppia quando il terzo resta assente
+
+**Riproduzione su `f230957`.** Un rientro riuscito poteva essere seguito da una seconda perdita. Con tre membri iscritti e un solo interlocutore presente, dopo cinque minuti è prevista una ricerca per il terzo. Le due scadenze locali possono essere diverse. Il primo a cedere il collegamento sceglieva casualmente se creare o cercare. Il compagno vedeva invece la chiusura del socket e riprovava nel suo ruolo attuale. Potevano quindi scegliere la stessa azione. Non si può attribuire questo caso alla sessione di campo interrotta prima dei cinque minuti.
+
+**Correzione locale.** Resta la cessione del contatto prevista per incontrare il membro mancante. Per il primo tentativo privato di questa coppia verificata, il telefono che cede conserva il proprio ruolo, complementare a quello del compagno. Rimangono le successive scelte variabili, la disponibilità per il terzo, i limiti di ricerca e la gestione separata dei gruppi più grandi. Nessun nuovo messaggio o timer. Il ruolo non assegna diritti nel gruppo.
+
+Due test Flutter prima fallivano e ora passano. Sul banco con tre istanze, verificato il ritorno delle due posizioni dopo lo Stop del ponte, si anticipa la scadenza del controller indicato alla ricezione di un messaggio verificato. Il resto del banco continua con timer reali. La scelta casuale è forzata per riprodurre la collisione. Quando si anticipano entrambi, la chiusura può raggiungere il secondo prima del suo tick. L'ultima prova lascia trascorrere cinque minuti reali sulla macchina di test.
+
+| Scadenza | Prima, nessuna chiamata entro il limite del banco | Dopo, due posizioni e nomi coerenti |
+|---|---|---:|
+| Prima il proprietario | Due ricerche, 7.106 ms | 5.159 ms |
+| Prima il client | Due creazioni, 7.129 ms | 5.441 ms |
+| Entrambi | Due ricerche, 7.111 ms | 2.435 ms |
+| Orologi invariati | Nessuna prova sulla versione precedente | 3.082 ms |
+
+In ogni prova positiva si osservano una creazione, una ricerca, una chiamata e nessun nuovo SAS. Il tempo indicato nella colonna finale decorre dalla rotazione. La relativa durata su telefoni fisici dipende dal sistema e dalla radio.

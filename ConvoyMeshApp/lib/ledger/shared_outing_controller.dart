@@ -1141,9 +1141,15 @@ class SharedOutingController extends ChangeNotifier {
   }
 
   // On relay loss the two clients were both scanners. Use their verified
-  // inner link's roles once instead. A planned rotation stays independent.
+  // inner link's roles once instead.
   bool? _recoveryRole(P9Metric cause, bool? relayRole) {
-    if (!_knownGroup || cause == P9Metric.rotation) return null;
+    if (!_knownGroup) return null;
+    if (cause == P9Metric.rotation) {
+      // Only one lease may have expired. Its verified partner sees a
+      // socket loss and keeps its role. Match it for this first private
+      // attempt, leaving a slot for the missing member as usual.
+      return connected && _members == 3 && present == 1 ? _host : null;
+    }
     if (relayRole != null) return relayRole;
     if (!connected) return null;
     if (_members == 2 || present == 1) return _host;
