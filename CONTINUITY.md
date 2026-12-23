@@ -2,6 +2,10 @@
 
 ## STATUS
 
+**23 dicembre 2026 · LEAN_SINGLE_APPROVAL_PILOT_BLOCKED · GO 704 ricevuto in sessione.** [Pacchetto autorizzato](https://github.com/Arduino89/convoy-mesh/blob/d0c5a1ac5e44acd47e50220ba074c6594dce7275/docs/delivery/lean-pilot-704.md) · [richiesta](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7996635018). Nessuna ulteriore richiesta di GO per lo stesso setup. Al controllo iniziale ref liberi, ambiente assente, zero run 704. Script remoto di `65e4d81` verificato byte per byte. HTTP 403 sulla lettura amministrativa da Cloud, setup demandato alla sessione Arduino89 esistente. Nessun POST amministrativo da Cloud. Dopo l’intervento rileggere il setup con `python3 -I setup_inert_704.py` senza --apply. Solo su CONFIG_ONLY verificato e nessun run preesistente creare il ramo sorgente al commit radice `81c9ba13894ec0ceb146e146afbdfa98944a71f0`. La review del digest è personale e separata. Non ripetere alcuna operazione su 702 o 703.
+
+## Checkpoint precedente
+
 **23 dicembre 2026 · LEAN_SINGLE_APPROVAL_PILOT_BLOCKED · 704 in attesa di GO di setup.** [Pacchetto distinto](docs/delivery/lean-pilot-704.md) su `65e4d81`. Il secondo tentativo 703 ha saltato la review, nessun altro rerun. Accesso Cloud nuovamente operativo in lettura. 11/11 test 704 e actionlint PASS. Verifiche di commento, digest, attore e tentativo conservate. Non usare il digest 703. Nessun ref, protezione, ambiente o run 704 creato. Dopo GO preciso, setup amministrativo e rilettura CONFIG_ONLY, avviare solo il commit radice `81c9ba13894ec0ceb146e146afbdfa98944a71f0` e attendere la review personale distinta. Conservare integralmente 702 e 703.
 
 ## Checkpoint precedente
