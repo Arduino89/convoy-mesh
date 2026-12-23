@@ -67,21 +67,24 @@ class PedestrianPositionEstimator {
   static const maxFutureSkew = Duration(seconds: 2);
   static const maxOutingAccuracyM = 50.0;
   static const windowAge = Duration(seconds: 25);
+  static const _motionAge = Duration(seconds: 55);
+  static const _maxObservations = 26;
   static const _slowSpeedMps = 0.5;
   // Original five fixes at the requested 5 s cadence covered 20 s. Preserve
   // that motion horizon, while allowing faster/uneven delivery within it.
   static const walkingEvidenceAge = Duration(seconds: 20);
   static const reacquireAfter = Duration(seconds: 45);
 
-  final List<GpsObservation> _window = [];
+  final List<GpsObservation> _history = [];
+  List<GpsObservation> _window = [];
   GpsObservation? _anchor;
   DateTime? _supportedAt, _lastInputAt;
   double? _displayAccuracy;
   DateTime? _lastWalking;
 
-  /// One representative per source-time second, over at most 25 seconds.
+  /// Up to 26 observations. Only motion can use the older part of the buffer.
   /// Exposed for bounded-memory diagnostics; not a confidence score.
-  int get retainedObservationCount => _window.length;
+  int get retainedObservationCount => _history.length;
 
   PositionEstimate snapshot(String decision) => PositionEstimate(
     lat: _anchor?.lat,
@@ -124,8 +127,6 @@ class PedestrianPositionEstimator {
         : sample.at.difference(_supportedAt!);
     final reacquiring = anchor != null && gap != null && gap > reacquireAfter;
 
-    _window.removeWhere((s) => sample.at.difference(s.at) > windowAge);
-
     if (anchor != null && !reacquiring) {
       final dt = max(
         0.1,
@@ -142,15 +143,7 @@ class PedestrianPositionEstimator {
       }
     }
 
-    // Keep the newest fix in each one-second bucket. A count-only cap makes
-    // the required elapsed evidence impossible at faster provider cadences.
-    if (_window.isNotEmpty &&
-        _window.last.at.millisecondsSinceEpoch ~/ 1000 ==
-            sample.at.millisecondsSinceEpoch ~/ 1000) {
-      _window[_window.length - 1] = sample;
-    } else {
-      _window.add(sample);
-    }
+    _remember(sample);
 
     final continuing =
         _lastWalking != null && sample.at.difference(_lastWalking!) <= maxAge;
@@ -279,6 +272,31 @@ class PedestrianPositionEstimator {
     );
   }
 
+  void _remember(GpsObservation sample) {
+    int second(GpsObservation p) => p.at.millisecondsSinceEpoch ~/ 1000;
+    _history.removeWhere((p) => sample.at.difference(p.at) > _motionAge);
+    if (_history.isNotEmpty && second(_history.last) == second(sample)) {
+      _history.last = sample;
+    } else {
+      _history.add(sample);
+      if (_history.length > _maxObservations) {
+        // Keep both ends. Drop the most closely surrounded interior fix,
+        // preferring the older one on a tie. Use complete time bins so dense
+        // callbacks cannot keep evicting the immediately preceding second.
+        int span(int i) => second(_history[i + 1]) - second(_history[i - 1]);
+        var index = 1;
+        for (var i = 2; i < _history.length - 1; i++) {
+          if (span(i) < span(index)) index = i;
+        }
+        _history.removeAt(index);
+      }
+    }
+    // Acquisition, speed checks and static consensus still see at most 25 s.
+    _window = _history
+        .where((p) => sample.at.difference(p.at) <= windowAge)
+        .toList();
+  }
+
   // Require independent source times. An inconclusive speed check keeps
   // the ordinary GPS/IMU path available.
   bool? _speedAgreement(bool continuing) {
@@ -383,7 +401,7 @@ class PedestrianPositionEstimator {
   bool _steadyCourse(List<GpsObservation> points) {
     final span =
         points.last.at.difference(points.first.at).inMilliseconds / 1000;
-    if (span < 12 || span > 25) return false;
+    if (span < 12 || span > reacquireAfter.inSeconds) return false;
     final net = _distance(points.first, points.last);
     if (net < 1.8 || net < span * 0.1) return false;
     var path = 0.0;
@@ -404,12 +422,18 @@ class PedestrianPositionEstimator {
   }
 
   bool _hasWalkingEvidence(GpsObservation anchor, bool continuing) {
-    if (_window.length < 5) return false;
-    final points = _timeSpacedPoints(5, horizon: walkingEvidenceAge);
-    if (points.length < 5) return false;
-    if (points.last.at.difference(points.first.at) <
-        const Duration(seconds: 15)) {
+    if (_history.length < 5) return false;
+    // Five fixes at a 7–10 s cadence cannot fit in 25 s. Preserve the same
+    // five actual observations and all motion checks. Never bridge a dropout.
+    final points = _window.length >= 5
+        ? _timeSpacedPoints(5, horizon: walkingEvidenceAge)
+        : _history.sublist(_history.length - 5);
+    final span = points.last.at.difference(points.first.at);
+    if (span < const Duration(seconds: 15) || span > reacquireAfter) {
       return false;
+    }
+    for (var i = 1; i < points.length; i++) {
+      if (points[i].at.difference(points[i - 1].at) > maxAge) return false;
     }
     final accs = points.map((p) => p.accuracyM).toList()..sort();
     final net = _distance(points.first, points.last);
@@ -450,6 +474,57 @@ class PedestrianPositionEstimator {
         net / path >= 0.85;
   }
 
+  // A 0.15 m/s walk covers only 9 m in a minute. Look for a steady departure
+  // even when that is less than the reported accuracy. Fit both axes to time
+  // in local metres. The fit is evidence only, never a displayed position.
+  bool _sustainedDeparture(GpsObservation anchor) {
+    final points = _timeSpacedPoints(11, observations: _history);
+    final n = points.length;
+    final duration = points.last.at.difference(points.first.at);
+    if (n < 6 || duration < const Duration(seconds: 40)) return false;
+    const scale = 6371000.0 * pi / 180;
+    final longitudeScale = scale * cos(anchor.lat * pi / 180);
+    var time = 0.0, east = 0.0, north = 0.0;
+    var time2 = 0.0, radius2 = 0.0, timeEast = 0.0, timeNorth = 0.0;
+    var previous = points.first;
+    for (final p in points) {
+      if (p.accuracyM > 20 || p.at.difference(previous.at) > maxAge) {
+        return false;
+      }
+      previous = p;
+      final t = p.at.difference(points.first.at).inMilliseconds / 1000;
+      final x = (((p.lon - anchor.lon + 540) % 360) - 180) * longitudeScale;
+      final y = (p.lat - anchor.lat) * scale;
+      time += t;
+      east += x;
+      north += y;
+      time2 += t * t;
+      radius2 += x * x + y * y;
+      timeEast += t * x;
+      timeNorth += t * y;
+    }
+    final variance = time2 - time * time / n;
+    final spread = radius2 - (east * east + north * north) / n;
+    if (variance <= 0 || spread <= 0) return false;
+    final vx = (timeEast - time * east / n) / variance;
+    final vy = (timeNorth - time * north / n) / variance;
+    final speed = sqrt(vx * vx + vy * vy);
+    final explained = speed * speed * variance;
+    // Require a slow trend explaining at least 84% of the spread, and a
+    // small absolute mean squared residual even on a long baseline.
+    if (speed <= 0.1 ||
+        speed >= 0.42 ||
+        explained < 0.84 * spread ||
+        (spread - explained) / n > 1.25) {
+      return false;
+    }
+    // The path must pass near the held origin and end well ahead of it.
+    final along = (vx * east + vy * north) / (n * speed);
+    final across = (vy * east - vx * north).abs() / (n * speed);
+    final last = duration.inMilliseconds / 1000;
+    return across <= 1.5 && along + (last - time / n) * speed >= 6.5;
+  }
+
   // At a very slow pace adjacent 5 s displacements can be smaller than
   // the noise. Require a departure supported by three separate fixes,
   // then compare the two ends of the window, not individual footfalls.
@@ -463,7 +538,11 @@ class PedestrianPositionEstimator {
     if (accuracy > 35 || net < 1.8) return false;
     final steady = _steadyCourse(points);
     if (!continuing) {
-      final departure = steady && net <= 8.0 ? 3.0 : accuracy.clamp(5.5, 10.0);
+      final departure = steady && net <= 8.0
+          ? 3.0
+          : _sustainedDeparture(anchor)
+          ? 4.5
+          : accuracy.clamp(5.5, 10.0);
       if (points.skip(2).any((p) => _distance(anchor, p) < departure)) {
         return false;
       }
@@ -474,9 +553,20 @@ class PedestrianPositionEstimator {
     }
     if (steady) return true;
     if (accuracy > 20) return false;
+    final span = points.last.at.difference(points.first.at);
     final spread = continuing ? max(3.5, net * 0.55) : 3.8;
+    // At 0.6 m/s a single noisy step can exceed 3.8 m. Scale the step
+    // limit when fixes are sparse or the departure is already well outside
+    // the anchor. Keep the tighter check for nearby fluctuations.
+    final scaleByTime =
+        span > windowAge ||
+        _distance(anchor, points.last) >= max(15.0, accuracy * 1.5);
     for (var i = 1; i < points.length; i++) {
-      if (_distance(points[i - 1], points[i]) > spread) return false;
+      final dt = points[i].at.difference(points[i - 1].at);
+      final limit = scaleByTime
+          ? max(spread, net * dt.inMilliseconds / span.inMilliseconds + 2.5)
+          : spread;
+      if (_distance(points[i - 1], points[i]) > limit) return false;
     }
     final start = points.first;
     final end = points.last;

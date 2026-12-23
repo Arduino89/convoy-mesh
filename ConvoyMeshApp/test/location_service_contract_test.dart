@@ -961,6 +961,24 @@ void main() {
     }
   }
 
+  contractTest('slow ten-second GPS callbacks reach the map and outing ledger', (h) async {
+    await h.service.startOuting();
+    final forwarded = <DateTime>[];
+    h.service.onAcceptedOutingPoint = (_, time) => forwarded.add(time);
+    for (var t = 0; t <= 40; t += 10) {
+      h.receive(t, 0, accuracy: 10);
+    }
+    expect(h.service.trackPoints, isEmpty);
+    for (var t = 50; t <= 160; t += 10) {
+      h.receive(t, 0.15 * (t - 40), accuracy: 10);
+    }
+    expect(h.service.liveOutingFix!.lon * 111195, closeTo(18, 2));
+    expect(h.service.trackPoints.length, greaterThanOrEqualTo(2));
+    expect(forwarded, h.service.trackPoints.map((p) => p.ts));
+    await h.service.finishOuting(keepPreview: false);
+    expect(h.service.liveOutingFix, isNull);
+  });
+
   contractTest('ordinary GPS walk records with a reliable quiet IMU', (
     h,
   ) async {

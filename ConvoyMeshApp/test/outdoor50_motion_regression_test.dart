@@ -7,6 +7,170 @@ void main() {
   final start = DateTime.utc(2026, 12, 23);
   const metres = 111195.0;
 
+  test('a minute at 0.15 m/s is visible without a speed or IMU reading', () {
+    var started = 0;
+    for (var seed = 0; seed < 50; seed++) {
+      final random = Random(5555 + seed);
+      final estimator = PedestrianPositionEstimator();
+      var recorded = false;
+      for (var ms = 0; ms <= 100000; ms += 3500 + random.nextInt(3001)) {
+        final at = start.add(Duration(milliseconds: ms));
+        double jitter() => 1.2 * (2 * random.nextDouble() - 1);
+        final north = max(0, ms - 40000) * 0.00015;
+        final result = estimator.add(
+          GpsObservation(
+            (north + jitter()) / metres,
+            jitter() / metres,
+            10,
+            at,
+          ),
+          receivedAt: at,
+          moving: false,
+          motionReliable: false,
+        );
+        if (ms < 40000) expect(result.addToTrack, isFalse);
+        if (result.addToTrack) {
+          expect(result.isFreshAt(at), isTrue);
+          recorded = true;
+        }
+      }
+      if (recorded) started++;
+    }
+    expect(started, greaterThanOrEqualTo(40));
+  });
+
+  for (final interval in [6900, 8000, 10000]) {
+    test('GPS-only walk survives a ${interval}ms provider cadence', () {
+      final estimator = PedestrianPositionEstimator();
+      var steps = 0;
+      for (var i = 0; i <= 23; i++) {
+        final at = start.add(Duration(milliseconds: i * interval));
+        final metresEast = max(0, i - 4) * interval * 0.0012;
+        final longitude = ((179.9999 + metresEast / metres + 540) % 360) - 180;
+        final result = estimator.add(
+          GpsObservation(0, longitude, 10, at),
+          receivedAt: at,
+          moving: false,
+          motionReliable: false,
+        );
+        if (i <= 4) expect(result.addToTrack, isFalse);
+        if (result.addToTrack) steps++;
+        if (i >= 9) {
+          expect(result.isFreshAt(at), isTrue);
+          expect(result.lon, closeTo(longitude, 8 / metres));
+        }
+        expect(estimator.retainedObservationCount, lessThanOrEqualTo(26));
+      }
+      expect(steps, greaterThanOrEqualTo(12));
+    });
+  }
+
+  for (final (interval, speed) in [
+    (10000, 0.15),
+    (10000, 0.30),
+    (10000, 0.45),
+    (10000, 1.2),
+    (5000, 0.6),
+  ]) {
+    test(
+      'irregular ${interval}ms delivery at ${speed}m/s does not lose the walk',
+      () {
+        for (var seed = 0; seed < 12; seed++) {
+          final random = Random(661100 + seed);
+          final estimator = PedestrianPositionEstimator();
+          final heading = random.nextDouble() * 2 * pi;
+          var steps = 0;
+          for (
+            var ms = 0;
+            ms <= 211000;
+            ms += interval - 400 + random.nextInt(801)
+          ) {
+            final at = start.add(Duration(milliseconds: ms));
+            final length = max(0.0, ms / 1000 - 45) * speed;
+            double noise() => 1.2 * (2 * random.nextDouble() - 1);
+            final result = estimator.add(
+              GpsObservation(
+                (length * cos(heading) + noise()) / metres,
+                (length * sin(heading) + noise()) / metres,
+                10,
+                at,
+              ),
+              receivedAt: at,
+              moving: false,
+              motionReliable: false,
+            );
+            if (ms > 45000) expect(result.isFreshAt(at), isTrue);
+            if (result.addToTrack) steps++;
+            if (ms >= 201000) {
+              final dx = result.lat! * metres - length * cos(heading);
+              final dy = result.lon! * metres - length * sin(heading);
+              expect(
+                sqrt(dx * dx + dy * dy),
+                lessThan(12),
+                reason: 'seed=$seed',
+              );
+            }
+          }
+          expect(steps, greaterThan(0));
+        }
+      },
+    );
+  }
+
+  test('older motion evidence does not bridge an unsupported gap', () {
+    final estimator = PedestrianPositionEstimator();
+    for (final second in [0, 7, 14, 21, 28, 35, 42, 63, 70]) {
+      final at = start.add(Duration(seconds: second));
+      final north = max(0, second - 28) * 0.3;
+      final result = estimator.add(
+        GpsObservation(north / metres, 0, 10, at),
+        receivedAt: at,
+        moving: false,
+        motionReliable: false,
+      );
+      expect(result.addToTrack, isFalse);
+      if (second == 42) {
+        expect(result.isFreshAt(at.add(const Duration(seconds: 16))), isFalse);
+      }
+    }
+  });
+
+  test(
+    'older fixes cannot start a location or extend a stopped phone trail',
+    () {
+      for (var seed = 0; seed < 30; seed++) {
+        final estimator = PedestrianPositionEstimator();
+        final random = Random(seed + 6163);
+        double noise() => 3 * (2 * random.nextDouble() - 1) / metres;
+        for (final second in [
+          0,
+          15,
+          30,
+          40,
+          50,
+          60,
+          70,
+          80,
+          90,
+          100,
+          110,
+          120,
+        ]) {
+          final at = start.add(Duration(seconds: second));
+          final result = estimator.add(
+            GpsObservation(noise(), noise(), 10, at),
+            receivedAt: at,
+            moving: false,
+            motionReliable: false,
+          );
+          if (second <= 30) expect(result.lat, isNull);
+          if (second >= 50) expect(result.isFreshAt(at), isTrue);
+          expect(result.addToTrack, isFalse);
+        }
+      }
+    },
+  );
+
   test('missing or uncertain speed is not a stationary reading', () {
     for (final (speed, error) in [
       (0.0, 0.0),

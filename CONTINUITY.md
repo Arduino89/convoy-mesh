@@ -18,7 +18,7 @@
 
 **Ritiro con collegamento attivo** · [Deposito](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8005199773). Il controller interrompe la condivisione e consente la notifica già firmata sui canali esistenti, con attesa della ricevuta fino a due secondi. Ritiro consegnato a entrambi i superstiti in 4/4 prove simulate del ponte, con altri due ritiri di client senza interruzione della coppia. Rimane il percorso esplicito di consegna differita per gli eventi senza ricevuta. [Causa e prove](docs/outdoor-50.md#7--ritiro-esplicito-sul-collegamento-attivo).
 
-**Soste e cammino** · [Prova su 8.400 sequenze](docs/outdoor-50.md#9--velocità-intermittente-durante-la-sosta). Sotto 0,5 m/s la conferma tramite velocità richiede tre letture su almeno 12 s e progressione compatibile. Rimangono da misurare sul campo il ritardo nelle partenze lentissime e il comportamento con una velocità costantemente errata.
+**Soste e cammino** · [Prova su 8.400 sequenze](docs/outdoor-50.md#9--velocità-intermittente-durante-la-sosta) e [deposito](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8005936926). Sotto 0,5 m/s la conferma tramite velocità richiede tre letture su almeno 12 s e progressione compatibile. [Prova di cadenza](docs/outdoor-50.md#10--camminata-di-un-minuto-e-letture-distanti) su altre 12.000 sequenze. Il moto può usare fino a 55 s di osservazioni mantenendo il limite di 26 campioni in RAM e la freschezza di 15 s. Sul campo controllare partenze lentissime, inversioni, assenza di velocità e deriva durante la sosta.
 
 Nessuna richiesta attiva di compilazione +50, firma, distribuzione o merge. Lean Single Approval rimane separato.
 
