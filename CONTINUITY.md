@@ -2,6 +2,10 @@
 
 ## STATUS
 
+**23 dicembre 2026 · LEAN_SINGLE_APPROVAL_PILOT_READY_FOR_REVIEW · setup verificato.** [Run 51356700273/1](https://github.com/Arduino89/convoy-mesh/actions/runs/51356700273) sul commit autorizzato `96e5d4c3071102d5f44364dff6306d873c15d2ed`. Preview 158666013153 riuscita, review 158666108602 in attesa al primo controllo. Ambiente 31891791420 con bypass amministrativo disabilitato, solo Arduino89, ramo esatto. Ruleset 30328847 e 30328859 confermati. Digest `c9c5a5e5c81a1159ce5f662bf5f7bfc1f16488784e26e8280775e0d759ab8163`, scadenza 24 dicembre 14:30:52 UTC. Processo Cloud avviato. Riesaminare lo stesso run, i job, il processo e lo slot prima di qualsiasi ripresa. Se lo slot esiste, sola riconciliazione. Nessuna seconda creazione del ramo, approvazione delegata o nuova firma.
+
+## Checkpoint precedente
+
 **22 dicembre 2026 · LEAN_SINGLE_APPROVAL_PILOT_BLOCKED · GO 703 ricevuto da Cama in sessione.** [Checkpoint precedente](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7959272489) · [pacchetto autorizzato](https://github.com/Arduino89/convoy-mesh/blob/621a0c6b958c5789d4d5ca5c468766e75711649f/docs/delivery/lean-pilot-703.md#installazione-dopo-il-go). Un GO di setup acquisito, zero review del run. Non chiedere un altro GO per lo stesso pacchetto.
 
 Alle 20:52 UTC, su `621a0c6`, verificati identità, SHA-256 dello script di `2bc7cfb`, scope e assenza di conflitti. GitHub ha respinto il primo POST di `Inert 703 immutable` con HTTP 403 `Resource not accessible by integration`. Scritture riuscite 0/4. Rilettura indipendente dopo il rifiuto, nessun ruleset 703, nessun vincolo sui due nuovi ref, nessun ambiente 703, entrambe le destinazioni libere. Nessun run, attempt o job 703. Protezioni 30231667 e 30231927 e slot v2 a `a0bc22b` invariati.
