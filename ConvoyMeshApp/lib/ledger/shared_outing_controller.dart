@@ -215,6 +215,12 @@ class SharedOutingController extends ChangeNotifier {
   // Only a lost, verified contact can recheck a failed release automatically.
   String? _verifiedReleaseId;
   bool? _relayOwnerNext;
+  int? _relayGapUntil;
+  Duration? _relayCheck;
+  bool? get _recentRelayRole =>
+      _relayGapUntil == null || _elapsed < _relayGapUntil!
+          ? _relayOwnerNext
+          : null;
   bool get radioReleased => _cleanupId == null && _radio == null;
   String? sas;
   String status = 'Registro locale';
@@ -608,10 +614,12 @@ class SharedOutingController extends ChangeNotifier {
     required String code,
     required bool admission,
     int? retryUntil,
+    Duration? checkRelayFor,
   }) {
     _radioTimer?.cancel();
     _host = host;
     _admission = admission;
+    _relayCheck = checkRelayFor;
     _match = code;
     _dialing = _discoveryReady = _socketArmed = false;
     final run = _generation;
@@ -654,7 +662,8 @@ class SharedOutingController extends ChangeNotifier {
           if (admission) diagnostics?.count(P9Metric.admissionAttempt);
           _mayRetryBusy =
               retryUntil == null && (admission || _knownGroup && code == _hint);
-          final windowMs = admission ? 60000 : (host ? 32000 : 16000);
+          final windowMs = checkRelayFor?.inMilliseconds ??
+              (admission ? 60000 : (host ? 32000 : 16000));
           _windowEnds = retryUntil ?? _radioStart + windowMs;
           status = admission
               ? (host ? 'Preparazione dell’invito' : 'Ricerca dell’invito')
@@ -1082,9 +1091,9 @@ class SharedOutingController extends ChangeNotifier {
 
   // On relay loss the two clients were both scanners. Use their verified
   // inner link's roles once instead. A planned rotation stays independent.
-  bool? _recoveryRole(P9Metric cause) {
+  bool? _recoveryRole(P9Metric cause, bool? relayRole) {
     if (!_knownGroup || cause == P9Metric.rotation) return null;
-    if (_relayOwnerNext != null) return _relayOwnerNext;
+    if (relayRole != null) return relayRole;
     if (!connected) return null;
     if (_members == 2 || present == 1) return _host;
     // A returning relay looks for the new group formed by its clients.
@@ -1110,17 +1119,31 @@ class SharedOutingController extends ChangeNotifier {
           'Autorizzazione terminata' => P9Metric.rejected,
           _ => P9Metric.socketLost,
         };
-    if (cause != P9Metric.rotation) {
+    final check = _knownGroup && _match == _hint ? _relayCheck : null;
+    final checked = check != null;
+    final emptyCheck = checked && !_dialing && cause == P9Metric.timeout;
+    if (!emptyCheck && cause != P9Metric.rotation) {
       lastFailure = '$_phase · ${failure == null ? cause.name : reason}';
     }
-    diagnostics?.count(cause);
+    if (!emptyCheck) diagnostics?.count(cause);
     final run = _generation;
-    final recoveryHost = _recoveryRole(cause);
-    if (_relayOwnerNext != null && recoveryHost != null) {
+    final role = _recentRelayRole;
+    final recoveryHost = checked ? true : _recoveryRole(cause, role);
+    if (role != null && recoveryHost != null) {
       diagnostics?.count(P9Metric.relayRecovery);
     }
+    // A disconnected client cannot tell whether the relay disappeared or
+    // the other two are still together. Look for their private announcement
+    // during the successor's existing delay, before forming a separate group.
+    final checkRelay = role == true &&
+        recoveryHost == true &&
+        connected &&
+        _members == 3 &&
+        (cause == P9Metric.disconnected ||
+            cause == P9Metric.socketLost ||
+            cause == P9Metric.timeout);
     final wasAdmission = _admission;
-    if (connected || recoveryHost != null) {
+    if (!checked && (connected || recoveryHost != null)) {
       final now = _lostAt = _elapsed;
       if (now - _connectedAt >= 45000) _retry.linked();
     }
@@ -1147,7 +1170,12 @@ class SharedOutingController extends ChangeNotifier {
         code: _match!,
         admission: wasAdmission,
         retryUntil: _windowEnds,
+        checkRelayFor: check,
       );
+      return;
+    }
+    if (emptyCheck) {
+      _resumeKnown(Duration.zero, host: true);
       return;
     }
     final hint = _hint;
@@ -1161,7 +1189,19 @@ class SharedOutingController extends ChangeNotifier {
     status = 'Registro locale · riconnessione in attesa';
     _notify();
     diagnostics?.count(P9Metric.retry);
-    _resumeKnown(_retry.nextDelay(), host: recoveryHost);
+    final delay = _retry.nextDelay();
+    if (checkRelay) {
+      diagnostics?.count(P9Metric.relayCheck);
+      _beginLater(
+        Duration.zero,
+        host: false,
+        code: hint,
+        admission: false,
+        checkRelayFor: delay,
+      );
+    } else {
+      _resumeKnown(delay, host: recoveryHost);
+    }
   }
 
   void _stopScanClock() {
@@ -1173,6 +1213,8 @@ class SharedOutingController extends ChangeNotifier {
   Future<void> _releaseContact() async {
     final id = _radio;
     _relayOwnerNext = null;
+    _relayGapUntil = null;
+    _relayCheck = null;
     _verifiedReleaseId = null;
     _radio = null;
     _ending = false;
@@ -1244,7 +1286,10 @@ class SharedOutingController extends ChangeNotifier {
 
   Future<void> _apply(Map<String, Object?> result, {String? radio}) async {
     final scope = result['scope'] as String?;
-    if (scope != _scope || result['hint'] != _hint) _relayOwnerNext = null;
+    if (scope != _scope || result['hint'] != _hint) {
+      _relayOwnerNext = null;
+      _relayGapUntil = null;
+    }
     var transitioned =
         scope != _scope ||
         _member != (result['member'] == true) ||
@@ -1299,6 +1344,10 @@ class SharedOutingController extends ChangeNotifier {
       final now = _elapsed;
       if (connected && present == 2 && peers.length == 1) {
         diagnostics?.count(P9Metric.peerDrop);
+        // The relay can see one radio drop before the other. Keep the
+        // already authenticated role for no longer than one private scan.
+        // More pulses from the same relay must not renew this deadline.
+        if (_relayOwnerNext != null) _relayGapUntil = now + 16000;
       }
       // A long complete session must not expire the surviving pair on drop.
       if (_members == 3 && present == 2 && peers.length == 1) {
@@ -1321,15 +1370,20 @@ class SharedOutingController extends ChangeNotifier {
       // On signed withdrawal the outer and inner links close in the same
       // reply. Keep the last role only until this generation is released.
       if (connected) {
-        _relayOwnerNext =
-            !_host && _members == 3 && present == 2 && _verified.contains(0)
-            ? result['relayOwnerNext'] as bool?
-            : null;
+        final client = !_host && _members == 3 && _verified.contains(0);
+        if (client && present == 2) {
+          _relayOwnerNext = result['relayOwnerNext'] as bool?;
+          _relayGapUntil = null;
+        } else if (!client || present != 1 || _relayGapUntil == null) {
+          _relayOwnerNext = null;
+          _relayGapUntil = null;
+        }
       }
       for (final slot in _verified.difference(priorSlots)) {
         if (_clients.containsKey(slot)) _lastFrame[slot] = now;
       }
       if (connected && !wasConnected) {
+        _relayCheck = null;
         linkMs = now - _radioStart;
         firstFixMs = -1;
         maxIntervalMs = 0;

@@ -12,7 +12,9 @@
 
 **Nomi condivisi** · Nome configurato disponibile anche senza BLE. Scelta visibile al momento di avviare, entrare o riprendere. Associazione in RAM alla chiave di ciascun membro verificato, senza modifica ai diritti o alle tracce. Nomi distinti per gli omonimi e disposizione delle etichette anche a coordinate coincidenti. Verificati i passaggi tra topologie e tre gruppi misti +49/+50 sul banco. Le posizioni della +49 restano contrassegnate dal codice breve. [Quarto deposito](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8004145399).
 
-**Diagnostica** · [Lettura delle finestre +50](docs/diagnostic-study-contract.md#lettura-delle-finestre-outdoor-dalla-50). Contatori di presenza, recupero, tempi di ingresso e acquisizione GPS, esiti del filtro. Verificati il consenso, la revoca, il ritentativo isolato e il numero invariato di eventi. Nessun invio o modifica su PostHog. Seguono le verifiche di insieme della candidata.
+**Diagnostica** · [Lettura delle finestre +50](docs/diagnostic-study-contract.md#lettura-delle-finestre-outdoor-dalla-50). Contatori di presenza, recupero, tempi di ingresso e acquisizione GPS, esiti del filtro. Verificati il consenso, la revoca, il ritentativo isolato e il numero invariato di eventi. Nessun invio o modifica su PostHog. [Quinto deposito](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8004528742).
+
+**Verifica di insieme** · Corretto il caso di perdita di un solo client e quello di due distacchi sfalsati. Il banco ha poi rilevato che il ritiro esplicito, pur seguito dal ritorno delle posizioni, può lasciare tre iscritti sui superstiti. La verifica della consegna del ritiro resta aperta.
 
 Nessuna richiesta attiva di compilazione +50, firma, distribuzione o merge. Lean Single Approval rimane separato.
 

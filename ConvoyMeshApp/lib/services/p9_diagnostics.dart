@@ -43,6 +43,7 @@ enum P9Metric {
   trioUp,
   relayUp,
   relayRecovery,
+  relayCheck,
   peerDrop,
   recoveryMs,
   rx,

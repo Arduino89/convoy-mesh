@@ -722,8 +722,136 @@ void main() {
       });
     }
 
+    Future<void> joinedTrio(WidgetTester tester) async {
+      onApprove = trio(true);
+      await outing.start(SharedOutingStart.join, 0, room: '31');
+      await tester.pump(Duration.zero);
+      radio.match();
+      await tester.pump();
+      radio.group('client');
+      await tester.pump();
+      await outing.approve();
+      expect(outing.present, 2);
+    }
+
+    Future<void> loseOuter(WidgetTester tester) async {
+      radio.callbacks.add({
+        'type': 'p2p_disconnected', 'session_id': radio.acquired.single,
+      });
+      await tester.pump();
+      await tester.pump(Duration.zero);
+    }
+
+    pairing('isolated successor checks for the intact group during backoff', (tester) async {
+      await joinedTrio(tester);
+      await loseOuter(tester);
+      expect(radio.scans, 2);
+      expect(radio.advertised, isEmpty);
+      radio.callbacks.add({
+        'type': 'peers_updated', 'session_id': radio.acquired.last,
+        'peers': [{'peer_id': 'still-here', 'group_hint': 'aaaaaaaaaaaaaaaa'}],
+      });
+      await tester.pump();
+      expect(radio.dialed.last, 'still-here');
+      await tester.pump(const Duration(seconds: 5));
+      expect(radio.advertised, isEmpty);
+      expect(radio.acquired, hasLength(2));
+    });
+
+    for (final elapsed in [800, 17000]) {
+      pairing('sequential loss uses only a recent verified relay role ($elapsed ms)', (tester) async {
+        await joinedTrio(tester);
+        onReceive = {
+          'scope': 'test', 'member': true, 'members': 3,
+          'hint': 'aaaaaaaaaaaaaaaa', 'peers': ['owner'],
+          'connected': true, 'verifiedSlots': [0],
+        };
+        await socket.peerLine!(base64Encode([1]));
+        await tester.pump();
+        expect(outing.present, 1);
+        now = elapsed;
+        // Repeated reports from the remaining link must not extend the role.
+        await socket.peerLine!(base64Encode([1]));
+        await tester.pump();
+        await loseOuter(tester);
+        await tester.pump(const Duration(seconds: 4));
+        await tester.pump(Duration.zero);
+        expect(radio.scans, 2);
+        if (elapsed < 16000) {
+          expect(radio.advertised, ['aaaaaaaaaaaaaaaa']);
+          expect(radio.released, radio.acquired.take(2));
+        } else {
+          expect(radio.advertised, isEmpty);
+          expect(radio.acquired, hasLength(2));
+        }
+      });
+    }
+
+    pairing('Stop cancels the private check without promoting a new owner', (tester) async {
+      await joinedTrio(tester);
+      await loseOuter(tester);
+      expect(radio.scans, 2);
+      await outing.stop();
+      await tester.pump(const Duration(seconds: 35));
+      expect(radio.released, radio.acquired);
+      expect(radio.advertised, isEmpty);
+    });
+
+    pairing('a changed private hint cancels the previous successor role', (tester) async {
+      await joinedTrio(tester);
+      onReceive = {
+        'scope': 'test', 'member': true, 'members': 3,
+        'hint': 'bbbbbbbbbbbbbbbb', 'peers': ['owner'],
+        'connected': true, 'verifiedSlots': [0],
+      };
+      await socket.peerLine!(base64Encode([1]));
+      await tester.pump();
+      await loseOuter(tester);
+      await tester.pump(const Duration(seconds: 5));
+      expect(radio.scans, 2);
+      expect(radio.acquired, hasLength(2));
+      expect(radio.advertised, isEmpty);
+    });
+
+    pairing('R49-1 blocks promotion if the private scan does not release', (tester) async {
+      await joinedTrio(tester);
+      await loseOuter(tester);
+      final check = radio.acquired.last;
+      radio.blockCleanup = true;
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pump(const Duration(seconds: 8));
+      await tester.pump(const Duration(minutes: 1));
+      expect(outing.canRetryRelease, isTrue);
+      expect(radio.stopRequests, [radio.acquired.first, check, check]);
+      expect(radio.acquired, hasLength(2));
+      expect(radio.advertised, isEmpty);
+      radio.blockCleanup = false;
+      await outing.retryRelease();
+      await tester.pump(Duration.zero);
+      expect(radio.advertised, ['aaaaaaaaaaaaaaaa']);
+      expect(radio.released, radio.acquired.take(2));
+    });
+
+    pairing('late discovery for the previous relay cannot interrupt promotion', (tester) async {
+      await joinedTrio(tester);
+      radio.discoverReply = Completer();
+      await loseOuter(tester);
+      final check = radio.acquired.last;
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pump(Duration.zero);
+      expect(radio.advertised, ['aaaaaaaaaaaaaaaa']);
+      radio.discoverReply!.complete();
+      radio.callbacks.add({
+        'type': 'peers_updated', 'session_id': check,
+        'peers': [{'peer_id': 'expired', 'group_hint': 'aaaaaaaaaaaaaaaa'}],
+      });
+      await tester.pump();
+      expect(radio.dialed, isNot(contains('expired')));
+      expect(radio.acquired, hasLength(3));
+    });
+
     for (final withdrawal in [true, false]) {
-      pairing('inner role expires on client loss, survives relay withdrawal=$withdrawal', (tester) async {
+      pairing('inner role expires after a client gap, survives relay withdrawal=$withdrawal', (tester) async {
         onApprove = trio(!withdrawal);
         await outing.start(SharedOutingStart.join, 0, room: '31');
         await tester.pump(Duration.zero);
@@ -744,6 +872,7 @@ void main() {
         if (!withdrawal) {
           expect(outing.present, 1);
           expect(outing.connected, isTrue);
+          now += 17000;
           radio.callbacks.add({'type': 'p2p_disconnected', 'session_id': radio.acquired.single});
           await tester.pump();
         }
