@@ -2,6 +2,12 @@
 
 ## STATUS
 
+**23 dicembre 2026 · LEAN_SINGLE_APPROVAL_PILOT_BLOCKED · 703 concluso senza firma.** [Run 51356700273/1](https://github.com/Arduino89/convoy-mesh/actions/runs/51356700273) preview 158666013153 PASS. [Review 158666108602](https://github.com/Arduino89/convoy-mesh/actions/runs/51356700273/job/158666108602) FAIL a riga 127, `ValueError: native review`. Cronologia riletta due volte, User Arduino89 152981025, ambiente 31891791420 corretto, approved, commento vuoto invece del digest atteso. Causa dell'assenza del testo non determinabile. Controprova locale del commento vuoto PASS. Claim 158667827237 e recover 158667828618 skipped. Zero artefatti, slot assente. Errore indipendente del processo Cloud durante l'attesa, GET approvals HTTP 401 prima di qualsiasi prenotazione. Il connettore GitHub ha permesso i riscontri indipendenti.
+
+Un GO, esecuzione amministrativa da PC e disattivazione manuale del bypass, una review registrata senza digest valido. Nessun rerun o riuso, il mandato autorizzava un solo run e il codice richiede attempt 1. Conservare ref e regole. Prima di un nuovo collaudo verificare la continuità del collegamento Cloud e ottenere GO per un pacchetto separato. Nessuna riduzione dimostrata per la beta. EU, upgrade Android, commento PR e Sites privato restano separati.
+
+## Checkpoint precedente
+
 **23 dicembre 2026 · LEAN_SINGLE_APPROVAL_PILOT_READY_FOR_REVIEW · setup verificato.** [Run 51356700273/1](https://github.com/Arduino89/convoy-mesh/actions/runs/51356700273) sul commit autorizzato `96e5d4c3071102d5f44364dff6306d873c15d2ed`. Preview 158666013153 riuscita, review 158666108602 in attesa al primo controllo. Ambiente 31891791420 con bypass amministrativo disabilitato, solo Arduino89, ramo esatto. Ruleset 30328847 e 30328859 confermati. Digest `c9c5a5e5c81a1159ce5f662bf5f7bfc1f16488784e26e8280775e0d759ab8163`, scadenza 24 dicembre 14:30:52 UTC. Processo Cloud avviato. Riesaminare lo stesso run, i job, il processo e lo slot prima di qualsiasi ripresa. Se lo slot esiste, sola riconciliazione. Nessuna seconda creazione del ramo, approvazione delegata o nuova firma.
 
 ## Checkpoint precedente
