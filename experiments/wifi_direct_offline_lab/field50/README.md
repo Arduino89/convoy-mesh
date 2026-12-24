@@ -62,6 +62,21 @@ Il controllo segue entrambi i diretti a ogni notifica e ogni 100 ms. Verifica nu
 | `b1Ack`, `b1Late`, `b1Remove` | Risposta persa dopo esecuzione nativa, annuncio installato con callback tardivo oltre il deadline simulato di Android, rimozione pubblica respinta. Esigere cleanup e recupero verificato. |
 | `b1Throw`, `b1Stall` | Eccezione dopo aver installato il servizio oppure risposta a Flutter ritardata di 9 s. Il limite di 8 s copre rimozione e aggiunta, ciascuna con due callback da 1,5 s e un retry dopo 350 ms. Esigere rilascio, assenza di servizio pubblico e coppia recuperata. |
 
+### B2 · cambio di ponte dopo Stop e nuovo SAS
+
+[Mandato](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8038087002). Stesso gate, stessa matrice, stessi limiti. In ciascun caso salvo `b2Four` riusare il percorso di `afterStop` fino a quattro identità per tre radio. Leggere il successore dal ruolo P9 dopo il link interno autenticato. Oscurare il DNS-SD del ponte, provocare la perdita e ripristinare solo la visibilità. Vietati Stop, inviti, conferme o avvii comandati durante il recupero. Misurare dal guasto e dal rientro, entro 45 s ogni volta. Verificare due direzioni fra i superstiti, continuità con FreshPair al rientro, due spostamenti per il trio con sei direzioni e marker a ogni variazione. Verificare l'assenza di SAS e la stabilità delle chiavi durante il recupero. Niente nomi o chiavi nei log.
+
+| Caso | Evento isolato e vincolo |
+|---|---|
+| `b2Early` | Rientro anticipato durante la prima autenticazione. Trattenere la prima receive sul successore fino alle due scritture client e altri 400 ms. Esigere zero chiusure e un solo dial per client. Il primo ciclo misura direttamente il trio dalla perdita. Secondo ciclo con la coppia isolata. |
+| `b2BusyHost`, `b2BusyDial:201:5` | Un callback BUSY (2) di creazione o connessione. Dopo il rilascio confermato sullo stesso ID, riprovare il ruolo senza sorteggi, con nuovo match lato client. |
+| `b2Clean:120:1`, `b2Fence:021:5` | Una o due richieste stopAll trattenute prima dell'adapter. Vietato iniziare un'altra radio prima di una risposta positiva sullo stesso ID. Solo nel controllo con due errori esigere il blocco e provare esplicitamente l'azione utente di rilascio. |
+| `b2Return:210:11` | Due sorteggi sfavorevoli farebbero creare due gruppi al vecchio ponte, ancora separato dalla coppia. Esigere la ricerca della coppia. |
+| `b2Cycle:102:11`, `b2Founder:201:1` | Due perdite di ponti successivi, oppure Stop del fondatore dopo il suo ritorno come client. |
+| `b2Four:021:11` | Quattro controller e chiavi distinti attivi. Assenza temporanea di un client, ammissione di un quarto, rifiuto del socket eccedente a gruppo pieno e riuso dello slot liberato. |
+
+Solo il generatore del backoff e dei ruoli casuali è ripetibile. Seme 1, salvo 5 sui due superstiti in b2BusyDial e 8 sul ponte iniziale in b2Return. L'ordine delle chiavi rimane casuale. Il banco controlla separatamente entrambi i ruoli e registra le lettere sintetiche. Le prove controller B2 con 4 e 20 ticket verificano anche il ritorno al backoff ordinario senza un ruolo o dopo un secondo BUSY.
+
 ### Confini del banco
 
 - `bank.dart` collega i tre controller a canali distinti. Il messenger di test trasporta byte StandardMethodCodec al processo JVM. Il codec Android, il bridge, le repliche, i controlli di consenso e i socket sono quelli dell'app. Il listener usa porte TCP reali su loopback. Non avviare due copie sulla stessa terna di indirizzi.

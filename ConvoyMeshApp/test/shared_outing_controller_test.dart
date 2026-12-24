@@ -1020,6 +1020,44 @@ void main() {
       expect(outing.inviting, isFalse);
     });
 
+    for (final members in [4, 20]) {
+      pairing('B2 $members tickets without a live role keep ordinary backoff', (tester) async {
+        onStart = {
+          'scope': 'test', 'member': true, 'members': members,
+          'hint': 'aaaaaaaaaaaaaaaa',
+        };
+        radio.busyCreates = 2;
+        await outing.start(SharedOutingStart.resume, 0);
+        await tester.pump(Duration.zero);
+        await tester.pump(Duration.zero);
+        await tester.pump(const Duration(seconds: 1));
+        expect(radio.acquired, hasLength(1));
+        expect(radio.released, radio.acquired);
+        expect(radio.advertised, ['aaaaaaaaaaaaaaaa']);
+        expect(outing.room, isNull);
+        expect(outing.canRetryRelease, isFalse);
+      });
+
+      pairing('B2 $members tickets, verified successor gets just one BUSY retry', (tester) async {
+        onApprove = {...trio(true), 'members': members};
+        final old = await loseVerifiedPair(tester);
+        radio.blockCleanup = false;
+        radio.busyCreates = 3;
+        await tester.pump(const Duration(seconds: 4));
+        await tester.pump(Duration.zero);
+        await tester.pump(Duration.zero);
+        expect(radio.stopRequests.take(2), [old, old]);
+        expect(radio.advertised, ['aaaaaaaaaaaaaaaa', 'aaaaaaaaaaaaaaaa']);
+        expect(radio.acquired, hasLength(3));
+        expect(radio.released, radio.acquired);
+        expect(outing.inviting, isFalse);
+        await tester.pump(const Duration(seconds: 7));
+        await tester.pump(Duration.zero);
+        expect(radio.acquired, hasLength(4));
+        expect(radio.released, radio.acquired);
+      });
+    }
+
     pairing('preflight failure is actionable and local, next invitation works', (tester) async {
       radio.preflightError = 'WIFI_DISABLED';
       await outing.start(SharedOutingStart.join, 0, room: '31');

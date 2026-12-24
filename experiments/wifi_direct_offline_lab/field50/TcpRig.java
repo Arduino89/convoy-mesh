@@ -17,7 +17,7 @@ class TcpRig implements EventChannel.EventSink {
    catch (java.net.UnknownHostException ex){throw new AssertionError(ex);}
  }
  int mode;
- boolean busy;
+ boolean busy, away;
  final Context c=new Context();
  final WifiP2pManager m=c.radio;
  final ConvoyWifiDirectLabAdapter a=new ConvoyWifiDirectLabAdapter(c,()->false);
@@ -38,7 +38,7 @@ class TcpRig implements EventChannel.EventSink {
  public void error(String code,String msg,Object details){throw new AssertionError();}
  public void endOfStream(){throw new AssertionError();}
  void deliver(TcpRig owner){
-  if(owner==this||owner.m.ad==null || !owner.m.state.groupFormed || m.txt==null || c.receiver==null || m.state.groupFormed)return;
+  if(away || owner.away || owner==this||owner.m.ad==null || !owner.m.state.groupFormed || m.txt==null || c.receiver==null || m.state.groupFormed)return;
   if((mode&256)!=0 && owner.slot==0) return;
   var ad=owner.m.ad; m.state.groupOwnerAddress=address(owner.slot);
   if((mode&1)!=0){m.devices.devices.clear();m.txt.onDnsSdTxtRecordAvailable(ad.domain,ad.txt,m.device);}
@@ -51,6 +51,10 @@ class TcpRig implements EventChannel.EventSink {
   MethodCall call=codec.decodeMethodCall(bytes);
   if(channel.equals("fixture")){
    if(call.method.equals("mode")){mode=(Integer)call.arguments;busy=false;}
+   if(call.method.equals("away")){
+    away=(Integer)call.arguments!=0;
+    if(!away)for(var p:all.values()){deliver(p);p.deliver(this);}
+   }
    if(call.method.equals("loss")){m.state.groupFormed=false;c.info();}
    if(call.method.equals("advertising")){
     // Compare in the harness, never print the discovery value.

@@ -13,13 +13,36 @@ import 'package:convoy_mesh/ledger/shared_outing_controller.dart';
 
 import 'package:convoy_mesh/ledger/ledger_foundation.dart';
 
-const aliases = ['Nord', 'Est', 'Sud'];
+const aliases = ['Nord', 'Est', 'Sud', 'Ovest'];
 final scenario = Platform.environment['CASE'] ?? 'host';
 final order = Platform.environment['ORDER'] ?? '012';
 final flags = int.parse(Platform.environment['FLAGS'] ?? '11');
 void note(String s) => stdout.writeln('GATE $scenario $order $s');
 
 const codec = StandardMethodCodec();
+
+// Count fallback draws without choosing an authenticated role. The native
+// inner link still elects the successor with fresh keys on each run.
+class ObservedRetry extends SharedOutingRetry {
+  ObservedRetry(int i)
+    : super(
+        Random(
+          scenario == 'b2Return' && i == int.parse(order[0])
+              ? 8
+              : scenario == 'b2BusyDial' && i != int.parse(order[0])
+              ? 5
+              : 1,
+        ),
+      );
+  int draws = 0;
+  bool? lastDraw;
+
+  @override
+  bool hostNext() {
+    draws++;
+    return lastDraw = super.hostNext();
+  }
+}
 
 class JVM {
   late Process p;
@@ -31,6 +54,7 @@ class JVM {
   bool cut = false;
   String? failNext;
   int injected = 0;
+  RelayProbe? relay;
   Future<Map> advertising(Phone owner) async => codec.decodeEnvelope(
     await send(
       owner.i,
@@ -42,6 +66,11 @@ class JVM {
   ) as Map;
 
   Future<ByteData> inspect(int n, String kind, ByteData b) async {
+    final probe = relay;
+    if (probe != null) {
+      final error = await probe.before(n, kind, codec.decodeMethodCall(b));
+      if (error != null) return error;
+    }
     if (failNext != null) {
       final call = codec.decodeMethodCall(b);
       if (failNext == 'stall' && call.method == 'openSharedInvite') {
@@ -64,7 +93,11 @@ class JVM {
         return codec.encodeErrorEnvelope(code: 'channel-error');
       }
     }
-    if (kind != 'p9') return send(n, kind, b);
+    if (kind != 'p9') {
+      final result = await send(n, kind, b);
+      probe?.after(n, codec.decodeMethodCall(b), result);
+      return result;
+    }
     final call = codec.decodeMethodCall(b);
     if (call.method == 'receive' && blockedSources.contains(n)) {
       final args = Map.of(call.arguments as Map)..remove('time');
@@ -187,6 +220,7 @@ class Phone {
   final JVM jvm;
   final int i;
   late SharedOutingController o;
+  late final retry = ObservedRetry(i);
   Phone(this.jvm, this.i) {
     for (final kind in ['p9', 'radio']) {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
@@ -201,6 +235,8 @@ class Phone {
       // Only retry jitter/role draws are seeded. Keys and SAS stay random.
       retry: scenario == 'collision'
           ? SharedOutingRetry(Random([3, 5, 9][i]))
+          : scenario.startsWith('b2')
+          ? retry
           : null,
       platform: Radio(MethodChannel('radio$i'), rx),
       readLiveFix: () => TrackPoint(
@@ -217,7 +253,7 @@ class Phone {
   }
   int pulses = 0, step = 0;
   String? previousIdentity;
-  String get label => 'ABC'[i];
+  String get label => 'ABCD'[i];
   int get lat => 452500000 + (i - 1) * 2600 + (i + 1) * step * 126;
   int get lon => 107500000 + (i - 1) * 3200 - (i + 2) * step * 97;
   Map get state => jvm.states[i]!;
@@ -241,6 +277,101 @@ class Phone {
       ),
       DateTime.now(),
     );
+  }
+}
+
+// Observe the MethodChannel boundary. Only withhold a cleanup request or
+// delay a receive. Never manufacture a successful result or a P9 frame.
+class RelayProbe {
+  RelayProbe(this.owner, this.client, this.back, this.fault);
+  final Phone owner, client, back;
+  final String fault;
+  final opening = <int, int>{};
+  bool privateOnly = true, overlap = false, held = false, bothSent = false;
+  int dropped = 0, busy = 0, blocked = 0, confirmed = 0;
+  Object? pending;
+  int? fallback;
+  bool same = true;
+  Phone get target => fault == 'b2BusyDial' ? client : owner;
+  Future<ByteData?> before(int n, String kind, MethodCall call) async {
+    final m = call.method;
+    if (kind == 'p9') {
+      if (m == 'open') {
+        privateOnly &= call.arguments['admission'] == false;
+        if (n != owner.i) {
+          final p = n == client.i ? client : back;
+          opening[n] = p.o.framesOut;
+        }
+      }
+      if (m == 'closeLink' && opening.containsKey(n)) {
+        dropped++;
+        note(
+          'privateLinkClosed returning=${n == back.i} firstVerified=${owner.o.connected}',
+        );
+      }
+      if (fault == 'b2Early' && n == owner.i && m == 'receive' && !held) {
+        held = true;
+        // The first commitment reached the new owner. Expose DNS-SD to
+        // the old owner and wait for both actual TCP writes before P9.
+        await owner.jvm.command(back.i, 'away', 0);
+        final clock = Stopwatch()..start();
+        while (clock.elapsedMilliseconds < 4500 &&
+            ![back, client].every(
+              (p) => opening.containsKey(p.i) && p.o.framesOut > opening[p.i]!,
+            )) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 400));
+        bothSent =
+            !owner.o.connected &&
+            [back, client].every(
+              (p) => opening.containsKey(p.i) && p.o.framesOut > opening[p.i]!,
+            );
+        note('beforeFirstAuth bothSent=$bothSent dropped=$dropped');
+      }
+      return null;
+    }
+    if (m == 'openSharedInvite') privateOnly = false;
+    if (n != target.i) return null;
+    if (m == 'startSharedOutingRadio' && pending != null) overlap = true;
+    if (m == 'stopAll') {
+      final id = call.arguments['sessionId'];
+      if (pending != null) same &= pending == id;
+      final count = fault == 'b2Fence'
+          ? 2
+          : fault == 'b2Clean'
+          ? 1
+          : 0;
+      if (blocked < count) {
+        pending = id;
+        blocked++;
+        note('stopAll withheld=$blocked same=$same');
+        return codec.encodeErrorEnvelope(code: 'channel-error');
+      }
+    }
+    return null;
+  }
+
+  void after(int n, MethodCall call, ByteData result) {
+    if (n != target.i) return;
+    try {
+      final ok = codec.decodeEnvelope(result);
+      if (call.method == 'stopAll' && pending != null && ok == true) {
+        confirmed++;
+        pending = null;
+      }
+    } on PlatformException catch (e) {
+      if (e.details == 2 &&
+          [
+            'P2P_CREATE_GROUP_FAILED',
+            'CONNECT_PEER_FAILED_2',
+          ].contains(e.code)) {
+        busy++;
+        pending = call.arguments['sessionId'];
+        fallback = target.retry.draws;
+        note('busy=${call.method} code=2');
+      }
+    }
   }
 }
 

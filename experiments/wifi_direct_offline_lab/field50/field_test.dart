@@ -519,6 +519,264 @@ Future<void> invitationFault(
   await markers(tester, [a, b, c]);
 }
 
+// Three radios, four signed identities. Never Stop or restart the bridge
+// during an outage. Only DNS-SD visibility and the loss event come from us.
+Future<void> recovery(WidgetTester tester, JVM j, List<Phone> phones) async {
+  final [founder, b, c] = phones;
+  final ids = {for (final p in phones) p: p.state['own']};
+  expect({...ids.values, c.previousIdentity}.length, 4);
+  expect(phones.every((p) => p.state['members'] == 4), true);
+  note('roster=4 radios=3 freshAdmission=bilateral');
+  bool safe = true;
+  void observe() {
+    safe &= phones.every(
+      (p) =>
+          p.o.sas == null &&
+          !p.o.inviting &&
+          p.o.present <= 2 &&
+          p.o.owns(ids[p]!) &&
+          !p.o.presentPeers.contains(c.previousIdentity),
+    );
+  }
+
+  for (final p in phones) {
+    p.o.addListener(observe);
+  }
+  observe();
+  var back = founder;
+  final repeat = scenario == 'b2Cycle' || scenario == 'b2Early';
+  try {
+    for (var turn = 1; turn <= (repeat ? 2 : 1); turn++) {
+      final fault = turn == 1 ? scenario : '';
+      final pair = phones.where((p) => p != back).toList();
+      final owner = pair.singleWhere((p) => p.state['relayOwnerNext'] == true);
+      final client = pair.singleWhere(
+        (p) => p.state['relayOwnerNext'] == false,
+      );
+      expect((back.state['verifiedSlots'] as List).length, 2);
+      final probe = j.relay = RelayProbe(owner, client, back, fault);
+      final creates = j.created(owner.i);
+      final calls = j.dialed(client.i);
+      final returns = j.dialed(back.i);
+      final backCreates = j.created(back.i);
+      note(
+        'loss=$turn bridge=${back.label} elected=${owner.label} client=${client.label}',
+      );
+      late Stopwatch elapsed;
+      bool linked(List<Phone> group) => group.every(
+        (p) =>
+            p.o.connected &&
+            p.o.present == group.length - 1 &&
+            group
+                .where((q) => p != q)
+                .every((q) => p.o.presentPeers.contains(ids[q])),
+      );
+      Future<void> waitFor(List<Phone> group, String phase) async {
+        try {
+          await until(
+            () =>
+                linked(group) ||
+                probe.dropped > 0 && (fault != 'b2Early' || probe.bothSent) ||
+                probe.fallback != null &&
+                    probe.target.retry.draws > probe.fallback!,
+            phase,
+            limit: 45000 - elapsed.elapsedMilliseconds,
+          );
+        } on StateError {
+          note(
+            'BLOCK $phase ms=${elapsed.elapsedMilliseconds} pending=${probe.pending != null} backCreates=${j.created(back.i) - backCreates} pair=${linked(pair)}',
+          );
+          rethrow;
+        }
+        if (probe.dropped > 0) {
+          note('BLOCK secondSocket lostBeforeTrio=${probe.dropped}');
+          throw StateError('lost private socket');
+        }
+        if (probe.fallback != null &&
+            probe.target.retry.draws > probe.fallback!) {
+          note(
+            'BLOCK busy roleRandomized=1 confirmed=${probe.confirmed} wrongRole=${probe.target.retry.lastDraw != (probe.target == owner)}',
+          );
+          throw StateError('lost verified role on BUSY');
+        }
+        expect(elapsed.elapsedMilliseconds, lessThanOrEqualTo(45000));
+        note('$phase ms=${elapsed.elapsedMilliseconds}');
+      }
+
+      FreshPair? steady;
+      try {
+        await real(tester, () async {
+          if (fault == 'b2BusyDial') await j.command(client.i, 'mode', 7 | 128);
+          if (fault == 'b2BusyHost') await j.command(owner.i, 'mode', 7 | 64);
+          await j.command(back.i, 'away', 1);
+          elapsed = Stopwatch()..start();
+          await j.command(back.i, 'loss');
+          await until(() => !back.o.connected, 'loss seen');
+          expect(back.o.directs, isEmpty);
+          if (fault == 'b2Fence') {
+            await until(() => owner.o.canRetryRelease, 'release action');
+            await Future<void>.delayed(const Duration(seconds: 4));
+            expect(
+              owner.o.canRetryRelease &&
+                  !owner.o.radioReleased &&
+                  probe.blocked == 2 &&
+                  !probe.overlap &&
+                  probe.same &&
+                  probe.confirmed == 0 &&
+                  j.created(owner.i) == creates,
+              true,
+            );
+            note('fenced explicitOnly=1');
+            await owner.o.retryRelease();
+          }
+          if (fault == 'b2Early') return;
+          await waitFor(pair, 'pair$turn');
+          await matrix(pair, 'pairLive$turn');
+          steady = FreshPair(owner, client);
+        });
+        if (fault != 'b2Early') await markers(tester, pair);
+        await real(tester, () async {
+          if (fault != 'b2Early') {
+            elapsed.reset();
+            await j.command(back.i, 'away', 0);
+          }
+          await waitFor(phones, 'trio$turn');
+          await matrix(phones, 'trioLive$turn');
+          steady?.finish('return$turn');
+          steady = null;
+          final ad = await j.advertising(owner);
+          expect(ad['private'] == true && ad['public'] == false, true);
+          expect(
+            phones.every(
+              (p) =>
+                  p.state['members'] == 4 &&
+                  p.state['own'] == ids[p] &&
+                  !p.o.canInvite,
+            ),
+            true,
+          );
+          expect((owner.state['verifiedSlots'] as List).length, 2);
+          expect(
+            probe.privateOnly && safe && probe.same && !probe.overlap,
+            true,
+          );
+          expect(j.created(owner.i) - creates, fault == 'b2BusyHost' ? 2 : 1);
+          expect(j.dialed(client.i) - calls, fault == 'b2BusyDial' ? 2 : 1);
+          expect(j.dialed(back.i) - returns, 1);
+          expect(j.created(back.i) - backCreates, 0);
+          expect(probe.busy, fault.startsWith('b2Busy') ? 1 : 0);
+          expect(
+            probe.blocked,
+            fault == 'b2Clean'
+                ? 1
+                : fault == 'b2Fence'
+                ? 2
+                : 0,
+          );
+          expect(probe.confirmed, probe.busy + probe.blocked > 0 ? 1 : 0);
+          expect(probe.bothSent, fault == 'b2Early');
+          note('private=1 sas=0 identities=stable slots=2');
+        });
+        await markers(tester, phones);
+        await real(tester, () => matrix(phones, 'trioMove$turn'));
+        await markers(tester, phones);
+      } finally {
+        j.relay = null;
+        steady?.timer.cancel();
+        note(
+          'turn=$turn create=${j.created(owner.i) - creates} dial=${j.dialed(client.i) - calls} back=${j.dialed(back.i) - returns} dropped=${probe.dropped} blocked=${probe.blocked} confirmed=${probe.confirmed} same=${probe.same} overlap=${probe.overlap}',
+        );
+      }
+      back = owner;
+    }
+    expect(safe, true);
+  } finally {
+    for (final p in phones) {
+      p.o.removeListener(observe);
+    }
+  }
+  if (scenario == 'b2Founder') {
+    await real(tester, () async {
+      final guard = FreshPair(b, c);
+      await founder.o.stop();
+      await until(() => b.o.present == 1 && c.o.present == 1, 'founder Stop');
+      expect(
+        !founder.o.active && !founder.o.canResume && founder.o.radioReleased,
+        true,
+      );
+      await matrix([b, c], 'afterFounder');
+      guard.finish('founderStop');
+    });
+    await markers(tester, [b, c]);
+  }
+}
+
+// A real fourth synthetic installation, not merely an old ticket. Keep
+// three peers active when the excess client dials, then release one slot.
+Future<void> four(WidgetTester tester, JVM j, List<Phone> phones) async {
+  final a = phones.first;
+  final waiting = phones.singleWhere((p) => p.state['relayOwnerNext'] == false);
+  final kept = phones.singleWhere((p) => p.state['relayOwnerNext'] == true);
+  late Phone d;
+  late FreshPair guard;
+  await real(tester, () async {
+    d = Phone(j, 3);
+    phones.add(d);
+    await j.command(d.i, 'mode', 7);
+    guard = FreshPair(a, kept);
+    await j.command(waiting.i, 'away', 1);
+    await j.command(waiting.i, 'loss');
+    await until(
+      () => !waiting.o.connected && a.o.present == 1 && kept.o.present == 1,
+      'one free slot',
+    );
+    await join(a, d);
+    final trio = [a, kept, d];
+    await matrix(trio, 'fourAdmitted');
+    expect(
+      phones.every((p) => p.o.active) &&
+          phones.map((p) => p.state['own']).toSet().length == 4,
+      true,
+    );
+    expect(trio.every((p) => p.state['members'] == 4 && !p.o.canInvite), true);
+    final draws = waiting.retry.draws;
+    final dial = j.dialed(waiting.i);
+    await j.command(waiting.i, 'away', 0);
+    await until(
+      () => j.dialed(waiting.i) > dial && waiting.retry.draws > draws,
+      'excess client rejected',
+    );
+    expect(
+      !waiting.o.connected &&
+          waiting.o.sas == null &&
+          waiting.o.directs.isEmpty,
+      true,
+    );
+    expect((a.state['verifiedSlots'] as List).length, 2);
+    await matrix(trio, 'fourFull');
+  });
+  await markers(tester, [a, kept, d]);
+  await real(tester, () async {
+    await j.command(d.i, 'away', 1);
+    await j.command(d.i, 'loss');
+    final trio = [a, kept, waiting];
+    await until(
+      () => trio.every(
+        (p) =>
+            p.o.present == 2 &&
+            p.o.presentPeers.every((id) => trio.any((q) => q.o.owns(id))),
+      ),
+      'slot reuse',
+      limit: 45000,
+    );
+    await matrix(trio, 'fourReuse');
+    expect(trio.every((p) => p.state['members'] == 4 && p.o.sas == null), true);
+    guard.finish('fourRadios');
+    note('active=4 slots=2 excessRejected=1 reused=1');
+  });
+  await markers(tester, [a, kept, waiting]);
+}
+
 void main() {
   testWidgets('P9 three independent controllers, native channels, TCP and map', (
     tester,
@@ -780,6 +1038,10 @@ void main() {
       );
       await markers(tester, phones);
       if (scenario.startsWith('upgrade') || scenario == 'clean') return;
+      if (scenario == 'b2Four') {
+        await four(tester, j, phones);
+        return;
+      }
       if (['transfer', 'founder', 'loss'].contains(scenario)) {
         final isolate = scenario == 'loss' ? c : a;
         final before = {for (final p in phones) p: j.created(p.i)};
@@ -878,7 +1140,9 @@ void main() {
         await matrix([a, b], 'survivors');
       });
       final guard = PairGuard(a, b);
-      final sender = ['client', 'afterStop', 'collision'].contains(scenario)
+      final sender =
+          scenario.startsWith('b2') ||
+              ['client', 'afterStop', 'collision'].contains(scenario)
           ? b
           : a;
       final tokens = DesignPresets.paletteOf(OutdoorPalettePreset.pinoECarta);
@@ -925,6 +1189,10 @@ void main() {
         keep.finish('readmission');
       });
       await markers(tester, phones);
+      if (scenario.startsWith('b2')) {
+        await recovery(tester, j, phones);
+        return;
+      }
       if (scenario == 'afterStop' || scenario == 'collision') {
         await real(tester, () async {
           // Three live devices but four signed identities. A ticket retained
