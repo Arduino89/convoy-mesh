@@ -2,6 +2,14 @@
 
 ## STATUS
 
+**Outdoor +50 · B1 · 24 dicembre 2026 · FIELD_FAIL / RF_UNVERIFIED / HOLD_APK** · [Mandato](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8037275003) · [Review di partenza](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8031451126) · [Rapporto B1](https://github.com/Arduino89/convoy-mesh/blob/96c747581f696a51878ac8b0191334f829fbb211/docs/outdoor-50/b1.md) · [Matrice](https://github.com/Arduino89/convoy-mesh/blob/96c747581f696a51878ac8b0191334f829fbb211/docs/outdoor-50/b1/matrix.csv) · [Digest](https://github.com/Arduino89/convoy-mesh/blob/96c747581f696a51878ac8b0191334f829fbb211/docs/outdoor-50/b1/SHA256SUMS).
+
+Sul ramo separato `fix/outdoor-50-field-20261224`, banco `02132d1`, [correzione B1](https://github.com/Arduino89/convoy-mesh/commit/e459cc596d550501d7ab01b4ec130756e9d0698e) ed evidenze `96c7475`. Riprodotto su `44de036` il distacco della coppia per errore facoltativo di richiesta, apertura, risposta o chiusura dell'invito. Sul delta, 7/7 casi sicuri con posizioni fresche nei due versi e 5/5 casi incerti con rilascio e recupero entro soglia. Superate 14 regressioni correlate e respinti entrambi i controlli negativi. TCP reale su loopback, radio simulata. Beta e riferimenti +49/+50 invariati.
+
+**Unico prossimo passo, revisione indipendente di Jarvis su B1. B2 sospeso.** Nessun gate APK o collaudo sui telefoni autorizzato da questo risultato. Il pairing dopo aggiornamento e la causa dell'isolamento del terzo sul campo restano aperti.
+
+## Checkpoint precedente alla review di Jarvis
+
 **Outdoor +50 · 24 dicembre 2026 · FIELD_FAIL / RF_UNVERIFIED · promozione sospesa** · [Mandato di Cama](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8025681372) · [Rapporto e prova fisica breve](https://github.com/Arduino89/convoy-mesh/blob/c2430ecf3d0c855212f9dd79bab411c61dc5ef97/docs/outdoor-50/field-fail.md) · [Matrice ed esiti](https://github.com/Arduino89/convoy-mesh/blob/c2430ecf3d0c855212f9dd79bab411c61dc5ef97/docs/outdoor-50/field-cases.csv).
 
 La +50 privata già consegnata resta disponibile sul sorgente `70b32ae`. +49 preservata. Il [delta tecnico](https://github.com/Arduino89/convoy-mesh/compare/70b32aedc891a67dfd83f768bcec9360deb6869f...44de0366dfc43ed5a97bd6d0e6c99f6f50bfbb8a) è separato su `fix/outdoor-50-field-20261224`, codice `44de036` e prove `c2430ec`. Riprodotti e corretti al banco il distacco della coppia al reinvito e un mancato recupero dopo nuova ammissione e uscita del ponte. TCP reale, radio simulata, 21/21 scenari conformi e 2/2 controlli negativi respinti. Restano aperti il pairing dopo aggiornamento Android e la causa dell'isolamento del terzo sul campo. Nessun telefono disponibile in ADB. Il nuovo gate blocca su una sola direzione mancante o vecchia, perdita della coppia, mancato recupero o controllo negativo inefficace.
