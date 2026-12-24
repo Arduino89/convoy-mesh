@@ -11,7 +11,9 @@ class TcpRig implements EventChannel.EventSink {
  static final Map<Integer,TcpRig> all=new HashMap<>();
  final int slot;
  static java.net.InetAddress address(int slot) {
-   try { return java.net.InetAddress.getByAddress(new byte[]{127,0,50,(byte)(11+slot)}); }
+   int net=Integer.parseInt(System.getenv().getOrDefault("BANK_NET","50"));
+   if(net<1||net>254)throw new IllegalArgumentException();
+   try { return java.net.InetAddress.getByAddress(new byte[]{127,0,(byte)net,(byte)(11+slot)}); }
    catch (java.net.UnknownHostException ex){throw new AssertionError(ex);}
  }
  int mode;
@@ -50,6 +52,17 @@ class TcpRig implements EventChannel.EventSink {
   if(channel.equals("fixture")){
    if(call.method.equals("mode")){mode=(Integer)call.arguments;busy=false;}
    if(call.method.equals("loss")){m.state.groupFormed=false;c.info();}
+   if(call.method.equals("advertising")){
+    // Compare in the harness, never print the discovery value.
+    String hint=call.argument("hint");
+    boolean scoped=m.ad!=null && hint!=null && hint.equals(m.ad.txt.get("room"));
+    send(id,codec.encodeSuccessEnvelope(Map.of("private",scoped,"public",m.published(),
+      "formed",m.state.groupFormed,"failures",m.failures,"cleanup",Collections.frequency(m.trace,"clearLocal"))));
+    return;
+   }
+   if(call.method.equals("rejectAdd"))m.rejectPublic=true;
+   if(call.method.equals("rejectRetire"))m.rejectRetire=true;
+   if(call.method.equals("holdAd"))m.holdAd=true;
    send(id,codec.encodeSuccessEnvelope(true));return;
   }
   a.onMethodCall(call,new MethodChannel.Result(){
@@ -58,6 +71,15 @@ class TcpRig implements EventChannel.EventSink {
    public void notImplemented(){throw new AssertionError();}
   });
   switch(call.method){
+   case "openSharedInvite":
+    if(m.holdAd && m.published()){
+     m.holdAd=false;m.failures++;
+     // Execute the actual callback deadline, then deliver late success.
+     var late=m.advertise;
+     android.os.Handler.advance(1501L);
+     late.onSuccess();
+    }
+    break;
    case "createOwnerGroup":
     if((mode&64)!=0 && !busy){busy=true;m.create.onFailure(2);break;}
     m.state.groupOwnerAddress=address(slot);m.state.groupFormed=m.state.isGroupOwner=true;

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:convoy_mesh/ledger/shared_outing_controller.dart';
 import 'package:convoy_mesh/design/shared_group.dart';
@@ -218,6 +220,281 @@ Future<void> real(WidgetTester tester, Future<void> Function() task) async {
   }
 }
 
+// B1. Observe both directions at every notification and between pulses.
+// The pair may keep its previous fresh fix until the next moving sample.
+class FreshPair extends PairGuard {
+  FreshPair(super.a, super.b) {
+    timer = Timer.periodic(const Duration(milliseconds: 100), (_) => check());
+  }
+  late final Timer timer;
+  int worst = 0;
+  bool fresh = true;
+
+  @override
+  void check() {
+    super.check();
+    for (final (source, target) in [(a, b), (b, a)]) {
+      final author = source.state['own'];
+      final fix = target.o.directs[author];
+      final age = fix?['ageMs'] as int?;
+      if (age == null ||
+          age ~/ 1000 > 15 ||
+          !target.o.presentPeers.contains(author) ||
+          target.o.participantNames[author] != aliases[source.i]) {
+        fresh = false;
+      } else if (age > worst) {
+        worst = age;
+      }
+    }
+  }
+
+  @override
+  void finish(String reason) {
+    timer.cancel();
+    super.finish(reason);
+    note('bothFresh=$fresh maxAgeMs=$worst');
+    expect(fresh, true, reason: reason);
+  }
+}
+
+Future<void> invitationFault(
+  WidgetTester tester,
+  JVM j,
+  Phone a,
+  Phone b,
+  Phone c,
+) async {
+  final pair = [a, b];
+  final sender =
+      ['b1Owner', 'b1WaitOwner', 'b1Late', 'b1Remove'].contains(scenario)
+      ? a
+      : b;
+  final waiting = scenario.startsWith('b1Wait');
+  final unsafe = ['b1Ack', 'b1Remove', 'b1Late'].contains(scenario);
+  final refuse = scenario == 'b1Close' || scenario == 'b1Remove';
+  final clock = Stopwatch();
+  late FreshPair guard;
+  const tap = 'Inserisci un nuovo partecipante';
+  Future<void> panel() async {
+    final tokens = DesignPresets.paletteOf(OutdoorPalettePreset.pinoECarta);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildConvoyTheme(tokens),
+        home: Scaffold(
+          body: SharedGroup(
+            outing: sender.o,
+            onWithdraw: () async {},
+            tokens: tokens,
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text(tap), findsOneWidget);
+    await tester.ensureVisible(find.text(tap));
+  }
+
+  Future<void> privatePair() async {
+    final state = await j.advertising(a);
+    expect(
+      state['private'] == true &&
+          state['public'] == false &&
+          state['formed'] == true &&
+          state['cleanup'] == 0,
+      true,
+    );
+    expect(
+      pair.every(
+        (p) =>
+            p.o.canInvite &&
+            p.o.sas == null &&
+            p.o.room == null &&
+            p.o.present == 1 &&
+            p.state['members'] == 2,
+      ),
+      true,
+    );
+    expect(
+      !c.o.connected && c.o.directs.isEmpty && c.o.participantNames.isEmpty,
+      true,
+    );
+    note('private=1 noAdmission=1 retryReady=1');
+  }
+
+  Future<void> code() async {
+    await until(
+      () => sender.o.room != null && a.o.room == sender.o.room,
+      'code',
+    );
+    expect((await j.advertising(a))['public'], true);
+  }
+
+  await panel();
+  await real(tester, () async {
+    await privatePair();
+    guard = FreshPair(a, b);
+    switch (scenario) {
+      case 'b1Client':
+      case 'b1Code':
+        j.failNext = 'inviteControl';
+        break;
+      case 'b1Owner':
+        j.failNext = 'openSharedInvite';
+        break;
+      case 'b1Ack':
+        j.failNext = 'lostReply';
+        break;
+      case 'b1Add':
+        await j.command(a.i, 'rejectAdd');
+        break;
+      case 'b1Late':
+        await j.command(a.i, 'holdAd');
+        break;
+    }
+    clock.start();
+    await tester.tap(find.text(tap));
+    if (waiting || refuse || scenario == 'b1Code') {
+      if (scenario == 'b1Code') {
+        // Arm the failure on the returning owner command, not on the request.
+        await until(() => j.injected == 1, 'failed reply');
+      } else {
+        await code();
+        if (refuse) {
+          if (scenario == 'b1Remove') await j.command(a.i, 'rejectRetire');
+          if (scenario == 'b1Close') j.failNext = 'inviteControl';
+          await join(a, c, refuse: true);
+        } else {
+          await c.start(SharedOutingStart.join, sender.o.room);
+          await until(
+            () => c.o.sas != null && c.o.sas == a.o.sas,
+            'waiting SAS',
+          );
+          for (var n = 0; n < 3; n++) {
+            await matrix(pair, 'pending$n');
+            expect(
+              !c.o.connected &&
+                  c.o.directs.isEmpty &&
+                  c.o.participantNames.isEmpty,
+              true,
+            );
+          }
+          await until(
+            () => pair.every((p) => !p.o.inviting) && a.o.sas == null,
+            'expiry',
+            limit: 62000 - clock.elapsedMilliseconds,
+          );
+          note('expiry ms=${clock.elapsedMilliseconds}');
+          expect(clock.elapsedMilliseconds, inInclusiveRange(60000, 62000));
+          expect(
+            !c.o.connected &&
+                c.o.directs.isEmpty &&
+                c.o.participantNames.isEmpty,
+            true,
+          );
+          await c.o.stop();
+        }
+      }
+    }
+    if (unsafe) {
+      await until(() => !guard.kept, 'fail closed');
+      guard.timer.cancel();
+      a.o.removeListener(guard.check);
+      b.o.removeListener(guard.check);
+      await until(
+        () => pair.every(
+          (p) =>
+              p.o.present == 1 &&
+              p.o.connected &&
+              p.o.sas == null &&
+              !p.o.inviting,
+        ),
+        'bounded recovery',
+        limit: 45000 - clock.elapsedMilliseconds,
+      );
+      note('recovered ms=${clock.elapsedMilliseconds}');
+      final ads = await Future.wait(pair.map(j.advertising));
+      expect(
+        ads.every((v) => v['public'] == false && (v['cleanup'] as int) > 0) &&
+            ads.where((v) => v['private'] == true).length == 1,
+        true,
+      );
+      expect(scenario == 'b1Ack' ? j.injected : ads.first['failures'], 1);
+      expect(
+        !c.o.connected && c.o.directs.isEmpty && c.o.participantNames.isEmpty,
+        true,
+      );
+      note('cleanup=2 private=1 public=0 noAdmission=1');
+      await matrix(pair, 'recoveredPair');
+      return;
+    }
+    if (!waiting) {
+      await until(
+        () =>
+            !guard.kept ||
+            (!a.o.inviting &&
+                !b.o.inviting &&
+                (j.injected == 1 || scenario == 'b1Add') &&
+                (refuse || sender.o.lastFailure.isNotEmpty)),
+        'settled',
+      );
+      guard.check();
+      if (!guard.kept) guard.finish('optionalFailure');
+      expect(
+        scenario == 'b1Add' ? (await j.advertising(a))['failures'] : j.injected,
+        1,
+      );
+      note('controlled ms=${clock.elapsedMilliseconds}');
+    }
+    await privatePair();
+    await matrix(pair, 'afterAttempt');
+  });
+  await tester.pumpWidget(const SizedBox.shrink());
+  await markers(tester, pair);
+  if (unsafe) return;
+  await panel();
+  if (!waiting && !refuse) {
+    expect(sender.o.lastFailure, isNotEmpty);
+    expect(find.textContaining('Invito non'), findsWidgets);
+    note('visibleFailure=1');
+  }
+  await real(tester, () async {
+    await tester.tap(find.text(tap));
+    await code();
+    await matrix(pair, 'duringRetry');
+    if (scenario == 'b1Owner' || scenario == 'b1Client') {
+      await join(a, c, refuse: true);
+      await until(() => pair.every((p) => !p.o.inviting), 'retire refusal');
+      await privatePair();
+      await matrix(pair, 'afterRefusal');
+      await sender.o.invite();
+      await code();
+    }
+    await join(a, c);
+    final phones = [a, b, c];
+    await until(
+      () => phones.every((p) => p.o.present == 2 && !p.o.inviting),
+      'triangle',
+    );
+    guard.finish('admitted');
+    final state = await j.advertising(a);
+    expect(
+      state['private'] == true &&
+          state['public'] == false &&
+          state['cleanup'] == 0,
+      true,
+    );
+    expect(
+      phones.every((p) => !p.o.canInvite && p.state['members'] == 3),
+      true,
+    );
+    note('private=1 public=0 bothApproved=1');
+    await matrix(phones, 'first');
+  });
+  await markers(tester, [a, b, c]);
+  await real(tester, () => matrix([a, b, c], 'moved'));
+  await markers(tester, [a, b, c]);
+}
+
 void main() {
   testWidgets('P9 three independent controllers, native channels, TCP and map', (
     tester,
@@ -278,6 +555,7 @@ void main() {
         if (scenario != 'consent') {
           await matrix([a, b], 'before');
         }
+        if (scenario.startsWith('b1')) return;
         final guard = PairGuard(a, b);
         if (scenario == 'reject') {
           await join(a, c, refuse: true);
@@ -352,6 +630,10 @@ void main() {
         }
         await matrix(phones, 'first');
       });
+      if (scenario.startsWith('b1')) {
+        await invitationFault(tester, j, a, b, c);
+        return;
+      }
       if (scenario == 'consent') {
         await tester.pumpWidget(MaterialApp(home: MapPage(sharedOuting: c.o)));
         await tester.pump();

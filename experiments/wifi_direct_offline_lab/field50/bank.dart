@@ -29,7 +29,33 @@ class JVM {
   final blockedSources = <int>{};
   bool delayNext = false;
   bool cut = false;
+  String? failNext;
+  int injected = 0;
+  Future<Map> advertising(Phone owner) async => codec.decodeEnvelope(
+    await send(
+      owner.i,
+      'fixture',
+      codec.encodeMethodCall(
+        MethodCall('advertising', {'hint': owner.state['hint']}),
+      ),
+    ),
+  ) as Map;
+
   Future<ByteData> inspect(int n, String kind, ByteData b) async {
+    if (failNext != null) {
+      final call = codec.decodeMethodCall(b);
+      if ((scenario != 'b1Code' || n == 0) &&
+          (failNext == call.method ||
+              failNext == 'lostReply' && call.method == 'inviteControl')) {
+        final lost = failNext == 'lostReply';
+        failNext = null;
+        if (lost) await send(n, kind, b);
+        injected++;
+        note('transportFailure=${call.method} afterDispatch=$lost');
+        // Same error on both paths. Only native state can disambiguate.
+        return codec.encodeErrorEnvelope(code: 'channel-error');
+      }
+    }
     if (kind != 'p9') return send(n, kind, b);
     final call = codec.decodeMethodCall(b);
     if (call.method == 'receive' && blockedSources.contains(n)) {

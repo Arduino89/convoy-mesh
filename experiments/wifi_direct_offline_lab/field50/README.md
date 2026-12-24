@@ -49,6 +49,20 @@ Il riepilogo è in `ConvoyMeshApp/build/field50.*/summary.txt` nel checkout in p
 
 ### Che cosa viene iniettato
 
+Per B1 si riusa questo banco (Principio 11, livello 2). Prima di cambiare il prodotto, eseguire separatamente `b1Client` e `b1Owner` sul sorgente 44de036. Impostare `SOURCE_SHA` all'intero SHA da verificare. Il gate controlla i checkout puliti all'ingresso e all'uscita e registra SHA di app e banco, invocazioni, exit code e digest della sintesi. `BANK_NET` seleziona il terzo ottetto del solo loopback, 50 di default. Una sessione alla volta per terna di indirizzi.
+
+Il controllo segue entrambi i diretti a ogni notifica e ogni 100 ms. Verifica nuove posizioni entro 12 s e rifiuta qualsiasi interruzione o campione oltre la soglia P9 durante l'invito facoltativo. Confronta il TXT del servizio simulato con l'indizio della replica senza esportarlo. Dopo l'errore verificare esito visibile e ripetere l'invito fino alla mappa a sei direzioni. Restano le soglie di 60 + 2 s per la scadenza e 45 s per il recupero se manca la prova di sicurezza.
+
+| Casi B1 | Stimolo |
+|---|---|
+| `b1Client`, `b1Owner` | Eccezione prima della consegna di richiesta P9 o apertura DNS-SD. Poi rifiuto e nuovo tentativo con due conferme. |
+| `b1Code`, `b1Close` | Stesso errore prima dell'invio del codice o della sua chiusura dal ponte. |
+| `b1Add` | Android respinge l'aggiunta del servizio pubblico dopo rimozione dell'indizio. |
+| `b1WaitClient`, `b1WaitOwner` | Scadenza effettiva senza conferme, coppia in movimento durante il SAS e reinvito. |
+| `b1Ack`, `b1Late`, `b1Remove` | Risposta persa dopo esecuzione nativa, annuncio installato con callback tardivo oltre il deadline simulato di Android, rimozione pubblica respinta. Esigere cleanup e recupero verificato. |
+
+### Confini del banco
+
 - `bank.dart` collega i tre controller a canali distinti. Il messenger di test trasporta byte StandardMethodCodec al processo JVM. Il codec Android, il bridge, le repliche, i controlli di consenso e i socket sono quelli dell'app. Il listener usa porte TCP reali su loopback. Non avviare due copie sulla stessa terna di indirizzi.
 - `TcpRig.java`, `fake/` e `Owners.kt` rappresentano i servizi Android non disponibili sul computer. Le risposte di discovery, gli eventi del gruppo e l'ordine dei callback sono sintetici. Il provider consegna campioni controllati, con tempi di sistema e stimoli distinti per autore. La sorgente può mancare prima della valutazione nativa. Nessuna alterazione dei dati restituiti al controller.
 - `seed49_test.dart` usa il Dart e Kotlin di b292a7e e scrive due membri di una coppia attiva più un'altra uscita su C, con punti e autorizzazioni. La copia precede Stop. `Store.kt.in` usa il codec dello stato estratto da quella revisione e le funzioni dei punti di quella stessa versione. Il secondo processo apre la copia con il proprio codice. I file temporanei sintetici sono separati per istanza, locali e distrutti all'uscita. Nessun accesso al database dei telefoni. In questa simulazione la persistenza su file sostituisce Android Keystore e SQLite. Non si prova un aggiornamento del sistema operativo o dello stato radio Android.

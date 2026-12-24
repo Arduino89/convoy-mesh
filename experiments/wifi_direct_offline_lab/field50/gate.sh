@@ -8,8 +8,21 @@ app=$(cd "${1:?ConvoyMeshApp}" && pwd)
 old=$(cd "${2:?ConvoyMeshApp at b292a7e}" && pwd)
 kit=$(cd "${3:?Kotlin kit}" && pwd)
 shift 3
-[[ "$(git -C "$old" rev-parse HEAD)" == b292a7e79a1246bf8bde92a3204d24f366152966 ]]
-git -C "$old" diff --quiet HEAD -- .
+source_sha=${SOURCE_SHA:-$(git -C "$app" rev-parse HEAD)}
+bench_sha=$(git -C "$here" rev-parse HEAD)
+export BANK_NET=${BANK_NET:-50}
+[[ $BANK_NET =~ ^[1-9][0-9]{0,2}$ && $BANK_NET -le 254 ]]
+check_checkout() {
+  local state
+  state=$(git -C "$1" status --porcelain --untracked-files=normal) || return 1
+  [[ -z "$state" && "$(git -C "$1" rev-parse HEAD)" == "$2" ]]
+}
+check_inputs() {
+  check_checkout "$old" b292a7e79a1246bf8bde92a3204d24f366152966 &&
+    check_checkout "$app" "$source_sha" &&
+    check_checkout "$here" "$bench_sha"
+}
+check_inputs || { echo 'STOP dirty or unexpected checkout' >&2; exit 2; }
 for dir in "$old" "$app"; do
   (cd "$dir" && flutter --no-version-check pub get --offline --enforce-lockfile >/dev/null)
 done
@@ -21,19 +34,30 @@ cp "$here"/{bank.dart,field_test.dart} "$current/"
 (cd "$old" && dart analyze "$previous/bank.dart" "$previous/seed49_test.dart")
 # Raw fixture state has synthetic keys. Keep only the redacted summary.
 private=$(mktemp -d "$current/local.XXXXXXXX")
-trap 'find "$private" -depth -delete' EXIT
 export BANK_COPY="$private/snapshot"
 summary="$current/summary.txt"
+finish() {
+  local rc=$?
+  trap - EXIT
+  find "$private" -depth -delete
+  check_inputs || { echo 'STOP changed checkout' >> "$summary"; rc=2; }
+  echo "gateExit=$rc" | tee -a "$summary"
+  (cd "$current" && sha256sum summary.txt | tee summary.sha256)
+  exit "$rc"
+}
+trap finish EXIT
 echo "Local summary $summary"
-git -C "$app" rev-parse HEAD | tee "$summary"
+echo "source=$source_sha bench=$bench_sha clean=1 net=$BANK_NET" | tee "$summary"
 invoke() {
   local where=$1 which=$2 file=$3 rc=0 log="$private/run.log"
   export CONVOY_FIXTURE_CP="$(cat "$which/cp")"
   export BANK_STATE
   BANK_STATE=$(mktemp -d "$private/state.XXXXXXXX")
   if [[ $CASE = upgrade* ]]; then cp -R "$BANK_COPY/." "$BANK_STATE/"; fi
+  echo "CASE=$CASE ORDER=$ORDER FLAGS=$FLAGS flutter --no-version-check test --no-pub -r expanded $file" | tee -a "$summary"
   (cd "$where" && flutter --no-version-check test --no-pub -r expanded "$which/$file") >"$log" 2>&1 || rc=$?
   grep -E '^Shell: GATE |^GATE ' "$log" | tee -a "$summary" || true
+  echo "flutterExit=$rc" | tee -a "$summary"
   if [[ $CASE == missing || $CASE == stale ]]; then
     local expected='AC: sample'
     if [[ $CASE == stale ]]; then expected='AC: stale'; fi
@@ -54,7 +78,8 @@ invoke "$old" "$previous" seed49_test.dart
 # Never parallelise fixtures on the same addresses and TCP port.
 if (($# == 0)); then
   set -- missing stale clean upgrade upgradeNew host:201:5 client:012:11 clientFirst:120:1 \
-    reject:201:1 expiry:120:11 compete noLive consent dark loss founder transfer revoke withdraw afterStop collision
+    reject:201:1 expiry:120:11 compete noLive consent dark loss founder transfer revoke withdraw afterStop collision \
+    b1Client b1Owner b1Code b1Close b1Add b1WaitOwner b1WaitClient b1Ack b1Late b1Remove
 fi
 for spec in "$@"; do
   IFS=: read -r CASE ORDER FLAGS <<<"$spec"
@@ -62,6 +87,7 @@ for spec in "$@"; do
   FLAGS=${FLAGS:-11}
   case "$CASE" in
     missing|stale|upgrade|upgradeNew|noLive|consent|dark|collision) [[ $ORDER == 012 && $FLAGS == 11 ]] ;;
+    b1Client|b1Owner|b1Code|b1Close|b1Add|b1WaitOwner|b1WaitClient|b1Ack|b1Late|b1Remove) [[ $ORDER == 012 && $FLAGS == 11 ]] ;;
     clean|host|client|clientFirst|reject|expiry|compete|loss|founder|transfer|revoke|withdraw|afterStop) ;;
     *) echo "Unknown scenario" >&2; exit 2 ;;
   esac
