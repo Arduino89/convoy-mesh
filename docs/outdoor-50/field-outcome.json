@@ -1,0 +1,131 @@
+{
+  "schemaVersion": 4,
+  "gateResults": {
+    "decision": "HOLD_INDEPENDENT_REVIEW",
+    "field": "FIELD_FAIL",
+    "hardware": "RF_UNVERIFIED"
+  },
+  "camaCorrections": [
+    "Separare esito della consegna e prova funzionale."
+  ],
+  "qaCriticalEscapes": [
+    "Il vecchio controllo copriva passi distinti. Confondere iscritti e collegamenti attivi interrompeva la coppia e poi rendeva casuale il recupero del ponte."
+  ],
+  "discoveredCapabilityGaps": [
+    "Assenza di un oracolo end-to-end con rientro e di tre radio reali disponibili."
+  ],
+  "rejectedOutputs": [
+    "Recupero oltre il limite di 45 secondi con quattro identità registrate."
+  ],
+  "transferableLessons": [
+    "Controllare l’effetto finale per ciascun destinatario dopo il cambio di ruolo e dimostrare la sensibilità del gate con controlli negativi."
+  ],
+  "learningSweep": {
+    "reason": "Il riscontro dei tester e la seconda perdita riprodotta impongono un aggiornamento locale e una proposta di apprendimento da esaminare separatamente. Nessuna promozione globale.",
+    "dispositions": [
+      "LOCAL_FIX",
+      "CROSS_TRAINING_SIGNAL"
+    ],
+    "triggerDecisions": [
+      {
+        "trigger": "CAMA_CORRECTION",
+        "disposition": "LOCAL_FIX",
+        "reason": "Sospensione della promozione dopo segnalazione della prova sul campo. La verifica della consegna non vale come certificazione funzionale.",
+        "evidence": [
+          {
+            "path": "docs/outdoor-50/field-fail.md",
+            "sha256": "355b516e89fbe94f8c3581e6c48c9962a176198267a1694f7d309bd61f235e09"
+          }
+        ]
+      },
+      {
+        "trigger": "QA_CRITICAL_ESCAPE",
+        "disposition": "LOCAL_FIX",
+        "reason": "Il vecchio controllo copriva passi distinti. Confondere iscritti e collegamenti attivi interrompeva la coppia e poi rendeva casuale il recupero del ponte.",
+        "evidence": [
+          {
+            "path": "docs/outdoor-50/field-fail.md",
+            "sha256": "355b516e89fbe94f8c3581e6c48c9962a176198267a1694f7d309bd61f235e09"
+          },
+          {
+            "path": "docs/outdoor-50/field-cases.csv",
+            "sha256": "61349719b519d15ddaeec97b7ff703e68ef120b51679a88327a4a0fe72b48aa5"
+          }
+        ]
+      },
+      {
+        "trigger": "DISCOVERED_CAPABILITY_GAP",
+        "disposition": "LOCAL_FIX",
+        "reason": "I test non seguivano contemporaneamente tap, stato persistente, canale nativo, TCP e marker per ogni direzione. La radio fisica resta esplicitamente fuori dal banco.",
+        "evidence": [
+          {
+            "path": "experiments/wifi_direct_offline_lab/field50/field_test.dart",
+            "sha256": "238a467739074d2858dd0bf4a5cc2ea9fae7d9e0224c4284ac825eb0299bf7fa"
+          },
+          {
+            "path": "experiments/wifi_direct_offline_lab/field50/gate.sh",
+            "sha256": "5b5f108d4f9a5e0d21fe5a1995c523a2bf1829092b6416195a119a6cd39e5a3e"
+          }
+        ]
+      },
+      {
+        "trigger": "REJECTED_OUTPUT",
+        "disposition": "LOCAL_FIX",
+        "reason": "Il primo delta mantiene la coppia ma fallisce il passaggio al ponte successivo dopo una nuova ammissione. Il gate resta rosso fino alla verifica della stessa collisione.",
+        "evidence": [
+          {
+            "path": "docs/outdoor-50/field-cases.csv",
+            "sha256": "61349719b519d15ddaeec97b7ff703e68ef120b51679a88327a4a0fe72b48aa5"
+          },
+          {
+            "path": "docs/outdoor-50/field-fail.md",
+            "sha256": "355b516e89fbe94f8c3581e6c48c9962a176198267a1694f7d309bd61f235e09"
+          }
+        ]
+      },
+      {
+        "trigger": "TRANSFERABLE_LESSON",
+        "disposition": "CROSS_TRAINING_SIGNAL",
+        "reason": "Candidato per la review di EP-004. Verificare al destinatario il nuovo dato e l’identità dopo la transizione e provare che l’oracolo respinga almeno un risultato incompleto.",
+        "evidence": [
+          {
+            "path": "experiments/wifi_direct_offline_lab/field50/field_test.dart",
+            "sha256": "238a467739074d2858dd0bf4a5cc2ea9fae7d9e0224c4284ac825eb0299bf7fa"
+          },
+          {
+            "path": "docs/outdoor-50/field-cases.csv",
+            "sha256": "61349719b519d15ddaeec97b7ff703e68ef120b51679a88327a4a0fe72b48aa5"
+          }
+        ]
+      }
+    ]
+  },
+  "operationalLessons": [],
+  "learningSignals": [
+    {
+      "signalId": "convoy50-field-20261224",
+      "candidatePatternId": "EP-004-end-to-end-reality-check",
+      "scope": "CROSS_PROJECT_CANDIDATE",
+      "mechanismType": "gate funzionale con controllo negativo",
+      "observation": "L’installazione verificata e i test a livello di componente non riproducevano le azioni successive al distacco di un utente reale.",
+      "rootCause": "Il vecchio controllo copriva passi distinti. Confondere iscritti e collegamenti attivi interrompeva la coppia e poi rendeva casuale il recupero del ponte.",
+      "appliesWhen": "Flussi distribuiti con destinatari multipli, ruoli variabili e stato persistente dopo una nuova autenticazione.",
+      "notApplicableWhen": "Verifica di una funzione pura senza stato, destinatari o passaggi fra componenti.",
+      "boundaries": "Esito locale Convoy. Nessuna prova su un secondo progetto. La simulazione non certifica il comportamento del dispositivo fisico.",
+      "expectedNextUseProof": "Rieseguire il gesto con stato reale precedente, sopprimere una consegna e invecchiarne un’altra. Documentare la bocciatura del gate e la successiva prova sul dispositivo.",
+      "transferDomainsChecked": [],
+      "regressionAdded": true,
+      "criticalRisk": false,
+      "evidencePaths": [
+        "docs/outdoor-50/field-fail.md",
+        "docs/outdoor-50/field-cases.csv",
+        "experiments/wifi_direct_offline_lab/field50/field_test.dart"
+      ],
+      "evidenceDigests": {
+        "docs/outdoor-50/field-fail.md": "355b516e89fbe94f8c3581e6c48c9962a176198267a1694f7d309bd61f235e09",
+        "docs/outdoor-50/field-cases.csv": "61349719b519d15ddaeec97b7ff703e68ef120b51679a88327a4a0fe72b48aa5",
+        "experiments/wifi_direct_offline_lab/field50/field_test.dart": "238a467739074d2858dd0bf4a5cc2ea9fae7d9e0224c4284ac825eb0299bf7fa"
+      }
+    }
+  ]
+}
