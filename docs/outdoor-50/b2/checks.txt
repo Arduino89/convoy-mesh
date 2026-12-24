@@ -1,0 +1,94 @@
+Clean checkouts before/after, local supplementary tests, filtered output
+source=8c4b5d9d96d71f6bfac803c5a12379b19508079f bench=7947542959b9cc8252eaa89be18f5adaa9b9f2ba
+Baseline 96c747581f696a51878ac8b0191334f829fbb211 and product 8c4b5d9d96d71f6bfac803c5a12379b19508079f
+unchangedTree ConvoyMeshApp/android from=96c747581f696a51878ac8b0191334f829fbb211 tree=3b0b939b91a5cf45ced005cdcecc83d66f858543
+unchangedTree experiments/wifi_direct_offline_lab/field50 from=7947542959b9cc8252eaa89be18f5adaa9b9f2ba tree=8b6f850462a3578a5554b4f71b303a78918bd25c
+identical Dart range [class SharedOutingRotation ... /// Owns the contact) sha256=74e7db2b59ad29b9b4ecd1fdc7efbb1170e083a6ee3b3e100d2880662d84e11d
+identical Dart range [Future<void> invite() ... Future<void> stop()) sha256=c4a7b9623a28ec96d792198f250be9afb521f6ac660d705953563fa830459f2f
+identical Dart range [Future<void> _negotiate( ... bool _accept() sha256=6a50aeb098ed96fe1909013a4eff4d3fe6bb0ecdd175d2455c5d2cdd1b14d6d2
+identical Dart range [Future<void> _drop( ... Future<void> _retryAfter() sha256=940dbd37d5ed346d3b4dcf178dd9201873738834fa557ddbe4811f024fcccbdc
+8c4b5d9d96d71f6bfac803c5a12379b19508079f flutter --no-version-check analyze --no-pub --no-fatal-warnings --no-fatal-infos
+exit=0 error=0 warning=5 info=16 comparisonToB1=identical
+80895487318499ab36d2e2da28e19c6b01bccc93 flutter --no-version-check analyze --no-pub --no-fatal-warnings --no-fatal-infos
+exit=0 error=0 warning=5 info=16 comparisonToB1=identical
+pin mismatch gate b2Early
+STOP dirty or unexpected checkout exit=2
+untracked file gate b2Early
+STOP dirty or unexpected checkout exit=2
+source=7947542959b9cc8252eaa89be18f5adaa9b9f2ba clean=1
+flutter --no-version-check test --no-pub -j 1 -r expanded test/shared_outing_controller_test.dart --plain-name 'B2 '
+00:00 +0: P9 pairing B2 4 tickets without a live role keep ordinary backoff
+00:01 +1: P9 pairing B2 4 tickets, verified successor gets just one BUSY retry
+Expected: ['[session]', '[session]']
+  Actual: SubListIterable<String>:['[session]']
+00:01 +1 -1: P9 pairing B2 4 tickets, verified successor gets just one BUSY retry [E]
+00:01 +1 -1: P9 pairing B2 20 tickets without a live role keep ordinary backoff
+00:01 +2 -1: P9 pairing B2 20 tickets, verified successor gets just one BUSY retry
+Expected: ['[session]', '[session]']
+  Actual: SubListIterable<String>:['[session]']
+00:01 +2 -2: P9 pairing B2 20 tickets, verified successor gets just one BUSY retry [E]
+00:01 +2 -2: Some tests failed.
+flutterExit=1
+source=8c4b5d9d96d71f6bfac803c5a12379b19508079f clean=1
+flutter --no-version-check test --no-pub -j 1 -r expanded test/shared_outing_controller_test.dart --plain-name 'B2 '
+00:00 +0: P9 pairing B2 4 tickets without a live role keep ordinary backoff
+00:01 +1: P9 pairing B2 4 tickets, verified successor gets just one BUSY retry
+00:01 +2: P9 pairing B2 20 tickets without a live role keep ordinary backoff
+00:01 +3: P9 pairing B2 20 tickets, verified successor gets just one BUSY retry
+00:02 +4: All tests passed!
+flutterExit=0
+source=8c4b5d9d96d71f6bfac803c5a12379b19508079f flutter --no-version-check test --no-pub -j 1 -r expanded test/shared_outing_controller_test.dart test/wifi_direct_android_sequence_test.dart test/wifi_direct_group_onboarding_test.dart test/segnavia_test.dart
+simultaneous known clients wait for authentication, Stop=false
+first connect: Connection refused, before 2nd socket, 76 passed / 1 failed, exit=1
+source=8c4b5d9d96d71f6bfac803c5a12379b19508079f flutter --no-version-check test --no-pub -j 1 -r expanded test/shared_outing_controller_test.dart test/wifi_direct_android_sequence_test.dart test/wifi_direct_group_onboarding_test.dart test/segnavia_test.dart
+00:20 +77: All tests passed! exit=0
+source=80895487318499ab36d2e2da28e19c6b01bccc93 flutter --no-version-check test --no-pub -j 1 -r expanded test/shared_outing_controller_test.dart test/wifi_direct_android_sequence_test.dart test/wifi_direct_group_onboarding_test.dart test/segnavia_test.dart
+00:53 +77: All tests passed! exit=0
+source=8c4b5d9d96d71f6bfac803c5a12379b19508079f confirmed on both sides of each command
+bash "$F/native.sh" "$APP" "$KIT" "$NATIVE"
+Checking 29 Kotlin files
+Testing com.example.convoy_mesh.OutingArchiveEnvelopeTest
+Testing com.example.convoy_mesh.PeerOutingAuthorityTest
+Testing com.example.convoy_mesh.SharedOutingIntegrationTest
+Testing com.example.convoy_mesh.WifiDirectCleanupTest
+Testing com.example.convoy_mesh.WifiDirectGroupKeyTest
+Testing com.example.convoy_mesh.WifiDirectLabAeadTest
+Testing com.example.convoy_mesh.WifiDirectSessionTest
+Testing com.example.convoy_mesh.WifiLabBasemapTest
+Time: 29.809
+OK (45 tests)
+exit=0
+bash "$F/../verifica.sh" "$APP" smoke "$KIT"
+OK (25 tests)
+OK (10 targeted P9 integration tests)
+Prova budget
+00:01 +1: All tests passed!
+Prova trio
+00:03 +1: All tests passed!
+Prova base-withdraw-create
+Shell: recontact ms=3560 scans=0,1 attempts=1,1
+00:09 +1: All tests passed!
+Prova single-1
+Shell: recontact ms=763 scans=1 attempts=0,0
+00:05 +1: All tests passed!
+exit=0
+bash "$F/../verifica.sh" "$APP" estesa "$KIT"
+OK (25 tests)
+OK (10 targeted P9 integration tests)
+Prova rotazione-owner
+Shell: recontact ms=3346 scans=1,1 attempts=1,1
+Shell: rotation=owner owners=1 clients=0 create=1 dial=1 scan=1 ms=6203
+00:22 +1: All tests passed!
+Prova rotazione-client
+Shell: recontact ms=3589 scans=1,1 attempts=1,1
+Shell: rotation=client owners=0 clients=1 create=1 dial=1 scan=1 ms=6200
+00:23 +1: All tests passed!
+Prova rotazione-both
+Shell: recontact ms=3509 scans=1,1 attempts=1,1
+Shell: rotation=both owners=1 clients=1 create=1 dial=1 scan=1 ms=3427
+00:20 +1: All tests passed!
+Prova rotazione-clock
+Shell: recontact ms=3092 scans=1,1 attempts=1,1
+Shell: rotation=clock owners=1 clients=1 create=1 dial=1 scan=1 ms=2301
+05:08 +1: All tests passed!
+exit=0

@@ -1,0 +1,211 @@
+source=8c4b5d9d96d71f6bfac803c5a12379b19508079f bench=7947542959b9cc8252eaa89be18f5adaa9b9f2ba clean=1 net=75
+CASE=seed49 ORDER=012 FLAGS=11 flutter --no-version-check test --no-pub -r expanded seed49_test.dart
+Shell: GATE seed49 012 snapshot=3 activePair=1 archive=3
+Shell: GATE seed49 012 native error closeLink
+flutterExit=0
+PASS seed49 012 11
+CASE=b2Return ORDER=210 FLAGS=11 flutter --no-version-check test --no-pub -r expanded field_test.dart
+Shell: GATE b2Return 210 JVM
+Shell: GATE b2Return 210 join=B ms=799
+Shell: GATE b2Return 210 before directed=2 ms=91
+Shell: GATE b2Return 210 join=A ms=559
+Shell: GATE b2Return 210 third uninterrupted
+Shell: GATE b2Return 210 first directed=6 ms=4668
+Shell: GATE b2Return 210 visible=6
+Shell: GATE b2Return 210 moved directed=6 ms=3642
+Shell: GATE b2Return 210 visible=6
+Shell: GATE b2Return 210 native error closeLink
+Shell: GATE b2Return 210 survivors directed=2 ms=3884
+Shell: GATE b2Return 210 reinvite uninterrupted
+Shell: GATE b2Return 210 code ms=118
+Shell: GATE b2Return 210 during directed=2 ms=4565
+Shell: GATE b2Return 210 join=A ms=455
+Shell: GATE b2Return 210 rejoined directed=6 ms=5267
+Shell: GATE b2Return 210 readmission uninterrupted
+Shell: GATE b2Return 210 visible=6
+Shell: GATE b2Return 210 roster=4 radios=3 freshAdmission=bilateral
+Shell: GATE b2Return 210 loss=1 bridge=C elected=B client=A
+Shell: GATE b2Return 210 pair1 ms=2163
+Shell: GATE b2Return 210 pairLive1 directed=2 ms=5218
+Shell: GATE b2Return 210 visible=2
+Shell: GATE b2Return 210 trio1 ms=199
+Shell: GATE b2Return 210 trioLive1 directed=6 ms=4938
+Shell: GATE b2Return 210 return1 uninterrupted
+Shell: GATE b2Return 210 bothFresh=true maxAgeMs=4961
+Shell: GATE b2Return 210 private=1 sas=0 identities=stable slots=2
+Shell: GATE b2Return 210 visible=6
+Shell: GATE b2Return 210 trioMove1 directed=6 ms=4709
+Shell: GATE b2Return 210 visible=6
+Shell: GATE b2Return 210 turn=1 create=1 dial=1 back=1 dropped=0 blocked=0 confirmed=0 same=true overlap=false
+Shell: GATE b2Return 210 native error closeLink
+Shell: GATE b2Return 210 native error closeLink
+flutterExit=0
+PASS b2Return 210 11
+CASE=b2Four ORDER=021 FLAGS=11 flutter --no-version-check test --no-pub -r expanded field_test.dart
+Shell: GATE b2Four 021 JVM
+Shell: GATE b2Four 021 join=C ms=839
+Shell: GATE b2Four 021 before directed=2 ms=181
+Shell: GATE b2Four 021 join=B ms=1054
+Shell: GATE b2Four 021 third uninterrupted
+Shell: GATE b2Four 021 first directed=6 ms=4789
+Shell: GATE b2Four 021 visible=6
+Shell: GATE b2Four 021 moved directed=6 ms=4187
+Shell: GATE b2Four 021 visible=6
+Shell: GATE b2Four 021 join=D ms=502
+Shell: GATE b2Four 021 fourAdmitted directed=6 ms=4986
+Shell: GATE b2Four 021 fourFull directed=6 ms=4977
+Shell: GATE b2Four 021 visible=6
+Shell: GATE b2Four 021 fourReuse directed=6 ms=4937
+Shell: GATE b2Four 021 fourRadios uninterrupted
+Shell: GATE b2Four 021 bothFresh=true maxAgeMs=5029
+Shell: GATE b2Four 021 active=4 slots=2 excessRejected=1 reused=1
+Shell: GATE b2Four 021 visible=6
+Shell: GATE b2Four 021 native error closeLink
+Shell: GATE b2Four 021 native error closeLink
+Shell: GATE b2Four 021 native error closeLink
+flutterExit=0
+PASS b2Four 021 11
+CASE=b2Cycle ORDER=210 FLAGS=5 flutter --no-version-check test --no-pub -r expanded field_test.dart
+Shell: GATE b2Cycle 210 JVM
+Shell: GATE b2Cycle 210 join=B ms=1065
+Shell: GATE b2Cycle 210 before directed=2 ms=98
+Shell: GATE b2Cycle 210 join=A ms=555
+Shell: GATE b2Cycle 210 third uninterrupted
+Shell: GATE b2Cycle 210 first directed=6 ms=5370
+Shell: GATE b2Cycle 210 visible=6
+Shell: GATE b2Cycle 210 moved directed=6 ms=3654
+Shell: GATE b2Cycle 210 visible=6
+Shell: GATE b2Cycle 210 native error closeLink
+Shell: GATE b2Cycle 210 survivors directed=2 ms=4209
+Shell: GATE b2Cycle 210 reinvite uninterrupted
+Shell: GATE b2Cycle 210 code ms=125
+Shell: GATE b2Cycle 210 during directed=2 ms=4465
+Shell: GATE b2Cycle 210 join=A ms=578
+Shell: GATE b2Cycle 210 rejoined directed=6 ms=4772
+Shell: GATE b2Cycle 210 readmission uninterrupted
+Shell: GATE b2Cycle 210 visible=6
+Shell: GATE b2Cycle 210 roster=4 radios=3 freshAdmission=bilateral
+Shell: GATE b2Cycle 210 loss=1 bridge=C elected=A client=B
+Shell: GATE b2Cycle 210 pair1 ms=2061
+Shell: GATE b2Cycle 210 pairLive1 directed=2 ms=5008
+Shell: GATE b2Cycle 210 visible=2
+Shell: GATE b2Cycle 210 trio1 ms=113
+Shell: GATE b2Cycle 210 trioLive1 directed=6 ms=4955
+Shell: GATE b2Cycle 210 return1 uninterrupted
+Shell: GATE b2Cycle 210 bothFresh=true maxAgeMs=5033
+Shell: GATE b2Cycle 210 private=1 sas=0 identities=stable slots=2
+Shell: GATE b2Cycle 210 visible=6
+Shell: GATE b2Cycle 210 trioMove1 directed=6 ms=4869
+Shell: GATE b2Cycle 210 visible=6
+Shell: GATE b2Cycle 210 turn=1 create=1 dial=1 back=1 dropped=0 blocked=0 confirmed=0 same=true overlap=false
+Shell: GATE b2Cycle 210 loss=2 bridge=A elected=B client=C
+Shell: GATE b2Cycle 210 pair2 ms=4077
+Shell: GATE b2Cycle 210 pairLive2 directed=2 ms=5018
+Shell: GATE b2Cycle 210 visible=2
+Shell: GATE b2Cycle 210 trio2 ms=201
+Shell: GATE b2Cycle 210 trioLive2 directed=6 ms=4868
+Shell: GATE b2Cycle 210 return2 uninterrupted
+Shell: GATE b2Cycle 210 bothFresh=true maxAgeMs=5055
+Shell: GATE b2Cycle 210 private=1 sas=0 identities=stable slots=2
+Shell: GATE b2Cycle 210 visible=6
+Shell: GATE b2Cycle 210 trioMove2 directed=6 ms=4854
+Shell: GATE b2Cycle 210 visible=6
+Shell: GATE b2Cycle 210 turn=2 create=1 dial=1 back=1 dropped=0 blocked=0 confirmed=0 same=true overlap=false
+Shell: GATE b2Cycle 210 native error closeLink
+Shell: GATE b2Cycle 210 native error closeLink
+Shell: GATE b2Cycle 210 native error closeLink
+flutterExit=0
+PASS b2Cycle 210 5
+CASE=transfer ORDER=012 FLAGS=11 flutter --no-version-check test --no-pub -r expanded field_test.dart
+Shell: GATE transfer 012 JVM
+Shell: GATE transfer 012 join=B ms=694
+Shell: GATE transfer 012 before directed=2 ms=4997
+Shell: GATE transfer 012 join=C ms=554
+Shell: GATE transfer 012 third uninterrupted
+Shell: GATE transfer 012 first directed=6 ms=4264
+Shell: GATE transfer 012 visible=6
+Shell: GATE transfer 012 moved directed=6 ms=4248
+Shell: GATE transfer 012 visible=6
+Shell: GATE transfer 012 recovered ms=2541
+Shell: GATE transfer 012 afterLoss directed=6 ms=4937
+Shell: GATE transfer 012 visible=6
+Shell: GATE transfer 012 native error closeLink
+Shell: GATE transfer 012 survivors ms=3246
+Shell: GATE transfer 012 afterDeparture directed=2 ms=5067
+Shell: GATE transfer 012 visible=2
+Shell: GATE transfer 012 native error closeLink
+flutterExit=0
+PASS transfer 012 11
+CASE=collision ORDER=012 FLAGS=11 flutter --no-version-check test --no-pub -r expanded field_test.dart
+Shell: GATE collision 012 JVM
+Shell: GATE collision 012 join=B ms=903
+Shell: GATE collision 012 before directed=2 ms=90
+Shell: GATE collision 012 join=C ms=497
+Shell: GATE collision 012 third uninterrupted
+Shell: GATE collision 012 first directed=6 ms=4850
+Shell: GATE collision 012 visible=6
+Shell: GATE collision 012 moved directed=6 ms=4224
+Shell: GATE collision 012 visible=6
+Shell: GATE collision 012 native error closeLink
+Shell: GATE collision 012 survivors directed=2 ms=4024
+Shell: GATE collision 012 reinvite uninterrupted
+Shell: GATE collision 012 code ms=80
+Shell: GATE collision 012 during directed=2 ms=4521
+Shell: GATE collision 012 join=C ms=591
+Shell: GATE collision 012 rejoined directed=6 ms=4873
+Shell: GATE collision 012 readmission uninterrupted
+Shell: GATE collision 012 visible=6
+Shell: GATE collision 012 native error closeLink
+Shell: GATE collision 012 postStop ms=3040 scans=2/3 creates=1/0
+Shell: GATE collision 012 postStopPair directed=2 ms=5079
+Shell: GATE collision 012 visible=2
+Shell: GATE collision 012 native error closeLink
+flutterExit=0
+PASS collision 012 11
+CASE=withdraw ORDER=012 FLAGS=11 flutter --no-version-check test --no-pub -r expanded field_test.dart
+Shell: GATE withdraw 012 JVM
+Shell: GATE withdraw 012 join=B ms=622
+Shell: GATE withdraw 012 before directed=2 ms=168
+Shell: GATE withdraw 012 join=C ms=709
+Shell: GATE withdraw 012 third uninterrupted
+Shell: GATE withdraw 012 first directed=6 ms=4906
+Shell: GATE withdraw 012 visible=6
+Shell: GATE withdraw 012 moved directed=6 ms=5314
+Shell: GATE withdraw 012 visible=6
+Shell: GATE withdraw 012 native error closeLink
+Shell: GATE withdraw 012 afterPolicy directed=2 ms=2595
+Shell: GATE withdraw 012 visible=2
+Shell: GATE withdraw 012 native error closeLink
+flutterExit=0
+PASS withdraw 012 11
+CASE=clean ORDER=012 FLAGS=11 flutter --no-version-check test --no-pub -r expanded field_test.dart
+Shell: GATE clean 012 JVM
+Shell: GATE clean 012 join=B ms=664
+Shell: GATE clean 012 before directed=2 ms=92
+Shell: GATE clean 012 join=C ms=537
+Shell: GATE clean 012 third uninterrupted
+Shell: GATE clean 012 first directed=6 ms=4821
+Shell: GATE clean 012 visible=6
+Shell: GATE clean 012 moved directed=6 ms=3505
+Shell: GATE clean 012 visible=6
+Shell: GATE clean 012 native error closeLink
+Shell: GATE clean 012 native error closeLink
+flutterExit=0
+PASS clean 012 11
+CASE=noLive ORDER=012 FLAGS=11 flutter --no-version-check test --no-pub -r expanded field_test.dart
+Shell: GATE noLive 012 JVM
+Shell: GATE noLive 012 join=B ms=666
+Shell: GATE noLive 012 before directed=2 ms=5623
+Shell: GATE noLive 012 join=C ms=564
+Shell: GATE noLive 012 third uninterrupted
+Shell: GATE noLive 012 first directed=6 ms=4722
+Shell: GATE noLive 012 visible=6
+Shell: GATE noLive 012 third connected=2 fresh=0 history=2 reverse=2
+Shell: GATE noLive 012 restoredSupport directed=6 ms=4947
+Shell: GATE noLive 012 visible=6
+Shell: GATE noLive 012 native error closeLink
+Shell: GATE noLive 012 native error closeLink
+flutterExit=0
+PASS noLive 012 11
+Requested bench cases complete. RF_UNVERIFIED. Independent review required.
+gateExit=0

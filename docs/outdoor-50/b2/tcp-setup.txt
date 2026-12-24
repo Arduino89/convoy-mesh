@@ -1,0 +1,14 @@
+Symptom: Connection refused before the second socket, existing three-member control.
+Independent reproductions. Only the order and relative time of local TCP setup are retained.
+flutter --no-version-check test --no-pub -j 1 -r expanded test/shared_outing_controller_test.dart --plain-name "simultaneous known clients wait for authentication"
+delayed prefix: strace -f -qq -ttt -e trace=bind,listen,connect -e inject=listen:delay_enter=250ms -o <local-trace>
+normal prefix: none
+base 96c747581f696a51878ac8b0191334f829fbb211 clean=1 delayed exit=1 passed=1 refused=1
+first attempt ms connect=0.000 bind=4.334 listen_enter=4.402
+base 96c747581f696a51878ac8b0191334f829fbb211 clean=1 normal exit=1 passed=1 refused=1
+candidate 8c4b5d9d96d71f6bfac803c5a12379b19508079f clean=1 delayed exit=1 passed=1 refused=1
+first attempt ms connect=0.000 bind=4.728 listen_enter=4.839
+candidate 8c4b5d9d96d71f6bfac803c5a12379b19508079f clean=1 normal exit=0 passed=2 refused=0
+ready 80895487318499ab36d2e2da28e19c6b01bccc93 clean=1 delayed exit=0 passed=2 refused=0
+first attempt ms bind=0.000 listen_enter=0.218 connect=329.167
+ready 80895487318499ab36d2e2da28e19c6b01bccc93 clean=1 normal exit=0 passed=2 refused=0

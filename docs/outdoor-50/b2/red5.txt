@@ -1,0 +1,37 @@
+source=96c747581f696a51878ac8b0191334f829fbb211 bench=7947542959b9cc8252eaa89be18f5adaa9b9f2ba clean=1 net=75
+CASE=seed49 ORDER=012 FLAGS=11 flutter --no-version-check test --no-pub -r expanded seed49_test.dart
+Shell: GATE seed49 012 snapshot=3 activePair=1 archive=3
+Shell: GATE seed49 012 native error closeLink
+flutterExit=0
+PASS seed49 012 11
+CASE=b2Return ORDER=210 FLAGS=11 flutter --no-version-check test --no-pub -r expanded field_test.dart
+Shell: GATE b2Return 210 JVM
+Shell: GATE b2Return 210 join=B ms=1425
+Shell: GATE b2Return 210 before directed=2 ms=493
+Shell: GATE b2Return 210 join=A ms=1038
+Shell: GATE b2Return 210 third uninterrupted
+Shell: GATE b2Return 210 first directed=6 ms=4310
+Shell: GATE b2Return 210 visible=6
+Shell: GATE b2Return 210 moved directed=6 ms=1566
+Shell: GATE b2Return 210 visible=6
+Shell: GATE b2Return 210 native error closeLink
+Shell: GATE b2Return 210 survivors directed=2 ms=2800
+Shell: GATE b2Return 210 reinvite uninterrupted
+Shell: GATE b2Return 210 code ms=190
+Shell: GATE b2Return 210 during directed=2 ms=4300
+Shell: GATE b2Return 210 join=A ms=932
+Shell: GATE b2Return 210 rejoined directed=6 ms=4099
+Shell: GATE b2Return 210 readmission uninterrupted
+Shell: GATE b2Return 210 visible=6
+Shell: GATE b2Return 210 roster=4 radios=3 freshAdmission=bilateral
+Shell: GATE b2Return 210 loss=1 bridge=C elected=B client=A
+Shell: GATE b2Return 210 pair1 ms=2106
+Shell: GATE b2Return 210 pairLive1 directed=2 ms=5073
+Shell: GATE b2Return 210 visible=2
+Shell: GATE b2Return 210 BLOCK trio1 ms=45035 pending=false backCreates=2 pair=true
+Shell: GATE b2Return 210 turn=1 create=1 dial=1 back=0 dropped=0 blocked=0 confirmed=0 same=true overlap=false
+Shell: GATE b2Return 210 native error closeLink
+Shell: GATE b2Return 210 native error closeLink
+flutterExit=1
+STOP b2Return 210 11 rc=1
+gateExit=1

@@ -1,0 +1,35 @@
+source=96c747581f696a51878ac8b0191334f829fbb211 bench=7947542959b9cc8252eaa89be18f5adaa9b9f2ba clean=1 net=72
+CASE=seed49 ORDER=012 FLAGS=11 flutter --no-version-check test --no-pub -r expanded seed49_test.dart
+Shell: GATE seed49 012 snapshot=3 activePair=1 archive=3
+Shell: GATE seed49 012 native error closeLink
+flutterExit=0
+PASS seed49 012 11
+CASE=b2BusyHost ORDER=012 FLAGS=11 flutter --no-version-check test --no-pub -r expanded field_test.dart
+Shell: GATE b2BusyHost 012 JVM
+Shell: GATE b2BusyHost 012 join=B ms=1133
+Shell: GATE b2BusyHost 012 before directed=2 ms=349
+Shell: GATE b2BusyHost 012 join=C ms=990
+Shell: GATE b2BusyHost 012 third uninterrupted
+Shell: GATE b2BusyHost 012 first directed=6 ms=4340
+Shell: GATE b2BusyHost 012 visible=6
+Shell: GATE b2BusyHost 012 moved directed=6 ms=2248
+Shell: GATE b2BusyHost 012 visible=6
+Shell: GATE b2BusyHost 012 native error closeLink
+Shell: GATE b2BusyHost 012 survivors directed=2 ms=3243
+Shell: GATE b2BusyHost 012 reinvite uninterrupted
+Shell: GATE b2BusyHost 012 code ms=364
+Shell: GATE b2BusyHost 012 during directed=2 ms=3388
+Shell: GATE b2BusyHost 012 join=C ms=693
+Shell: GATE b2BusyHost 012 rejoined directed=6 ms=4529
+Shell: GATE b2BusyHost 012 readmission uninterrupted
+Shell: GATE b2BusyHost 012 visible=6
+Shell: GATE b2BusyHost 012 roster=4 radios=3 freshAdmission=bilateral
+Shell: GATE b2BusyHost 012 loss=1 bridge=A elected=B client=C
+Shell: GATE b2BusyHost 012 busy=createOwnerGroup code=2
+Shell: GATE b2BusyHost 012 BLOCK busy roleRandomized=1 confirmed=1 wrongRole=true
+Shell: GATE b2BusyHost 012 turn=1 create=1 dial=0 back=0 dropped=0 blocked=0 confirmed=1 same=true overlap=false
+Shell: GATE b2BusyHost 012 native error closeLink
+Shell: GATE b2BusyHost 012 native error closeLink
+flutterExit=1
+STOP b2BusyHost 012 11 rc=1
+gateExit=1

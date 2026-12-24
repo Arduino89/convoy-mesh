@@ -1,0 +1,33 @@
+source=96c747581f696a51878ac8b0191334f829fbb211 bench=7947542959b9cc8252eaa89be18f5adaa9b9f2ba clean=1 net=74
+CASE=seed49 ORDER=012 FLAGS=11 flutter --no-version-check test --no-pub -r expanded seed49_test.dart
+Shell: GATE seed49 012 snapshot=3 activePair=1 archive=3
+Shell: GATE seed49 012 native error closeLink
+flutterExit=0
+PASS seed49 012 11
+CASE=b2Clean ORDER=120 FLAGS=1 flutter --no-version-check test --no-pub -r expanded field_test.dart
+Shell: GATE b2Clean 120 JVM
+Shell: GATE b2Clean 120 join=C ms=1392
+Shell: GATE b2Clean 120 before directed=2 ms=326
+Shell: GATE b2Clean 120 join=A ms=1097
+Shell: GATE b2Clean 120 third uninterrupted
+Shell: GATE b2Clean 120 first directed=6 ms=4319
+Shell: GATE b2Clean 120 visible=6
+Shell: GATE b2Clean 120 moved directed=6 ms=3665
+Shell: GATE b2Clean 120 visible=6
+Shell: GATE b2Clean 120 native error closeLink
+Shell: GATE b2Clean 120 survivors directed=2 ms=3042
+Shell: GATE b2Clean 120 reinvite uninterrupted
+Shell: GATE b2Clean 120 code ms=294
+Shell: GATE b2Clean 120 during directed=2 ms=2935
+Shell: GATE b2Clean 120 join=A ms=740
+Shell: GATE b2Clean 120 rejoined directed=6 ms=3901
+Shell: GATE b2Clean 120 readmission uninterrupted
+Shell: GATE b2Clean 120 visible=6
+Shell: GATE b2Clean 120 roster=4 radios=3 freshAdmission=bilateral
+Shell: GATE b2Clean 120 loss=1 bridge=B elected=C client=A
+Shell: GATE b2Clean 120 stopAll withheld=1 same=true
+Shell: GATE b2Clean 120 BLOCK pair1 ms=45138 pending=true backCreates=0 pair=false
+Shell: GATE b2Clean 120 turn=1 create=0 dial=0 back=0 dropped=0 blocked=1 confirmed=0 same=true overlap=false
+flutterExit=1
+STOP b2Clean 120 1 rc=1
+gateExit=1

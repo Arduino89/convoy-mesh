@@ -1,0 +1,35 @@
+source=96c747581f696a51878ac8b0191334f829fbb211 bench=7947542959b9cc8252eaa89be18f5adaa9b9f2ba clean=1 net=73
+CASE=seed49 ORDER=012 FLAGS=11 flutter --no-version-check test --no-pub -r expanded seed49_test.dart
+Shell: GATE seed49 012 snapshot=3 activePair=1 archive=3
+Shell: GATE seed49 012 native error closeLink
+flutterExit=0
+PASS seed49 012 11
+CASE=b2BusyDial ORDER=201 FLAGS=5 flutter --no-version-check test --no-pub -r expanded field_test.dart
+Shell: GATE b2BusyDial 201 JVM
+Shell: GATE b2BusyDial 201 join=A ms=1272
+Shell: GATE b2BusyDial 201 before directed=2 ms=296
+Shell: GATE b2BusyDial 201 join=B ms=1044
+Shell: GATE b2BusyDial 201 third uninterrupted
+Shell: GATE b2BusyDial 201 first directed=6 ms=4583
+Shell: GATE b2BusyDial 201 visible=6
+Shell: GATE b2BusyDial 201 moved directed=6 ms=3001
+Shell: GATE b2BusyDial 201 visible=6
+Shell: GATE b2BusyDial 201 native error closeLink
+Shell: GATE b2BusyDial 201 survivors directed=2 ms=3053
+Shell: GATE b2BusyDial 201 reinvite uninterrupted
+Shell: GATE b2BusyDial 201 code ms=155
+Shell: GATE b2BusyDial 201 during directed=2 ms=4109
+Shell: GATE b2BusyDial 201 join=B ms=791
+Shell: GATE b2BusyDial 201 rejoined directed=6 ms=4691
+Shell: GATE b2BusyDial 201 readmission uninterrupted
+Shell: GATE b2BusyDial 201 visible=6
+Shell: GATE b2BusyDial 201 roster=4 radios=3 freshAdmission=bilateral
+Shell: GATE b2BusyDial 201 loss=1 bridge=C elected=A client=B
+Shell: GATE b2BusyDial 201 busy=connectPeer code=2
+Shell: GATE b2BusyDial 201 BLOCK busy roleRandomized=1 confirmed=1 wrongRole=true
+Shell: GATE b2BusyDial 201 turn=1 create=1 dial=1 back=0 dropped=0 blocked=0 confirmed=1 same=true overlap=false
+Shell: GATE b2BusyDial 201 native error closeLink
+Shell: GATE b2BusyDial 201 native error closeLink
+flutterExit=1
+STOP b2BusyDial 201 5 rc=1
+gateExit=1

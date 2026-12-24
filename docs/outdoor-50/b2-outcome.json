@@ -1,0 +1,136 @@
+{
+  "schemaVersion": 4,
+  "gateResults": {
+    "decision": "HOLD_INDEPENDENT_REVIEW",
+    "scope": "B2",
+    "field": "FIELD_FAIL",
+    "hardware": "RF_UNVERIFIED",
+    "delivery": "HOLD_APK",
+    "B1": "APPROVE_SCOPED / BENCH_PASS_REVIEWED"
+  },
+  "enterpriseMain": "323bdd89ee7caf081224ff45d40505fbc4498fec",
+  "contextReceipts": {
+    "EXECUTION": {
+      "contextFingerprint": "85a3c1716dff074ba549896b08c83ae6a356ac269e4d94d839459b5bc2219148",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-005-bounded-recovery-and-reversibility",
+        "EP-006-diminishing-returns-stop-gate",
+        "EP-007-minimal-context-and-reuse-first",
+        "EP-009-executable-proof-escalation",
+        "EP-010-exact-authority-and-fresh-permit"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-001",
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    },
+    "VALIDATION": {
+      "contextFingerprint": "a6b4ba45a4b73fd38afca3f77084201f1257abe5f00190a70e59d4be620d6053",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-001-canonical-source-and-artifact-roles",
+        "EP-002-evidence-state-and-absence-gate",
+        "EP-003-human-sentinel-and-regression",
+        "EP-004-end-to-end-reality-check",
+        "EP-009-executable-proof-escalation"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-001",
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    }
+  },
+  "learningSweep": {
+    "reason": "Applicazione locale dei criteri EP-003, EP-004, EP-005 ed EP-009. La distinzione fra autorità del registro e socket radio verificati dipende da P9. Nessuna nuova regola globale proposta.",
+    "dispositions": [
+      "LOCAL_FIX"
+    ],
+    "triggerDecisions": [
+      {
+        "trigger": "QA_CRITICAL_ESCAPE",
+        "disposition": "LOCAL_FIX",
+        "reason": "Durante il recupero a tre radio il controller usava la dimensione del registro per decidere se attendere il secondo socket, conservare il ruolo o ricontrollare il rilascio. Il banco ora separa i cinque controesempi con la stessa strumentazione.",
+        "evidence": [
+          {
+            "path": "docs/outdoor-50/b2/red1.txt",
+            "sha256": "68057d25f62621f6b98a48ddc03681bb5908fc84088497cbae4d06ba2a0d065e"
+          },
+          {
+            "path": "docs/outdoor-50/b2/red2.txt",
+            "sha256": "4c581654f318090281bc4f1b45ca4c2c558d8610c05fc69a72db9abc5d4b8339"
+          },
+          {
+            "path": "docs/outdoor-50/b2/red3.txt",
+            "sha256": "2702a3b929e5d0a1612a8e81296349db45dcef578eae19d7a153c407a1add09a"
+          },
+          {
+            "path": "docs/outdoor-50/b2/red4.txt",
+            "sha256": "eee0253fba69abc72f59871dc453c72432d2340d6e1ac96524478f0e973a551d"
+          },
+          {
+            "path": "docs/outdoor-50/b2/red5.txt",
+            "sha256": "cff8609d2c1ad8ae417095853f2730736c493caec8c64c1f7ca31e369bf1e2bb"
+          }
+        ]
+      },
+      {
+        "trigger": "DISCOVERED_CAPABILITY_GAP",
+        "disposition": "LOCAL_FIX",
+        "reason": "Il segnale di formazione precede il bind del listener. Con il controllo a tre membri la prima connessione poteva anticipare il server. Verificato il completamento del gestore entro la stessa finestra di setup prima delle prove di simultaneità.",
+        "evidence": [
+          {
+            "path": "docs/outdoor-50/b2/tcp-setup.txt",
+            "sha256": "4c76ceb6b7117a6c0b59e058628fa83559a595e28a99a768ac7668ded59ff24f"
+          },
+          {
+            "path": "docs/outdoor-50/b2/checks.txt",
+            "sha256": "034c100f9ca4a1766b6e9f5f9562c826c58ca4781ce89434df154cc42e1866b9"
+          },
+          {
+            "path": "ConvoyMeshApp/test/shared_outing_controller_test.dart",
+            "sha256": "13a983c3d115a64b1acc0df56a6633e91311752128421f9e18e59f594b7db85e"
+          }
+        ]
+      },
+      {
+        "trigger": "REJECTED_OUTPUT",
+        "disposition": "LOCAL_FIX",
+        "reason": "La +50 rimane sospesa. I risultati locali su B2 richiedono review indipendente e non chiudono le sentinelle fisiche aperte.",
+        "evidence": [
+          {
+            "path": "docs/outdoor-50/b2.md",
+            "sha256": "f0e891c623f51038f295c1542d8506b8afb50138bec8df9962c002c27917854b"
+          },
+          {
+            "path": "docs/outdoor-50/b2/SHA256SUMS",
+            "sha256": "915e6a036fca3cd91915f79735203ddd8ea7e0e59556c3179113cdb49947f94e"
+          }
+        ]
+      }
+    ]
+  },
+  "operationalLessons": [],
+  "learningSignals": [],
+  "qaCriticalEscapes": [
+    "Durante il recupero a tre radio il controller usava la dimensione del registro per decidere se attendere il secondo socket, conservare il ruolo o ricontrollare il rilascio. Il banco ora separa i cinque controesempi con la stessa strumentazione."
+  ],
+  "discoveredCapabilityGaps": [
+    "Il segnale di formazione precede il bind del listener. Con il controllo a tre membri la prima connessione poteva anticipare il server. Verificato il completamento del gestore entro la stessa finestra di setup prima delle prove di simultaneità."
+  ],
+  "rejectedOutputs": [
+    "La +50 rimane sospesa. I risultati locali su B2 richiedono review indipendente e non chiudono le sentinelle fisiche aperte."
+  ]
+}
