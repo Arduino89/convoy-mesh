@@ -1116,9 +1116,16 @@ void main() {
         messenger.setMockMethodCallHandler(channel, null);
       });
       await controller.start(SharedOutingStart.resume, 1);
+      final setup = Stopwatch()..start();
       for (var n = 0; n < 200 && controller.groupMs == null; n++) {
         await Future<void>.delayed(const Duration(milliseconds: 10));
       }
+      expect(controller.groupMs, isNotNull);
+      // groupMs precedes the asynchronous listener bind. While active this
+      // query is read-only and queued behind the whole group_formed handler.
+      final remaining = const Duration(seconds: 2) - setup.elapsed;
+      expect(remaining, greaterThan(Duration.zero));
+      expect(await controller.confirmRadioReleased().timeout(remaining), isFalse);
       Future<Socket> connect() async {
         final s = await Socket.connect('127.0.0.1', 41072, timeout: limit);
         clients.add(s);
