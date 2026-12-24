@@ -233,17 +233,25 @@ class ConvoyWifiDirectLabAdapter(
                     val session = p2pSession
                     val manager = p2pManager
                     val channel = p2pChannel
+                    val hint = WifiDirectSession.cleanSharedCode(call.argument<String>("hint"))
+                        ?.takeUnless { it.startsWith("inv-") }
                     if (session?.shared == true && session.id == call.argument<String>("sessionId") &&
                         session.hostCode?.startsWith("inv-") == true && manager != null && channel != null
                     ) {
                         // Retire the public invite before advertising the scoped return hint.
-                        val hint = WifiDirectSession.cleanSharedCode(call.argument<String>("hint"))
-                            ?.takeUnless { it.startsWith("inv-") }
                         session.hostCode = hint
                         updateNameAdvertisement(manager, channel, session, null) {
                             result.success(it && session.advertisedCode == hint)
                         }
-                    } else result.success(false)
+                    } else {
+                        // Failed before opening. Only a confirmed private
+                        // advertisement on this live owner makes close a no-op.
+                        result.success(session?.shared == true && session.id == sharedSessionId &&
+                            session.id == call.argument<String>("sessionId") && session.wasGroupFormed &&
+                            session.acceptsGroup(owner = true) && p2pBroadcastEnabled != false &&
+                            manager != null && channel != null && advertisedService != null &&
+                            hint != null && session.hostCode == hint && session.advertisedCode == hint)
+                    }
                 }
                 "startBackgroundLab" -> {
                     val id = call.argument<String>("sessionId")
@@ -886,6 +894,11 @@ class ConvoyWifiDirectLabAdapter(
                 if (outcome == "timed_out") {
                     complete(false)
                     endSession(session, "name_advertisement_callback_timed_out")
+                } else if (outcome == "unavailable" && session.shared && room?.startsWith("inv-") == true && current()) {
+                    // A throwing platform call does not prove that the public
+                    // service was never installed. Tear down the whole session.
+                    complete(false)
+                    endSession(session, "name_advertisement_unconfirmed")
                 } else {
                     complete(current())
                 }

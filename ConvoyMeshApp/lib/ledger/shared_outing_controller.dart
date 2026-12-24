@@ -180,6 +180,8 @@ class SharedOutingController extends ChangeNotifier {
   bool _extraInvite = false;
   Timer? _clientInvite;
   bool _requestedByPeer = false;
+  int _inviteAttempt = 0;
+  bool _inviteFailed = false;
   bool _discoveryReady = false, _socketArmed = false;
   int _leaseStartedAt = 0, _windowEnds = 0;
   bool _mayRetryBusy = false;
@@ -267,6 +269,9 @@ class SharedOutingController extends ChangeNotifier {
   bool get awaitingInvite => active && _scope == null;
   bool get canRetryJoin => awaitingInvite && !(_admission && _dialing);
   String get _linkedStatus {
+    if (_inviteFailed && present == 1) {
+      return 'Invito non confermato · collegamento attivo';
+    }
     final who = present > 1 ? '$present membri presenti' : 'Membro presente';
     return _syncIdle
         ? '$who · scambio corrente completato'
@@ -397,6 +402,7 @@ class SharedOutingController extends ChangeNotifier {
       } else {
         // Only the current owner can change the DNS-SD advertisement.
         // An older owner may ignore this request. Never fall back to a split.
+        _inviteFailed = false;
         _watchClientInvite(id, const Duration(seconds: 5));
         await _onContactCommand('inviteControl', id);
       }
@@ -418,7 +424,7 @@ class SharedOutingController extends ChangeNotifier {
       if (!_current(id)) return;
       final unanswered = _room == null;
       _forgetClientInvite();
-      if (unanswered) lastFailure = 'Invito non confermato dal ponte radio';
+      if (unanswered) _reportInviteFailure();
       _notify();
     });
     _notify();
@@ -428,6 +434,12 @@ class SharedOutingController extends ChangeNotifier {
     _clientInvite?.cancel();
     _clientInvite = null;
     if (!_host) _room = null;
+  }
+
+  void _reportInviteFailure() {
+    _inviteFailed = true;
+    lastFailure = 'Invito non confermato';
+    status = _linkedStatus;
   }
 
   Future<void> _inviteSignal(String id, String signal) async {
@@ -443,6 +455,7 @@ class SharedOutingController extends ChangeNotifier {
       }
     } else if (_clientInvite != null) {
       if (signal == 'closed') {
+        if (_room == null) _reportInviteFailure();
         _forgetClientInvite();
         _notify();
       } else if (present == 1 && _room == null &&
@@ -453,10 +466,15 @@ class SharedOutingController extends ChangeNotifier {
     }
   }
 
+  // Two DNS-SD actions, each with two 1.5 s callbacks and a 350 ms retry.
+  // Bound the channel as well, even if Android never returns the result.
+  static const _advertisementLimit = Duration(seconds: 8);
+
   // Reuse a verified owner's remaining slot. Only the DNS-SD announcement
   // changes. Neither the existing socket nor its consent is transferred.
   Future<void> _inviteAlongside(String id) async {
     final code = WifiDirectGroupOnboarding.roomCode();
+    _inviteFailed = false;
     diagnostics?.count(P9Metric.admissionAttempt);
     sasMs = confirmMs = null;
     approved = false;
@@ -465,12 +483,18 @@ class SharedOutingController extends ChangeNotifier {
     _notify();
     var ready = false;
     try {
-      ready = await _platform.openSharedInvite(id, _hint!, 'inv-$code');
+      ready = await _platform
+          .openSharedInvite(id, _hint!, 'inv-$code')
+          .timeout(_advertisementLimit);
     } on PlatformException {
       diagnostics?.count(P9Metric.radioError);
+    } catch (_) {
+      _lost('Apertura dell’invito da confermare', id: id);
+      return;
     }
     if (!_current(id)) return;
     if (!ready || _elapsed >= _windowEnds) {
+      _reportInviteFailure();
       await _retireExtraInvite(id);
       return;
     }
@@ -506,11 +530,13 @@ class SharedOutingController extends ChangeNotifier {
     if (connected) status = _linkedStatus;
     _notify();
     try {
-      if (await _platform.closeSharedInvite(id, hint: _hint)) {
+      if (await _platform
+          .closeSharedInvite(id, hint: _hint)
+          .timeout(_advertisementLimit)) {
         if (informPeer && connected) await _onContactCommand('inviteControl', id);
         return;
       }
-    } on PlatformException {
+    } catch (_) {
       diagnostics?.count(P9Metric.radioError);
     }
     _lost('Chiusura dell’invito da confermare', id: id);
@@ -1098,6 +1124,44 @@ class SharedOutingController extends ChangeNotifier {
     }
   });
 
+  // A platform error may arrive after P9 has already prepared a frame.
+  // Only a successful cancellation on the same native contact proves
+  // nothing was sent or reserved. Apply and socket errors stay fatal.
+  Future<Map<String, Object?>?> _inviteCommand(
+    String id,
+    Map<String, Object?> args, {
+    bool retryClose = true,
+  }) async {
+    final attempt = ++_inviteAttempt;
+    const limit = Duration(seconds: 4);
+    try {
+      return await _call('inviteControl', contact: id, args: {
+        ...args,
+        'attempt': attempt,
+      }).timeout(limit);
+    } on PlatformException {
+      if (!_current(id) || _leaving != null) return null;
+      final cancelled = await _call('cancelInviteControl', contact: id, args: {
+        'attempt': attempt,
+      }).timeout(limit);
+      if (cancelled['unsent'] != true) rethrow;
+      if (!_current(id) || _leaving != null) return null;
+      if (!_host) {
+        _forgetClientInvite();
+        _reportInviteFailure();
+        _notify();
+      } else if (args['code'] != null) {
+        // The requester never received the code. Withdraw it now.
+        _reportInviteFailure();
+        await _retireExtraInvite(id);
+      } else if (retryClose) {
+        // Private advertisement already restored. Retry the notice once.
+        return _inviteCommand(id, args, retryClose: false);
+      }
+      return null;
+    }
+  }
+
   Future<void> _onContactCommand(
     String method,
     String id, {
@@ -1105,7 +1169,10 @@ class SharedOutingController extends ChangeNotifier {
   }) async {
     if (!_current(id) || _leaving != null && method != 'receive') return;
     try {
-      final result = await _call(method, contact: id, args: args);
+      final result = method == 'inviteControl'
+          ? await _inviteCommand(id, args)
+          : await _call(method, contact: id, args: args);
+      if (result == null) return;
       // Only local completion matters after we have sent the notice. In-flight
       // requests must not trigger more writes or reopen an admission.
       if (_leaving != null && result['withdrawalPending'] != false) return;
@@ -1344,6 +1411,7 @@ class SharedOutingController extends ChangeNotifier {
     _stopScanClock();
     if (connected) diagnostics?.count(P9Metric.linkDown);
     connected = approved = _admission = _extraInvite = false;
+    _inviteFailed = false;
     _forgetClientInvite();
     _requestedByPeer = false;
     _liveTimer?.cancel();

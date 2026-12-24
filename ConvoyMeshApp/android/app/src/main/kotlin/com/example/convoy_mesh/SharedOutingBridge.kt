@@ -16,6 +16,9 @@ internal class SharedOutingBridge(context: Context, private val ownerRunning: ()
     private var flags = 0
     private var generation: String? = null
     private var contact: String? = null
+    // Both operations use the same serial worker. Reserve an attempt before
+    // wrapping any frame. A cancellation can only win before that point.
+    private var lastInviteAttempt = 0
 
     fun register(messenger: BinaryMessenger) {
         MethodChannel(messenger, "convoy_mesh/shared_outing", StandardMethodCodec.INSTANCE,
@@ -88,9 +91,21 @@ internal class SharedOutingBridge(context: Context, private val ownerRunning: ()
                 check(runContact == contact)
                 checkNotNull(room).open(call.number("slot"), call.argument<Boolean>("admission") == true)
             }
-            "receive", "approve", "pulse", "drop", "inviteControl" -> {
+            "receive", "approve", "pulse", "drop", "inviteControl", "cancelInviteControl" -> {
                 check(runContact == contact)
                 val group = checkNotNull(room)
+                if (call.method == "inviteControl" || call.method == "cancelInviteControl") {
+                    val attempt = call.number("attempt")
+                    check(attempt > lastInviteAttempt)
+                    lastInviteAttempt = attempt
+                    if (call.method == "cancelInviteControl") {
+                        val peers = group.connected
+                        check(current.mayInvite() && current.pendingWithdrawal() == null &&
+                            group.verifiedSlots.isNotEmpty() && peers.isNotEmpty() &&
+                            peers.all { it.connectedPeer?.let(current::isMember) == true })
+                        return mapOf("unsent" to true)
+                    }
+                }
                 when (call.method) {
                     "receive" -> group.receive(call.number("slot"), checkNotNull(call.argument<ByteArray>("frame"))) { session ->
                         call.argument<Number>("time")?.let {
@@ -131,6 +146,7 @@ internal class SharedOutingBridge(context: Context, private val ownerRunning: ()
         room?.close()
         room = null
         contact = null
+        lastInviteAttempt = 0
     }
 
     private fun reply(frames: List<SharedOutingRoom.Write> = emptyList()): Map<String, Any?> {
