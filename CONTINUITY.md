@@ -2,6 +2,14 @@
 
 ## STATUS
 
+**Outdoor +50 · 24 dicembre 2026 · FIELD_FAIL / RF_UNVERIFIED · promozione sospesa** · [Mandato di Cama](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8025681372) · [Rapporto e prova fisica breve](https://github.com/Arduino89/convoy-mesh/blob/c2430ecf3d0c855212f9dd79bab411c61dc5ef97/docs/outdoor-50/field-fail.md) · [Matrice ed esiti](https://github.com/Arduino89/convoy-mesh/blob/c2430ecf3d0c855212f9dd79bab411c61dc5ef97/docs/outdoor-50/field-cases.csv).
+
+La +50 privata già consegnata resta disponibile sul sorgente `70b32ae`. +49 preservata. Il [delta tecnico](https://github.com/Arduino89/convoy-mesh/compare/70b32aedc891a67dfd83f768bcec9360deb6869f...44de0366dfc43ed5a97bd6d0e6c99f6f50bfbb8a) è separato su `fix/outdoor-50-field-20261224`, codice `44de036` e prove `c2430ec`. Riprodotti e corretti al banco il distacco della coppia al reinvito e un mancato recupero dopo nuova ammissione e uscita del ponte. TCP reale, radio simulata, 21/21 scenari conformi e 2/2 controlli negativi respinti. Restano aperti il pairing dopo aggiornamento Android e la causa dell'isolamento del terzo sul campo. Nessun telefono disponibile in ADB. Il nuovo gate blocca su una sola direzione mancante o vecchia, perdita della coppia, mancato recupero o controllo negativo inefficace.
+
+**Unico prossimo passo, review indipendente di Jarvis prima di qualunque gate APK.** Nessun nuovo collaudo richiesto ora a Cama. La certificazione funzionale resta subordinata alle prove fisiche. Nessun cambio a delivery, firma, distribuzione o Lean Single Approval.
+
+## Ricevuta storica della consegna privata +50
+
 **Outdoor +50 · 23 dicembre 2026 · HTTP_VERIFIED / PRIVATE_DELIVERY_PASS** · [Ricevuta conclusiva](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8009806592). Sorgente `70b32aedc891a67dfd83f768bcec9360deb6869f`, Candidate 51433960297/1, firma+upgrade 51438802861/1, promozione 51442279856/1. Artifact validato 17707888501, APK 60907944 byte SHA-256 `8289c92f674ea635e921037b1f719bafe6c6a78ad108cba04070290773261980`, firma invariata. Sito privato v28 deployment `appgdep_6b2c3e4711ac8191a9bfc15457aeeca2`, source `dacb072a2b4102cd95193b636f406b29d5a3c9fe`; 8+8 parti e hash APK +50/+49 verificati via HTTP autenticato, accesso anonimo negato. +49 preservata. Prossimo gate: collaudo fisico a tre secondo docs/outdoor-50/collaudo.md. Nessun merge, nuova firma o rebuild; Lean Single Approval separato.
 
 ## Checkpoint attivazione +50
