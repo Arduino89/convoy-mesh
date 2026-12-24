@@ -11,7 +11,7 @@ class TcpRig implements EventChannel.EventSink {
  static final Map<Integer,TcpRig> all=new HashMap<>();
  final int slot;
  static java.net.InetAddress address(int slot) {
-   try { return java.net.InetAddress.getByAddress(new byte[]{127,0,0,(byte)(11+slot)}); }
+   try { return java.net.InetAddress.getByAddress(new byte[]{127,0,50,(byte)(11+slot)}); }
    catch (java.net.UnknownHostException ex){throw new AssertionError(ex);}
  }
  int mode;

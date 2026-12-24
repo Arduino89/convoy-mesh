@@ -1,208 +1,24 @@
-import 'dart:async';
-import 'dart:convert';
-import 'dart:io';
-
-import 'package:convoy_mesh/services/location_fusion_service.dart'
-    show TrackPoint;
-
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:convoy_mesh/wifi_direct_lab/wifi_direct_lab_transport.dart';
 import 'package:convoy_mesh/ledger/shared_outing_controller.dart';
+import 'package:convoy_mesh/design/shared_group.dart';
+
+import 'bank.dart';
 
 import 'package:convoy_mesh/pages/map_page.dart';
-import 'package:convoy_mesh/ledger/ledger_foundation.dart';
+
 import 'package:convoy_mesh/design/design_presets.dart';
 import 'package:convoy_mesh/design/design_theme.dart';
 import 'package:convoy_mesh/design/outdoor_config.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart' show MarkerLayer;
 
-const aliases = ['Nord', 'Est', 'Sud'];
-final scenario = Platform.environment['CASE'] ?? 'host';
-final order = Platform.environment['ORDER'] ?? '012';
-final flags = int.parse(Platform.environment['FLAGS'] ?? '11');
-void note(String s) => stdout.writeln('GATE $scenario $order $s');
-
-const codec = StandardMethodCodec();
-
-class JVM {
-  late Process p;
-  int seq = 0;
-  final states = <int, Map>{};
-  DateTime? freeze;
-  bool cut = false;
-  Future<ByteData> inspect(int n, String kind, ByteData b) async {
-    if (kind != 'p9') return send(n, kind, b);
-    final call = codec.decodeMethodCall(b);
-    // Affect only the sample supplied to the authenticated guest's pulse on
-    // slot 1. Do not edit any reply, authenticated frame, or received map.
-    if (n == 0 && call.method == 'receive' && call.arguments['slot'] == 1) {
-      final args = Map.of(call.arguments as Map);
-      if (cut) args.remove('time');
-      if (freeze != null && args.containsKey('time')) {
-        args['time'] = freeze!.millisecondsSinceEpoch;
-      }
-      b = codec.encodeMethodCall(MethodCall(call.method, args));
-    }
-    final res = await send(n, kind, b);
-    if (call.method != 'view') {
-      try {
-        states[n] = codec.decodeEnvelope(res) as Map;
-      } on PlatformException {
-        note('native error ${call.method}');
-      }
-    }
-    return res;
-  }
-
-  final creates = <int, int>{};
-  final calls = <int, int>{};
-  int created(int n) => creates[n] ?? 0;
-  int dialed(int n) => calls[n] ?? 0;
-  final pending = <String, Completer<ByteData>>{};
-  final events = <String, StreamController<Map<String, Object?>>>{};
-  Future<void> start() async {
-    p = await Process.start('java', [
-      '-cp',
-      Platform.environment['CONVOY_FIXTURE_CP']!,
-      'com.example.convoy_mesh.TcpRig',
-    ]);
-    p.stderr.transform(utf8.decoder).transform(const LineSplitter()).listen((
-      s,
-    ) {
-      if (s.startsWith('Exception in thread') ||
-          s.startsWith('\tat com.example.convoy_mesh')) {
-        stdout.writeln(s);
-      }
-    });
-    p.stdout
-        .transform(utf8.decoder)
-        .transform(const LineSplitter())
-        .listen(
-          (line) {
-            final r = line.split(' ');
-            final env = ByteData.sublistView(base64Decode(r.last));
-            if (r.first.startsWith('e')) {
-              events[r.first]!.add(
-                Map<String, Object?>.from(codec.decodeEnvelope(env) as Map),
-              );
-            } else {
-              pending.remove(r.first)!.complete(env);
-            }
-          },
-          onDone: () {
-            for (final c in pending.values) {
-              c.completeError(StateError('JVM ended early'));
-            }
-          },
-        );
-  }
-
-  Future<ByteData> send(int n, String channel, ByteData data) {
-    if (channel == 'radio') {
-      final method = codec.decodeMethodCall(data).method;
-      if (method == 'createOwnerGroup') creates[n] = created(n) + 1;
-      if (method == 'connectPeer') calls[n] = dialed(n) + 1;
-    }
-    final id = (seq++).toString();
-    final c = pending[id] = Completer<ByteData>();
-    p.stdin.writeln(
-      '$id $n $channel ${base64Encode(data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes))}',
-    );
-    if (channel == 'radio' &&
-        codec.decodeMethodCall(data).method == 'connectPeer') {
-      return c.future;
-    }
-    return c.future.timeout(const Duration(seconds: 5));
-  }
-
-  Future<void> command(int n, String method, [int? value]) async {
-    codec.decodeEnvelope(
-      await send(
-        n,
-        'fixture',
-        codec.encodeMethodCall(MethodCall(method, value)),
-      ),
-    );
-  }
-}
-
-class Radio extends MethodChannelWifiDirectPlatformBridge {
-  Radio(MethodChannel m, this.rx) : super(methodChannel: m);
-  final StreamController<Map<String, Object?>> rx;
-  @override
-  Stream<Map<String, Object?>> get events => rx.stream;
-}
-
-class Phone {
-  final JVM jvm;
-  final int i;
-  late SharedOutingController o;
-  Phone(this.jvm, this.i) {
-    for (final kind in ['p9', 'radio']) {
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMessageHandler('$kind$i', (b) => jvm.inspect(i, kind, b!));
-    }
-    final rx = jvm.events['e$i'] =
-        StreamController<Map<String, Object?>>.broadcast();
-    o = SharedOutingController(
-      channel: MethodChannel('p9$i'),
-      platform: Radio(MethodChannel('radio$i'), rx),
-      readLiveFix: () => TrackPoint(
-        lat: lat / 1e7,
-        lon: lon / 1e7,
-        ts: DateTime.now(),
-        accuracyM: 4,
-        segment: 1,
-      ),
-      runtimePulse: () async {
-        pulses++;
-      },
-    );
-  }
-  int pulses = 0, step = 0;
-  String get label => 'ABC'[i];
-  int get lat => 452500000 + (i - 1) * 2600 + (i + 1) * step * 126;
-  int get lon => 107500000 + (i - 1) * 3200 - (i + 2) * step * 97;
-  Map get state => jvm.states[i]!;
-  void move() {
-    step++;
-    o.capture(
-      LedgerPoint(
-        key: LedgerPointKey(
-          stream: LedgerStreamId(
-            originId: 'synthetic$i',
-            incarnationId: 'bench',
-          ),
-          pointId: step,
-        ),
-        segmentId: 1,
-        timeOffsetMs: step * 1000,
-        latE7: lat,
-        lonE7: lon,
-        accuracyDm: 40,
-        state: 1,
-      ),
-      DateTime.now(),
-    );
-  }
-
-  Future<void> start(SharedOutingStart mode, [String? room]) =>
-      o.start(mode, flags, room: room, displayName: aliases[i]);
-}
-
-Future<int> until(
-  bool Function() check,
-  String phase, {
-  int limit = 12000,
-}) async {
-  final timer = Stopwatch()..start();
-  while (!check()) {
-    if (timer.elapsedMilliseconds >= limit) throw StateError('timeout $phase');
-    await Future.delayed(const Duration(milliseconds: 20));
-  }
-  return timer.elapsedMilliseconds;
+extension Start on Phone {
+  Future<void> start(SharedOutingStart mode, [String? room]) => o.start(
+    mode,
+    scenario == 'consent' && i != 2 ? 0 : flags,
+    room: room,
+    displayName: aliases[i],
+  );
 }
 
 Future<void> join(Phone owner, Phone guest, {bool refuse = false}) async {
@@ -234,29 +50,49 @@ Future<void> join(Phone owner, Phone guest, {bool refuse = false}) async {
   note('join=${guest.label} ms=${timer.elapsedMilliseconds}');
 }
 
+String expectedLabel(Phone from, Phone to) {
+  final alias = aliases[from.i];
+  if (from.previousIdentity == null) return alias;
+  // Stop ends this installation's participation. A fresh admission is
+  // a different key with the same name. Require exact disambiguation.
+  final author = from.state['own'] as String;
+  expect(to.o.participantNames[from.previousIdentity], alias);
+  final others = {...to.o.participantNames.keys, ...to.o.trails.keys}
+    ..remove(author);
+  var n = 4;
+  while (others.any((id) => id.startsWith(author.substring(0, n)))) {
+    n += 4;
+  }
+  return '$alias (${author.substring(0, n).toUpperCase()})';
+}
+
 String? defect(Phone from, Phone to) {
   final id = from.state['own'];
   if (id == null ||
       !from.o.owns(id) ||
-      !(to.state['peers'] as List).contains(id))
+      !(to.state['peers'] as List).contains(id)) {
     return 'peer';
+  }
   if (!(to.state['directs'] as List).any(
     (x) =>
         x['author'] == id &&
         x['latitude'] == from.lat &&
         x['longitude'] == from.lon,
-  ))
+  )) {
     return 'sample';
+  }
   final fix = to.o.directs[id];
   if (fix == null ||
       fix['author'] != id ||
       fix['latitude'] != from.lat ||
-      fix['longitude'] != from.lon)
+      fix['longitude'] != from.lon) {
     return 'projection';
+  }
   if ((fix['ageMs'] as int) ~/ 1000 > 15) return 'stale';
   if (to.o.participantNames[id] != aliases[from.i] ||
-      to.o.participantLabel(id) != aliases[from.i])
+      to.o.participantLabel(id) != expectedLabel(from, to)) {
     return 'label';
+  }
   return null;
 }
 
@@ -266,10 +102,11 @@ Future<void> matrix(
   bool advance = true,
 }) async {
   final rx = {for (final p in phones) p: p.o.framesIn};
-  if (advance)
+  if (advance) {
     for (final p in phones) {
       p.move();
     }
+  }
   Map<String, String> failures() {
     final errors = <String, String>{};
     for (final to in phones) {
@@ -287,7 +124,13 @@ Future<void> matrix(
   }
 
   try {
-    final ms = await until(() => failures().isEmpty, phase);
+    // At 18 s the sample should still exist, visibly stale. Waiting for
+    // disappearance at 30 s would not distinguish the two boundaries.
+    final ms = await until(
+      () => failures().isEmpty,
+      phase,
+      limit: advance ? 12000 : 0,
+    );
     note('$phase directed=${phones.length * (phones.length - 1)} ms=$ms');
   } on StateError {
     final errors = failures();
@@ -313,7 +156,7 @@ Future<void> markers(WidgetTester tester, List<Phone> phones) async {
         .expand((layer) => layer.markers);
     for (final from in phones.where((p) => p != to)) {
       expect(defect(from, to), isNull);
-      final label = aliases[from.i];
+      final label = RegExp.escape(expectedLabel(from, to));
       final regex = RegExp('^$label · fix diretto fresco · [0-9]+ s');
       final found = find.bySemanticsLabel(regex);
       expect(found, findsOneWidget);
@@ -370,84 +213,454 @@ Future<void> real(WidgetTester tester, Future<void> Function() task) async {
     await task();
     return true;
   });
-  if (ok != true)
+  if (ok != true) {
     throw tester.takeException() ?? StateError('real time stage failed');
+  }
 }
 
 void main() {
-  testWidgets(
-    'P9 three independent controllers, native channels, TCP and map',
-    (tester) async {
-      final j = JVM();
-      tester.view.physicalSize = const Size(390, 844);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      final phones = (await tester.runAsync(
-        () async => order.split('').map((i) => Phone(j, int.parse(i))).toList(),
-      ))!;
-      final [a, b, c] = phones;
-      try {
-        await real(tester, () async {
-          await j.start();
-          note('JVM');
+  testWidgets('P9 three independent controllers, native channels, TCP and map', (
+    tester,
+  ) async {
+    final j = JVM();
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final phones = (await tester.runAsync(
+      () async => order.split('').map((i) => Phone(j, int.parse(i))).toList(),
+    ))!;
+    var [a, b, c] = phones;
+    try {
+      await real(tester, () async {
+        await j.start();
+        note('JVM');
+        for (final p in phones) {
+          await j.command(p.i, 'mode', 7);
+        }
+        if (scenario.startsWith('upgrade')) {
           for (final p in phones) {
-            await j.command(p.i, 'mode', 7);
+            await p.o.restore();
+            expect(
+              p.o.canResume &&
+                  p.o.stored > 0 &&
+                  p.o.directs.isEmpty &&
+                  p.o.participantNames.isEmpty,
+              true,
+            );
+            p.step = 5;
           }
-          await a.start(SharedOutingStart.create);
-          note('created');
-          await join(a, b);
-          await matrix([a, b], 'before');
-          final guard = PairGuard(a, b);
-          await join(a, c);
-          await until(() => phones.every((p) => p.o.present == 2), 'triangle');
-          guard.finish('third');
-          await matrix(phones, 'first');
-        });
-        await markers(tester, phones);
-        await real(tester, () async {
-          if (scenario == 'missing') j.cut = true;
-          if (scenario == 'stale') {
-            for (final p in phones) {
-              p.move();
-            }
-            await Future.delayed(const Duration(milliseconds: 20));
-            j.freeze = DateTime.now();
-            await Future.delayed(const Duration(seconds: 18));
-          }
-          await matrix(phones, 'moved', advance: scenario != 'stale');
-        });
-        await markers(tester, phones);
-        await real(tester, () async {
-          await c.o.stop();
-          await until(() => a.o.present == 1 && b.o.present == 1, 'third Stop');
-          await matrix([a, b], 'survivors');
-          final guard = PairGuard(a, b);
-          final sender = scenario == 'client' ? b : a;
-          await sender.o.invite();
+        }
+        if (scenario == 'upgrade') {
+          final before = [a.state['own'], b.state['own']];
+          final watch = Stopwatch()..start();
+          await Future.wait([
+            a.start(SharedOutingStart.resume),
+            b.start(SharedOutingStart.resume),
+          ]);
           await until(
-            () => sender.o.room != null || !a.o.connected || !b.o.connected,
-            'new code',
+            () => a.o.connected && b.o.connected,
+            'resume pair',
+            limit: 45000,
           );
-          guard.finish('reinvite');
-          await matrix([a, b], 'during');
+          expect(
+            a.o.owns(before[0]) &&
+                b.o.owns(before[1]) &&
+                a.o.sas == null &&
+                b.o.sas == null,
+            true,
+          );
+          if (j.created(b.i) > 0) (a, b) = (b, a);
+          note('resumePair ms=${watch.elapsedMilliseconds}');
+        } else {
+          await a.start(SharedOutingStart.create);
+          await join(a, b);
+        }
+        if (scenario != 'consent') {
+          await matrix([a, b], 'before');
+        }
+        final guard = PairGuard(a, b);
+        if (scenario == 'reject') {
+          await join(a, c, refuse: true);
+          await matrix([a, b], 'afterRefusal');
+        }
+        if (scenario == 'expiry') {
+          final duration = Stopwatch()..start();
+          await b.o.invite();
+          await until(() => b.o.room != null, 'client code');
+          await c.start(SharedOutingStart.join, b.o.room);
+          await until(
+            () => c.o.sas != null && c.o.sas == a.o.sas,
+            'pending SAS',
+          );
+          await until(
+            () => !a.o.inviting && !b.o.inviting && a.o.sas == null,
+            'expiry',
+            limit: 62000 - duration.elapsedMilliseconds,
+          );
+          expect(duration.elapsedMilliseconds, inInclusiveRange(60000, 62000));
+          expect(
+            !c.o.connected &&
+                c.o.participantNames.isEmpty &&
+                c.o.directs.isEmpty,
+            true,
+          );
+          note('expired ms=${duration.elapsedMilliseconds}');
+          await c.o.stop();
+          await matrix([a, b], 'afterExpiry');
+        }
+        if (scenario == 'clientFirst') {
+          await b.o.invite();
+          await until(() => b.o.room != null, 'client code');
+          expect(b.o.room == a.o.room, true);
+        }
+        if (scenario == 'compete') {
+          await Future.wait([a.o.invite(), b.o.invite()]);
+          await until(
+            () => a.o.room != null && b.o.room == a.o.room,
+            'same invitation',
+          );
+          j.delayNext = true;
+        }
+        await join(a, c);
+        await until(() => phones.every((p) => p.o.present == 2), 'triangle');
+        guard.finish('third');
+        if (scenario == 'consent') {
+          for (final p in phones) {
+            p.move();
+          }
+          await until(
+            () =>
+                defect(c, a) == null &&
+                defect(c, b) == null &&
+                c.o.participantNames.length == 2,
+            'permitted directions',
+          );
+          final before = c.o.framesIn;
+          await Future<void>.delayed(const Duration(seconds: 11));
+          expect(
+            c.o.framesIn > before &&
+                c.o.directs.isEmpty &&
+                c.o.present == 2 &&
+                defect(c, a) == null &&
+                defect(c, b) == null &&
+                a.o.directs.length == 1 &&
+                b.o.directs.length == 1,
+            true,
+          );
+          note('noShare received=0 reverse=2 verified=2');
+          return;
+        }
+        await matrix(phones, 'first');
+      });
+      if (scenario == 'consent') {
+        await tester.pumpWidget(MaterialApp(home: MapPage(sharedOuting: c.o)));
+        await tester.pump();
+        expect(find.bySemanticsLabel(RegExp('fix diretto')), findsNothing);
+        await tester.pumpWidget(const SizedBox.shrink());
+        return;
+      }
+      await markers(tester, phones);
+      if (scenario == 'dark') {
+        await real(tester, () async {
+          final initial = [for (final p in phones) p.pulses];
+          for (final p in phones) {
+            p.o.setProjectionVisible(true);
+          }
+          await until(
+            () => phones.every((p) => p.o.trails.isNotEmpty),
+            'visible history',
+          );
+          for (final p in phones) {
+            p.o.setProjectionVisible(false);
+          }
+          await matrix(phones, 'hidden');
+          await Future<void>.delayed(const Duration(seconds: 16));
+          await matrix(phones, 'stillHidden');
+          for (var i = 0; i < phones.length; i++) {
+            expect(phones[i].pulses > initial[i], true);
+            phones[i].o.setProjectionVisible(true);
+          }
         });
-      } finally {
+        await markers(tester, phones);
+        return;
+      }
+      if (scenario == 'noLive') {
         await real(tester, () async {
           for (final p in phones) {
-            await p.o.stop();
-            p.o.dispose();
+            p.o.setProjectionVisible(true);
           }
-          await j.p.stdin.close();
-          await j.p.exitCode.timeout(
-            const Duration(seconds: 5),
-            onTimeout: () {
-              j.p.kill();
-              return -1;
-            },
+          final before = c.o.framesIn;
+          await until(
+            () => c.o.trails.keys.where((id) => !c.o.owns(id)).length == 2,
+            'two authorised histories',
           );
+          j.blockedSources.addAll([a.i, b.i]);
+          await until(
+            () =>
+                c.o.directs.isEmpty &&
+                c.o.trails.keys.where((id) => !c.o.owns(id)).length == 2,
+            'live support absent with history retained',
+          );
+          expect(
+            c.o.present == 2 &&
+                c.o.framesIn > before &&
+                a.o.directs.containsKey(c.state['own']) &&
+                b.o.directs.containsKey(c.state['own']),
+            true,
+          );
+          note('third connected=2 fresh=0 history=2 reverse=2');
         });
+        final tokens = DesignPresets.paletteOf(OutdoorPalettePreset.pinoECarta);
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildConvoyTheme(tokens),
+            home: MapPage(sharedOuting: c.o),
+          ),
+        );
+        await tester.pump();
+        expect(
+          find.bySemanticsLabel(RegExp('fix diretto fresco')),
+          findsNothing,
+        );
+        for (final p in [a, b]) {
+          expect(find.text('${aliases[p.i]} · storico'), findsOneWidget);
+        }
+        await tester.pumpWidget(const SizedBox.shrink());
+        await real(tester, () async {
+          j.blockedSources.clear();
+          await matrix(phones, 'restoredSupport');
+        });
+        await markers(tester, phones);
+        return;
       }
-    },
-    timeout: const Timeout(Duration(minutes: 4)),
-  );
+      await real(tester, () async {
+        if (scenario == 'missing') j.cut = true;
+        if (scenario == 'stale') {
+          for (final p in phones) {
+            p.move();
+          }
+          await Future.delayed(const Duration(milliseconds: 20));
+          j.freeze = DateTime.now();
+          await Future.delayed(const Duration(seconds: 18));
+        }
+      });
+      if (scenario == 'stale') {
+        final tokens = DesignPresets.paletteOf(OutdoorPalettePreset.pinoECarta);
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildConvoyTheme(tokens),
+            home: MapPage(sharedOuting: c.o),
+          ),
+        );
+        await tester.pump();
+        expect(
+          find.bySemanticsLabel(
+            RegExp('^${aliases[a.i]} · fix diretto non fresco'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.bySemanticsLabel(
+            RegExp('^${aliases[b.i]} · fix diretto fresco'),
+          ),
+          findsOneWidget,
+        );
+        await tester.pumpWidget(const SizedBox.shrink());
+        note('UI stale=1 fresh=1');
+      }
+      await real(
+        tester,
+        () => matrix(phones, 'moved', advance: scenario != 'stale'),
+      );
+      await markers(tester, phones);
+      if (scenario.startsWith('upgrade') || scenario == 'clean') return;
+      if (['transfer', 'founder', 'loss'].contains(scenario)) {
+        final isolate = scenario == 'loss' ? c : a;
+        final before = {for (final p in phones) p: j.created(p.i)};
+        final guard = scenario == 'loss' ? PairGuard(a, b) : null;
+        final timer = Stopwatch()..start();
+        await real(tester, () async {
+          await j.command(isolate.i, 'loss');
+          await until(() => !isolate.o.connected, 'loss seen');
+          expect(isolate.o.directs, isEmpty);
+          await until(
+            () => phones.every((p) => p.o.present == 2),
+            'recovery',
+            limit: 45000 - timer.elapsedMilliseconds,
+          );
+          expect(phones.every((p) => p.o.sas == null), true);
+          guard?.finish('lostClient');
+          note('recovered ms=${timer.elapsedMilliseconds}');
+          await matrix(phones, 'afterLoss');
+        });
+        await markers(tester, phones);
+        if (scenario == 'loss') return;
+        final owner = phones.singleWhere((p) => j.created(p.i) > before[p]!);
+        expect(owner != a, true);
+        final leaving = scenario == 'founder' ? a : owner;
+        final survivors = phones.where((p) => p != leaving).toList();
+        final steady = scenario == 'founder'
+            ? PairGuard(survivors.first, survivors.last)
+            : null;
+        timer.reset();
+        await real(tester, () async {
+          await leaving.o.stop();
+          await until(
+            () => survivors.every(
+              (p) =>
+                  p.o.present == 1 &&
+                  p.o.presentPeers.any(
+                    survivors.firstWhere((q) => p != q).o.owns,
+                  ),
+            ),
+            'survivors',
+            limit: 45000 - timer.elapsedMilliseconds,
+          );
+          steady?.finish('founderAway');
+          note('survivors ms=${timer.elapsedMilliseconds}');
+          await matrix(survivors, 'afterDeparture');
+        });
+        await markers(tester, survivors);
+        return;
+      }
+      if (scenario == 'revoke' || scenario == 'withdraw') {
+        final gone = c.state['own'];
+        await real(tester, () async {
+          if (scenario == 'withdraw') {
+            await c.o.withdraw();
+          } else {
+            final ticket = a.o.revocable.entries
+                .singleWhere((e) => e.value == gone)
+                .key;
+            await a.o.revoke(ticket);
+          }
+          await until(
+            () =>
+                [a, b].every(
+                  (p) =>
+                      p.o.present == 1 &&
+                      !p.o.directs.containsKey(gone) &&
+                      !p.o.participantNames.containsKey(gone),
+                ) &&
+                !c.o.connected,
+            'authority',
+            limit: 45000,
+          );
+          expect(
+            c.o.directs.isEmpty &&
+                c.o.participantNames.isEmpty &&
+                !c.o.canInvite,
+            true,
+          );
+          await matrix([a, b], 'afterPolicy');
+        });
+        await markers(tester, [a, b]);
+        return;
+      }
+      final fullProtected = phones.every((p) => !p.o.canInvite);
+      await real(tester, () async {
+        await c.o.stop();
+        expect(
+          !c.o.active &&
+              c.o.radioReleased &&
+              !c.o.canResume &&
+              c.o.directs.isEmpty &&
+              c.o.participantNames.isEmpty,
+          true,
+        );
+        await until(() => a.o.present == 1 && b.o.present == 1, 'third Stop');
+        await matrix([a, b], 'survivors');
+      });
+      final guard = PairGuard(a, b);
+      final sender = ['client', 'afterStop', 'collision'].contains(scenario)
+          ? b
+          : a;
+      final tokens = DesignPresets.paletteOf(OutdoorPalettePreset.pinoECarta);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildConvoyTheme(tokens),
+          home: Scaffold(
+            body: SharedGroup(
+              outing: sender.o,
+              onWithdraw: () async {},
+              tokens: tokens,
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      final button = find.text('Inserisci un nuovo partecipante');
+      expect(button, findsOneWidget);
+      await tester.ensureVisible(button);
+      final watch = Stopwatch()..start();
+      await real(tester, () async {
+        await tester.tap(button);
+        await until(
+          () => sender.o.room != null || !a.o.connected || !b.o.connected,
+          'new code',
+        );
+        guard.finish('reinvite');
+        expect(fullProtected, true, reason: 'both radio slots occupied');
+        expect(sender.o.room != null && sender.o.room == a.o.room, true);
+        note('code ms=${watch.elapsedMilliseconds}');
+      });
+      await tester.pump();
+      expect(find.textContaining('Codice '), findsWidgets);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await real(tester, () async {
+        final keep = PairGuard(a, b);
+        await matrix([a, b], 'during');
+        final original = c.state['own'];
+        c.previousIdentity = original as String;
+        await join(a, c);
+        await until(() => phones.every((p) => p.o.present == 2), 'readmission');
+        expect(!c.o.owns(original) && !a.o.inviting && !b.o.inviting, true);
+        await matrix(phones, 'rejoined');
+        keep.finish('readmission');
+      });
+      await markers(tester, phones);
+      if (scenario == 'afterStop' || scenario == 'collision') {
+        await real(tester, () async {
+          // Three live devices but four signed identities. A ticket retained
+          // for history must not be mistaken for an active radio.
+          expect(phones.every((p) => p.state['members'] == 4), true);
+          final timer = Stopwatch()..start();
+          await a.o.stop();
+          try {
+            await until(
+              () =>
+                  b.o.present == 1 &&
+                  c.o.present == 1 &&
+                  b.o.presentPeers.any(c.o.owns) &&
+                  c.o.presentPeers.any(b.o.owns),
+              'second departure',
+              limit: 45000 - timer.elapsedMilliseconds,
+            );
+          } finally {
+            note(
+              'postStop ms=${timer.elapsedMilliseconds} scans=${b.o.scans}/${c.o.scans} creates=${j.created(b.i)}/${j.created(c.i)}',
+            );
+          }
+          expect(b.o.sas == null && c.o.sas == null, true);
+          await matrix([b, c], 'postStopPair');
+        });
+        await markers(tester, [b, c]);
+      }
+    } finally {
+      await real(tester, () async {
+        for (final p in phones) {
+          await p.o.stop();
+          p.o.dispose();
+        }
+        await j.p.stdin.close();
+        await j.p.exitCode.timeout(
+          const Duration(seconds: 5),
+          onTimeout: () {
+            j.p.kill();
+            return -1;
+          },
+        );
+      });
+    }
+  }, timeout: const Timeout(Duration(minutes: 4)));
 }

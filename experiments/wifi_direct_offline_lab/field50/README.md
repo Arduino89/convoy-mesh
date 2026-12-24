@@ -14,3 +14,42 @@ Impiegare tre controller con tre contesti nativi, sessioni, chiavi, journal e or
 ## Riuso e perimetro
 
 Enterprise main 323bdd8, profilo convoy_ledger_p9_field_readiness riutilizzato per PILOT Android multi-device, EXECUTION e VALIDATION READY/CONTROLLED. Principio 11 livello 2. Gli assert di singoli strati non eliminano il bisogno. Si riusa il banco radio della +50 (archivio originale SHA-256 8df6572c5566e9674db26cf4708d40d690ec2a18201ca334cc81ac445c4c6b9e), la mappa Flutter e la scheda fisica. Un solo ampliamento del banco collega l'oracolo a sei direzioni allo stato persistente e alla UI. Nessun servizio, permesso, dipendenza o workflow aggiunto. Codex produce le prove, Jarvis le riesamina, Cama riserva i gate successivi.
+
+## Come ripetere il gate
+
+Usare Linux con JDK 17, Flutter 3.47.4 (cache delle dipendenze già risolta), Android SDK 36 e Kotlin 2.2.20. Il kit locale contiene `kotlinc/bin/kotlinc` e `androidx-core.jar` da AndroidX Core 1.16.0. Le impronte del kit originale sono in [strumenti.sha256](strumenti.sha256). Le altre librerie del banco precedente servono soltanto per rieseguire JUnit. Il test non scarica dipendenze e non installa nulla.
+
+Da un checkout pulito del ramo tecnico, con `KIT` impostato alla directory del kit, preparare le due versioni di riferimento in directory libere. La prima esecuzione sulla base deve uscire con STOP.
+
+```bash
+git worktree add --detach ../field-base49 b292a7e79a1246bf8bde92a3204d24f366152966
+git worktree add --detach ../field-base50 70b32aedc891a67dfd83f768bcec9360deb6869f
+gate=experiments/wifi_direct_offline_lab/field50/gate.sh
+old=../field-base49/ConvoyMeshApp
+bash "$gate" ../field-base50/ConvoyMeshApp "$old" "$KIT" client:120:1
+```
+
+Per ripetere l'altro caso rosso usare `host:201:5` come ultimo argomento. Per l'intero gate sul delta eseguire un solo comando.
+
+```bash
+bash "$gate" ConvoyMeshApp "$old" "$KIT"
+```
+
+Il riepilogo è in `ConvoyMeshApp/build/field50.*/summary.txt` nel checkout in prova. Il processo restituisce 1 al primo risultato inatteso. I casi `missing` e `stale` richiedono il **fallimento** Flutter per la ragione specifica A→C nel controllo di movimento. Un errore di compilazione o un altro timeout non vale come controllo riuscito. L'esecuzione di un sottoinsieme serve alla diagnosi. Non autorizza una promozione.
+
+| Argomento | Stimolo |
+|---|---|
+| `clean`, `upgradeNew`, `upgrade` | Stato vuoto, avvio di una nuova uscita dopo ripristino +49, ripresa dell'uscita attiva +49. Controllo di stato già scritto, identità della coppia, mancata riattivazione dei fix, nuova ammissione e mappa. |
+| `host:201:5`, `client:012:11`, `clientFirst:120:1` | Gli indici 0/1/2 indicano A/B/C in ordine di ingresso. Le opzioni 1, 5 e 11 corrispondono rispettivamente a condivisione, condivisione con storico, condivisione con archivio e copie senza storico pregresso. Dopo Stop del terzo si preme il pulsante vero sul ponte o sul client e si ammette di nuovo il terzo. Nel terzo caso il primo invito al terzo parte dal client. |
+| `compete`, `reject`, `expiry` | Richieste contemporanee dai due terminali con ritardo di 620 ms su receive, rinuncia prima del SAS confermato, SAS lasciato senza risposta per tutta la finestra. Callback di gruppo anticipate e ripetute, elenco peer inizialmente vuoto e callback DNS-SD duplicate (modo 7). |
+| `loss`, `transfer`, `founder` | Perdita radio simulata che chiude il vero socket di un client o del ponte, recupero autonomo senza ruoli precostituiti, poi partenza del nuovo ponte o del fondatore ora client. |
+| `afterStop`, `collision` | Dopo nuova ammissione dal client ci sono quattro identità iscritte e tre radio. Esce il ponte. Stessa soglia di 45 s. Nel secondo caso i seed 5 e 9 del solo backoff riproducono due scelte concordi se si perde il ruolo verificato. Nessuna alterazione delle sessioni, delle conferme o delle scelte crittografiche. |
+| `withdraw`, `revoke` | Ritiro del terzo, oppure revoca firmata da chi lo aveva ammesso. Rimozione del diretto e del nome e aggiornamento reciproco dei superstiti. |
+| `noLive`, `consent`, `dark` | Due sorgenti senza supporto live, due senza consenso all'inoltro, sospensione della proiezione con timer attivi e successivo ridisegno. Schermo spento Android e Doze rimangono prove fisiche. |
+
+### Che cosa viene iniettato
+
+- `bank.dart` collega i tre controller a canali distinti. Il messenger di test trasporta byte StandardMethodCodec al processo JVM. Il codec Android, il bridge, le repliche, i controlli di consenso e i socket sono quelli dell'app. Il listener usa porte TCP reali su loopback. Non avviare due copie sulla stessa terna di indirizzi.
+- `TcpRig.java`, `fake/` e `Owners.kt` rappresentano i servizi Android non disponibili sul computer. Le risposte di discovery, gli eventi del gruppo e l'ordine dei callback sono sintetici. Il provider consegna campioni controllati, con tempi di sistema e stimoli distinti per autore. La sorgente può mancare prima della valutazione nativa. Nessuna alterazione dei dati restituiti al controller.
+- `seed49_test.dart` usa il Dart e Kotlin di b292a7e e scrive due membri di una coppia attiva più un'altra uscita su C, con punti e autorizzazioni. La copia precede Stop. `Store.kt.in` usa il codec dello stato estratto da quella revisione e le funzioni dei punti di quella stessa versione. Il secondo processo apre la copia con il proprio codice. I file temporanei sintetici sono separati per istanza, locali e distrutti all'uscita. Nessun accesso al database dei telefoni. In questa simulazione la persistenza su file sostituisce Android Keystore e SQLite. Non si prova un aggiornamento del sistema operativo o dello stato radio Android.
+- `field_test.dart` controlla ogni autore sul ricevente effettivo, l'evoluzione dei punti e le proprietà visibili dei marker a coordinate precise. Le approvazioni programmatiche avvengono dopo confronto SAS, con verifica del mancato accesso dopo una sola conferma. La UI esegue il tap di reinvito e il rendering della mappa. L'inserimento iniziale dei parametri parte dal controller. Non si simula l'intero percorso del sistema operativo.
