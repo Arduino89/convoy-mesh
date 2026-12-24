@@ -1,0 +1,1 @@
+package android.bluetooth; public class BluetoothAdapter {public boolean isEnabled(){return false;}}

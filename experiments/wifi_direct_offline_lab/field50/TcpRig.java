@@ -1,0 +1,92 @@
+package com.example.convoy_mesh;
+import android.content.Context;
+import android.net.wifi.p2p.*;
+import io.flutter.plugin.common.*;
+import java.util.*;
+import java.nio.*;
+import java.io.*;
+import java.lang.reflect.Proxy;
+class TcpRig implements EventChannel.EventSink {
+ static final StandardMethodCodec codec=StandardMethodCodec.INSTANCE;
+ static final Map<Integer,TcpRig> all=new HashMap<>();
+ final int slot;
+ static java.net.InetAddress address(int slot) {
+   try { return java.net.InetAddress.getByAddress(new byte[]{127,0,0,(byte)(11+slot)}); }
+   catch (java.net.UnknownHostException ex){throw new AssertionError(ex);}
+ }
+ int mode;
+ boolean busy;
+ final Context c=new Context();
+ final WifiP2pManager m=c.radio;
+ final ConvoyWifiDirectLabAdapter a=new ConvoyWifiDirectLabAdapter(c,()->false);
+ final SharedOutingBridge ledger;
+ BinaryMessenger.BinaryMessageHandler messenger;
+ static void send(String id, ByteBuffer out){
+  out.flip();byte[] val=new byte[out.remaining()];out.get(val);
+  System.out.println(id+" "+Base64.getEncoder().encodeToString(val));
+ }
+ TcpRig(int i){
+  slot=i;c.bankSlot=i;ledger=new SharedOutingBridge(c,()->true);a.onListen(null,this);
+  ledger.register((BinaryMessenger)Proxy.newProxyInstance(getClass().getClassLoader(),new Class[]{BinaryMessenger.class},(p,method,args)->{
+   if(method.getName().equals("setMessageHandler"))messenger=(BinaryMessenger.BinaryMessageHandler)args[1];
+   return null;
+  }));
+ }
+ public void success(Object data){send("e"+slot,codec.encodeSuccessEnvelope(data));}
+ public void error(String code,String msg,Object details){throw new AssertionError();}
+ public void endOfStream(){throw new AssertionError();}
+ void deliver(TcpRig owner){
+  if(owner==this||owner.m.ad==null || !owner.m.state.groupFormed || m.txt==null || c.receiver==null || m.state.groupFormed)return;
+  if((mode&256)!=0 && owner.slot==0) return;
+  var ad=owner.m.ad; m.state.groupOwnerAddress=address(owner.slot);
+  if((mode&1)!=0){m.devices.devices.clear();m.txt.onDnsSdTxtRecordAvailable(ad.domain,ad.txt,m.device);}
+  m.devices.devices.clear();m.devices.devices.add(m.device);
+  m.txt.onDnsSdTxtRecordAvailable(ad.domain,ad.txt,m.device);
+  if((mode&2)!=0)m.txt.onDnsSdTxtRecordAvailable(ad.domain,ad.txt,m.device);
+ }
+ void act(String id,String channel,ByteBuffer bytes){
+  if(channel.equals("p9")){messenger.onMessage(bytes,b->send(id,b));return;}
+  MethodCall call=codec.decodeMethodCall(bytes);
+  if(channel.equals("fixture")){
+   if(call.method.equals("mode")){mode=(Integer)call.arguments;busy=false;}
+   if(call.method.equals("loss")){m.state.groupFormed=false;c.info();}
+   send(id,codec.encodeSuccessEnvelope(true));return;
+  }
+  a.onMethodCall(call,new MethodChannel.Result(){
+   public void success(Object value){send(id,codec.encodeSuccessEnvelope(value));}
+   public void error(String error,String msg,Object details){send(id,codec.encodeErrorEnvelope(error,null,details));}
+   public void notImplemented(){throw new AssertionError();}
+  });
+  switch(call.method){
+   case "createOwnerGroup":
+    if((mode&64)!=0 && !busy){busy=true;m.create.onFailure(2);break;}
+    m.state.groupOwnerAddress=address(slot);m.state.groupFormed=m.state.isGroupOwner=true;
+    if((mode&4)!=0)c.info();
+    m.create.onSuccess();
+    if((mode&2)!=0)c.info();
+    for(var p:all.values())p.deliver(this);
+    break;
+   case "discoverPeers":
+    if((mode&8)!=0){m.state.groupFormed=true;m.state.isGroupOwner=false;c.info();m.state.groupFormed=false;}
+    for(var p:all.values())deliver(p);
+    break;
+   case "connectPeer":
+    if((mode&128)!=0 && !busy){busy=true;m.dial.onFailure(2);break;}
+    m.state.isGroupOwner=false;
+    if((mode&16)!=0){m.state.groupFormed=m.state.isGroupOwner=true;c.info();m.state.isGroupOwner=false;}
+    if((mode&32)!=0){m.state.groupFormed=true;c.info();break;}
+    if((mode&4)!=0)m.state.groupFormed=true;
+    m.dial.onSuccess();m.state.groupFormed=true;
+    if((mode&4)==0)c.info();
+    break;
+   case "stopAll":m.txt=null;break;
+  }
+ }
+ public static void main(String[] args)throws Exception{
+  var reader=new BufferedReader(new InputStreamReader(System.in));String line;
+  while((line=reader.readLine())!=null){
+    String[] tokens=line.split(" ",4);
+    all.computeIfAbsent(Integer.valueOf(tokens[1]),TcpRig::new).act(tokens[0],tokens[2],ByteBuffer.wrap(Base64.getDecoder().decode(tokens[3])).order(ByteOrder.nativeOrder()));
+  }
+ }
+}

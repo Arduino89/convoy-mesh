@@ -1,0 +1,57 @@
+package com.example.convoy_mesh
+import android.content.Context
+import com.example.convoy_mesh.SharedOutingWire.fixed
+import java.io.File
+import java.security.KeyFactory
+import java.security.KeyPairGenerator
+import java.security.spec.ECGenParameterSpec
+import java.security.spec.PKCS8EncodedKeySpec
+import java.security.spec.X509EncodedKeySpec
+
+// Host-only synthetic identities in a private, disposable test directory.
+// Share the APK's state codec across runs, never access a phone or its keys.
+internal class SharedOutingArchive(context: Context, private val clock: SharedOutingClock): SharedOutingStore {
+    private val dir = File(checkNotNull(System.getenv("BANK_STATE")), context.bankSlot.toString()).apply { mkdirs() }
+    private val latest = File(dir, "latest")
+    private var alias = ""
+    fun newMember():SharedOutingAuthority.MemberKeys {
+        alias = "convoy-shared-member-" + SharedOutingWire.hex(SharedOutingWire.random(16))
+        val pair = KeyPairGenerator.getInstance("EC").run {
+            initialize(ECGenParameterSpec("secp256r1"))
+            generateKeyPair()
+        }
+        File(dir,"$alias.pk8").writeBytes(pair.private.encoded)
+        File(dir,"$alias.pub").writeBytes(pair.public.encoded)
+        return SharedOutingAuthority.MemberKeys(pair.public, pair.private)
+    }
+    fun latest():SharedOutingReplica? {
+        if (!latest.exists()) return null
+        val scope = latest.readText()
+        val outing = File(dir, scope)
+        val (state, name) = decodeState(scope,File(outing,"state").readBytes())
+        alias = name
+        val factory = KeyFactory.getInstance("EC")
+        val key = SharedOutingAuthority.MemberKeys(
+            factory.generatePublic(X509EncodedKeySpec(File(dir,"$alias.pub").readBytes())),
+            factory.generatePrivate(PKCS8EncodedKeySpec(File(dir,"$alias.pk8").readBytes())))
+        val points = outing.listFiles()!!.filter { it.extension=="point" }.map { f ->
+            val (author,id,digest) = f.name.split('.')
+            SharedOutingWire.read(f.readBytes(), SharedOutingPoint.maxEncoded) {
+                SharedOutingPoint.readFrom(this, author)
+            }.also { check(it.id==id.toInt() && it.digest==digest) }
+        }.sortedWith(compareBy({ it.author },{it.id}))
+        return SharedOutingReplica(key,state.archive,this,state,points,clock)
+    }
+    override fun commit(state: SharedOutingState?, points: List<SharedOutingPoint>, scope: String) {
+        val outing = File(dir,scope).apply { mkdirs() }
+        points.forEach { point ->
+            val name = "${point.author}.${point.id}.${point.digest}.point"
+            File(outing,name).writeBytes(SharedOutingWire.pack { point.writeTo(this) })
+        }
+        if(state!=null){
+            File(outing,"state").writeBytes(encodeState(state,alias))
+            latest.writeText(scope)
+        }
+    }
+
+    // Append encodeState, decodeState and closing brace from this checkout.
