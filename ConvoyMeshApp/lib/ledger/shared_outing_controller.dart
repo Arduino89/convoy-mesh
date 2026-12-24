@@ -178,6 +178,8 @@ class SharedOutingController extends ChangeNotifier {
   String? _generation, _radio, _hint, _scope, _own, _match, _room;
   bool _host = false, _admission = false, _dialing = false;
   bool _extraInvite = false;
+  Timer? _clientInvite;
+  bool _requestedByPeer = false;
   bool _discoveryReady = false, _socketArmed = false;
   int _leaseStartedAt = 0, _windowEnds = 0;
   bool _mayRetryBusy = false;
@@ -254,7 +256,11 @@ class SharedOutingController extends ChangeNotifier {
       _recoveringGroup &&
       _radioTimer == null &&
       _cleanupId == _verifiedReleaseId;
-  bool get canInvite => active && _mayInvite && !inviting && !_recoveringGroup;
+  bool get canInvite =>
+      active && _mayInvite && !inviting && !_recoveringGroup &&
+      (!connected ||
+          present == 1 && _hint != null && _verified.length == 1 &&
+              (!_host || _clients.length == 1 && _verified.contains(_clients.keys.single)));
   bool get canResume => !active && _member;
   bool get canDeliverWithdrawal =>
       !active && _withdrawalPending && _members > 0;
@@ -269,7 +275,9 @@ class SharedOutingController extends ChangeNotifier {
         : '$who · sincronizzazione in corso';
   }
   bool get inviting =>
-      active && _host && (_extraInvite || _admission && !connected);
+      active && (_clientInvite != null || _host && (_extraInvite || _admission && !connected));
+  bool get viaRadioOwner => _clientInvite != null;
+  bool get requestedByPeer => _requestedByPeer && _extraInvite;
   String? get room => inviting ? _room : null;
 
   void beginDiagnostics() => diagnostics?.begin(_elapsed);
@@ -384,15 +392,16 @@ class SharedOutingController extends ChangeNotifier {
   Future<void> invite() => _queue(() async {
     if (!canInvite) return;
     final id = _radio;
-    if (id != null &&
-        _current(id) &&
-        _host &&
-        connected &&
-        _members == 2 &&
-        _knownGroup &&
-        _clients.length == 1 &&
-        _verified.contains(_clients.keys.single)) {
-      await _inviteAlongside(id);
+    if (connected) {
+      if (id == null || !_current(id)) return;
+      if (_host) {
+        await _inviteAlongside(id);
+      } else {
+        // Only the current owner can change the DNS-SD advertisement.
+        // An older owner may ignore this request. Never fall back to a split.
+        _watchClientInvite(id, const Duration(seconds: 5));
+        await _onContactCommand('inviteControl', id);
+      }
       return;
     }
     await _releaseContact();
@@ -404,6 +413,47 @@ class SharedOutingController extends ChangeNotifier {
       admission: true,
     );
   });
+
+  void _watchClientInvite(String id, Duration duration) {
+    _clientInvite?.cancel();
+    _clientInvite = Timer(duration, () {
+      if (!_current(id)) return;
+      final unanswered = _room == null;
+      _forgetClientInvite();
+      if (unanswered) lastFailure = 'Invito non confermato dal ponte radio';
+      _notify();
+    });
+    _notify();
+  }
+
+  void _forgetClientInvite() {
+    _clientInvite?.cancel();
+    _clientInvite = null;
+    if (!_host) _room = null;
+  }
+
+  Future<void> _inviteSignal(String id, String signal) async {
+    if (!connected || !_current(id) || _leaving != null) return;
+    if (_host && signal == 'request') {
+      if (canInvite) {
+        _requestedByPeer = true;
+        await _inviteAlongside(id);
+      }
+      if (_current(id) && _extraInvite && _room != null) {
+        _requestedByPeer = true;
+        await _onContactCommand('inviteControl', id, args: {'code': _room});
+      }
+    } else if (_clientInvite != null) {
+      if (signal == 'closed') {
+        _forgetClientInvite();
+        _notify();
+      } else if (present == 1 && _room == null &&
+          WifiDirectGroupOnboarding.validRoom(signal)) {
+        _room = signal;
+        _watchClientInvite(id, const Duration(seconds: 60));
+      }
+    }
+  }
 
   // Reuse a verified owner's remaining slot. Only the DNS-SD announcement
   // changes. Neither the existing socket nor its consent is transferred.
@@ -449,6 +499,8 @@ class SharedOutingController extends ChangeNotifier {
 
   Future<void> _retireExtraInvite(String id) async {
     if (!_current(id) || !_extraInvite) return;
+    final informPeer = _requestedByPeer;
+    _requestedByPeer = false;
     _radioTimer?.cancel();
     _radioTimer = null;
     _room = null;
@@ -456,7 +508,10 @@ class SharedOutingController extends ChangeNotifier {
     if (connected) status = _linkedStatus;
     _notify();
     try {
-      if (await _platform.closeSharedInvite(id, hint: _hint)) return;
+      if (await _platform.closeSharedInvite(id, hint: _hint)) {
+        if (informPeer && connected) await _onContactCommand('inviteControl', id);
+        return;
+      }
     } on PlatformException {
       diagnostics?.count(P9Metric.radioError);
     }
@@ -1286,6 +1341,8 @@ class SharedOutingController extends ChangeNotifier {
     _stopScanClock();
     if (connected) diagnostics?.count(P9Metric.linkDown);
     connected = approved = _admission = _extraInvite = false;
+    _forgetClientInvite();
+    _requestedByPeer = false;
     _liveTimer?.cancel();
     _fixes.clear();
     _lastUpdate.clear();
@@ -1436,6 +1493,10 @@ class SharedOutingController extends ChangeNotifier {
         _retry.linked();
       }
       _peers = peers;
+      if (_clientInvite != null && (!connected || present != 1 || !_mayInvite)) {
+        _forgetClientInvite();
+        transitioned = true;
+      }
       final priorSlots = _verified;
       _verified = (result['verifiedSlots'] as List?)?.cast<int>().toSet() ?? {};
       // On signed withdrawal the outer and inner links close in the same
@@ -1620,6 +1681,10 @@ class SharedOutingController extends ChangeNotifier {
         if (!await _platform.closeSharedInvite(radio, hint: _hint)) {
           _lost('Chiusura dell’invito da confermare', id: radio);
         }
+      }
+      // Flush all previous encrypted frames before sending a control reply.
+      if (result['inviteSignal'] case final String signal) {
+        await _inviteSignal(radio, signal);
       }
     }
   }

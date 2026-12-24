@@ -277,6 +277,12 @@ class SharedOutingPanel extends StatelessWidget {
           child: SingleChildScrollView(
             child: Column(
               children: [
+                if (outing.viaRadioOwner)
+                  Text(outing.room == null
+                      ? 'Attendo il codice dal ponte radio'
+                      : 'Il nuovo partecipante deve confrontare e confermare la verifica visiva con chi ospita la rete.'),
+                if (outing.requestedByPeer)
+                  const Text('Invito richiesto dall’altro membro. Verifica tu il nuovo partecipante.'),
                 if (outing.room case final room?)
                   Text('Codice $room · comunica il codice al partecipante'),
                 if (outing.awaitingInvite)

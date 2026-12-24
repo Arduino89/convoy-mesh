@@ -88,7 +88,7 @@ internal class SharedOutingBridge(context: Context, private val ownerRunning: ()
                 check(runContact == contact)
                 checkNotNull(room).open(call.number("slot"), call.argument<Boolean>("admission") == true)
             }
-            "receive", "approve", "pulse", "drop" -> {
+            "receive", "approve", "pulse", "drop", "inviteControl" -> {
                 check(runContact == contact)
                 val group = checkNotNull(room)
                 when (call.method) {
@@ -99,6 +99,7 @@ internal class SharedOutingBridge(context: Context, private val ownerRunning: ()
                         }
                     }
                     "approve" -> group.approve()
+                    "inviteControl" -> group.inviteControl(call.argument<String>("code"))
                     "drop" -> group.drop(call.number("slot"))
                     else -> group.pulse()
                 }
@@ -148,6 +149,7 @@ internal class SharedOutingBridge(context: Context, private val ownerRunning: ()
             "withdrawalPending" to (replica?.pendingWithdrawal() != null),
             "withdrawalReceipt" to (frames.singleOrNull()?.receipt == true),
             "invite" to replica?.mayInvite(),
+            "inviteSignal" to room?.takeInviteSignal(),
             "sas" to room?.sas,
             "connected" to active.isNotEmpty(),
             "idle" to active.all { it.idle },

@@ -15,6 +15,46 @@ internal class SharedOutingRoom(
     private var epoch = 0
     private var paired = false
     private var inbound: Pair<Int, ByteArray>? = null
+    // A one-byte local control cannot be a P9 frame. Reserve a separate
+    // tunnel tag so older peers ignore it, even while a relay is closing.
+    // The request conveys no approval, secret, name or right to join.
+    private companion object {
+        const val inviteTag = Int.MAX_VALUE
+        const val request = -1
+        const val closed = -2
+    }
+    private var inviteSignal: String? = null
+    private var requester: SharedOutingLink? = null
+    fun takeInviteSignal() = inviteSignal.also { inviteSignal = null }
+
+    fun inviteControl(code: String?): List<Write> {
+        val target = if (host) requester else sockets[0]
+        val slot = sockets.entries.singleOrNull { it.value === target } ?: return emptyList()
+        if (!slot.value.authenticated || !replica.isMember()) return emptyList()
+        val signal = when {
+            !host && replica.mayInvite() && inner == null -> request
+            !host -> return emptyList()
+            code == null -> { requester = null; closed }
+            code.matches(Regex("[0-9]{2}")) -> code.toInt()
+            else -> return emptyList()
+        }
+        return listOf(Write(slot.key, slot.value.wrap(inviteTag, byteArrayOf(signal.toByte()))))
+    }
+
+    private fun receiveInvite(link: SharedOutingLink, signal: Int) {
+        val peer = link.connectedPeer ?: return
+        if (host) {
+            if (signal == request && sockets.size == 1 && replica.mayInvite() &&
+                replica.authority?.membership(peer)?.sponsor == true) {
+                requester = link
+                inviteSignal = "request"
+            }
+        } else if (signal == closed) {
+            inviteSignal = "closed"
+        } else if (signal in 0..99 && inner == null) {
+            inviteSignal = signal.toString().padStart(2, '0')
+        }
+    }
     val links get() = sockets.values.toList() + listOfNotNull(inner)
     val connected get() = links.filter { it.authenticated }
     val verifiedSlots get() = sockets.filterValues { it.authenticated }.keys.toList()
@@ -37,7 +77,9 @@ internal class SharedOutingRoom(
         require(slot in 0..(if (host) 1 else 0) && slot !in sockets)
         if (sockets.isNotEmpty()) {
             require(host && sockets.values.single().authenticated)
-            if (admission) require(replica.mayInvite() && replica.authority?.memberIds()?.size == 2)
+            // Stop does not revoke a ticket. Capacity here is a free socket,
+            // while the authority still enforces the distinct roster limit.
+            if (admission) require(replica.mayInvite())
         }
         val session = SharedOutingLink(replica, host, admission, flags, route = { id, data ->
             inbound = id to data
@@ -62,7 +104,9 @@ internal class SharedOutingRoom(
         var source = link
         if (message != null) {
             val (id, payload) = message
-            if (host) {
+            if (id == inviteTag && payload.size == 1) {
+                receiveInvite(link, payload.single().toInt())
+            } else if (host) {
                 if (paired && id == epoch && payload.size >= 2 && payload[0].toInt() in 1..3) {
                     val other = sockets.getValue(1 - slot)
                     if (other.authenticated) out.add(Write(1 - slot, other.wrap(epoch, payload)))
@@ -127,6 +171,7 @@ internal class SharedOutingRoom(
     }
 
     fun drop(slot: Int): List<Write> {
+        if (sockets[slot] === requester) requester = null
         sockets.remove(slot)?.close()
         closeInner()
         if (!paired) return emptyList()
