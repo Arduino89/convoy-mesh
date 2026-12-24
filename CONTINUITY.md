@@ -2,6 +2,14 @@
 
 ## STATUS
 
+**Outdoor +50 · B2 · 24 dicembre 2026 · FIELD_FAIL / RF_UNVERIFIED / HOLD_APK** · [Mandato e verdetto B1](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8038087002) · [Delta app](https://github.com/Arduino89/convoy-mesh/compare/7947542959b9cc8252eaa89be18f5adaa9b9f2ba...8c4b5d9d96d71f6bfac803c5a12379b19508079f) · [Rapporto B2](https://github.com/Arduino89/convoy-mesh/blob/77cfb102fefc0e0252b563994e5963f9e65d9b3e/docs/outdoor-50/b2.md) · [Matrice](https://github.com/Arduino89/convoy-mesh/blob/77cfb102fefc0e0252b563994e5963f9e65d9b3e/docs/outdoor-50/b2/matrix.csv) · [Digest](https://github.com/Arduino89/convoy-mesh/blob/77cfb102fefc0e0252b563994e5963f9e65d9b3e/docs/outdoor-50/b2/SHA256SUMS).
+
+Ramo tecnico separato `fix/outdoor-50-field-20261224` da `96c7475`. B1 `e459cc5` conserva `APPROVE_SCOPED / BENCH_PASS_REVIEWED`. Banco `7947542`, correzione B2 del solo controller Dart `8c4b5d9`, sincronizzazione del test TCP `8089548`, evidenze `77cfb10`. Cinque controesempi riprodotti sulla base e superati con lo stesso banco. In sei ordini d'ingresso, 13 rientri automatici del trio con sei direzioni e marker dopo due variazioni. Superstiti riagganciati entro 4 452 ms, posizioni nei due versi entro 5 394 ms. Verificati anche Stop del fondatore, quattro installazioni simulate, blocco dopo due errori di rilascio, sentinelle B1 e controlli negativi.
+
+**Unico prossimo passo, revisione indipendente di Jarvis sul solo delta B2.** Nessun gate successivo autorizzato. Radio fisiche, aggiornamento +49→+50 e causa dell'isolamento del terzo sul campo restano da verificare. Beta distribuita `70b32ae` invariata.
+
+## Checkpoint B1 prima del verdetto circoscritto di Jarvis
+
 **Outdoor +50 · B1 · 24 dicembre 2026 · FIELD_FAIL / RF_UNVERIFIED / HOLD_APK** · [Mandato](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8037275003) · [Review di partenza](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8031451126) · [Rapporto B1](https://github.com/Arduino89/convoy-mesh/blob/96c747581f696a51878ac8b0191334f829fbb211/docs/outdoor-50/b1.md) · [Matrice](https://github.com/Arduino89/convoy-mesh/blob/96c747581f696a51878ac8b0191334f829fbb211/docs/outdoor-50/b1/matrix.csv) · [Digest](https://github.com/Arduino89/convoy-mesh/blob/96c747581f696a51878ac8b0191334f829fbb211/docs/outdoor-50/b1/SHA256SUMS).
 
 Sul ramo separato `fix/outdoor-50-field-20261224`, banco `02132d1`, [correzione B1](https://github.com/Arduino89/convoy-mesh/commit/e459cc596d550501d7ab01b4ec130756e9d0698e) ed evidenze `96c7475`. Riprodotto su `44de036` il distacco della coppia per errore facoltativo di richiesta, apertura, risposta o chiusura dell'invito. Sul delta, 7/7 casi sicuri con posizioni fresche nei due versi e 5/5 casi incerti con rilascio e recupero entro soglia. Superate 14 regressioni correlate e respinti entrambi i controlli negativi. TCP reale su loopback, radio simulata. Beta e riferimenti +49/+50 invariati.
