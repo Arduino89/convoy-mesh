@@ -20,7 +20,7 @@ public WifiP2pInfo state=new WifiP2pInfo();
 public WifiP2pConfig last;
 public ConnectionInfoListener pending;
 public boolean missingCount=false,holdInfo=false,blockRemoval=false,holdAd=false;
-public boolean rejectPublic, rejectRetire;
+public boolean rejectPublic, rejectRetire, throwPublic;
 public int failures;
 public boolean published(){return ad!=null && ad.txt.getOrDefault("room","").startsWith("inv-");}
 public int snapshots=0,queries=0;
@@ -37,7 +37,9 @@ public void addLocalService(Channel c,WifiP2pServiceInfo i,ActionListener a){
  if(rejectPublic && next.txt.getOrDefault("room","").startsWith("inv-")){
   rejectPublic=false;failures++;a.onFailure(0);return;
  }
- ad=next;advertise=a;if(!holdAd)a.onSuccess();
+ ad=next;advertise=a;
+ if(throwPublic && published()){throwPublic=false;failures++;throw new IllegalStateException();}
+ if(!holdAd)a.onSuccess();
 }
 public void removeLocalService(Channel c,WifiP2pServiceInfo i,ActionListener a){
  trace.add("unad");

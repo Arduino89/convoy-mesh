@@ -63,6 +63,7 @@ class TcpRig implements EventChannel.EventSink {
    if(call.method.equals("rejectAdd"))m.rejectPublic=true;
    if(call.method.equals("rejectRetire"))m.rejectRetire=true;
    if(call.method.equals("holdAd"))m.holdAd=true;
+   if(call.method.equals("throwAd"))m.throwPublic=true;
    send(id,codec.encodeSuccessEnvelope(true));return;
   }
   a.onMethodCall(call,new MethodChannel.Result(){

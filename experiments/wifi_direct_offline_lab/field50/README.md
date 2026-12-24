@@ -60,6 +60,7 @@ Il controllo segue entrambi i diretti a ogni notifica e ogni 100 ms. Verifica nu
 | `b1Add` | Android respinge l'aggiunta del servizio pubblico dopo rimozione dell'indizio. |
 | `b1WaitClient`, `b1WaitOwner` | Scadenza effettiva senza conferme, coppia in movimento durante il SAS e reinvito. |
 | `b1Ack`, `b1Late`, `b1Remove` | Risposta persa dopo esecuzione nativa, annuncio installato con callback tardivo oltre il deadline simulato di Android, rimozione pubblica respinta. Esigere cleanup e recupero verificato. |
+| `b1Throw`, `b1Stall` | Eccezione dopo aver installato il servizio oppure risposta a Flutter ritardata di 9 s. Il limite di 8 s copre rimozione e aggiunta, ciascuna con due callback da 1,5 s e un retry dopo 350 ms. Esigere rilascio, assenza di servizio pubblico e coppia recuperata. |
 
 ### Confini del banco
 

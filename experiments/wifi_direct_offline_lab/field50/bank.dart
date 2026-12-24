@@ -44,6 +44,14 @@ class JVM {
   Future<ByteData> inspect(int n, String kind, ByteData b) async {
     if (failNext != null) {
       final call = codec.decodeMethodCall(b);
+      if (failNext == 'stall' && call.method == 'openSharedInvite') {
+        failNext = null;
+        final response = await send(n, kind, b);
+        injected++;
+        note('openResultDelayedMs=9000');
+        await Future<void>.delayed(const Duration(seconds: 9));
+        return response;
+      }
       if ((scenario != 'b1Code' || n == 0) &&
           (failNext == call.method ||
               failNext == 'lostReply' && call.method == 'inviteControl')) {
@@ -82,7 +90,13 @@ class JVM {
     final res = await send(n, kind, b);
     if (call.method != 'view') {
       try {
-        states[n] = codec.decodeEnvelope(res) as Map;
+        final payload = codec.decodeEnvelope(res) as Map;
+        if (call.method == 'cancelInviteControl') {
+          // A cancellation receipt is not a new replica snapshot.
+          note('cancelledBeforeSend=${payload['unsent'] == true}');
+        } else {
+          states[n] = payload;
+        }
       } on PlatformException {
         note('native error ${call.method}');
       }

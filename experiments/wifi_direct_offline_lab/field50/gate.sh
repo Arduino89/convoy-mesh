@@ -79,7 +79,7 @@ invoke "$old" "$previous" seed49_test.dart
 if (($# == 0)); then
   set -- missing stale clean upgrade upgradeNew host:201:5 client:012:11 clientFirst:120:1 \
     reject:201:1 expiry:120:11 compete noLive consent dark loss founder transfer revoke withdraw afterStop collision \
-    b1Client b1Owner b1Code b1Close b1Add b1WaitOwner b1WaitClient b1Ack b1Late b1Remove
+    b1Client b1Owner b1Code b1Close b1Add b1WaitOwner b1WaitClient b1Ack b1Late b1Remove b1Throw b1Stall
 fi
 for spec in "$@"; do
   IFS=: read -r CASE ORDER FLAGS <<<"$spec"
@@ -87,7 +87,7 @@ for spec in "$@"; do
   FLAGS=${FLAGS:-11}
   case "$CASE" in
     missing|stale|upgrade|upgradeNew|noLive|consent|dark|collision) [[ $ORDER == 012 && $FLAGS == 11 ]] ;;
-    b1Client|b1Owner|b1Code|b1Close|b1Add|b1WaitOwner|b1WaitClient|b1Ack|b1Late|b1Remove) [[ $ORDER == 012 && $FLAGS == 11 ]] ;;
+    b1Client|b1Owner|b1Code|b1Close|b1Add|b1WaitOwner|b1WaitClient|b1Ack|b1Late|b1Remove|b1Throw|b1Stall) [[ $ORDER == 012 && $FLAGS == 11 ]] ;;
     clean|host|client|clientFirst|reject|expiry|compete|loss|founder|transfer|revoke|withdraw|afterStop) ;;
     *) echo "Unknown scenario" >&2; exit 2 ;;
   esac

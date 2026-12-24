@@ -266,11 +266,24 @@ Future<void> invitationFault(
 ) async {
   final pair = [a, b];
   final sender =
-      ['b1Owner', 'b1WaitOwner', 'b1Late', 'b1Remove'].contains(scenario)
+      [
+        'b1Owner',
+        'b1WaitOwner',
+        'b1Late',
+        'b1Remove',
+        'b1Throw',
+        'b1Stall',
+      ].contains(scenario)
       ? a
       : b;
   final waiting = scenario.startsWith('b1Wait');
-  final unsafe = ['b1Ack', 'b1Remove', 'b1Late'].contains(scenario);
+  final unsafe = [
+    'b1Ack',
+    'b1Remove',
+    'b1Late',
+    'b1Throw',
+    'b1Stall',
+  ].contains(scenario);
   final refuse = scenario == 'b1Close' || scenario == 'b1Remove';
   final clock = Stopwatch();
   late FreshPair guard;
@@ -344,11 +357,17 @@ Future<void> invitationFault(
       case 'b1Ack':
         j.failNext = 'lostReply';
         break;
+      case 'b1Stall':
+        j.failNext = 'stall';
+        break;
       case 'b1Add':
         await j.command(a.i, 'rejectAdd');
         break;
       case 'b1Late':
         await j.command(a.i, 'holdAd');
+        break;
+      case 'b1Throw':
+        await j.command(a.i, 'throwAd');
         break;
     }
     clock.start();
@@ -418,7 +437,12 @@ Future<void> invitationFault(
             ads.where((v) => v['private'] == true).length == 1,
         true,
       );
-      expect(scenario == 'b1Ack' ? j.injected : ads.first['failures'], 1);
+      expect(
+        scenario == 'b1Ack' || scenario == 'b1Stall'
+            ? j.injected
+            : ads.first['failures'],
+        1,
+      );
       expect(
         !c.o.connected && c.o.directs.isEmpty && c.o.participantNames.isEmpty,
         true,
