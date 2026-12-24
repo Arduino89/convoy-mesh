@@ -1,0 +1,123 @@
+{
+  "schemaVersion": 4,
+  "gateResults": {
+    "decision": "HOLD_INDEPENDENT_REVIEW",
+    "scope": "B1",
+    "field": "FIELD_FAIL",
+    "hardware": "RF_UNVERIFIED",
+    "B2": "SUSPENDED"
+  },
+  "enterpriseMain": "323bdd89ee7caf081224ff45d40505fbc4498fec",
+  "contextReceipts": {
+    "EXECUTION": {
+      "contextFingerprint": "85a3c1716dff074ba549896b08c83ae6a356ac269e4d94d839459b5bc2219148",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-005-bounded-recovery-and-reversibility",
+        "EP-006-diminishing-returns-stop-gate",
+        "EP-007-minimal-context-and-reuse-first",
+        "EP-009-executable-proof-escalation",
+        "EP-010-exact-authority-and-fresh-permit"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-001",
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    },
+    "VALIDATION": {
+      "contextFingerprint": "a6b4ba45a4b73fd38afca3f77084201f1257abe5f00190a70e59d4be620d6053",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-001-canonical-source-and-artifact-roles",
+        "EP-002-evidence-state-and-absence-gate",
+        "EP-003-human-sentinel-and-regression",
+        "EP-004-end-to-end-reality-check",
+        "EP-009-executable-proof-escalation"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-001",
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    }
+  },
+  "learningSweep": {
+    "reason": "Applicazione locale dei criteri EP-003 ed EP-004. La separazione fra invio e conferma P9 dipende dalla coda nativa e dallo stato radio Convoy. Nessuna nuova regola globale proposta.",
+    "dispositions": [
+      "LOCAL_FIX"
+    ],
+    "triggerDecisions": [
+      {
+        "trigger": "QA_CRITICAL_ESCAPE",
+        "disposition": "LOCAL_FIX",
+        "reason": "Il percorso di errore di un invito supplementare poteva interrompere il contatto già verificato anche prima di qualsiasi modifica al canale.",
+        "evidence": [
+          {
+            "path": "docs/outdoor-50/b1/red-replay.txt",
+            "sha256": "2aa64e808cb56f002c213732501c8f7ffff823faf9603c457d63435765a3417a"
+          },
+          {
+            "path": "docs/outdoor-50/b1/matrix.csv",
+            "sha256": "3362931458afa3dc0471451aae03be22261df7f5af22929fc3e85c9535b0daf9"
+          }
+        ]
+      },
+      {
+        "trigger": "DISCOVERED_CAPABILITY_GAP",
+        "disposition": "LOCAL_FIX",
+        "reason": "Il banco non distingueva una richiesta mai consegnata da una risposta persa dopo la produzione di un frame. Ora verifica separatamente la continuità sicura e il rilascio necessario.",
+        "evidence": [
+          {
+            "path": "experiments/wifi_direct_offline_lab/field50/bank.dart",
+            "sha256": "9559774559af1b8b877dae25ccfac63c44ca1f4956121be47b323f6fb576f6d7"
+          },
+          {
+            "path": "experiments/wifi_direct_offline_lab/field50/field_test.dart",
+            "sha256": "90860d1c7f7de6fd174fd56a0cafbc9433547c80899a8fadae3051f8352088f9"
+          },
+          {
+            "path": "docs/outdoor-50/b1/gate3.txt",
+            "sha256": "7887d84c046f6373a947dbec998439441ac55c948cc37404da793f99a317d96f"
+          }
+        ]
+      },
+      {
+        "trigger": "REJECTED_OUTPUT",
+        "disposition": "LOCAL_FIX",
+        "reason": "La review ha respinto la promozione della +50. Per B1 il confronto conserva l’interruzione sulla base e la prova sui percorsi omologhi. Resta necessaria la revisione indipendente.",
+        "evidence": [
+          {
+            "path": "docs/outdoor-50/b1.md",
+            "sha256": "a0f99152cd15514ed72f9087e5adb5b480034f3bbeca9117d63bbf62ebc9ef2c"
+          },
+          {
+            "path": "docs/outdoor-50/b1/SHA256SUMS",
+            "sha256": "5aa56972cc635402149ba0345f91400c5c9ec1866cb64498da1be70dfeaea57f"
+          }
+        ]
+      }
+    ]
+  },
+  "operationalLessons": [],
+  "learningSignals": [],
+  "qaCriticalEscapes": [
+    "Il percorso di errore di un invito supplementare poteva interrompere il contatto già verificato anche prima di qualsiasi modifica al canale."
+  ],
+  "discoveredCapabilityGaps": [
+    "Il banco non distingueva una richiesta mai consegnata da una risposta persa dopo la produzione di un frame. Ora verifica separatamente la continuità sicura e il rilascio necessario."
+  ],
+  "rejectedOutputs": [
+    "La review ha respinto la promozione della +50. Per B1 il confronto conserva l’interruzione sulla base e la prova sui percorsi omologhi. Resta necessaria la revisione indipendente."
+  ]
+}

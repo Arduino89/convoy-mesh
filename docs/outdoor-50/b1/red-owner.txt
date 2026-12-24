@@ -1,0 +1,16 @@
+source=44de0366dfc43ed5a97bd6d0e6c99f6f50bfbb8a bench=3e8566b396d63b29f4313a485e740b953a2f3bc6 clean=1 net=52
+CASE=seed49 ORDER=012 FLAGS=11 flutter --no-version-check test --no-pub -r expanded seed49_test.dart
+Shell: GATE seed49 012 snapshot=3 activePair=1 archive=3
+Shell: GATE seed49 012 native error closeLink
+flutterExit=0
+PASS seed49 012 11
+CASE=b1Owner ORDER=012 FLAGS=11 flutter --no-version-check test --no-pub -r expanded field_test.dart
+Shell: GATE b1Owner 012 JVM
+Shell: GATE b1Owner 012 join=B ms=683
+Shell: GATE b1Owner 012 before directed=2 ms=105
+Shell: GATE b1Owner 012 private=1 noAdmission=1 retryReady=1
+Shell: GATE b1Owner 012 transportFailure=openSharedInvite afterDispatch=false
+Shell: GATE b1Owner 012 BLOCK optionalFailure pairReleased
+flutterExit=1
+STOP b1Owner 012 11 rc=1
+gateExit=1
