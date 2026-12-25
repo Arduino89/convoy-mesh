@@ -1,0 +1,5 @@
+PostHog EU 330212 / cm_diag_p9_window / SELECT / UTC
+version|dayUTC|windows|uniqWindows|sessions|linkedWindows|maxPeers|maxFresh|pairVisible|pairNoFresh|linkedRxNoFresh|gpsFreshWindows|trioCount
+49|2026-12-22|145|145|3|49|(null)|(null)|0|0|0|141|(null)
+50|2026-12-23|65|65|10|15|1|1|0|0|1|59|(null)
+trioUp assente dalla tassonomia. I conteggi condizionati sui campi assenti non sono osservazioni di zero.

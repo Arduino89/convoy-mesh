@@ -1,0 +1,20 @@
+source=77cfb102fefc0e0252b563994e5963f9e65d9b3e bench=89e7d6e554b7dfa850007a4ab4bc1365ccbad7ca clean=1 net=82
+CASE=seed49 ORDER=012 FLAGS=11 flutter --no-version-check test --no-pub -r expanded seed49_test.dart
+Shell: GATE seed49 012 snapshot=3 activePair=1 archive=3
+Shell: GATE seed49 012 native error closeLink
+flutterExit=0
+PASS seed49 012 11
+CASE=b3Open ORDER=201 FLAGS=5 flutter --no-version-check test --no-pub -r expanded field_test.dart
+Shell: GATE b3Open 201 JVM
+Shell: GATE b3Open 201 join=A ms=861
+Shell: GATE b3Open 201 owner=C first=A last=B relay=111
+Shell: GATE b3Open 201 before native=dart=CA,AC named=2 ms=4915
+Shell: GATE b3Open 201 join=B ms=516
+Shell: GATE b3Open 201 third uninterrupted
+Shell: GATE b3Open 201 noLocal native=dart=CA,AC,CB,AB named=6 ms=4863
+Shell: GATE b3Open 201 last local=0 native=2 dart=2 recent=2 exactPins=2 visible=0
+Shell: GATE b3Open 201 teardown
+Shell: GATE b3Open 201 native error closeLink
+flutterExit=1
+STOP b3Open 201 5 rc=1
+gateExit=1

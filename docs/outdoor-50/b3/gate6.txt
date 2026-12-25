@@ -1,0 +1,29 @@
+source=f07afa1308e36d11f13cc8575ee33f5c0539b032 bench=89e7d6e554b7dfa850007a4ab4bc1365ccbad7ca clean=1 net=87
+CASE=seed49 ORDER=012 FLAGS=11 flutter --no-version-check test --no-pub -r expanded seed49_test.dart
+Shell: GATE seed49 012 snapshot=3 activePair=1 archive=3
+Shell: GATE seed49 012 native error closeLink
+flutterExit=0
+PASS seed49 012 11
+CASE=b3Cold ORDER=102 FLAGS=11 flutter --no-version-check test --no-pub -r expanded field_test.dart
+Shell: GATE b3Cold 102 JVM
+Shell: GATE b3Cold 102 join=A ms=633
+Shell: GATE b3Cold 102 owner=B first=A last=C relay=111
+Shell: GATE b3Cold 102 before native=dart=BA,AB named=2 ms=4998
+Shell: GATE b3Cold 102 join=C ms=641
+Shell: GATE b3Cold 102 third uninterrupted
+Shell: GATE b3Cold 102 noLocal native=dart=BA,AB,BC,AC named=6 ms=2430
+Shell: GATE b3Cold 102 last local=0 native=2 dart=2 recent=2 exactPins=2 visible=2
+Shell: GATE b3Cold 102 firstLocal native=dart=BA,AB,CB,CA,BC,AC named=6 ms=4659
+Shell: GATE b3Cold 102 visible=6
+Shell: GATE b3Cold 102 supportOwnerBoth=true supportBothClients=true cross01/10=3/3
+Shell: GATE b3Cold 102 moveB native=dart=BA,AB,CB,CA,BC,AC named=6 ms=4268
+Shell: GATE b3Cold 102 moveA native=dart=BA,AB,CB,CA,BC,AC named=6 ms=4982
+Shell: GATE b3Cold 102 moveC native=dart=BA,AB,CB,CA,BC,AC named=6 ms=4957
+Shell: GATE b3Cold 102 next directed=6 ms=4991
+Shell: GATE b3Cold 102 visible=6
+Shell: GATE b3Cold 102 teardown
+Shell: GATE b3Cold 102 native error closeLink
+flutterExit=0
+PASS b3Cold 102 11
+Requested bench cases complete. RF_UNVERIFIED. Independent review required.
+gateExit=0

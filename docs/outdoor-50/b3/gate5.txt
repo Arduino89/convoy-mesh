@@ -1,0 +1,90 @@
+source=f07afa1308e36d11f13cc8575ee33f5c0539b032 bench=89e7d6e554b7dfa850007a4ab4bc1365ccbad7ca clean=1 net=86
+CASE=seed49 ORDER=012 FLAGS=11 flutter --no-version-check test --no-pub -r expanded seed49_test.dart
+Shell: GATE seed49 012 snapshot=3 activePair=1 archive=3
+Shell: GATE seed49 012 native error closeLink
+flutterExit=0
+PASS seed49 012 11
+CASE=b3Gps ORDER=012 FLAGS=1 flutter --no-version-check test --no-pub -r expanded field_test.dart
+Shell: GATE b3Gps 012 JVM
+Shell: GATE b3Gps 012 join=B ms=1333
+Shell: GATE b3Gps 012 owner=A first=B last=C relay=111
+Shell: GATE b3Gps 012 join=C ms=807
+Shell: GATE b3Gps 012 third uninterrupted
+Shell: GATE b3Gps 012 provider=A
+Shell: GATE b3Gps 012 provider=B
+Shell: GATE b3Gps 012 provider=C
+Shell: GATE b3Gps 012 filteredNoLocal native=dart=AB,BA,AC,BC named=6 ms=3961
+Shell: GATE b3Gps 012 filteredLocal native=dart=AB,AC,BA,BC,CA,CB named=6 ms=3661
+Shell: GATE b3Gps 012 filtered localLate=1 centeredSelf=1 initialVisible=2 afterVisible=2
+Shell: GATE b3Gps 012 teardown
+Shell: GATE b3Gps 012 native error closeLink
+flutterExit=0
+PASS b3Gps 012 1
+CASE=b3Gps ORDER=021 FLAGS=5 flutter --no-version-check test --no-pub -r expanded field_test.dart
+Shell: GATE b3Gps 021 JVM
+Shell: GATE b3Gps 021 join=C ms=950
+Shell: GATE b3Gps 021 owner=A first=C last=B relay=111
+Shell: GATE b3Gps 021 join=B ms=695
+Shell: GATE b3Gps 021 third uninterrupted
+Shell: GATE b3Gps 021 provider=A
+Shell: GATE b3Gps 021 provider=C
+Shell: GATE b3Gps 021 provider=B
+Shell: GATE b3Gps 021 filteredNoLocal native=dart=AC,CA,AB,CB named=6 ms=3207
+Shell: GATE b3Gps 021 filteredLocal native=dart=AC,AB,CA,CB,BA,BC named=6 ms=2220
+Shell: GATE b3Gps 021 filtered localLate=1 centeredSelf=1 initialVisible=2 afterVisible=2
+Shell: GATE b3Gps 021 teardown
+Shell: GATE b3Gps 021 native error closeLink
+Shell: GATE b3Gps 021 native error closeLink
+flutterExit=0
+PASS b3Gps 021 5
+CASE=b3Gps ORDER=120 FLAGS=11 flutter --no-version-check test --no-pub -r expanded field_test.dart
+Shell: GATE b3Gps 120 JVM
+Shell: GATE b3Gps 120 join=C ms=671
+Shell: GATE b3Gps 120 owner=B first=C last=A relay=111
+Shell: GATE b3Gps 120 join=A ms=468
+Shell: GATE b3Gps 120 third uninterrupted
+Shell: GATE b3Gps 120 provider=B
+Shell: GATE b3Gps 120 provider=C
+Shell: GATE b3Gps 120 provider=A
+Shell: GATE b3Gps 120 filteredNoLocal native=dart=BC,CB,BA,CA named=6 ms=4395
+Shell: GATE b3Gps 120 filteredLocal native=dart=BC,BA,CB,CA,AB,AC named=6 ms=3816
+Shell: GATE b3Gps 120 filtered localLate=1 centeredSelf=1 initialVisible=2 afterVisible=2
+Shell: GATE b3Gps 120 teardown
+Shell: GATE b3Gps 120 native error closeLink
+flutterExit=0
+PASS b3Gps 120 11
+CASE=b3Gps ORDER=201 FLAGS=1 flutter --no-version-check test --no-pub -r expanded field_test.dart
+Shell: GATE b3Gps 201 JVM
+Shell: GATE b3Gps 201 join=A ms=747
+Shell: GATE b3Gps 201 owner=C first=A last=B relay=111
+Shell: GATE b3Gps 201 join=B ms=539
+Shell: GATE b3Gps 201 third uninterrupted
+Shell: GATE b3Gps 201 provider=C
+Shell: GATE b3Gps 201 provider=A
+Shell: GATE b3Gps 201 provider=B
+Shell: GATE b3Gps 201 filteredNoLocal native=dart=CA,AC,CB,AB named=6 ms=3855
+Shell: GATE b3Gps 201 filteredLocal native=dart=CA,CB,AC,AB,BC,BA named=6 ms=3267
+Shell: GATE b3Gps 201 filtered localLate=1 centeredSelf=1 initialVisible=2 afterVisible=2
+Shell: GATE b3Gps 201 teardown
+Shell: GATE b3Gps 201 native error closeLink
+Shell: GATE b3Gps 201 native error closeLink
+flutterExit=0
+PASS b3Gps 201 1
+CASE=b3Gps ORDER=210 FLAGS=5 flutter --no-version-check test --no-pub -r expanded field_test.dart
+Shell: GATE b3Gps 210 JVM
+Shell: GATE b3Gps 210 join=B ms=993
+Shell: GATE b3Gps 210 owner=C first=B last=A relay=111
+Shell: GATE b3Gps 210 join=A ms=1174
+Shell: GATE b3Gps 210 third uninterrupted
+Shell: GATE b3Gps 210 provider=C
+Shell: GATE b3Gps 210 provider=B
+Shell: GATE b3Gps 210 provider=A
+Shell: GATE b3Gps 210 filteredNoLocal native=dart=CB,BC,CA,BA named=6 ms=3567
+Shell: GATE b3Gps 210 filteredLocal native=dart=CB,CA,BC,BA,AC,AB named=6 ms=2445
+Shell: GATE b3Gps 210 filtered localLate=1 centeredSelf=1 initialVisible=2 afterVisible=2
+Shell: GATE b3Gps 210 teardown
+Shell: GATE b3Gps 210 native error closeLink
+flutterExit=0
+PASS b3Gps 210 5
+Requested bench cases complete. RF_UNVERIFIED. Independent review required.
+gateExit=0

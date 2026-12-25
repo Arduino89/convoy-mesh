@@ -1,0 +1,39 @@
+base=77cfb102fefc0e0252b563994e5963f9e65d9b3e
+bench=89e7d6e554b7dfa850007a4ab4bc1365ccbad7ca
+delta=f07afa1308e36d11f13cc8575ee33f5c0539b032
+onlyProductChange=ConvoyMeshApp/lib/pages/map_page.dart
+sameMapBlobOn70b32aeAnd77cfb10=fab8510acbc80b05e5949c31014c18c5f06dde30
+sameAppOnBaseAndBench=67e7ccd7a6b44a8076fc1e16e9ad2bc13533cd5d
+sameField50OnBenchAndDelta=69fa1f6dac167990ec4a06b119ff1edb8329bbda
+sha256sum -c b1/SHA256SUMS exit=0 items=9
+sha256sum -c b2/SHA256SUMS exit=0 items=13
+unchanged=c5ab258b043d2ea304cf402384a56180673b3075 ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+unchanged=3b0b939b91a5cf45ced005cdcecc83d66f858543 ConvoyMeshApp/android
+unchanged=abd9f970650951c4fc735dd051ec67fbc3b93d8c ConvoyMeshApp/lib/services/location_fusion_service.dart
+unchanged=88ade33cd6fad2015149fd22e06eeca49128874a ConvoyMeshApp/pubspec.lock
+unchanged=6eeb43ed9b819def95013276ea0c8c97570573de ConvoyMeshApp/test/location_service_contract_test.dart
+flutter --no-version-check analyze --no-pub --no-fatal-warnings --no-fatal-infos
+exit=0 findingsIdentical=1 warnings=5 info=16
+   info • 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss. Try replacing the use of the deprecated member with the replacement • lib/ble/ble_radar_ui.dart:99:45 • deprecated_member_use
+   info • 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss. Try replacing the use of the deprecated member with the replacement • lib/ble/ble_radar_ui.dart:193:25 • deprecated_member_use
+   info • Statements in an if should be enclosed in a block. Try wrapping the statement in a block • lib/ble/ble_tx_scheduler.dart:24:58 • curly_braces_in_flow_control_structures
+   info • The import of 'dart:typed_data' is unnecessary because all of the used elements are also provided by the import of 'package:flutter/services.dart'. Try removing the import directive • lib/ble/native_ble_advertiser.dart:1:8 • unnecessary_import
+   info • The import of 'dart:typed_data' is unnecessary because all of the used elements are also provided by the import of 'package:flutter/services.dart'. Try removing the import directive • lib/ble/native_ble_scan.dart:1:8 • unnecessary_import
+   info • Statements in an if should be enclosed in a block. Try wrapping the statement in a block • lib/location/fused_location.dart:28:72 • curly_braces_in_flow_control_structures
+warning • The '!' will have no effect because the receiver can't be null. Try removing the '!' operator • lib/location/gps_pedestrian_filter.dart:98:36 • unnecessary_non_null_assertion
+warning • The '!' will have no effect because the receiver can't be null. Try removing the '!' operator • lib/location/gps_pedestrian_filter.dart:99:36 • unnecessary_non_null_assertion
+warning • The '!' will have no effect because the receiver can't be null. Try removing the '!' operator • lib/location/gps_pedestrian_filter.dart:151:32 • unnecessary_non_null_assertion
+warning • The '!' will have no effect because the receiver can't be null. Try removing the '!' operator • lib/location/gps_pedestrian_filter.dart:152:32 • unnecessary_non_null_assertion
+warning • The '!' will have no effect because the receiver can't be null. Try removing the '!' operator • lib/location/gps_pedestrian_filter.dart:153:30 • unnecessary_non_null_assertion
+   info • 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss. Try replacing the use of the deprecated member with the replacement • lib/map/my_location_map.dart:293:49 • deprecated_member_use
+   info • 'desiredAccuracy' is deprecated and shouldn't be used. use settings parameter with AndroidSettings, AppleSettings, WebSettings, or LocationSettings. Try replacing the use of the deprecated member with the replacement • lib/map/self_map.dart:41:9 • deprecated_member_use
+   info • The import of 'dart:typed_data' is unnecessary because all of the used elements are also provided by the import of 'package:flutter/foundation.dart'. Try removing the import directive • lib/services/convoy_mesh_service.dart:3:8 • unnecessary_import
+   info • Statements in an if should be enclosed in a block. Try wrapping the statement in a block • lib/services/detailed_diagnostic_upload.dart:279:60 • curly_braces_in_flow_control_structures
+   info • The import of 'dart:typed_data' is unnecessary because all of the used elements are also provided by the import of 'package:flutter/foundation.dart'. Try removing the import directive • lib/services/diagnostic_recorder.dart:5:8 • unnecessary_import
+   info • The import of 'package:cross_file/cross_file.dart' is unnecessary because all of the used elements are also provided by the import of 'package:share_plus/share_plus.dart'. Try removing the import directive • lib/services/diagnostic_recorder.dart:6:8 • unnecessary_import
+   info • Use interpolation to compose strings and values. Try using string interpolation to build the composite string • test/diagnostic_summary_test.dart:71:19 • prefer_interpolation_to_compose_strings
+   info • 'of' is deprecated and shouldn't be used. Use TickerMode.valuesOf to get both enabled and forceFrames. This feature was deprecated after v3.35.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • test/outdoor_residual_regression_test.dart:34:43 • deprecated_member_use
+   info • Don't invoke 'print' in production code. Try using a logging framework • tool/diagnostic_cloud_fixture_test.dart:80:5 • avoid_print
+   info • Don't invoke 'print' in production code. Try using a logging framework • tool/diagnostic_cloud_fixture_test.dart:82:5 • avoid_print
+flutter --no-version-check test --no-pub -j 1 -r expanded test/shared_outing_controller_test.dart test/wifi_direct_android_sequence_test.dart test/wifi_direct_group_onboarding_test.dart test/segnavia_test.dart test/outdoor_residual_regression_test.dart test/outdoor50_identity_test.dart test/outdoor_home_test.dart test/location_service_contract_test.dart
+01:29 +127: All tests passed! exit=0

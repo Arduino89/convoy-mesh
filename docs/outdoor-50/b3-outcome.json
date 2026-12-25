@@ -1,0 +1,143 @@
+{
+  "schemaVersion": 4,
+  "gateResults": {
+    "decision": "HOLD_INDEPENDENT_REVIEW",
+    "scope": "B3",
+    "field": "FIELD_FAIL",
+    "hardware": "RF_UNVERIFIED",
+    "delivery": "HOLD_APK",
+    "B1": "APPROVE_SCOPED / BENCH_PASS_REVIEWED",
+    "B2": "APPROVE_SCOPED / BENCH_PASS_REVIEWED",
+    "B3_map": "BENCH_PASS_PENDING_REVIEW",
+    "B3_field_cause": "UNRESOLVED"
+  },
+  "enterpriseMain": "323bdd89ee7caf081224ff45d40505fbc4498fec",
+  "contextReceipts": {
+    "EXECUTION": {
+      "contextFingerprint": "85a3c1716dff074ba549896b08c83ae6a356ac269e4d94d839459b5bc2219148",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-005-bounded-recovery-and-reversibility",
+        "EP-006-diminishing-returns-stop-gate",
+        "EP-007-minimal-context-and-reuse-first",
+        "EP-009-executable-proof-escalation",
+        "EP-010-exact-authority-and-fresh-permit"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-001",
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    },
+    "VALIDATION": {
+      "contextFingerprint": "a6b4ba45a4b73fd38afca3f77084201f1257abe5f00190a70e59d4be620d6053",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-001-canonical-source-and-artifact-roles",
+        "EP-002-evidence-state-and-absence-gate",
+        "EP-003-human-sentinel-and-regression",
+        "EP-004-end-to-end-reality-check",
+        "EP-009-executable-proof-escalation"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-001",
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    }
+  },
+  "learningSweep": {
+    "reason": "Applicazione locale dei criteri EP-003, EP-004, EP-005 ed EP-009. Sono separati il supporto per contatto P9 e la proiezione della mappa privata specifica di Convoy. Nessuna nuova regola globale proposta.",
+    "dispositions": [
+      "LOCAL_FIX"
+    ],
+    "triggerDecisions": [
+      {
+        "trigger": "QA_CRITICAL_ESCAPE",
+        "disposition": "LOCAL_FIX",
+        "reason": "La mappa non mostrava i diretti già ricevuti quando il centro iniziale era lontano e mancava il fix locale. Il banco precedente collocava i punti accanto al centro predefinito. Con lo stesso banco congelato, zero marker su due prima del delta e due dopo.",
+        "evidence": [
+          {
+            "path": "docs/outdoor-50/b3/red1.txt",
+            "sha256": "13e14411c4a553ef644facf54c47b324075a3d0fa6c6e760b7c0f932446dbb6d"
+          },
+          {
+            "path": "docs/outdoor-50/b3/red2.txt",
+            "sha256": "e970c95c2e5d592f8184be6400437b37cd6afe44919f55304ed5d530b314de11"
+          },
+          {
+            "path": "docs/outdoor-50/b3/red3.txt",
+            "sha256": "e677452573c942851c4ee2182d2825b8663f8a753d8102f3e4f0a356fac5449a"
+          },
+          {
+            "path": "docs/outdoor-50/b3/matrix.csv",
+            "sha256": "43d491edabe0e9b3de0b94b9557c149bde886603b30a21085c4427b249e70ffe"
+          },
+          {
+            "path": "docs/outdoor-50/b3/gate3.txt",
+            "sha256": "cbac9146ba5d63ab92d800852aeb2162878f9c2f2c4572522d775c8db69a20c2"
+          }
+        ]
+      },
+      {
+        "trigger": "DISCOVERED_CAPABILITY_GAP",
+        "disposition": "LOCAL_FIX",
+        "reason": "La lettura rinnovava il tempo del campione nel banco originario. Le prove con supporto datato distinguono autenticazione, storico, assenza di condivisione e visibilità. La telemetria di campo non identifica uno scambio a tre. Serve una prova fisica discriminante.",
+        "evidence": [
+          {
+            "path": "docs/outdoor-50/b3/baseline.txt",
+            "sha256": "aaf151b9112b62ff7f878e6af4b897f0745c52124947c068f05bb0702c74d5ec"
+          },
+          {
+            "path": "docs/outdoor-50/b3/aggregate.txt",
+            "sha256": "91fccea85a799c57ae9e4254f70af722bcfb4ebb96c89f9846196f26421cf35f"
+          },
+          {
+            "path": "experiments/wifi_direct_offline_lab/field50/bank.dart",
+            "sha256": "008f80da68d2f5ef080206a397f22a911162c325864f92b9bd5e0de8dacdc67b"
+          },
+          {
+            "path": "experiments/wifi_direct_offline_lab/field50/field_test.dart",
+            "sha256": "dace35415b0257615854e27efe333361661a15508a2bc459838dc0f65e00c9e3"
+          }
+        ]
+      },
+      {
+        "trigger": "REJECTED_OUTPUT",
+        "disposition": "LOCAL_FIX",
+        "reason": "La +50 resta sospesa. I risultati simulati non dimostrano una perdita P9 sul campo o il suo superamento. Necessaria review Jarvis.",
+        "evidence": [
+          {
+            "path": "docs/outdoor-50/b3.md",
+            "sha256": "b4b00591da95d980a35870cb51e0d523584b91e5da960bee565143f5c7b3679d"
+          },
+          {
+            "path": "docs/outdoor-50/b3/SHA256SUMS",
+            "sha256": "d17828b83502533c082404200b22018d05829f86aada0ae34ca47b2227e7e21c"
+          }
+        ]
+      }
+    ]
+  },
+  "operationalLessons": [],
+  "learningSignals": [],
+  "qaCriticalEscapes": [
+    "La mappa non mostrava i diretti già ricevuti quando il centro iniziale era lontano e mancava il fix locale. Il banco precedente collocava i punti accanto al centro predefinito. Con lo stesso banco congelato, zero marker su due prima del delta e due dopo."
+  ],
+  "discoveredCapabilityGaps": [
+    "La lettura rinnovava il tempo del campione nel banco originario. Le prove con supporto datato distinguono autenticazione, storico, assenza di condivisione e visibilità. La telemetria di campo non identifica uno scambio a tre. Serve una prova fisica discriminante."
+  ],
+  "rejectedOutputs": [
+    "La +50 resta sospesa. I risultati simulati non dimostrano una perdita P9 sul campo o il suo superamento. Necessaria review Jarvis."
+  ]
+}
