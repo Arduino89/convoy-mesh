@@ -14,7 +14,7 @@ import 'package:convoy_mesh/ledger/shared_outing_controller.dart';
 import 'package:convoy_mesh/ledger/ledger_foundation.dart';
 
 const aliases = ['Nord', 'Est', 'Sud', 'Ovest'];
-final timed = scenario.startsWith('b3');
+final timed = scenario.startsWith('b3') || scenario.startsWith('b4');
 final remoteSite = {'b3Cold', 'b3Open', 'b3Gps', 'b3Pan'}.contains(scenario);
 final scenario = Platform.environment['CASE'] ?? 'host';
 final order = Platform.environment['ORDER'] ?? '012';
@@ -48,6 +48,7 @@ class ObservedRetry extends SharedOutingRetry {
 
 class JVM {
   late Process p;
+  void Function(int, String)? phase;
   int seq = 0;
   // Observe only. Cross-slot writes are transport evidence, not proof of
   // a direct. Only the authenticated recipient can identify the sample.
@@ -72,6 +73,7 @@ class JVM {
   ) as Map;
 
   Future<ByteData> inspect(int n, String kind, ByteData b) async {
+    phase?.call(n, codec.decodeMethodCall(b).method);
     final probe = relay;
     if (probe != null) {
       final error = await probe.before(n, kind, codec.decodeMethodCall(b));
@@ -144,9 +146,18 @@ class JVM {
               cross[path] = (cross[path] ?? 0) + 1;
             }
           }
+          final prev = states[n]?['peers'] as List? ?? const [];
           states[n] = payload;
+          if (payload['sas'] != null) phase?.call(n, 'sas');
+          if (payload['connected'] == true &&
+              (payload['peers'] as List).length > prev.length) {
+            phase?.call(n, 'auth');
+          }
         }
-      } on PlatformException {
+      } on PlatformException catch (error) {
+        if (error.code == 'SHARED_OUTING_RECEIVE_FAILED') {
+          phase?.call(n, 'receiveFailed');
+        }
         note('native error ${call.method}');
       }
     }
@@ -180,7 +191,19 @@ class JVM {
           (line) {
             final r = line.split(' ');
             final env = ByteData.sublistView(base64Decode(r.last));
+            if (r.first.startsWith('m')) {
+              phase?.call(int.parse(r.first.substring(1)), 'advertised');
+              return;
+            }
             if (r.first.startsWith('e')) {
+              if (phase != null) {
+                final event = codec.decodeEnvelope(env) as Map;
+                if (event['type'] == 'group_formed' ||
+                    event['type'] == 'peers_updated' &&
+                        event['peer_count'] > 0) {
+                  phase!(int.parse(r.first.substring(1)), event['type']);
+                }
+              }
               events[r.first]!.add(
                 Map<String, Object?>.from(codec.decodeEnvelope(env) as Map),
               );
@@ -251,6 +274,8 @@ class Phone {
       // Only retry jitter/role draws are seeded. Keys and SAS stay random.
       retry: scenario == 'collision'
           ? SharedOutingRetry(Random([3, 5, 9][i]))
+          : scenario == 'b4Restart'
+          ? SharedOutingRetry(Random(i + 1))
           : scenario.startsWith('b2')
           ? retry
           : null,

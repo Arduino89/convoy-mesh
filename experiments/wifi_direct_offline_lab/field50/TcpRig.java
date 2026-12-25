@@ -41,6 +41,17 @@ class TcpRig implements EventChannel.EventSink {
   if(away || owner.away || owner==this||owner.m.ad==null || !owner.m.state.groupFormed || m.txt==null || c.receiver==null || m.state.groupFormed)return;
   if((mode&256)!=0 && owner.slot==0) return;
   var ad=owner.m.ad; m.state.groupOwnerAddress=address(owner.slot);
+  if("1".equals(System.getenv("FIELD_SQL")))
+   send("m"+owner.slot,codec.encodeSuccessEnvelope(true));
+  if((mode&512)!=0){
+   // Matching TXT callbacks precede Android's peer list. Defer only
+   // notification of the populated list, not the radio or TCP result.
+   m.devices.devices.clear();
+   for(int i=0;i<2;i++)m.txt.onDnsSdTxtRecordAvailable(ad.domain,ad.txt,m.device);
+   m.devices.devices.add(m.device);
+   m.txt.onDnsSdTxtRecordAvailable(ad.domain,ad.txt,m.device);
+   return;
+  }
   if((mode&1)!=0){m.devices.devices.clear();m.txt.onDnsSdTxtRecordAvailable(ad.domain,ad.txt,m.device);}
   m.devices.devices.clear();m.devices.devices.add(m.device);
   m.txt.onDnsSdTxtRecordAvailable(ad.domain,ad.txt,m.device);
@@ -55,6 +66,8 @@ class TcpRig implements EventChannel.EventSink {
     away=(Integer)call.arguments!=0;
     if(!away)for(var p:all.values()){deliver(p);p.deliver(this);}
    }
+   if(call.method.equals("peersReady"))
+    c.receiver.onReceive(c,new android.content.Intent("android.net.wifi.p2p.PEERS_CHANGED"));
    if(call.method.equals("loss")){m.state.groupFormed=false;c.info();}
    if(call.method.equals("advertising")){
     // Compare in the harness, never print the discovery value.

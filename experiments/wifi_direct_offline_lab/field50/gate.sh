@@ -29,11 +29,11 @@ done
 current=$(bash "$here/prepare.sh" "$app" "$kit")
 previous=$(bash "$here/prepare.sh" "$old" "$kit")
 cp "$here"/{bank.dart,seed49_test.dart} "$previous/"
-cp "$here"/{bank.dart,field_test.dart} "$current/"
+cp "$here"/{bank.dart,field_test.dart,upgrade.dart} "$current/"
 # Reuse the production test doubles on the current checkout only.
 sed -n '/^class _LocationPlatform /,/^class _Harness /{ /^class _Harness /!p; }' \
   "$app/test/location_service_contract_test.dart" >> "$current/field_test.dart"
-(cd "$app" && dart analyze "$current/bank.dart" "$current/field_test.dart")
+(cd "$app" && dart analyze "$current/bank.dart" "$current/field_test.dart" "$current/upgrade.dart")
 (cd "$old" && dart analyze "$previous/bank.dart" "$previous/seed49_test.dart")
 # Raw fixture state has synthetic keys. Keep only the redacted summary.
 private=$(mktemp -d "$current/local.XXXXXXXX")
@@ -44,6 +44,7 @@ finish() {
   trap - EXIT
   find "$private" -depth -delete
   check_inputs || { echo 'STOP changed checkout' >> "$summary"; rc=2; }
+  if [[ ${FIELD_SQL:-0} == 1 && $rc != 2 ]]; then echo 'cleanEnd=1' | tee -a "$summary"; fi
   echo "gateExit=$rc" | tee -a "$summary"
   (cd "$current" && sha256sum summary.txt | tee summary.sha256)
   exit "$rc"
@@ -51,12 +52,26 @@ finish() {
 trap finish EXIT
 echo "Local summary $summary"
 echo "source=$source_sha bench=$bench_sha clean=1 net=$BANK_NET" | tee "$summary"
+if [[ ${FIELD_SQL:-0} == 1 ]]; then
+  echo "seed=$(git -C "$old" rev-parse HEAD) FIELD_SQL=1 sqlite=$(sqlite3 -version | cut -d' ' -f1)" | tee -a "$summary"
+fi
 invoke() {
   local where=$1 which=$2 file=$3 rc=0 log="$private/run.log"
   export CONVOY_FIXTURE_CP="$(cat "$which/cp")"
   export BANK_STATE
   BANK_STATE=$(mktemp -d "$private/state.XXXXXXXX")
-  if [[ $CASE = upgrade* ]]; then cp -R "$BANK_COPY/." "$BANK_STATE/"; fi
+  local suffix=none
+  case "$CASE" in
+    upgrade*|b4New|b4Lag|b4Resume) suffix='' ;;
+    b4Left) suffix=-left ;;
+    b4Rejoin|b4Refuse) suffix=-other ;;
+    b4Interrupted) suffix=-interrupted ;;
+    b4Again) suffix=-again ;;
+    b4Done) suffix=-done ;;
+    b4Limit*) suffix=-full ;;
+    b4Restart) suffix=-next ;;
+  esac
+  if [[ "$suffix" != none ]]; then cp -R "$BANK_COPY$suffix/." "$BANK_STATE/"; fi
   echo "CASE=$CASE ORDER=$ORDER FLAGS=$FLAGS flutter --no-version-check test --no-pub -r expanded $file" | tee -a "$summary"
   (cd "$where" && flutter --no-version-check test --no-pub -r expanded "$which/$file") >"$log" 2>&1 || rc=$?
   grep -E '^Shell: GATE |^GATE ' "$log" | tee -a "$summary" || true
@@ -98,6 +113,9 @@ for spec in "$@"; do
     clean|host|client|clientFirst|reject|expiry|compete|loss|founder|transfer|revoke|withdraw|afterStop) ;;
     b2Early|b2BusyHost|b2BusyDial|b2Clean|b2Return|b2Cycle|b2Fence|b2Founder|b2Four) ;;
     b3Pulse|b3Cold|b3Open|b3Pan|b3Gps|b3History|b3Mixed|b3Receive|b3Return) ;;
+    b4New|b4NewClean|b4Lag|b4LagClean|b4Done) [[ $FIELD_SQL == 1 && $ORDER =~ ^(012|102)$ && $FLAGS == 11 ]] ;;
+    b4Rejoin|b4Refuse|b4Left|b4Interrupted|b4Resume|b4Restart|b4Again|b4LimitGuest) [[ $FIELD_SQL == 1 && $ORDER == 012 && $FLAGS == 11 ]] ;;
+    b4LimitOwner) [[ $FIELD_SQL == 1 && $ORDER == 102 && $FLAGS == 11 ]] ;;
     *) echo "Unknown scenario" >&2; exit 2 ;;
   esac
   [[ $ORDER =~ ^(012|021|102|120|201|210)$ && $FLAGS =~ ^(1|5|11)$ ]]

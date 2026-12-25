@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:convoy_mesh/ledger/shared_outing_controller.dart';
@@ -18,6 +19,8 @@ import 'package:convoy_mesh/services/location_fusion_service.dart';
 import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:sensors_plus/sensors_plus.dart';
+
+part 'upgrade.dart';
 
 extension Start on Phone {
   Future<void> start(SharedOutingStart mode, [String? room]) => o.start(
@@ -57,6 +60,7 @@ Future<void> join(Phone owner, Phone guest, {bool refuse = false}) async {
     true,
   );
   await (guest.i.isEven ? client : host).approve();
+  if (scenario == 'b4LimitGuest') return;
   await until(() => host.present > before && client.connected, 'admission');
   note('join=${guest.label} ms=${timer.elapsedMilliseconds}');
 }
@@ -805,6 +809,7 @@ void main() {
         for (final p in phones) {
           await j.command(p.i, 'mode', 7);
         }
+        if (scenario.startsWith('b4')) return;
         if (scenario.startsWith('upgrade')) {
           for (final p in phones) {
             await p.o.restore();
@@ -922,6 +927,10 @@ void main() {
         }
         await matrix(phones, 'first');
       });
+      if (scenario.startsWith('b4')) {
+        await upgrade(tester, j, phones);
+        return;
+      }
       if (timed) {
         await isolation(tester, j, phones);
         return;
