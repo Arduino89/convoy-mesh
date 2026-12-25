@@ -63,15 +63,24 @@ internal class SharedOutingArchive(context: Context, private val clock: SharedOu
         try {
             if (state != null) {
                 val entry = encodeState(state, checkNotNull(currentAlias))
-                val existing = DatabaseUtils.longForQuery(db, "SELECT count(*) FROM outings WHERE scope=?", arrayOf(scope))
+                val row = DatabaseUtils.longForQuery(db,
+                    "SELECT COALESCE(MAX(rowid), 0) FROM outings WHERE scope=?", arrayOf(scope))
                 val values = ContentValues().apply {
                     put("entry", OutingArchiveEnvelope.seal(key, context(scope), entry))
                 }
-                if (existing == 0L) {
+                if (row == 0L) {
                     check(DatabaseUtils.longForQuery(db, "SELECT count(*) FROM outings", null) < 20)
                     values.put("scope", scope)
                     db.insertOrThrow("outings", null, values)
-                } else check(db.update("outings", values, "scope=?", arrayOf(scope)) == 1)
+                } else {
+                    // latest() orders by rowid. Re-entering an older group updates
+                    // its existing row, so advance it with the admitted state.
+                    if (state.active) {
+                        val last = DatabaseUtils.longForQuery(db, "SELECT MAX(rowid) FROM outings", null)
+                        if (row < last) values.put("rowid", last + 1)
+                    }
+                    check(db.update("outings", values, "scope=?", arrayOf(scope)) == 1)
+                }
             }
             for (point in points) {
                 val rowBinding = context(scope, point.author, point.id, point.digest)
