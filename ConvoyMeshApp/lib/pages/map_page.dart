@@ -56,6 +56,8 @@ class _MapPageState extends State<_OutdoorMapPage> {
   // Both styles host the same live map, even though their chrome differs.
   // Reparent its state in the same frame instead of remounting the camera.
   final _mapKey = GlobalKey();
+  final _peerMapKey = GlobalKey();
+  bool _peerCamera = false, _manualCamera = false;
   late Listenable _mergedListenable;
   final _sharedLines = <String, (Object, Color, List<Polyline>)>{};
   bool _centered = false, _onlineBasemap = true, _centerOnNextFresh = false;
@@ -172,7 +174,7 @@ class _MapPageState extends State<_OutdoorMapPage> {
         final mePos = me?.lat != null && me?.lon != null ? LatLng(me!.lat!, me.lon!) : null;
         final myFresh = me?.hasFreshFixAt(now) ?? false;
         final gpsVisual = GpsVisualState.from(loc.last, now);
-        final centre = mePos ?? const LatLng(45.25, 10.75);
+        var centre = mePos ?? const LatLng(45.25, 10.75);
         if ((!_centered || _centerOnNextFresh) && myFresh && mePos != null) {
           _centered = true;
           _centerOnNextFresh = false;
@@ -394,11 +396,27 @@ class _MapPageState extends State<_OutdoorMapPage> {
                 ' · sincronizzazione non disponibile'
                 '${archiveStatus == null ? '' : '\n$archiveStatus'}';
 
+        // The map stays mounted while joining. initialCenter alone cannot
+        // move it off the default site when GPS is still cold. Use a separate
+        // camera once, so public tiles can never inherit a private target.
+        if (shared?.active != true) {
+          _peerCamera = false;
+        } else if (!_peerCamera && !_manualCamera && !_centered && mePos == null) {
+          final first = participants.where((p) => p.fresh).firstOrNull;
+          if (first != null) {
+            centre = first.point;
+            _peerCamera = true;
+          }
+        }
+
         final flutterMap = FlutterMap(
-          key: _mapKey,
+          key: _peerCamera ? _peerMapKey : _mapKey,
           mapController: _map,
           options: MapOptions(
             initialCenter: centre,
+            onPositionChanged: (_, hasGesture) {
+              if (hasGesture) _manualCamera = true;
+            },
             initialZoom: 15,
             backgroundColor: tokens != null ? Colors.transparent : const Color(0xFFE0E0E0),
           ),
