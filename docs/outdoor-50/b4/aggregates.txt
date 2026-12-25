@@ -1,0 +1,13 @@
+PostHog EU 330212 | cm_diag_p9_window | UTC [2026-12-21, 2026-12-25 01:24)
+1. Versione e ammissione registrata. Proprietà assenti dalla tassonomia indicizzate dal servizio come avvertenza
+connectError, permissionDenied, busyRetry, cleanupPending
+version|outcome|sessions|windows|xadmissionAttempt|xcreate|xdiscover|xdial|xformed|xsocketOpen|xsasShown|xconfirmed|xadmitted|xtimeout|xradioError|xconnectError|xstartError|xpermissionDenied|xrejected|xbusyRetry|xcleanupPending|xlinkUp
+49|admitted|3|145|(null)|17|20|4|21|8|4|4|4|29|2|(null)|(null)|(null)|(null)|(null)|(null)|7
+50|admitted|4|38|6|7|4|4|10|4|4|4|4|4|(null)|(null)|(null)|(null)|1|(null)|(null)|4
+50|noAdmission|6|27|8|3|5|(null)|2|(null)|(null)|(null)|(null)|2|(null)|(null)|(null)|(null)|(null)|(null)|(null)|(null)
+
+2. Ruoli osservati nell'intera sessione locale della +50, raggruppati per contatori create e discover
+role|outcome|sessions|sum(att)|sum(ct)|sum(ds)|sum(dl)|sum(fm)|sum(so)|sum(sh)|sum(ok)|sum(ad)|sum(tout)|sum(ms)
+both|admitted|4|6|7|4|4|10|4|4|4|4|4|546922
+creator|noAdmission|2|3|3|(null)|(null)|2|(null)|(null)|(null)|(null)|(null)|65531
+scanner|noAdmission|4|5|(null)|5|(null)|(null)|(null)|(null)|(null)|(null)|2|302316

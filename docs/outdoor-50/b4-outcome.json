@@ -1,0 +1,144 @@
+{
+  "schemaVersion": 4,
+  "gateResults": {
+    "decision": "HOLD_INDEPENDENT_REVIEW",
+    "scope": "B4",
+    "field": "FIELD_FAIL",
+    "hardware": "RF_UNVERIFIED",
+    "delivery": "HOLD_APK",
+    "B1": "APPROVE_SCOPED / BENCH_PASS_REVIEWED",
+    "B2": "APPROVE_SCOPED / BENCH_PASS_REVIEWED",
+    "B3_map": "APPROVE_SCOPED / BENCH_PASS_REVIEWED",
+    "B4_reentry": "BENCH_PASS_PENDING_REVIEW",
+    "B4_field_cause": "UNRESOLVED"
+  },
+  "enterpriseMain": "323bdd89ee7caf081224ff45d40505fbc4498fec",
+  "contextReceipts": {
+    "EXECUTION": {
+      "contextFingerprint": "85a3c1716dff074ba549896b08c83ae6a356ac269e4d94d839459b5bc2219148",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-005-bounded-recovery-and-reversibility",
+        "EP-006-diminishing-returns-stop-gate",
+        "EP-007-minimal-context-and-reuse-first",
+        "EP-009-executable-proof-escalation",
+        "EP-010-exact-authority-and-fresh-permit"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-001",
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    },
+    "VALIDATION": {
+      "contextFingerprint": "a6b4ba45a4b73fd38afca3f77084201f1257abe5f00190a70e59d4be620d6053",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-001-canonical-source-and-artifact-roles",
+        "EP-002-evidence-state-and-absence-gate",
+        "EP-003-human-sentinel-and-regression",
+        "EP-004-end-to-end-reality-check",
+        "EP-009-executable-proof-escalation"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-001",
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    }
+  },
+  "learningSweep": {
+    "reason": "Applicazione locale dei criteri Enterprise. Estensione del banco esistente per verificare la selezione persistente al confine tra due processi. Nessun requisito generale aggiunto.",
+    "dispositions": [
+      "LOCAL_FIX"
+    ],
+    "triggerDecisions": [
+      {
+        "trigger": "QA_CRITICAL_ESCAPE",
+        "disposition": "LOCAL_FIX",
+        "reason": "Il banco precedente scriveva un puntatore esplicito all’ultima uscita. Dopo rientro confermato in un gruppo meno recente il database selezionava invece una sessione diversa. Riprodotto con le query di prodotto e un processo separato.",
+        "evidence": [
+          {
+            "path": "docs/outdoor-50/b4/dist1.txt",
+            "sha256": "b61a42935687555652b8ef7710ea953652dac376d26252d821b5563a1c094f9f"
+          },
+          {
+            "path": "docs/outdoor-50/b4/pre1.txt",
+            "sha256": "c49773c48528d9792f80c49dacb22651b1699a91f2197b72e3168d14971467c3"
+          },
+          {
+            "path": "docs/outdoor-50/b4/pre2.txt",
+            "sha256": "139290f20e465b2642638dde1157f084c433c033a0a3f3d9df1952f5ae94ce97"
+          },
+          {
+            "path": "docs/outdoor-50/b4/matrix.csv",
+            "sha256": "d1de0d28f3895b34aa13f26615588fc25ae4f1336a8c29f91723266a7f03df70"
+          },
+          {
+            "path": "docs/outdoor-50/b4/gate1.txt",
+            "sha256": "7b76293516e3caade14b2ee5d044f9863a98caa1266096209c91b8ace3b06faa"
+          }
+        ]
+      },
+      {
+        "trigger": "DISCOVERED_CAPABILITY_GAP",
+        "disposition": "LOCAL_FIX",
+        "reason": "La prova di aggiornamento firmato preserva un marcatore e preferenze. Non attraversa il database del gruppo né certifica il primo pairing OEM. La nuova prova distingue selezione del gruppo e scoperta. Le finestre aggregate non discriminano lo stato di installazione.",
+        "evidence": [
+          {
+            "path": "docs/outdoor-50/b4/receipt-jobs.jsonl",
+            "sha256": "f51786d7be5a76bc33bcb219600411c383ff314a66f7fca33dc7737d99763309"
+          },
+          {
+            "path": "docs/outdoor-50/b4/aggregates.txt",
+            "sha256": "153e30658930948bf0888b69833e3cd3839fa5f641cb98a6c893eeb2e92c6f31"
+          },
+          {
+            "path": "experiments/wifi_direct_offline_lab/field50/archive-b4.sh",
+            "sha256": "d11ec73faec934b7a06bb36ee54df20d48e3dfc29baa4d4b4be8b2242d5ab776"
+          },
+          {
+            "path": "experiments/wifi_direct_offline_lab/field50/upgrade.dart",
+            "sha256": "5957ba339705847866d92a919cc0262ab8c7e12087a57183bd407fe8a725fb2c"
+          }
+        ]
+      },
+      {
+        "trigger": "REJECTED_OUTPUT",
+        "disposition": "LOCAL_FIX",
+        "reason": "La +50 resta sospesa. Nessuna attribuzione del caso di campo al difetto di riapertura, nessuna migrazione per deduzione degli archivi ambigui e nessun superamento del limite di capienza. Occorrono review separata e verifica fisica.",
+        "evidence": [
+          {
+            "path": "docs/outdoor-50/b4.md",
+            "sha256": "35d8ac44b273b5b6dc7ed43d2681cd804d8dbb705ea6cea18e8884e2def31d2e"
+          },
+          {
+            "path": "docs/outdoor-50/b4/SHA256SUMS",
+            "sha256": "df1b78c9f281eec09dd112b1f6772309c690d49ba367bdf84a249c714aca09e9"
+          }
+        ]
+      }
+    ]
+  },
+  "operationalLessons": [],
+  "learningSignals": [],
+  "qaCriticalEscapes": [
+    "Il banco precedente scriveva un puntatore esplicito all’ultima uscita. Dopo rientro confermato in un gruppo meno recente il database selezionava invece una sessione diversa. Riprodotto con le query di prodotto e un processo separato."
+  ],
+  "discoveredCapabilityGaps": [
+    "La prova di aggiornamento firmato preserva un marcatore e preferenze. Non attraversa il database del gruppo né certifica il primo pairing OEM. La nuova prova distingue selezione del gruppo e scoperta. Le finestre aggregate non discriminano lo stato di installazione."
+  ],
+  "rejectedOutputs": [
+    "La +50 resta sospesa. Nessuna attribuzione del caso di campo al difetto di riapertura, nessuna migrazione per deduzione degli archivi ambigui e nessun superamento del limite di capienza. Occorrono review separata e verifica fisica."
+  ]
+}

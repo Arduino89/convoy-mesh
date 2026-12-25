@@ -1,0 +1,25 @@
+seed=b292a7e79a1246bf8bde92a3204d24f366152966
+distributed=70b32aedc891a67dfd83f768bcec9360deb6869f
+base=8623e5caaa3b08e890757260e8d91f6f2adbd5a3
+bench=ddcd27e97df64de720f30832c337f00d4ca39740
+delta=b910c04ad505c1745f95f52b8f4c51c6eb88af69
+onlyProductChange=ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/SharedOutingArchive.kt
+sameArchiveBlobOn49And50AndBase=014f3542f8f7fdf4f615cf78fca63f3581c1357b
+newArchiveBlob=7d8fc5ccafe877890b1dc0e5e7009bcbe4994f71
+sameAppOnBaseAndBench=0b5fdada219cf7f079bff716042b44b331a6b6c1
+sameField50OnBenchAndDelta=c62235ff235fc04591a69e51e6d68f618a8b7a96
+sha256sum -c b1/SHA256SUMS exit=0 items=9
+sha256sum -c b2/SHA256SUMS exit=0 items=13
+sha256sum -c b3/SHA256SUMS exit=0 items=14
+Android SDK 36 unmodified platform sources kotlinc pre exit=0
+Android SDK 36 unmodified platform sources kotlinc post exit=0
+export JAVA_OPTS="-Xmx850m -XX:TieredStopAtLevel=1 -XX:ActiveProcessorCount=2"
+export SRC="$K"
+"$KIT/kotlinc/bin/kotlinc" -jvm-target 17 -cp "$ANDROID_HOME/platforms/android-36/android.jar:$FLUTTER_ROOT/bin/cache/artifacts/engine/android-x64/flutter.jar:$KIT/androidx-core.jar" -d "$P/platform-${1:?id}" \
+  "$R/Owners.kt" \
+  "$SRC"/{OutingArchive,ConvoyWifiDirectLabAdapter,WifiDirectSession,WifiDirectCleanup,WifiDirectGroupKey,WifiDirectLabAead,PeerOutingAuthority}.kt \
+  "$SRC"/SharedOuting{Archive,Bridge,Authority,Link,Room,Wire,Replica}.kt
+sqlite3 SDK host SHA256=e8de0eaf1332f43639d456cd405a8ec2ad521773c7bcad00ef525cc4e34998bf
+androidx-core.jar SHA256=691fa34887252a71dbbe90a16c15185819fa8f9547170835cb2a8e02274ffe7a
+javap -p -classpath platform-pre -c com.example.convoy_mesh.SharedOutingArchive exit=0 originalLatest=1 AndroidUpdate=1 promotionQuery=0
+javap -p -classpath platform-post -c com.example.convoy_mesh.SharedOutingArchive exit=0 originalLatest=1 AndroidUpdate=1 promotionQuery=1

@@ -1,0 +1,29 @@
+BANK = bench root/experiments/wifi_direct_offline_lab
+APP = source root
+OLD = seed root
+KIT = local Kotlin + AndroidX kit
+export JAVA_OPTS="-Xmx850m -XX:TieredStopAtLevel=1 -XX:ActiveProcessorCount=2"
+dist1.txt exit=1
+FIELD_SQL=1 BANK_NET=90 SOURCE_SHA=70b32aedc891a67dfd83f768bcec9360deb6869f bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b4NewClean b4New b4Done b4Rejoin
+dist2.txt exit=1
+FIELD_SQL=1 BANK_NET=91 SOURCE_SHA=70b32aedc891a67dfd83f768bcec9360deb6869f bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b4NewClean:102 b4New:102 b4Again b4LimitOwner:102 b4LimitGuest b4Interrupted
+dist3.txt exit=1
+FIELD_SQL=1 BANK_NET=92 SOURCE_SHA=70b32aedc891a67dfd83f768bcec9360deb6869f bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b4LagClean b4Lag b4Resume b4Left
+pre1.txt exit=1
+FIELD_SQL=1 BANK_NET=93 SOURCE_SHA=8623e5caaa3b08e890757260e8d91f6f2adbd5a3 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b4NewClean b4New b4Done b4Rejoin
+pre2.txt exit=1
+FIELD_SQL=1 BANK_NET=94 SOURCE_SHA=8623e5caaa3b08e890757260e8d91f6f2adbd5a3 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b4NewClean:102 b4New:102 b4Again b4LimitOwner:102 b4LimitGuest b4Interrupted
+pre3.txt exit=0
+FIELD_SQL=1 BANK_NET=95 SOURCE_SHA=8623e5caaa3b08e890757260e8d91f6f2adbd5a3 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b4LagClean b4Lag b4Resume b4Left b4Refuse
+gate1.txt exit=0
+FIELD_SQL=1 BANK_NET=96 SOURCE_SHA=b910c04ad505c1745f95f52b8f4c51c6eb88af69 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b4Rejoin b4Restart b4NewClean b4New b4Done b4Refuse
+gate2.txt exit=0
+FIELD_SQL=1 BANK_NET=97 SOURCE_SHA=b910c04ad505c1745f95f52b8f4c51c6eb88af69 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b4Interrupted b4NewClean:102 b4New:102 b4Again b4LimitOwner:102 b4LimitGuest b1Client b1Owner b1Ack
+gate3.txt exit=0
+FIELD_SQL=1 BANK_NET=98 SOURCE_SHA=b910c04ad505c1745f95f52b8f4c51c6eb88af69 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b4Left b4LagClean b4Lag b4Resume b2Cycle:021:11 b2BusyHost b2Clean:120:1
+gate4.txt exit=0
+FIELD_SQL=1 BANK_NET=99 SOURCE_SHA=b910c04ad505c1745f95f52b8f4c51c6eb88af69 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT missing stale consent noLive revoke withdraw b3Gps:102:11 b3History:021:5 b3Receive:021:1
+legacy.txt exit=0
+bash legacy.sh BANK/field50 OLD_D DIST1_D PRE1_D GATE1_D
+Each *_D = corresponding ConvoyMeshApp/build/field50.* retained by gate.sh. OLD_D = +49 from gate1.
+Uses seed49_test.dart once. b4Rejoin uses the same -again snapshot for the three product revisions. b4Restart uses -next only after the corrected explicit admission.

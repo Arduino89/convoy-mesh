@@ -1,0 +1,109 @@
+source=8623e5caaa3b08e890757260e8d91f6f2adbd5a3 bench=ddcd27e97df64de720f30832c337f00d4ca39740 clean=1 net=93
+seed=b292a7e79a1246bf8bde92a3204d24f366152966 FIELD_SQL=1 sqlite=3.53.4
+CASE=seed49 ORDER=012 FLAGS=11 flutter --no-version-check test --no-pub -r expanded seed49_test.dart
+Shell: GATE seed49 012 snapshot=3 activePair=1 archive=3
+Shell: GATE seed49 012 native error closeLink
+Shell: GATE seed49 012 stopped=1 separateStopped=1
+Shell: GATE seed49 012 readmitted=1 freshKey=1 sameGroup=1 twoLive=1
+Shell: GATE seed49 012 native error closeLink
+Shell: GATE seed49 012 boundary prepared by 18 additional starts and stops per role
+flutterExit=0
+PASS seed49 012 11
+CASE=b4NewClean ORDER=012 FLAGS=11 flutter --no-version-check test --no-pub -r expanded field_test.dart
+Shell: GATE b4NewClean 012 JVM
+Shell: GATE b4NewClean 012 restore clean=true sameGroup=false resume=000 permissions=3 live=0
+Shell: GATE b4NewClean 012 restore A ms latest=8 requestRequiredPermission=70
+Shell: GATE b4NewClean 012 restore B ms latest=78 requestRequiredPermission=81
+Shell: GATE b4NewClean 012 restore C ms latest=86 requestRequiredPermission=88
+Shell: GATE b4NewClean 012 join=B ms=1018
+Shell: GATE b4NewClean 012 pair A ms start=8 startSharedOutingRadio=586 createOwnerGroup=592 group_formed=655 advertised=732 open=797 sas=899 approve=1274 auth=1566
+Shell: GATE b4NewClean 012 pair B ms start=689 startSharedOutingRadio=707 discoverPeers=709 peers_updated=739 connectPeer=740 group_formed=744 open=773 sas=906 approve=1265 auth=1485
+Shell: GATE b4NewClean 012 pairLive directed=2 ms=331
+Shell: GATE b4NewClean 012 visible=2
+Shell: GATE b4NewClean 012 join=C ms=823
+Shell: GATE b4NewClean 012 third uninterrupted
+Shell: GATE b4NewClean 012 third A ms openSharedInvite=2 advertised=47 open=105 sas=198 approve=571 auth=816
+Shell: GATE b4NewClean 012 third B ms auth=1427
+Shell: GATE b4NewClean 012 third C ms start=10 startSharedOutingRadio=31 discoverPeers=38 peers_updated=47 connectPeer=49 group_formed=81 open=94 sas=214 approve=579 auth=735
+Shell: GATE b4NewClean 012 first directed=6 ms=4354
+Shell: GATE b4NewClean 012 visible=6
+Shell: GATE b4NewClean 012 changed directed=6 ms=4709
+Shell: GATE b4NewClean 012 priorPointsIntact=0 roles=ABC
+Shell: GATE b4NewClean 012 visible=6
+Shell: GATE b4NewClean 012 teardown
+Shell: GATE b4NewClean 012 native error closeLink
+Shell: GATE b4NewClean 012 native error closeLink
+flutterExit=0
+PASS b4NewClean 012 11
+CASE=b4New ORDER=012 FLAGS=11 flutter --no-version-check test --no-pub -r expanded field_test.dart
+Shell: GATE b4New 012 JVM
+Shell: GATE b4New 012 restore clean=false sameGroup=true resume=111 permissions=3 live=0
+Shell: GATE b4New 012 restore A ms latest=4 requestRequiredPermission=382
+Shell: GATE b4New 012 restore B ms latest=395 requestRequiredPermission=520
+Shell: GATE b4New 012 restore C ms latest=525 requestRequiredPermission=687
+Shell: GATE b4New 012 join=B ms=698
+Shell: GATE b4New 012 pair A ms start=10 startSharedOutingRadio=248 createOwnerGroup=250 group_formed=279 advertised=333 open=371 sas=451 approve=827 auth=925
+Shell: GATE b4New 012 pair B ms start=289 startSharedOutingRadio=305 discoverPeers=309 peers_updated=335 connectPeer=336 group_formed=339 open=348 sas=464 approve=823 auth=887
+Shell: GATE b4New 012 pairLive directed=2 ms=140
+Shell: GATE b4New 012 visible=2
+Shell: GATE b4New 012 join=C ms=919
+Shell: GATE b4New 012 third uninterrupted
+Shell: GATE b4New 012 third A ms openSharedInvite=11 advertised=104 open=278 sas=376 approve=730 auth=905
+Shell: GATE b4New 012 third B ms auth=1296
+Shell: GATE b4New 012 third C ms start=17 startSharedOutingRadio=78 discoverPeers=94 peers_updated=104 connectPeer=105 group_formed=107 open=110 sas=368 approve=734 auth=874
+Shell: GATE b4New 012 first directed=6 ms=4579
+Shell: GATE b4New 012 visible=6
+Shell: GATE b4New 012 changed directed=6 ms=4849
+Shell: GATE b4New 012 priorPointsIntact=3 roles=ABC
+Shell: GATE b4New 012 visible=6
+Shell: GATE b4New 012 teardown
+Shell: GATE b4New 012 native error closeLink
+Shell: GATE b4New 012 native error closeLink
+flutterExit=0
+PASS b4New 012 11
+CASE=b4Done ORDER=012 FLAGS=11 flutter --no-version-check test --no-pub -r expanded field_test.dart
+Shell: GATE b4Done 012 JVM
+Shell: GATE b4Done 012 restore clean=false sameGroup=false resume=000 permissions=3 live=0
+Shell: GATE b4Done 012 restore A ms latest=12 requestRequiredPermission=555
+Shell: GATE b4Done 012 restore B ms latest=565 requestRequiredPermission=611
+Shell: GATE b4Done 012 restore C ms latest=613 requestRequiredPermission=660
+Shell: GATE b4Done 012 join=B ms=1001
+Shell: GATE b4Done 012 pair A ms start=4 startSharedOutingRadio=96 createOwnerGroup=100 group_formed=147 advertised=189 open=229 sas=283 approve=702 auth=1061
+Shell: GATE b4Done 012 pair B ms start=159 startSharedOutingRadio=168 discoverPeers=171 peers_updated=190 connectPeer=192 group_formed=199 open=208 sas=285 approve=651 auth=977
+Shell: GATE b4Done 012 pairLive directed=2 ms=337
+Shell: GATE b4Done 012 visible=2
+Shell: GATE b4Done 012 join=C ms=686
+Shell: GATE b4Done 012 third uninterrupted
+Shell: GATE b4Done 012 third A ms openSharedInvite=7 advertised=55 open=163 sas=229 approve=586 auth=683
+Shell: GATE b4Done 012 third B ms auth=935
+Shell: GATE b4Done 012 third C ms start=17 startSharedOutingRadio=30 discoverPeers=50 peers_updated=55 connectPeer=57 group_formed=111 open=132 sas=232 approve=592 auth=655
+Shell: GATE b4Done 012 first directed=6 ms=4730
+Shell: GATE b4Done 012 visible=6
+Shell: GATE b4Done 012 changed directed=6 ms=4813
+Shell: GATE b4Done 012 priorPointsIntact=3 roles=ABC
+Shell: GATE b4Done 012 visible=6
+Shell: GATE b4Done 012 teardown
+Shell: GATE b4Done 012 native error closeLink
+Shell: GATE b4Done 012 native error closeLink
+flutterExit=0
+PASS b4Done 012 11
+CASE=b4Rejoin ORDER=012 FLAGS=11 flutter --no-version-check test --no-pub -r expanded field_test.dart
+Shell: GATE b4Rejoin 012 JVM
+Shell: GATE b4Rejoin 012 restore clean=false sameGroup=false resume=101 permissions=3 live=0
+Shell: GATE b4Rejoin 012 restore A ms latest=8 requestRequiredPermission=431
+Shell: GATE b4Rejoin 012 restore B ms latest=443 requestRequiredPermission=484
+Shell: GATE b4Rejoin 012 restore C ms latest=496 requestRequiredPermission=547
+Shell: GATE b4Rejoin 012 join=B ms=869
+Shell: GATE b4Rejoin 012 pair A ms start=17 startSharedOutingRadio=74 createOwnerGroup=77 group_formed=143 advertised=213 open=256 sas=324 approve=687 auth=924
+Shell: GATE b4Rejoin 012 pair B ms start=171 startSharedOutingRadio=187 discoverPeers=191 peers_updated=213 connectPeer=214 group_formed=219 open=226 sas=329 approve=678 auth=863
+Shell: GATE b4Rejoin 012 pairLive directed=2 ms=147
+Shell: GATE b4Rejoin 012 visible=2
+Shell: GATE b4Rejoin 012 reopen B rows=2 admittedRank=2 selectedAdmitted=false sameHint=false active=false historical=true
+Shell: GATE b4Rejoin 012 BLOCK latest afterBilateralSAS beforeRadio=1
+Shell: GATE b4Rejoin 012 BLOCK stage=reopen
+Shell: GATE b4Rejoin 012 teardown
+Shell: GATE b4Rejoin 012 native error closeLink
+flutterExit=1
+STOP b4Rejoin 012 11 rc=1
+cleanEnd=1
+gateExit=1
