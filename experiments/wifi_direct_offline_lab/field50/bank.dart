@@ -14,6 +14,8 @@ import 'package:convoy_mesh/ledger/shared_outing_controller.dart';
 import 'package:convoy_mesh/ledger/ledger_foundation.dart';
 
 const aliases = ['Nord', 'Est', 'Sud', 'Ovest'];
+final timed = scenario.startsWith('b3');
+final remoteSite = {'b3Cold', 'b3Open', 'b3Gps', 'b3Pan'}.contains(scenario);
 final scenario = Platform.environment['CASE'] ?? 'host';
 final order = Platform.environment['ORDER'] ?? '012';
 final flags = int.parse(Platform.environment['FLAGS'] ?? '11');
@@ -47,6 +49,10 @@ class ObservedRetry extends SharedOutingRetry {
 class JVM {
   late Process p;
   int seq = 0;
+  // Observe only. Cross-slot writes are transport evidence, not proof of
+  // a direct. Only the authenticated recipient can identify the sample.
+  final supplied = <(int, int), int>{};
+  final cross = <(int, int), int>{};
   final states = <int, Map>{};
   DateTime? freeze;
   final blockedSources = <int>{};
@@ -128,6 +134,16 @@ class JVM {
           // A cancellation receipt is not a new replica snapshot.
           note('cancelledBeforeSend=${payload['unsent'] == true}');
         } else {
+          if (timed && call.method == 'receive') {
+            final slot = call.arguments['slot'] as int;
+            final path = (n, slot);
+            if (call.arguments['time'] != null) {
+              supplied[path] = (supplied[path] ?? 0) + 1;
+            }
+            if ((payload['slots'] as List).contains(1 - slot)) {
+              cross[path] = (cross[path] ?? 0) + 1;
+            }
+          }
           states[n] = payload;
         }
       } on PlatformException {
@@ -239,26 +255,42 @@ class Phone {
           ? retry
           : null,
       platform: Radio(MethodChannel('radio$i'), rx),
-      readLiveFix: () => TrackPoint(
-        lat: lat / 1e7,
-        lon: lon / 1e7,
-        ts: DateTime.now(),
-        accuracyM: 4,
-        segment: 1,
-      ),
+      readLiveFix: () => scenario == "b3Gps"
+          ? provider?.call()
+          : timed &&
+                (observation == null ||
+                    DateTime.now().difference(observation!) >
+                        const Duration(seconds: 15))
+          ? null
+          : TrackPoint(
+              lat: lat / 1e7,
+              lon: lon / 1e7,
+              ts: observation ?? DateTime.now(),
+              accuracyM: 4,
+              segment: 1,
+            ),
       runtimePulse: () async {
         pulses++;
       },
     );
   }
+  // A read is not a GPS observation. In B3 only a new observation advances
+  // support. A stationary update need not create a history vertex.
+  TrackPoint? Function()? provider;
+  DateTime? observation;
+  void support() => observation = DateTime.now();
   int pulses = 0, step = 0;
   String? previousIdentity;
   String get label => 'ABCD'[i];
-  int get lat => 452500000 + (i - 1) * 2600 + (i + 1) * step * 126;
+  int get lat =>
+      (remoteSite ? 462500000 : 452500000) +
+      (i - 1) * 2600 +
+      (i + 1) * step * 126;
   int get lon => 107500000 + (i - 1) * 3200 - (i + 2) * step * 97;
   Map get state => jvm.states[i]!;
   void move() {
     step++;
+    if (timed) support();
     o.capture(
       LedgerPoint(
         key: LedgerPointKey(
@@ -275,7 +307,7 @@ class Phone {
         accuracyDm: 40,
         state: 1,
       ),
-      DateTime.now(),
+      observation ?? DateTime.now(),
     );
   }
 }

@@ -12,12 +12,21 @@ import 'package:convoy_mesh/design/design_presets.dart';
 import 'package:convoy_mesh/design/design_theme.dart';
 import 'package:convoy_mesh/design/outdoor_config.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_map/flutter_map.dart' show MarkerLayer;
+import 'package:flutter_map/flutter_map.dart'
+    show MarkerLayer, FlutterMap, TileLayer;
+import 'package:convoy_mesh/services/location_fusion_service.dart';
+import 'package:flutter/services.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:sensors_plus/sensors_plus.dart';
 
 extension Start on Phone {
   Future<void> start(SharedOutingStart mode, [String? room]) => o.start(
     mode,
-    scenario == 'consent' && i != 2 ? 0 : flags,
+    scenario == 'consent' && i != 2 ||
+            scenario == 'b3Mixed' && i == int.parse(order[1]) ||
+            scenario == 'b3Receive' && i == int.parse(order[2])
+        ? 0
+        : flags,
     room: room,
     displayName: aliases[i],
   );
@@ -834,6 +843,7 @@ void main() {
           await a.start(SharedOutingStart.create);
           await join(a, b);
         }
+        if (timed) return;
         if (scenario != 'consent') {
           await matrix([a, b], 'before');
         }
@@ -912,6 +922,10 @@ void main() {
         }
         await matrix(phones, 'first');
       });
+      if (timed) {
+        await isolation(tester, j, phones);
+        return;
+      }
       if (scenario.startsWith('b1')) {
         await invitationFault(tester, j, a, b, c);
         return;
@@ -1221,6 +1235,7 @@ void main() {
         await markers(tester, [b, c]);
       }
     } finally {
+      if (timed) note('teardown');
       await real(tester, () async {
         for (final p in phones) {
           await p.o.stop();
@@ -1237,4 +1252,471 @@ void main() {
       });
     }
   }, timeout: const Timeout(Duration(minutes: 4)));
+}
+
+// B3. Roles follow the admission order, independently of phone labels.
+// Check the *exact* set, including forbidden and not-yet-supported sources.
+Future<void> directed(
+  List<Phone> phones,
+  String stage,
+  Set<(Phone, Phone)> expected,
+) async {
+  String? mismatch() {
+    for (final to in phones) {
+      final incoming = expected.where((link) => link.$2 == to).length;
+      final peers = phones.where((p) => p != to);
+      if (!to.o.connected ||
+          to.o.present != peers.length ||
+          (to.state['directs'] as List).length != incoming ||
+          to.o.directs.length != incoming) {
+        return '${to.label}:count';
+      }
+      for (final from in peers) {
+        final id = from.state['own'];
+        final path = from.label + to.label;
+        if (!to.o.presentPeers.contains(id) ||
+            to.o.participantNames[id] != aliases[from.i]) {
+          return '$path:profile';
+        }
+        if (expected.contains((from, to))) {
+          final error = defect(from, to);
+          if (error != null) return '$path:$error';
+        } else if (to.o.directs.containsKey(id) ||
+            (to.state['directs'] as List).any((x) => x['author'] == id)) {
+          return '$path:unexpected';
+        }
+      }
+    }
+    return null;
+  }
+
+  try {
+    final ms = await until(() => mismatch() == null, stage);
+    final list = expected.map((x) => x.$1.label + x.$2.label).join(',');
+    note(
+      '$stage native=dart=$list named=${phones.length * (phones.length - 1)} ms=$ms',
+    );
+  } on StateError {
+    note(
+      'BLOCK $stage ${mismatch()} native=${phones.map((p) => (p.state["directs"] as List).length).join("/")} dart=${phones.map((p) => p.o.directs.length).join("/")}',
+    );
+    rethrow;
+  }
+}
+
+Future<void> isolation(WidgetTester tester, JVM j, List<Phone> phones) async {
+  final [a, b, c] = phones;
+  final pair = [a, b];
+  final ab = {(a, b), (b, a)};
+  final reverse = {...ab, (c, a), (c, b)};
+  final all = {...reverse, (a, c), (b, c)};
+  final history = scenario == 'b3History';
+  final mixed = scenario == 'b3Mixed';
+  final receiveOnly = scenario == 'b3Receive';
+  Future<void> map() async {
+    final tokens = DesignPresets.paletteOf(OutdoorPalettePreset.pinoECarta);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildConvoyTheme(tokens),
+        home: MapPage(sharedOuting: c.o),
+      ),
+    );
+    await tester.pump();
+  }
+
+  note(
+    'owner=${a.label} first=${b.label} last=${c.label} relay=${mixed
+        ? "101"
+        : receiveOnly
+        ? "110"
+        : "111"}',
+  );
+  await real(tester, () async {
+    await until(() => b.o.present == 1 && a.o.present == 1, 'pair');
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+    if (!mixed && scenario != "b3Gps") {
+      for (final p in pair) {
+        if (history) {
+          p.move();
+        } else {
+          p.support();
+        }
+      }
+      await directed(pair, 'before', ab);
+      for (final p in pair) {
+        p.support();
+      }
+    }
+    final guard = PairGuard(a, b);
+    await join(a, c);
+    await until(
+      () => phones.every(
+        (p) => p.o.present == 2 && p.o.participantNames.length == 2,
+      ),
+      'profiles',
+    );
+    guard.finish('third');
+    expect((a.state['verifiedSlots'] as List).toSet(), {0, 1});
+    for (final p in phones) {
+      p.o.setProjectionVisible(true);
+    }
+    j.cross.clear();
+    j.supplied.clear();
+    if (remoteSite) {
+      expect(c.observation, isNull);
+      expect(c.o.directs, isEmpty);
+      return;
+    }
+    if (receiveOnly) {
+      final incoming = {...ab, (a, c), (b, c)};
+      for (final p in phones) {
+        p.move();
+      }
+      await directed(phones, 'receiveOnly', incoming);
+      c.o.clearDirect();
+      expect(c.o.directs, isEmpty);
+      for (final p in phones) {
+        p.move();
+      }
+      await directed(phones, 'afterClear', incoming);
+      expect(pair.every((p) => !p.o.trails.containsKey(c.state['own'])), true);
+      return;
+    }
+    if (mixed) {
+      for (final p in phones) {
+        p.move();
+      }
+      await directed(phones, 'denied', {(a, b), (a, c), (c, b), (c, a)});
+      await Future<void>.delayed(const Duration(seconds: 6));
+      await directed(phones, 'stillDenied', {(a, b), (a, c), (c, b), (c, a)});
+      expect(
+        [a, c].every((p) => !p.o.trails.containsKey(b.state['own'])),
+        true,
+      );
+      return;
+    }
+    // C has support. Both older observations are fresh for A↔B, but
+    // predate the two new authenticated sessions.
+    c.support();
+    final rx = c.o.framesIn;
+    await Future<void>.delayed(const Duration(milliseconds: 5400));
+    expect(c.o.framesIn > rx, true);
+    await directed(phones, 'beforeNewSupport', reverse);
+    note('preAuth rxDelta=${c.o.framesIn - rx} freshAtLast=0');
+    if (history) {
+      final past = flags & 4 != 0;
+      bool received(Phone p) {
+        final rows = c.o.trails[p.state['own']];
+        if (rows == null) return false;
+        for (var i = 0; i + 2 < rows.length; i += 3) {
+          if (rows[i] == p.lat && rows[i + 1] == p.lon) return true;
+        }
+        return false;
+      }
+
+      if (past) await until(() => pair.every(received), 'authorised history');
+      expect(pair.every((p) => received(p) == past), true);
+      expect(c.o.directs, isEmpty);
+      note('preAdmissionHistory=${past ? 2 : 0} freshAtLast=0');
+    }
+    // Independent new samples, without moving or updating the journal.
+    a.support();
+    c.support();
+    await directed(phones, 'oneNewSupport', {...reverse, (a, c)});
+    b.support();
+    a.support();
+    c.support();
+    await directed(phones, 'twoNewSupports', all);
+    if (!history) {
+      expect(
+        phones.every(
+          (p) => p.step == 0 && p.o.trails.values.every((rows) => rows.isEmpty),
+        ),
+        true,
+      );
+    }
+  });
+  if (mixed) return;
+  if (receiveOnly) {
+    await map();
+    expect(await pairOnScreen(tester, a, b), 2);
+    note('receiveOnlyVisible=2');
+    await tester.pumpWidget(const SizedBox.shrink());
+    return;
+  }
+  if (scenario == 'b3Gps') return gpsMap(tester, phones, map);
+  if (remoteSite) {
+    if (scenario != 'b3Open') await map();
+    final pan = scenario == 'b3Pan';
+    camera() => tester
+        .widget<FlutterMap>(find.byType(FlutterMap))
+        .mapController!
+        .camera;
+    if (pan) {
+      final start = camera().center;
+      await tester.drag(find.byType(FlutterMap), const Offset(100, 30));
+      await tester.pump(const Duration(seconds: 2));
+      expect(camera().center != start, true);
+    }
+    final chosen = pan ? camera().center : null;
+    await real(tester, () async {
+      for (final p in pair) {
+        p.support();
+      }
+      await directed(phones, 'noLocal', {...ab, (a, c), (b, c)});
+      expect(linkLabel(c.o), contains('2 posizioni recenti'));
+    });
+    if (scenario == 'b3Open') await map();
+    final visible = await pairOnScreen(tester, a, b);
+    if (pan) {
+      expect(camera().center == chosen, true);
+      note('gesturePreserved=1');
+      await tester.pumpWidget(const SizedBox.shrink());
+      return;
+    }
+    note('last local=0 native=2 dart=2 recent=2 exactPins=2 visible=$visible');
+    expect(visible, 2, reason: 'fresh pair on initial private map');
+    if (scenario == 'b3Open') {
+      // Reuse the page. A private target must never become the initial
+      // camera for the public tiles. Flutter tests intercept all HTTP.
+      final previous = camera().center;
+      await tester.pumpWidget(const MaterialApp(home: MapPage()));
+      expect(find.byType(TileLayer), findsOneWidget);
+      expect(
+        camera().center != previous &&
+            camera().center ==
+                tester
+                    .widget<FlutterMap>(find.byType(FlutterMap))
+                    .options
+                    .initialCenter,
+        true,
+      );
+      note('publicCameraReset=1');
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+    await real(tester, () async {
+      for (final p in phones) {
+        p.support();
+      }
+      await directed(phones, 'firstLocal', all);
+    });
+  }
+  await markers(tester, phones);
+  await real(tester, () async {
+    final owner = j.supplied[(a.i, 0)] != null && j.supplied[(a.i, 1)] != null;
+    final clients = [
+      b,
+      c,
+    ].every((p) => j.supplied.keys.any((path) => path.$1 == p.i));
+    final crossed = [
+      for (int slot = 0; slot <= 1; slot++) j.cross[(a.i, slot)] ?? 0,
+    ];
+    note(
+      'supportOwnerBoth=$owner supportBothClients=$clients cross01/10=${crossed.join("/")}',
+    );
+    expect(owner && clients && crossed.every((n) => n > 0), true);
+    for (final p in phones) {
+      for (final q in phones.where((q) => p != q)) {
+        q.support();
+      }
+      p.move();
+      await directed(phones, 'move${p.label}', all);
+    }
+    await matrix(phones, 'next');
+  });
+  await markers(tester, phones);
+  if (scenario != 'b3Return') return;
+  await real(tester, () async {
+    final guard = PairGuard(a, b);
+    final clock = Stopwatch()..start();
+    await j.command(c.i, 'loss');
+    await until(() => !c.o.connected, 'loss seen');
+    expect(c.o.directs, isEmpty);
+    await until(
+      () => phones.every((p) => p.o.present == 2),
+      'return',
+      limit: 45000 - clock.elapsedMilliseconds,
+    );
+    expect(phones.every((p) => p.o.sas == null), true);
+    guard.finish('return');
+    note('returnMs=${clock.elapsedMilliseconds}');
+    expect(c.o.directs, isEmpty);
+    await matrix(phones, 'resumed');
+    await matrix(phones, 'advanced');
+  });
+  await markers(tester, phones);
+}
+
+Future<int> pairOnScreen(WidgetTester tester, Phone a, Phone b) async {
+  final pair = [a, b];
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 250));
+  final pins = tester
+      .widgetList<MarkerLayer>(find.byType(MarkerLayer))
+      .expand((layer) => layer.markers);
+  int visible = 0;
+  for (final p in pair) {
+    final label = RegExp('^${aliases[p.i]} · fix diretto fresco · [0-9]+ s');
+    final pin = pins.singleWhere(
+      (m) =>
+          m.child is Semantics &&
+          label.hasMatch((m.child as Semantics).properties.label ?? ''),
+    );
+    expect(
+      (pin.point.latitude * 1e7).round() == p.lat &&
+          (pin.point.longitude * 1e7).round() == p.lon,
+      true,
+    );
+    final match = find.bySemanticsLabel(label);
+    if (match.evaluate().length == 1 &&
+        tester.getRect(match).overlaps(tester.getRect(find.byType(MapPage)))) {
+      visible++;
+    }
+  }
+
+  expect(find.byType(TileLayer), findsNothing);
+  return visible;
+}
+
+// Same Geolocator and sensor doubles as location_service_contract_test.dart
+// (appended by gate.sh). Keep wall time, filtering, ledger and P9 hooks.
+class ReceiverGps {
+  final Phone phone;
+  final platform = _LocationPlatform();
+  final sensors = _SilentSensors();
+  final LocationFusionService service;
+  ReceiverGps(this.phone, bool local)
+    : service = local
+          ? LocationFusionService.instance
+          // Fixture is run from build/field50, outside the test directory.
+          // ignore: invalid_use_of_visible_for_testing_member
+          : LocationFusionService.forTest(now: DateTime.now);
+
+  Future<void> start() async {
+    GeolocatorPlatform.instance = platform;
+    SensorsPlatform.instance = sensors;
+    phone.provider = () => service.liveOutingFix;
+    service.onAcceptedOutingPoint = phone.o.capture;
+    await service.startOuting();
+    expect(service.hasActivePositionStream, true);
+  }
+
+  void sample() {
+    platform.positions.add(
+      Position(
+        latitude: phone.lat / 1e7,
+        longitude: phone.lon / 1e7,
+        accuracy: 4,
+        timestamp: DateTime.now(),
+        altitude: 0,
+        altitudeAccuracy: 0,
+        heading: 0,
+        headingAccuracy: 0,
+        speed: 0.02,
+        speedAccuracy: 0.05,
+      ),
+    );
+  }
+
+  Future<void> close() async {
+    service.onAcceptedOutingPoint = null;
+    await service.disposeService();
+    await platform.positions.close();
+    await platform.statuses.close();
+    await sensors.events.close();
+  }
+}
+
+Future<void> gpsMap(
+  WidgetTester tester,
+  List<Phone> phones,
+  Future<void> Function() map,
+) async {
+  final [a, b, c] = phones;
+  final before = GeolocatorPlatform.instance;
+  final imu = SensorsPlatform.instance;
+  final receivers = (await tester.runAsync(
+    () async => [for (final p in phones) ReceiverGps(p, p == c)],
+  ))!;
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  const permission = MethodChannel('flutter.baseflow.com/permissions/methods');
+  messenger.setMockMethodCallHandler(permission, (call) async {
+    expect(call.method, 'checkPermissionStatus');
+    return 1;
+  });
+  Timer? cadence;
+  var local = false;
+  void sample() {
+    for (final r in receivers) {
+      if (local || r.phone != c) r.sample();
+    }
+  }
+
+  try {
+    await map();
+    await real(tester, () async {
+      for (final r in receivers) {
+        await r.start().timeout(const Duration(seconds: 5));
+        note("provider=${r.phone.label}");
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+      sample();
+      cadence = Timer.periodic(const Duration(seconds: 5), (_) => sample());
+      await until(
+        () => receivers.take(2).every((r) => r.service.liveOutingFix != null),
+        'GPS pair',
+        limit: 30000,
+      );
+      await directed(phones, 'filteredNoLocal', {
+        (a, b),
+        (b, a),
+        (a, c),
+        (b, c),
+      });
+      expect(receivers.last.service.liveOutingFix, isNull);
+      expect(linkLabel(c.o), contains('2 posizioni recenti'));
+    });
+    final visible = await pairOnScreen(tester, a, b);
+    // Keep measuring even on the baseline, to isolate what the local fix changes.
+    await real(tester, () async {
+      local = true;
+      await until(
+        () => receivers.last.service.liveOutingFix != null,
+        'local acquisition',
+        limit: 30000,
+      );
+      await directed(phones, 'filteredLocal', {
+        for (final p in phones)
+          for (final q in phones)
+            if (p != q) (p, q),
+      });
+    });
+    final after = await pairOnScreen(tester, a, b);
+    final camera = tester
+        .widget<FlutterMap>(find.byType(FlutterMap))
+        .mapController!
+        .camera;
+    expect(
+      (camera.center.latitude * 1e7).round() == c.lat &&
+          (camera.center.longitude * 1e7).round() == c.lon,
+      true,
+    );
+    note(
+      'filtered localLate=1 centeredSelf=1 initialVisible=$visible afterVisible=$after',
+    );
+    expect(after, 2);
+    expect(visible, 2, reason: 'fresh pair before first local GPS');
+  } finally {
+    await tester.pumpWidget(const SizedBox.shrink());
+    await real(tester, () async {
+      cadence?.cancel();
+      for (final r in receivers) {
+        await r.close();
+      }
+    });
+    GeolocatorPlatform.instance = before;
+    SensorsPlatform.instance = imu;
+    messenger.setMockMethodCallHandler(permission, null);
+  }
 }
