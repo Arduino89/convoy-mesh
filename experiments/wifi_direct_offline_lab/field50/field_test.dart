@@ -490,11 +490,13 @@ Future<void> invitationFault(
   await markers(tester, pair);
   if (unsafe) return;
   await panel();
-  if (!waiting && !refuse) {
-    expect(sender.o.lastFailure, isNotEmpty);
-    expect(find.textContaining('Invito non'), findsWidgets);
-    note('visibleFailure=1');
-  }
+  // B5: a code was delivered in the timeout and refusal cases. Check the
+  // requesting phone too, where closing the invitation used to be silent.
+  final failed = find.textContaining('Invito non');
+  note('sender=${sender.label} visibleOutcome=${failed.evaluate().length}');
+  expect(sender.o.lastFailure, isNotEmpty);
+  expect(failed, findsWidgets);
+  note('visibleFailure=1');
   await real(tester, () async {
     await tester.tap(find.text(tap));
     await code();
@@ -507,6 +509,14 @@ Future<void> invitationFault(
       await sender.o.invite();
       await code();
     }
+    var falseFailure = false;
+    void observeRetry() {
+      falseFailure |= pair.any((p) => p.o.status.contains('Invito non'));
+    }
+
+    for (final p in pair) {
+      p.o.addListener(observeRetry);
+    }
     await join(a, c);
     final phones = [a, b, c];
     await until(
@@ -514,6 +524,11 @@ Future<void> invitationFault(
       'triangle',
     );
     guard.finish('admitted');
+    for (final p in pair) {
+      p.o.removeListener(observeRetry);
+    }
+    note('falseFailureOnSuccess=$falseFailure');
+    expect(falseFailure, false);
     final state = await j.advertising(a);
     expect(
       state['private'] == true &&
