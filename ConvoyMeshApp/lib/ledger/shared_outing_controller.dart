@@ -30,6 +30,12 @@ class SharedOutingRetry {
     return Duration(seconds: base + _random.nextInt(base ~/ 2 + 1));
   }
 
+  // Count cleanup against the pause. Never schedule before it succeeds.
+  Duration _trioRest(_PrivateStep next, int spentMs) {
+    final budget = (next.pause + _random.nextInt(3)) * 1000;
+    return Duration(milliseconds: budget - spentMs.clamp(0, budget));
+  }
+
   void linked() => _misses = 0;
 }
 
@@ -53,6 +59,33 @@ class SharedOutingRotation {
       (contactMs >= 300000 * _leaseScale ||
           idle && !(members == 3 && present == 1) && contactMs >= 180000 * _leaseScale);
 }
+
+// Even when neither client learned about the other's loss, they have
+// complementary roles from their last authenticated link. Use different
+// periods to limit repeated collisions after a skew. Both can host.
+// Each gap between searches is at most 24 s of scheduled time, including
+// 0–2 s of independent jitter on each pause. Times here are in seconds.
+enum _PrivateStep {
+  search(16, 4),
+  searchAgain(16, 12),
+  offer(12, 4),
+  longOffer(16, 2),
+  shortSearch(12, 2);
+
+  const _PrivateStep(this.seconds, this.pause);
+  final int seconds, pause;
+  bool get host => this == offer || this == longOffer;
+  _PrivateStep get next => switch (this) {
+    offer => search,
+    search => searchAgain,
+    searchAgain => offer,
+    shortSearch => longOffer,
+    longOffer => shortSearch,
+  };
+}
+
+// Only the first, guided turn shares one deadline across two sessions.
+typedef _TrioTurn = ({_PrivateStep step, int? until});
 
 /// Owns the contact and projection of the native shared replica. The shell
 /// owns GPS and the existing foreground runtime. No shared callback starts
@@ -160,6 +193,9 @@ class SharedOutingController extends ChangeNotifier {
   final _rotation = SharedOutingRotation();
   static const _port = 41072;
   static const _pulseMs = 5000;
+  static const _scanMs = 16000;
+  static const _offerMs = 12000;
+  static const _windowExpired = 'Finestra Wi-Fi Direct terminata';
   static const _silentLinkMs = 30000;
   // The other client can first notice a silent relay on the next heartbeat.
   // Cover that skew plus one tick for jitter, once, on verified trio loss.
@@ -228,6 +264,7 @@ class SharedOutingController extends ChangeNotifier {
   bool? _relayOwnerNext;
   int? _relayGapUntil;
   Duration? _relayCheck;
+  _TrioTurn? _trioTurn;
   // Only for the private attempt selected by a verified relay loss.
   // Never infer that a larger roster is a trio on resume or rotation.
   bool _relayRendezvous = false;
@@ -394,7 +431,12 @@ class SharedOutingController extends ChangeNotifier {
     final id = _verifiedReleaseId;
     return _queue(() async {
       if (!canRetryRelease || id != _verifiedReleaseId) return;
-      _resumeKnown(Duration.zero, host: _host, afterRelay: _relayRendezvous);
+      _resumeKnown(
+        Duration.zero,
+        host: _host,
+        afterRelay: _relayRendezvous,
+        turn: _trioTurn,
+      );
       _notify();
     });
   }
@@ -713,7 +755,12 @@ class SharedOutingController extends ChangeNotifier {
     }
   }
 
-  void _resumeKnown(Duration delay, {bool? host, bool afterRelay = false}) {
+  void _resumeKnown(
+    Duration delay, {
+    bool? host,
+    bool afterRelay = false,
+    _TrioTurn? turn,
+  }) {
     final code = _hint;
     if (!active || code == null || _members < (deliveringWithdrawal ? 1 : 2)) {
       status = active && _scope == null
@@ -728,6 +775,7 @@ class SharedOutingController extends ChangeNotifier {
       code: code,
       admission: false,
       afterRelay: afterRelay,
+      turn: turn,
     );
   }
 
@@ -738,17 +786,20 @@ class SharedOutingController extends ChangeNotifier {
     required bool admission,
     int? retryUntil,
     Duration? checkRelayFor,
+    _TrioTurn? turn,
     bool afterRelay = false,
   }) {
     _radioTimer?.cancel();
     _host = host;
     _admission = admission;
     _relayCheck = checkRelayFor;
+    _trioTurn = turn;
     _relayRendezvous = afterRelay && _members > 3;
     _match = code;
     _dialing = _discoveryReady = _socketArmed = false;
     final run = _generation;
     final releaseId = _verifiedReleaseId;
+    final deadline = retryUntil ?? turn?.until;
     late final Timer scheduled;
     bool current() => active && run == _generation && _radioTimer == scheduled;
     _radioTimer = scheduled = Timer(
@@ -766,11 +817,10 @@ class SharedOutingController extends ChangeNotifier {
             _notify();
             return;
           }
-          if (_cleanupId != null ||
-              retryUntil != null && _elapsed >= retryUntil) {
+          if (_cleanupId != null || deadline != null && _elapsed >= deadline) {
             _radioTimer = null;
             _admission = false;
-            if (_cleanupId == null) status = 'Finestra Wi-Fi Direct terminata';
+            if (_cleanupId == null) status = _windowExpired;
             if (_cleanupId == null && !admission && _privateRecovery) {
               _resumeKnown(_retry.nextDelay());
             }
@@ -786,14 +836,31 @@ class SharedOutingController extends ChangeNotifier {
           diagnostics?.count(P9Metric.radioStart);
           if (admission) diagnostics?.count(P9Metric.admissionAttempt);
           _mayRetryBusy = retryUntil == null && (admission || _privateRecovery);
-          final windowMs = checkRelayFor?.inMilliseconds ??
-              switch ((admission, afterRelay, host)) {
-                (true, _, _) => 60000,
-                (_, true, _) => _rendezvousMs,
-                (_, _, true) => 32000,
-                _ => 16000,
-              };
-          _windowEnds = retryUntil ?? _radioStart + windowMs;
+          // Split only one clean, verified trio recovery. Never extend a
+          // BUSY retry or insert a handoff after an uncertain release.
+          final lost = _lostAt;
+          if (afterRelay && _members == 3 && _knownGroup &&
+              lost != null && releaseId == null && deadline == null) {
+            // Reserve the last scan even if the first search never saw
+            // an announcement. Charge startup beyond one heartbeat to
+            // the first leg, down to one ordinary private offer.
+            final budget = (lost + _pulseMs + _rendezvousMs - _radioStart)
+                .clamp(_offerMs + _scanMs, _rendezvousMs);
+            final step = turn?.step ??
+                (host ? _PrivateStep.offer : _PrivateStep.shortSearch);
+            _trioTurn = (step: step, until: _radioStart + budget);
+            _windowEnds = _radioStart + budget - _scanMs;
+          } else {
+            final windowMs = checkRelayFor?.inMilliseconds ??
+                switch ((admission, afterRelay, host)) {
+                  (true, _, _) => 60000,
+                  (_, true, _) => _rendezvousMs,
+                  _ when turn != null => turn.step.seconds * 1000,
+                  (_, _, true) => 32000,
+                  _ => _scanMs,
+                };
+            _windowEnds = deadline ?? _radioStart + windowMs;
+          }
           status = admission
               ? (host ? 'Preparazione dell’invito' : 'Ricerca dell’invito')
               : 'Ricerca dei membri ammessi';
@@ -807,7 +874,7 @@ class SharedOutingController extends ChangeNotifier {
             _contactDeadline(
               id,
               Duration(milliseconds: _windowEnds - _elapsed),
-              reason: 'Finestra Wi-Fi Direct terminata',
+              reason: _windowExpired,
             );
             if (host) {
               attempts++;
@@ -1309,7 +1376,7 @@ class SharedOutingController extends ChangeNotifier {
           'Collegamento interrotto' => P9Metric.disconnected,
           'Wi-Fi Direct disattivato' => P9Metric.disabled,
           'Ricerca degli altri membri' => P9Metric.rotation,
-          'Finestra Wi-Fi Direct terminata' ||
+          _windowExpired ||
           'Collegamento in attesa' ||
           'Collegamento scaduto' => P9Metric.timeout,
           'Collegamento rifiutato' ||
@@ -1338,14 +1405,19 @@ class SharedOutingController extends ChangeNotifier {
     if (role != null && recoveryHost != null) {
       diagnostics?.count(P9Metric.relayRecovery);
     }
-    // A disconnected client cannot tell whether the relay disappeared or
-    // the other two are still together. Look for their private announcement
-    // during the successor's existing delay, before forming a separate group.
-    final checkRelay = role == true &&
-        recoveryHost == true &&
-        connected &&
-        _members >= 3 &&
-        linkLost;
+    // The other client may already be listening. Allow for one heartbeat
+    // between its loss and our observation. Probe before offering.
+    final gap = _relayGapUntil;
+    final lateScanner = role == false && recoveryHost == false &&
+        _members == 3 && gap != null &&
+        _elapsed - (gap - _detectionMs) >= _scanMs - _pulseMs;
+    final checkRelay = (role == true && recoveryHost == true || lateScanner) &&
+        connected && _members >= 3 && linkLost;
+    final turn = _trioTurn;
+    final emptyTurn = turn != null && !checked && _knownGroup && _members == 3 &&
+        !_admission && _match == _hint && !connected && _clients.isEmpty &&
+        _waitingClient == null && _verified.isEmpty && !_dialing &&
+        socketMs == null && reason == _windowExpired;
     final wasAdmission = _admission;
     final retryWindow = retryBusy && (wasAdmission || _privateRecovery);
     final wasRendezvous = _relayRendezvous;
@@ -1358,10 +1430,18 @@ class SharedOutingController extends ChangeNotifier {
     if (!radioReleased) {
       // Reuse the normal reconnect delay for one stopAll on the same ID.
       // A second failure leaves only the explicit release action.
-      if (recoveryHost != null &&
-          (_knownGroup || afterRelay && _canContactMembers)) {
+      if (emptyTurn ||
+          recoveryHost != null &&
+              (_knownGroup || afterRelay && _canContactMembers)) {
         _verifiedReleaseId = _cleanupId;
-        _resumeKnown(_retry.nextDelay(), host: recoveryHost, afterRelay: afterRelay);
+        // A failed handoff abandons the old deadline. Only a confirmed
+        // release can start a fresh private scan, also on explicit retry.
+        _resumeKnown(
+          _retry.nextDelay(),
+          host: recoveryHost ?? false,
+          afterRelay: afterRelay,
+          turn: emptyTurn ? (step: _PrivateStep.search, until: null) : null,
+        );
       }
       _notify();
       return;
@@ -1376,12 +1456,13 @@ class SharedOutingController extends ChangeNotifier {
         admission: wasAdmission,
         retryUntil: _windowEnds,
         checkRelayFor: check,
+        turn: turn,
         afterRelay: wasRendezvous,
       );
       return;
     }
     if (emptyCheck) {
-      _resumeKnown(Duration.zero, host: true, afterRelay: afterRelay);
+      _resumeKnown(Duration.zero, host: true, afterRelay: afterRelay, turn: turn);
       return;
     }
     final hint = _hint;
@@ -1395,6 +1476,20 @@ class SharedOutingController extends ChangeNotifier {
     status = 'Registro locale · riconnessione in attesa';
     _notify();
     diagnostics?.count(P9Metric.retry);
+    if (emptyTurn) {
+      final end = turn.until;
+      if (end != null && _windowEnds < end && _elapsed < end) {
+        _resumeKnown(Duration.zero, host: false, turn: turn);
+      } else {
+        final next = turn.step.next;
+        _resumeKnown(
+          _retry._trioRest(next, _elapsed - _windowEnds),
+          host: next.host,
+          turn: (step: next, until: null),
+        );
+      }
+      return;
+    }
     final delay = _retry.nextDelay();
     if (checkRelay) {
       diagnostics?.count(P9Metric.relayCheck);
@@ -1404,6 +1499,8 @@ class SharedOutingController extends ChangeNotifier {
         code: hint,
         admission: false,
         checkRelayFor: delay,
+        // A temporary offer does not change the original scanner's cycle.
+        turn: lateScanner ? (step: _PrivateStep.shortSearch, until: null) : null,
       );
     } else {
       _resumeKnown(delay, host: recoveryHost, afterRelay: afterRelay);
@@ -1421,6 +1518,7 @@ class SharedOutingController extends ChangeNotifier {
     _relayOwnerNext = null;
     _relayGapUntil = null;
     _relayCheck = null;
+    _trioTurn = null;
     _relayRendezvous = false;
     _verifiedReleaseId = null;
     _radio = null;
@@ -1500,6 +1598,7 @@ class SharedOutingController extends ChangeNotifier {
     if (scope != _scope || result['hint'] != _hint) {
       _relayOwnerNext = null;
       _relayGapUntil = null;
+      _trioTurn = null;
       _relayRendezvous = false;
     }
     var transitioned =
@@ -1624,6 +1723,7 @@ class SharedOutingController extends ChangeNotifier {
       }
       if (connected && !wasConnected) {
         _relayCheck = null;
+        _trioTurn = null;
         linkMs = now - _radioStart;
         firstFixMs = -1;
         maxIntervalMs = 0;

@@ -778,8 +778,8 @@ void main() {
       });
     }
 
-    Future<void> joinedTrio(WidgetTester tester) async {
-      onApprove = trio(true);
+    Future<void> joinedTrio(WidgetTester tester, {bool successor = true}) async {
+      onApprove = trio(successor);
       await outing.start(SharedOutingStart.join, 0, room: '31');
       await tester.pump(Duration.zero);
       radio.match();
@@ -944,6 +944,285 @@ void main() {
         expect(radio.released, radio.acquired);
       });
     }
+
+    Future<void> tick(WidgetTester tester, int millis) async {
+      now += millis;
+      await tester.pump(Duration(milliseconds: millis));
+      await tester.pump(Duration.zero);
+    }
+
+    Future<void> lostTrio(WidgetTester tester, bool successor) async {
+      await joinedTrio(tester, successor: successor);
+      await loseOuter(tester);
+      await tick(tester, 2000);
+      if (successor ? radio.advertised.isEmpty : radio.scans == 1) {
+        await tick(tester, 1000);
+      }
+      expect(radio.scans, 2);
+      expect(radio.advertised, successor ? ['aaaaaaaaaaaaaaaa'] : isEmpty);
+      expect(outing.radioReleased, false);
+    }
+
+    void privateList(String session, String peer, {String hint = 'aaaaaaaaaaaaaaaa'}) {
+      radio.callbacks.add({
+        'type': 'peers_updated', 'session_id': session,
+        'peers': [{'peer_id': peer, 'group_hint': hint}],
+      });
+    }
+
+    for (final successor in [false, true]) {
+      pairing('B6 stale list cannot dial in a fresh search (offer=$successor)', (tester) async {
+        await lostTrio(tester, successor);
+        final oldScan = radio.acquired[1];
+        final first = radio.acquired.last;
+        await tick(tester, 23999);
+        expect(radio.released, isNot(contains(first)));
+        await tick(tester, 1);
+        expect(radio.released.last, first);
+        expect(radio.scans, 3);
+        final fresh = radio.acquired.last;
+        expect(fresh, isNot(oldScan));
+        await tick(tester, 7000);
+        privateList(oldScan, 'retired');
+        privateList(fresh, 'foreign', hint: 'bbbbbbbbbbbbbbbb');
+        radio.group('client', session: oldScan);
+        await tester.pump();
+        expect(radio.dialed, ['first']);
+        expect(outing.sas, isNull);
+        privateList(fresh, 'current');
+        privateList(fresh, 'again');
+        await tester.pump();
+        expect(radio.dialed, ['first', 'current']);
+        // The private negotiation now owns its original 22 s deadline.
+        await tick(tester, 9000);
+        expect(radio.released, isNot(contains(fresh)));
+      });
+
+      pairing('B6 keeps the 40 s budget and rests between turns (offer=$successor)', (tester) async {
+        await lostTrio(tester, successor);
+        await tick(tester, 24000);
+        final last = radio.acquired.last;
+        await tick(tester, 15999);
+        expect(outing.radioReleased, false);
+        await tick(tester, 1);
+        expect(radio.released.last, last);
+        expect(outing.radioReleased, true);
+        // Exercise both cycles twice, right up to each boundary.
+        final cycle = successor
+            ? [(4, false, 16), (12, false, 16), (4, true, 12)]
+            : [(2, true, 16), (2, false, 12)];
+        for (final (pause, host, length) in [...cycle, ...cycle]) {
+          final offers = radio.advertised.length, scans = radio.scans;
+          await tick(tester, pause * 1000 - 1);
+          expect(outing.radioReleased, true);
+          for (final ms in [1, 1000, 1000]) {
+            await tick(tester, ms);
+            if (!outing.radioReleased) break;
+          }
+          expect(outing.radioReleased, false);
+          expect(radio.advertised.length - offers, host ? 1 : 0);
+          expect(radio.scans - scans, host ? 0 : 1);
+          await tick(tester, length * 1000 - 1);
+          expect(outing.radioReleased, false);
+          await tick(tester, 1);
+          expect(outing.radioReleased, true);
+        }
+        final starts = radio.acquired.length;
+        await outing.stop();
+        await tick(tester, 90000);
+        expect(radio.released, radio.acquired);
+        expect(radio.acquired, hasLength(starts));
+      });
+
+      pairing('B6 unconfirmed release cannot open another session (offer=$successor)', (tester) async {
+        await lostTrio(tester, successor);
+        final attempts = radio.acquired.length;
+        final id = radio.acquired.last;
+        radio.blockCleanup = true;
+        await tick(tester, 24000);
+        await tick(tester, 7000);
+        await tick(tester, 60000);
+        expect(radio.acquired, hasLength(attempts));
+        expect(radio.stopRequests.where((s) => s == id), hasLength(2));
+        expect(outing.canRetryRelease, true);
+        privateList(id, 'closed');
+        await tester.pump();
+        expect(radio.dialed, ['first']);
+        radio.blockCleanup = false;
+        await outing.retryRelease();
+        await tester.pump(Duration.zero);
+        expect(radio.released.last, id);
+        expect(radio.acquired, hasLength(attempts + 1));
+        expect(radio.scans, 3);
+        expect(outing.sas, isNull);
+      });
+    }
+
+    pairing('B6 delayed release consumes time from the original turn', (tester) async {
+      await lostTrio(tester, true);
+      final count = radio.acquired.length;
+      radio.stopReply = Completer<void>();
+      await tick(tester, 24000);
+      await tick(tester, 3000);
+      expect(radio.acquired, hasLength(count));
+      radio.stopReply!.complete();
+      await tester.pump();
+      await tester.pump(Duration.zero);
+      expect(radio.scans, 3);
+      await tick(tester, 12999);
+      expect(outing.radioReleased, false);
+      await tick(tester, 1);
+      expect(outing.radioReleased, true);
+    });
+
+    for (final gapMs in [10999, 11000, 15700, 20000, 31200, 34999, 35000]) {
+      pairing('B6 probe only during a verified scanner gap ($gapMs ms)', (tester) async {
+        await joinedTrio(tester, successor: false);
+        onReceive = {
+          'scope': 'test', 'member': true, 'members': 3,
+          'hint': 'aaaaaaaaaaaaaaaa', 'peers': ['owner'],
+          'connected': true, 'verifiedSlots': [0],
+        };
+        await socket.peerLine!(base64Encode([1]));
+        await tester.pump();
+        expect(outing.present, 1);
+        now = gapMs;
+        await loseOuter(tester);
+        if (gapMs < 11000 || gapMs >= 35000) {
+          expect(radio.scans, 1);
+          await tick(tester, 3000);
+          expect(radio.scans, 2);
+          expect(radio.advertised, isEmpty);
+          return;
+        }
+        expect(radio.scans, 2);
+        await tick(tester, 2000);
+        if (radio.advertised.isEmpty) await tick(tester, 1000);
+        expect(radio.advertised, ['aaaaaaaaaaaaaaaa']);
+        // This temporary offer does not turn us into the successor.
+        await tick(tester, 24000);
+        expect(radio.scans, 3);
+        await tick(tester, 16000);
+        expect(outing.radioReleased, true);
+        await tick(tester, 4000);
+        expect(radio.advertised, List.filled(2, 'aaaaaaaaaaaaaaaa'));
+      });
+    }
+
+    pairing('B6 one transient cleanup error rechecks the old id before discovery', (tester) async {
+      await lostTrio(tester, true);
+      final count = radio.acquired.length;
+      final id = radio.acquired.last;
+      radio.blockCleanup = true;
+      await tick(tester, 24000);
+      expect(radio.acquired, hasLength(count));
+      expect(radio.stopRequests.last, id);
+      radio.blockCleanup = false;
+      await tick(tester, 7000);
+      expect(radio.stopRequests.where((s) => s == id), hasLength(2));
+      expect(radio.released.last, id);
+      expect(radio.acquired, hasLength(count + 1));
+      expect(radio.scans, 3);
+      expect(outing.canRetryRelease, false);
+      privateList(id, 'closed');
+      privateList(radio.acquired.last, 'current');
+      await tester.pump();
+      expect(radio.dialed, ['first', 'current']);
+    });
+
+    pairing('B6 Stop during release cancels the rest of the turn', (tester) async {
+      await lostTrio(tester, false);
+      final count = radio.acquired.length;
+      radio.stopReply = Completer<void>();
+      await tick(tester, 24000);
+      final stopped = outing.stop();
+      privateList(radio.acquired.last, 'closed');
+      radio.stopReply!.complete();
+      await tester.pump();
+      await stopped;
+      await tick(tester, 90000);
+      expect(radio.acquired, hasLength(count));
+      expect(radio.released, radio.acquired);
+      expect(radio.dialed, ['first']);
+      expect(outing.active, false);
+    });
+
+    pairing('B6 BUSY retries the same offer once without adding time', (tester) async {
+      await joinedTrio(tester);
+      radio.busyCreates = 1;
+      await loseOuter(tester);
+      await tick(tester, 2000);
+      if (radio.advertised.isEmpty) await tick(tester, 1000);
+      expect(radio.advertised, List.filled(2, 'aaaaaaaaaaaaaaaa'));
+      expect(radio.released, radio.acquired.take(3));
+      await tick(tester, 24000);
+      expect(radio.scans, 3);
+      final tail = radio.acquired.last;
+      await tick(tester, 16000);
+      expect(radio.released.last, tail);
+      expect(radio.advertised, hasLength(2));
+    });
+
+    pairing('B6 release consumes backoff before the next offer', (tester) async {
+      await lostTrio(tester, false);
+      await tick(tester, 24000);
+      radio.stopReply = Completer<void>();
+      await tick(tester, 16000);
+      final old = radio.acquired.last;
+      await tick(tester, 4500);
+      expect(radio.acquired.last, old);
+      expect(radio.advertised, isEmpty);
+      radio.stopReply!.complete();
+      await tester.pump();
+      await tick(tester, 1500);
+      expect(radio.released.last, old);
+      expect(radio.advertised, ['aaaaaaaaaaaaaaaa']);
+      expect(radio.acquired.last, isNot(old));
+    });
+
+    pairing('B6 two slow releases do not add two full delays to the probe', (tester) async {
+      await joinedTrio(tester);
+      radio.stopReply = Completer<void>();
+      await loseOuter(tester);
+      await tick(tester, 4500);
+      expect(radio.scans, 1);
+      radio.stopReply!.complete();
+      await tester.pump();
+      await tester.pump(Duration.zero);
+      expect(radio.scans, 2);
+      final probe = radio.acquired.last;
+      radio.stopReply = Completer<void>();
+      await tick(tester, 3000);
+      await tick(tester, 4500);
+      expect(radio.advertised, isEmpty);
+      radio.stopReply!.complete();
+      await tester.pump();
+      await tester.pump(Duration.zero);
+      expect(radio.released.last, probe);
+      expect(radio.advertised, ['aaaaaaaaaaaaaaaa']);
+      await tick(tester, 17000);
+      expect(radio.scans, 3);
+      expect(outing.sas, isNull);
+    });
+
+    pairing('B6 withdrawal during a pause cannot revive private recovery', (tester) async {
+      await lostTrio(tester, false);
+      await tick(tester, 24000);
+      await tick(tester, 16000);
+      expect(outing.radioReleased, true);
+      final starts = radio.acquired.length;
+      onWithdraw = onFinish = {
+        'scope': 'test', 'member': false, 'members': 2,
+        'withdrawalPending': true, 'hint': 'aaaaaaaaaaaaaaaa',
+      };
+      await outing.withdraw();
+      await tick(tester, 90000);
+      expect(outing.active, false);
+      expect(outing.canDeliverWithdrawal, true);
+      expect(radio.acquired, hasLength(starts));
+      expect(radio.released, radio.acquired);
+      expect(radio.advertised, isEmpty);
+    });
 
     pairing('a changed private hint cancels the previous successor role', (tester) async {
       await joinedTrio(tester);
