@@ -1656,6 +1656,78 @@ void main() {
     },
   );
 
+  // The client processes the new signed roster before the inner link to
+  // its new peer is authenticated. Model that one transition in isolation.
+  for (final (before, age, due) in [(2, 310000, 300000), (3, 190000, 180000)]) {
+    testWidgets('roster growth from $before starts one bounded search lease', (
+      tester,
+    ) async {
+      const channel = MethodChannel('shared-outing-roster-lease');
+      const hint = '0011223344556677';
+      final radio = _Radio();
+      final socket = _Socket();
+      var elapsed = 0, members = before;
+      final controller = SharedOutingController(
+        channel: channel,
+        platform: radio,
+        socket: socket,
+        retry: _ListenFirst(),
+        elapsedMillis: () => elapsed,
+        runtimePulse: () async {},
+      );
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+        call,
+      ) async {
+        return {
+          'scope': 'synthetic',
+          'member': true,
+          'members': members,
+          'hint': hint,
+          // Further policy revisions are not further admissions.
+          'authorityRevision': elapsed,
+          if (['open', 'pulse', 'receive'].contains(call.method)) ...{
+            'connected': true,
+            'peer': 'peer-B',
+            'peers': ['peer-B', if (members == 4 && elapsed > age) 'peer-C'],
+            'verifiedSlots': [0],
+            'idle': true,
+          },
+        };
+      });
+      await controller.start(SharedOutingStart.resume, 0);
+      await tester.pump(const Duration(milliseconds: 1));
+      final original = radio.acquired.single;
+      radio.callbacks.add({
+        'type': 'peers_updated',
+        'session_id': original,
+        'peers': [
+          {'peer_id': 'peer-02', 'group_hint': hint},
+        ],
+      });
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(controller.present, 1);
+      Future<void> tick(int now) async {
+        elapsed = now;
+        await socket.peerLine!('AQ==');
+        await tester.pump(const Duration(seconds: 5));
+      }
+
+      members++;
+      await tick(age);
+      expect(controller.rotations, 0);
+      expect(controller.present, 1);
+      await tick(age + due - 1);
+      expect(controller.present, before - 1);
+      expect(radio.released, isEmpty);
+      await tick(age + due);
+      expect(controller.rotations, 1);
+      expect(radio.released, [original]);
+      await controller.stop();
+      controller.dispose();
+      await radio.callbacks.close();
+    });
+  }
+
   test('a healthy pair in a trio skips early rotation but still searches', () {
     final rotation = SharedOutingRotation()..linked('peer-B');
     bool yields(int members, int present, int ms) =>
