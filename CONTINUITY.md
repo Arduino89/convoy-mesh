@@ -4,7 +4,7 @@
 
 **26 dicembre 2026 · [Review indipendente Jarvis](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8094412297) · REQUEST_CHANGES / FIELD_FAIL / RF_UNVERIFIED / HOLD_APK.** Conservare il delta B5 `76ecaf5` per i casi dimostrati e P9 come base. I due blocchi prima del consenso, la rotazione con quattro titoli e tre telefoni e il mancato incontro radio restano aperti. Proposte P e Y fuori dal prodotto. +51 invariata.
 
-**Prossimo gate proposto.** Decisione di Cama sul solo rientro senza Stop con coppia intatta, entrambi i ruoli e tempi di ricerca sfavorevoli. Successivamente esaminare il reinvito con prova lunga e quarto membro reale. Nessuna autorizzazione a modifiche strutturali o APK.
+**[B6 autorizzata da Cama](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8094546510).** Codex può correggere il rientro senza Stop con coppia intatta sul ramo tecnico. Confrontare B5, Y e candidato anche con tempi sfavorevoli. Prossimo gate di review indipendente Jarvis sulle prove B6. B7 e B8 rinviate, HOLD_APK.
 
 ### Indagine · consegna precedente alla review
 
