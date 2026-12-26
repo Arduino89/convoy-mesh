@@ -2,6 +2,12 @@
 
 ## STATUS
 
+**26 dicembre 2026 · [Review indipendente Jarvis](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8094412297) · REQUEST_CHANGES / FIELD_FAIL / RF_UNVERIFIED / HOLD_APK.** Conservare il delta B5 `76ecaf5` per i casi dimostrati e P9 come base. I due blocchi prima del consenso, la rotazione con quattro titoli e tre telefoni e il mancato incontro radio restano aperti. Proposte P e Y fuori dal prodotto. +51 invariata.
+
+**Prossimo gate proposto.** Decisione di Cama sul solo rientro senza Stop con coppia intatta, entrambi i ruoli e tempi di ricerca sfavorevoli. Successivamente esaminare il reinvito con prova lunga e quarto membro reale. Nessuna autorizzazione a modifiche strutturali o APK.
+
+### Indagine · consegna precedente alla review
+
 **26 dicembre 2026 · Outdoor +51 · Indagine dopo B5 · HOLD_INDEPENDENT_REVIEW / FIELD_FAIL / RF_UNVERIFIED / HOLD_APK** · [Mandato](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8090402652) · [Decisione e matrice](https://github.com/Arduino89/convoy-mesh/blob/31987b93c8bc5a10548d0efdc91bfc4d9b4eb373/docs/outdoor-50/indagine.md) · [Riproduzione](https://github.com/Arduino89/convoy-mesh/blob/31987b93c8bc5a10548d0efdc91bfc4d9b4eb373/docs/outdoor-50/indagine/prove.md) · [Impronte](https://github.com/Arduino89/convoy-mesh/blob/31987b93c8bc5a10548d0efdc91bfc4d9b4eb373/docs/outdoor-50/indagine/SHA256SUMS).
 
 Deposito tecnico `31987b93c8bc5a10548d0efdc91bfc4d9b4eb373` su `fix/outdoor-50-field-20261224`, figlio di `e730986`. App identica al delta B5 `76ecaf5`. La +51 consegnata `067da52` resta disponibile. La proposta B5 aggiuntiva è invariata e separata. Questo aggiornamento riguarda solo la continuità sul ramo della PR.
