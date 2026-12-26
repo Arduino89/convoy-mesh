@@ -528,9 +528,9 @@ class SharedOutingController extends ChangeNotifier {
 
   Future<void> _retireExtraInvite(String id) async {
     if (!_current(id) || !_extraInvite) return;
-    // Both the window timer and a late first frame can retire an offer.
-    // Keep a visible outcome on the bridge without hiding a successful join.
-    if (_room != null && _verified.length < 2 && _elapsed >= _windowEnds) {
+    // A public offer can end at the window deadline or when the pending
+    // socket closes first. Only two verified slots prove a successful join.
+    if (_room != null && _verified.length < 2) {
       _reportInviteFailure();
     }
     final informPeer = _requestedByPeer;
