@@ -143,6 +143,7 @@ Future<void> reentry(WidgetTester tester, JVM j, List<Phone> phones) async {
     await until(() => a.o.room != null, 'offer $label');
     final opened = ms();
     await startGuest(p);
+    log('$label opened afterMs=${opened - start}');
     if (p != b) {
       expect((await j.advertising(a))['public'], true);
       while (ms() - opened < 41000) {
@@ -160,26 +161,34 @@ Future<void> reentry(WidgetTester tester, JVM j, List<Phone> phones) async {
       'expire $label',
       limit: 62000 - (ms() - opened),
     );
-    expect(
-      j.dialed(p.i) == dials &&
-          p.o.sas == null &&
-          !p.o.connected &&
-          p.o.participantNames.isEmpty &&
-          p.o.directs.isEmpty &&
-          a.o.room == null &&
-          p.o.status.contains('riprova'),
-      true,
+    final delta = j.dialed(p.i) - dials;
+    final retry = p.o.status.contains('riprova');
+    final clear =
+        p.o.sas == null &&
+        !p.o.connected &&
+        p.o.participantNames.isEmpty &&
+        p.o.directs.isEmpty &&
+        a.o.room == null;
+    log(
+      '$label released afterMs=${ms() - start} dials=$delta clear=$clear retry=$retry',
     );
+    expect(delta, 0);
+    expect(clear, true);
+    expect(retry, true);
     if (p != b) {
       final ad = await j.advertising(a);
+      log(
+        '$label public=${ad['public']} private=${ad['private']} formed=${ad['formed']}',
+      );
       expect(
         ad['public'] == false && ad['private'] == true && ad['formed'] == true,
         true,
       );
       expiries++;
     }
-    expect(ms() - start, inInclusiveRange(60000, 62000));
-    log('$label expired ms=${ms() - start} dials=0 approval=0 live=0 retry=1');
+    final duration = ms() - start;
+    log('$label expired ms=$duration dials=0 approval=0 live=0 retry=1');
+    expect(duration, inInclusiveRange(60000, 62000));
     await j.command(p.i, 'away', 0);
   }
 
@@ -392,9 +401,15 @@ Future<void> reentry(WidgetTester tester, JVM j, List<Phone> phones) async {
         log('stopped=1 resumable=0 revocable=1 sponsor=${sponsor.label}');
       });
       await exchange(pair, 'remaining');
-      if (field || scenario == 'b5Expiry') {
+      final repeat = scenario == 'b5Repeat';
+      if (field || repeat || scenario == 'b5Expiry') {
         if (field) await at(48);
-        for (final index in field ? [1, 2] : [1]) {
+        final attempts = field
+            ? 2
+            : repeat
+            ? 4
+            : 1;
+        for (var index = 1; index <= attempts; index++) {
           await real(tester, () async {
             await missed(c, 'pending$index');
           });
@@ -404,7 +419,7 @@ Future<void> reentry(WidgetTester tester, JVM j, List<Phone> phones) async {
         await real(tester, () async {
           await c.o.stop();
         });
-        if (scenario == 'b5Expiry') {
+        if (!field) {
           guard.finish('expiry');
           expect(visible, expiries, reason: 'expiry not visible');
           return;
