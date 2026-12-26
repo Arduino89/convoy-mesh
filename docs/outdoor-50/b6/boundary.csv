@@ -1,0 +1,16 @@
+app,reply,tripMs,visibleOrRetained,resumedOrUpdated
+B5,current,4999,true,true
+B5,current,5000,true,true
+B5,current,5001,false,true
+B5,current,5610,false,true
+B5,superseded,5610,true,true
+B6b,current,4999,true,true
+B6b,current,5000,true,true
+B6b,current,5001,false,true
+B6b,current,5610,false,true
+B6b,superseded,5610,true,true
+B6,current,4999,true,true
+B6,current,5000,true,true
+B6,current,5001,false,true
+B6,current,5610,false,true
+B6,superseded,5610,true,true

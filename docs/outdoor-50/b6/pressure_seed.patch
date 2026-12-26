@@ -1,0 +1,16 @@
+diff --git a/experiments/wifi_direct_offline_lab/field50/prepare.sh b/experiments/wifi_direct_offline_lab/field50/prepare.sh
+index 0c4543b..22ab6a0 100644
+--- a/experiments/wifi_direct_offline_lab/field50/prepare.sh
++++ b/experiments/wifi_direct_offline_lab/field50/prepare.sh
+@@ -25,2 +25,7 @@ fi
+ sed -i 's/context.bankSlot/context.javaClass.getField("bankSlot").getInt(context)/' "$work/Archive.kt"
++# Use pristine +49 code to generate the seed. It has a different
++# combined guard, and no +49 timings enter the later measurement.
++if [[ $(git rev-parse HEAD) == b292a7e79a1246bf8bde92a3204d24f366152966 ]]; then
++  cp "$src/SharedOutingLink.kt" "$work/SharedOutingLink.kt"
++else
+ # Count inner replies on either client. Log only relative times and flags.
+@@ -31,2 +36,3 @@ grep -q 'B6timing displaced=' "$work/SharedOutingLink.kt"
+ grep -q 'B6timing innerLive=' "$work/SharedOutingLink.kt"
++fi
+ "$kit/kotlinc/bin/kotlinc" -jvm-target 17 -cp "$droid:$engine:$kit/androidx-core.jar" -d "$work/compiled" \
