@@ -1122,6 +1122,32 @@ void main() {
       if (scenario == 'revoke' || scenario == 'withdraw') {
         final gone = c.state['own'];
         await real(tester, () async {
+          // A timeout alone does not distinguish an absent policy update
+          // from a stale projection. Keep only counts and boolean verdicts.
+          final watch = Stopwatch()..start();
+          String policy(Phone p) =>
+              '${p.state["members"]}/${p.o.present}/'
+              '${p.o.directs.containsKey(gone) ? 1 : 0}/'
+              '${p.o.participantNames.containsKey(gone) ? 1 : 0}';
+          void snapshot(String event) {
+            note(
+              'policy $event ms=${watch.elapsedMilliseconds} '
+              'first=${policy(a)} second=${policy(b)} '
+              'departed=${!c.o.connected} pending=${c.state["withdrawalPending"] == true}',
+            );
+          }
+
+          j.phase = (i, event) {
+            if (event == 'receiveFailed') {
+              snapshot(
+                i == a.i
+                    ? 'bridgeError'
+                    : i == b.i
+                    ? 'clientError'
+                    : 'departingError',
+              );
+            }
+          };
           if (scenario == 'withdraw') {
             await c.o.withdraw();
           } else {
@@ -1130,18 +1156,27 @@ void main() {
                 .key;
             await a.o.revoke(ticket);
           }
-          await until(
-            () =>
-                [a, b].every(
-                  (p) =>
-                      p.o.present == 1 &&
-                      !p.o.directs.containsKey(gone) &&
-                      !p.o.participantNames.containsKey(gone),
-                ) &&
-                !c.o.connected,
-            'authority',
-            limit: 45000,
-          );
+          snapshot('requested');
+          try {
+            await until(
+              () =>
+                  [a, b].every(
+                    (p) =>
+                        p.o.present == 1 &&
+                        !p.o.directs.containsKey(gone) &&
+                        !p.o.participantNames.containsKey(gone),
+                  ) &&
+                  !c.o.connected,
+              'authority',
+              limit: 45000,
+            );
+            snapshot('observed');
+          } catch (_) {
+            snapshot('timeout');
+            rethrow;
+          } finally {
+            j.phase = null;
+          }
           expect(
             c.o.directs.isEmpty &&
                 c.o.participantNames.isEmpty &&
