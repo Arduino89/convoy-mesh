@@ -2,6 +2,10 @@
 
 ## STATUS
 
+**26 dicembre 2026 · [Indagine architetturale autorizzata da Cama](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8090402652) · HOLD_APK.** Valutare se autenticazione, ammissione e gestione dei ruoli siano semplificabili senza perdere privacy e controllo dei consensi. Confronto di alternative e prototipi isolati consentiti; nessuna modifica al prodotto attivo. B5 resta in attesa di review indipendente, due BLOCK pre-consenso aperti. Prossimo gate: rapporto investigativo Codex, review Jarvis e decisione Cama sulla strategia.
+
+### B5 · stato tecnico di riferimento
+
 **26 dicembre 2026 · Outdoor +51 · B5 depositato · HOLD_INDEPENDENT_REVIEW / FIELD_FAIL / RF_UNVERIFIED / HOLD_APK** · [Mandato](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8080162296) · [Rapporto](https://github.com/Arduino89/convoy-mesh/blob/e7309866af1aab87a4e9237ecf829f9542e22877/docs/outdoor-50/b5.md) · [Prove](https://github.com/Arduino89/convoy-mesh/blob/e7309866af1aab87a4e9237ecf829f9542e22877/docs/outdoor-50/b5/matrix.csv) · [Impronte](https://github.com/Arduino89/convoy-mesh/blob/e7309866af1aab87a4e9237ecf829f9542e22877/docs/outdoor-50/b5/SHA256SUMS).
 
 Ramo tecnico `fix/outdoor-50-field-20261224` da `067da528eb19fe2573b96caf14731cbe1f169609`. Controller `9fc00cc`, `e5ac1d3`, `12ffc42` e `76ecaf5`. Ricevute `e7309866af1aab87a4e9237ecf829f9542e22877`. La +51 consegnata è invariata. Il ramo della PR contiene solo questo aggiornamento di continuità per B5.
