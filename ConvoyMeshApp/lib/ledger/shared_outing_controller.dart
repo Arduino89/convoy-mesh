@@ -528,6 +528,11 @@ class SharedOutingController extends ChangeNotifier {
 
   Future<void> _retireExtraInvite(String id) async {
     if (!_current(id) || !_extraInvite) return;
+    // Both the window timer and a late first frame can retire an offer.
+    // Keep a visible outcome on the bridge without hiding a successful join.
+    if (_room != null && _verified.length < 2 && _elapsed >= _windowEnds) {
+      _reportInviteFailure();
+    }
     final informPeer = _requestedByPeer;
     _requestedByPeer = false;
     _radioTimer?.cancel();
@@ -1537,6 +1542,7 @@ class SharedOutingController extends ChangeNotifier {
       transitioned = true;
     }
     _mayInvite = result['invite'] == true;
+    final previousMembers = _members;
     _members = result['members'] as int? ?? 0;
     stored = result['stored'] as int? ?? 0;
     verified = result['verified'] as int? ?? 0;
@@ -1564,8 +1570,12 @@ class SharedOutingController extends ChangeNotifier {
         // More pulses from the same relay must not renew this deadline.
         if (_relayOwnerNext != null) _relayGapUntil = now + _detectionMs;
       }
-      // A long complete session must not expire the surviving pair on drop.
-      if (_members == 3 && present == 2 && peers.length == 1) {
+      // The signed roster can grow before the new inner link authenticates.
+      // Time spent with the old roster is not time searching for a new member.
+      // Retain the same protection for the pair left after a trio splits.
+      if (connected &&
+          (_members > previousMembers ||
+              _members == 3 && present == 2 && peers.length == 1)) {
         _leaseStartedAt = now;
       }
       if (connected &&
