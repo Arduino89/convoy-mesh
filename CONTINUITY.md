@@ -2,6 +2,20 @@
 
 ## STATUS
 
+**26 dicembre 2026 · Outdoor +51 · Indagine dopo B5 · HOLD_INDEPENDENT_REVIEW / FIELD_FAIL / RF_UNVERIFIED / HOLD_APK** · [Mandato](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8090402652) · [Decisione e matrice](https://github.com/Arduino89/convoy-mesh/blob/31987b93c8bc5a10548d0efdc91bfc4d9b4eb373/docs/outdoor-50/indagine.md) · [Riproduzione](https://github.com/Arduino89/convoy-mesh/blob/31987b93c8bc5a10548d0efdc91bfc4d9b4eb373/docs/outdoor-50/indagine/prove.md) · [Impronte](https://github.com/Arduino89/convoy-mesh/blob/31987b93c8bc5a10548d0efdc91bfc4d9b4eb373/docs/outdoor-50/indagine/SHA256SUMS).
+
+Deposito tecnico `31987b93c8bc5a10548d0efdc91bfc4d9b4eb373` su `fix/outdoor-50-field-20261224`, figlio di `e730986`. App identica al delta B5 `76ecaf5`. La +51 consegnata `067da52` resta disponibile. La proposta B5 aggiuntiva è invariata e separata. Questo aggiornamento riguarda solo la continuità sul ramo della PR.
+
+**Raccomandazione.** Conservare P9, il confronto visivo di persona all’ingresso e il riconoscimento automatico durante la stessa uscita attiva. Tenere separati i diritti e la ricerca radio. Il client può chiedere un invito e il ponte attuale lo autorizza. Spostare la firma sul richiedente nel modello locale cambia la catena di revoca. Un segreto comune da solo non esprime provenienza e soglie dello storico. Stop, ritiro e revoca rimangono distinti.
+
+**Esiti locali.** Con il rinvio B5 isolato e quattro titoli per tre telefoni dopo Stop e nuovo ingresso, il ponte ruota circa 180,94 s dopo la conferma. Manca il cambio 35 nonostante il ritorno delle tre presenze. Dopo revoca esplicita o ritiro consegnato, 63 cambi nei sei versi per oltre 310 s in ciascun controllo. Tenere la proposta aggiuntiva fuori dal prodotto. I due BLOCK pre-consenso del delta restano aperti.
+
+Con il medesimo membro ancora autorizzato B5 resta senza dial per 45 s in quattro rientri controllati. La [sonda Y](https://github.com/Arduino89/convoy-mesh/blob/31987b93c8bc5a10548d0efdc91bfc4d9b4eb373/docs/outdoor-50/indagine/cover.patch) usa parte delle attese per cercare. Dopo 107 s di isolamento recupera in 32,283 s, in 38,273 s con elenco dei peer ritardato di 6 s. Con lo stesso ritardo subito dopo la prima ricerca guidata resta a 2/1/1 allo scadere dei 45 s. **BLOCK**. [Misure](https://github.com/Arduino89/convoy-mesh/blob/31987b93c8bc5a10548d0efdc91bfc4d9b4eb373/docs/outdoor-50/indagine/measures.csv) su banco, radio e GPS simulati. Mancato incontro fisico della +51 ancora aperto.
+
+**Prossimo gate.** Jarvis revisiona questa decisione e separatamente il delta B5. Cama decide prima di qualsiasi modifica strutturale o collaudo con una nuova build. Prima verifica proposta a tre telefoni sui due ruoli, con tempi dell’elenco, sei direzioni, continuità della coppia e consumo. Nessuna sonda integrata, nessuna compilazione APK, firma, distribuzione o merge.
+
+### Apertura dell’indagine
+
 **26 dicembre 2026 · [Indagine architetturale autorizzata da Cama](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8090402652) · HOLD_APK.** Valutare se autenticazione, ammissione e gestione dei ruoli siano semplificabili senza perdere privacy e controllo dei consensi. Confronto di alternative e prototipi isolati consentiti; nessuna modifica al prodotto attivo. B5 resta in attesa di review indipendente, due BLOCK pre-consenso aperti. Prossimo gate: rapporto investigativo Codex, review Jarvis e decisione Cama sulla strategia.
 
 ### B5 · stato tecnico di riferimento
