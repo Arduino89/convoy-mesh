@@ -1,0 +1,13 @@
+controller,test,selector,pass,fail,failedNamesSha256
+B5,B6a,B6 ,4,16,97923cb5ac471284b0bd3323c262dc2d793a732a8770e0ba0af3c2a43837b8a0
+B6a,B6a,B6 ,20,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+B6c,B6d,B6 keeps a slow list,0,1,268223f877c40cd01c806c70d97fcaa72149bfbd81cbd592cb19e81866da5911
+B6d,B6d,B6 keeps a slow list,1,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+B6d,B6e,B6 one missed announcement,0,2,aa712c778dda2faa9dfae21d1ab0007b28b6a940be53eb52e47bd4482c238039
+B6e,B6e,B6 one missed announcement,2,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+B6e,labZ,B6 one missed announcement,2,2,3d67de995a6b03181bf31cbdaf2b1815bbc6538250eebeb8572026c0709c79a9
+labZ,labZ,B6 one missed announcement,4,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+labZ,labAA,B6 complementary roles after a 13 s split,1,1,aa6c6074b0502f718b7befd4f1b0bc918a3e9f199a3e1b6c3951d7c3e3d5578f
+labAA,labAA,B6 complementary roles after a 13 s split,2,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+labAA,B6,B6 complementary roles after 206.5 s apart,1,1,74cc686446d0ac5d4926925276c1a8e0f1ae1b13509814663f2be94db8d63560
+B6,B6,B6 complementary roles after 206.5 s apart,2,0,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
