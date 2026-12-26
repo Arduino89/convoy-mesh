@@ -29,11 +29,11 @@ done
 current=$(bash "$here/prepare.sh" "$app" "$kit")
 previous=$(bash "$here/prepare.sh" "$old" "$kit")
 cp "$here"/{bank.dart,seed49_test.dart} "$previous/"
-cp "$here"/{bank.dart,field_test.dart,upgrade.dart,reentry.dart} "$current/"
+cp "$here"/{bank.dart,field_test.dart,upgrade.dart,reentry.dart,recovery.dart} "$current/"
 # Reuse the production test doubles on the current checkout only.
 sed -n '/^class _LocationPlatform /,/^class _Harness /{ /^class _Harness /!p; }' \
   "$app/test/location_service_contract_test.dart" >> "$current/field_test.dart"
-(cd "$app" && dart analyze "$current/bank.dart" "$current/field_test.dart" "$current/upgrade.dart" "$current/reentry.dart")
+(cd "$app" && dart analyze "$current/bank.dart" "$current/field_test.dart" "$current/upgrade.dart" "$current/reentry.dart" "$current/recovery.dart")
 (cd "$old" && dart analyze "$previous/bank.dart" "$previous/seed49_test.dart")
 # Raw fixture state has synthetic keys. Keep only the redacted summary.
 private=$(mktemp -d "$current/local.XXXXXXXX")
@@ -116,6 +116,18 @@ for spec in "$@"; do
     b4New|b4NewClean|b4Lag|b4LagClean|b4Done) [[ $FIELD_SQL == 1 && $ORDER =~ ^(012|102)$ && $FLAGS == 11 ]] ;;
     b4Rejoin|b4Refuse|b4Left|b4Interrupted|b4Resume|b4Restart|b4Again|b4LimitGuest) [[ $FIELD_SQL == 1 && $ORDER == 012 && $FLAGS == 11 ]] ;;
     b4LimitOwner) [[ $FIELD_SQL == 1 && $ORDER == 102 && $FLAGS == 11 ]] ;;
+    b6Back)
+      [[ ${FIELD_SQL:-0} == 1 && $FLAGS == 11 ]]
+      export B6_ROLE=${B6_ROLE:-successor} B6_SEED=${B6_SEED:-3}
+      export B6_BACK_MS=${B6_BACK_MS:-10000} B6_LAG_MS=${B6_LAG_MS:-7000}
+      export B6_AFTER_SCAN=${B6_AFTER_SCAN:-0} B6_MISS=${B6_MISS:-0}
+      [[ $B6_ROLE =~ ^(successor|scanner)$ && $B6_SEED =~ ^[1-9][0-9]{0,5}$ ]]
+      [[ $B6_BACK_MS =~ ^(0|[1-9][0-9]{0,5})$ && $B6_BACK_MS -le 350000 ]]
+      [[ $B6_LAG_MS =~ ^(0|[1-9][0-9]{0,4})$ && $B6_LAG_MS -le 30000 ]]
+      [[ $B6_AFTER_SCAN =~ ^[0-5]$ && $B6_MISS =~ ^[01]$ ]]
+      [[ $B6_AFTER_SCAN == 0 || $B6_BACK_MS == 0 ]]
+      export B5_RX_MS=60
+      ;;
     b5Field|b5Fast|b5Short|b5Keep|b5Owner|b5Flip|b5Gap|b5First|b5Fin|b5Expiry|b5Repeat|b5Cleanup|b5Edge|b5EdgeOwner|b5Read|b5ReadOwner|b5ReadStall|b5ReadLimit)
       [[ ${FIELD_SQL:-0} == 1 ]]
       export B5_LEAD_MS=${B5_LEAD_MS:-820} B5_RX_MS=${B5_RX_MS:-60}

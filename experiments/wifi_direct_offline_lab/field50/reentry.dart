@@ -430,6 +430,12 @@ Future<void> reentry(WidgetTester tester, JVM j, List<Phone> phones) async {
     String? old;
     if (!first) {
       await exchange(phones, 'initial');
+      if (scenario == 'b6Back') {
+        guard.finish('beforeLoss');
+        guards.clear();
+        await _recoverClient(tester, j, phones, exchange, guards);
+        return;
+      }
       if (field) await exchange(phones, 'initialChanged');
       if (flip) {
         await real(tester, () async {

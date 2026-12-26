@@ -22,6 +22,7 @@ import 'package:sensors_plus/sensors_plus.dart';
 
 part 'upgrade.dart';
 part 'reentry.dart';
+part 'recovery.dart';
 
 extension Start on Phone {
   Future<void> start(SharedOutingStart mode, [String? room]) => o.start(
@@ -147,6 +148,7 @@ Future<void> matrix(
       phase,
       limit: advance ? 12000 : 0,
     );
+    if (scenario == 'b6Back') expect(ms, lessThanOrEqualTo(12000));
     note('$phase directed=${phones.length * (phones.length - 1)} ms=$ms');
   } on StateError {
     final errors = failures();

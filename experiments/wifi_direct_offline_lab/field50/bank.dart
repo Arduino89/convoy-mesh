@@ -14,7 +14,7 @@ import 'package:convoy_mesh/ledger/shared_outing_controller.dart';
 import 'package:convoy_mesh/ledger/ledger_foundation.dart';
 
 const aliases = ['Nord', 'Est', 'Sud', 'Ovest'];
-final reentryCase = scenario.startsWith('b5');
+final reentryCase = scenario.startsWith('b5') || scenario == 'b6Back';
 final timed =
     reentryCase || scenario.startsWith('b3') || scenario.startsWith('b4');
 final remoteSite = {'b3Cold', 'b3Open', 'b3Gps', 'b3Pan'}.contains(scenario);
@@ -31,7 +31,9 @@ class ObservedRetry extends SharedOutingRetry {
   ObservedRetry(int i)
     : super(
         Random(
-          scenario == 'b2Return' && i == int.parse(order[0])
+          scenario == 'b6Back'
+              ? int.parse(Platform.environment['B6_SEED']!)
+              : scenario == 'b2Return' && i == int.parse(order[0])
               ? 8
               : scenario == 'b2BusyDial' && i != int.parse(order[0])
               ? 5
@@ -52,6 +54,8 @@ class JVM {
   late Process p;
   void Function(int, String)? phase;
   int deliveryMs = 0;
+  void Function(int, MethodCall)? radioCall;
+  void Function(int, Map<String, Object?>, void Function())? listDelivery;
   final radioAcks = <(int, String), int>{};
   int? holdCloseOf;
   String Function(int, String)? clientAddress;
@@ -239,7 +243,15 @@ class JVM {
                   evt['group_owner_host'] as String,
                 );
               }
-              events[r.first]!.add(evt);
+              void deliver() => events[r.first]!.add(evt);
+              final hook = listDelivery;
+              if (hook != null &&
+                  evt['type'] == 'peers_updated' &&
+                  (evt['peer_count'] as int) > 0) {
+                hook(int.parse(r.first.substring(1)), evt, deliver);
+              } else {
+                deliver();
+              }
             } else {
               pending.remove(r.first)!.complete(env);
             }
@@ -254,7 +266,9 @@ class JVM {
 
   Future<ByteData> send(int n, String channel, ByteData data) {
     if (channel == 'radio') {
-      final method = codec.decodeMethodCall(data).method;
+      final call = codec.decodeMethodCall(data);
+      radioCall?.call(n, call);
+      final method = call.method;
       if (method == 'createOwnerGroup') creates[n] = created(n) + 1;
       if (method == 'connectPeer') calls[n] = dialed(n) + 1;
     }
@@ -314,7 +328,7 @@ class Phone {
           ? SharedOutingRetry(Random([3, 5, 9][i]))
           : scenario == 'b4Restart'
           ? SharedOutingRetry(Random(i + 1))
-          : scenario.startsWith('b2')
+          : scenario.startsWith('b2') || scenario == 'b6Back'
           ? retry
           : null,
       platform: Radio(MethodChannel('radio$i'), rx),

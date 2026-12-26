@@ -17,7 +17,8 @@ class TcpRig implements EventChannel.EventSink {
    catch (java.net.UnknownHostException ex){throw new AssertionError(ex);}
  }
  int mode;
- boolean busy, away;
+ boolean busy, away, missAd;
+ int missed;
  final Context c=new Context();
  final WifiP2pManager m=c.radio;
  final ConvoyWifiDirectLabAdapter a=new ConvoyWifiDirectLabAdapter(c,()->false);
@@ -40,6 +41,8 @@ class TcpRig implements EventChannel.EventSink {
  void deliver(TcpRig owner){
   if(away || owner.away || owner==this||owner.m.ad==null || !owner.m.state.groupFormed || m.txt==null || c.receiver==null || m.state.groupFormed)return;
   if((mode&256)!=0 && owner.slot==0) return;
+  // Lose one whole opportunity. No callback, even when TXT would repeat.
+  if(missAd){missAd=false;missed++;return;}
   var ad=owner.m.ad; m.state.groupOwnerAddress=address(owner.slot);
   if("1".equals(System.getenv("FIELD_SQL")))
    send("m"+owner.slot,codec.encodeSuccessEnvelope(true));
@@ -66,6 +69,7 @@ class TcpRig implements EventChannel.EventSink {
     away=(Integer)call.arguments!=0;
     if(!away)for(var p:all.values()){deliver(p);p.deliver(this);}
    }
+   if(call.method.equals("missAd")) missAd=true;
    if(call.method.equals("peersReady"))
     c.receiver.onReceive(c,new android.content.Intent("android.net.wifi.p2p.PEERS_CHANGED"));
    if(call.method.equals("loss")){m.state.groupFormed=false;c.info();}
@@ -74,7 +78,7 @@ class TcpRig implements EventChannel.EventSink {
     String hint=call.argument("hint");
     boolean scoped=m.ad!=null && hint!=null && hint.equals(m.ad.txt.get("room"));
     send(id,codec.encodeSuccessEnvelope(Map.of("private",scoped,"public",m.published(),
-      "formed",m.state.groupFormed,"failures",m.failures,"cleanup",Collections.frequency(m.trace,"clearLocal"))));
+      "formed",m.state.groupFormed,"missed",missed,"failures",m.failures,"cleanup",Collections.frequency(m.trace,"clearLocal"))));
     return;
    }
    if(call.method.equals("rejectAdd"))m.rejectPublic=true;
