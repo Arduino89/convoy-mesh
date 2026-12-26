@@ -31,8 +31,10 @@ class SharedOutingRetry {
   }
 
   // Count cleanup against the pause. Never schedule before it succeeds.
-  Duration _trioRest(_PrivateStep next, int spentMs) {
-    final budget = (next.pause + _random.nextInt(3)) * 1000;
+  Duration _trioRest(int spentMs, {required bool backOff}) {
+    // Only the gap between two searches can grow. With no startup cost,
+    // a 12 s offer + 16 s search + 3 + 3 + 10 s of rest is still < 45 s.
+    final budget = ((backOff ? 8 : 1) + _random.nextInt(3)) * 1000;
     return Duration(milliseconds: budget - spentMs.clamp(0, budget));
   }
 
@@ -60,27 +62,20 @@ class SharedOutingRotation {
           idle && !(members == 3 && present == 1) && contactMs >= 180000 * _leaseScale);
 }
 
-// Even when neither client learned about the other's loss, they have
-// complementary roles from their last authenticated link. Use different
-// periods to limit repeated collisions after a skew. Both can host.
-// In these repeating steps, gaps are at most 24 s of scheduled time including
-// 0–2 s of independent jitter on each pause. Times here are in seconds.
+// One cycle for a lost member of a verified trio. Start at different
+// steps according to the last authenticated roles. Two separate searches
+// per offer give a missed advertisement another chance, even if neither
+// peer learned about the loss.
 enum _PrivateStep {
-  search(4),
-  searchAgain(12),
-  offer(4),
-  alternateOffer(2),
-  alternateSearch(2);
+  search,
+  searchAgain,
+  offer;
 
-  const _PrivateStep(this.pause);
-  final int pause;
-  bool get host => this == offer || this == alternateOffer;
+  bool get host => this == offer;
   _PrivateStep get next => switch (this) {
     offer => search,
     search => searchAgain,
     searchAgain => offer,
-    alternateSearch => alternateOffer,
-    alternateOffer => alternateSearch,
   };
 }
 
@@ -851,13 +846,13 @@ class SharedOutingController extends ChangeNotifier {
             final budget = (lost + _pulseMs + _rendezvousMs - _radioStart)
                 .clamp(_offerMs + _scanMs, _rendezvousMs);
             final step = turn?.step ??
-                (host ? _PrivateStep.offer : _PrivateStep.alternateSearch);
+                (host ? _PrivateStep.offer : _PrivateStep.searchAgain);
             _trioTurn = (step: step, until: _radioStart + budget);
             // When the scanner takes over, cover a late peer's swap
             // and keep a final 12 s search in the same budget.
             // A silent successor instead offers first, then listens.
             final first = switch (turn?.step) {
-              _PrivateStep.alternateSearch => budget - _offerMs,
+              _PrivateStep.searchAgain => budget - _offerMs,
               _PrivateStep.offer => _swapMs,
               // Reserve two independent searches after a prompt offer.
               _ when host && budget == _rendezvousMs => budget - 2 * _offerMs,
@@ -1546,8 +1541,14 @@ class SharedOutingController extends ChangeNotifier {
         _resumeKnown(Duration.zero, host: false, turn: turn);
       } else {
         final next = turn.step.next;
+        // Keep the first two ordinary searches close together. A lost
+        // TXT just after the guided turn must leave room for a new list
+        // and authentication. Rest longer on prolonged isolation, without
+        // adding a timer, extending the turn or changing the release rule.
+        final backOff = next == _PrivateStep.searchAgain && lost != null &&
+            _windowEnds - lost >= 2 * _rendezvousMs;
         _resumeKnown(
-          _retry._trioRest(next, _elapsed - _windowEnds),
+          _retry._trioRest(_elapsed - _windowEnds, backOff: backOff),
           host: next.host,
           turn: (step: next, until: null),
         );
@@ -1576,7 +1577,7 @@ class SharedOutingController extends ChangeNotifier {
         code: hint,
         admission: false,
         checkRelayFor: listen,
-        turn: temporary ? (step: _PrivateStep.alternateSearch, until: null) : null,
+        turn: temporary ? (step: _PrivateStep.searchAgain, until: null) : null,
       );
     } else {
       // A returning relay starts with the same 16 s scan as before.
