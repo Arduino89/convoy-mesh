@@ -75,6 +75,8 @@ Il controllo segue entrambi i diretti a ogni notifica e ogni 100 ms. Verifica nu
 | `b2Cycle:102:11`, `b2Founder:201:1` | Due perdite di ponti successivi, oppure Stop del fondatore dopo il suo ritorno come client. |
 | `b2Four:021:11` | Quattro controller e chiavi distinti attivi. Assenza temporanea di un client, ammissione di un quarto, rifiuto del socket eccedente a gruppo pieno e riuso dello slot liberato. |
 
+Nel caso `b2Four` il client fuori portata può conoscere ancora soltanto tre titoli. B6 può programmare una ricerca senza sorteggiare il prossimo ruolo. Il conteggio dei sorteggi rimane diagnostico. Entro 12 s dal ritorno esigere un tentativo, apertura nativa, chiusura del contatto e conferma di `stopAll`, con i due slot del ponte conservati e senza SAS, presenza o dati sul client respinto. Esigere di nuovo i sei versi sul gruppo a capacità piena, poi una nuova chiamata e il riuso dello slot entro 45 s dalla sua liberazione. Rimangono le verifiche di movimento, marker, identità e continuità.
+
 Solo il generatore del backoff e dei ruoli casuali è ripetibile. Seme 1, salvo 5 sui due superstiti in b2BusyDial e 8 sul ponte iniziale in b2Return. L'ordine delle chiavi rimane casuale. Il banco controlla separatamente entrambi i ruoli e registra le lettere sintetiche. Le prove controller B2 con 4 e 20 ticket verificano anche il ritorno al backoff ordinario senza un ruolo o dopo un secondo BUSY.
 
 ### Confini del banco

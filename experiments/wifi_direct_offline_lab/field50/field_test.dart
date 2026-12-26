@@ -742,6 +742,96 @@ Future<void> recovery(WidgetTester tester, JVM j, List<Phone> phones) async {
   }
 }
 
+Future<void> expectExcessRefused(JVM j, Phone waiting, List<Phone> trio) async {
+  final participants = [waiting, ...trio];
+  // A private recovery can now schedule a fixed scan without drawing
+  // a random host role. Observe the actual rejected contact instead.
+  final dial = j.dialed(waiting.i);
+  final draws = waiting.retry.draws;
+  int releases() => j.radioAcks[(waiting.i, 'stopAll')] ?? 0;
+  final released = releases();
+  final steps = <String>[];
+  var safe = true;
+  final w = waiting.o;
+  void check() {
+    safe &=
+        w.active &&
+        !w.connected &&
+        w.sas == null &&
+        w.present == 0 &&
+        w.directs.isEmpty &&
+        trio.every(
+          (p) =>
+              p.o.present == 2 &&
+              p.o.connected &&
+              !p.o.presentPeers.contains(waiting.state['own']),
+        ) &&
+        (trio.first.state['verifiedSlots'] as List).length == 2;
+  }
+
+  expect(j.phase, isNull);
+  expect(j.observed, isNull);
+  j.phase = (i, event) {
+    if (i != waiting.i) return;
+    if (const {'connectPeer', 'open', 'closeLink', 'stopAll'}.contains(event)) {
+      steps.add(event);
+    }
+    if (event == 'auth' || event == 'sas') safe = false;
+  };
+  j.observed = (i, op, state) {
+    if (i != waiting.i) return;
+    if (op == 'open') steps.add('opened');
+    if (op == 'closeLink') steps.add('closed');
+    if (state['connected'] == true ||
+        state['sas'] != null ||
+        (state['peers'] as List).isNotEmpty ||
+        (state['directs'] as List).isNotEmpty) {
+      safe = false;
+    }
+  };
+  for (final p in participants) {
+    p.o.addListener(check);
+  }
+  check();
+  final watch = Stopwatch()..start();
+  int? confirmed;
+  try {
+    await j.command(waiting.i, 'away', 0);
+    await until(
+      () =>
+          j.dialed(waiting.i) > dial &&
+          releases() > released &&
+          w.radioReleased,
+      'excess client rejected',
+    );
+    confirmed = watch.elapsedMilliseconds;
+    expect(confirmed, lessThanOrEqualTo(12000));
+    expect(steps, [
+      'connectPeer',
+      'open',
+      'opened',
+      'closeLink',
+      'closed',
+      'stopAll',
+    ]);
+    expect(j.dialed(waiting.i) - dial, 1);
+    expect(releases() - released, 1);
+  } finally {
+    check();
+    j.observed = null;
+    j.phase = null;
+    for (final p in participants) {
+      p.o.removeListener(check);
+    }
+    note(
+      'excessMs=${confirmed ?? watch.elapsedMilliseconds} events=${steps.join(',')} '
+      'acks=${releases() - released} draws=${waiting.retry.draws - draws} '
+      'released=${w.radioReleased} safe=$safe',
+    );
+  }
+  expect(safe, true);
+}
+
 // A real fourth synthetic installation, not merely an old ticket. Keep
 // three peers active when the excess client dials, then release one slot.
 Future<void> four(WidgetTester tester, JVM j, List<Phone> phones) async {
@@ -770,13 +860,7 @@ Future<void> four(WidgetTester tester, JVM j, List<Phone> phones) async {
       true,
     );
     expect(trio.every((p) => p.state['members'] == 4 && !p.o.canInvite), true);
-    final draws = waiting.retry.draws;
-    final dial = j.dialed(waiting.i);
-    await j.command(waiting.i, 'away', 0);
-    await until(
-      () => j.dialed(waiting.i) > dial && waiting.retry.draws > draws,
-      'excess client rejected',
-    );
+    await expectExcessRefused(j, waiting, trio);
     expect(
       !waiting.o.connected &&
           waiting.o.sas == null &&
@@ -788,10 +872,11 @@ Future<void> four(WidgetTester tester, JVM j, List<Phone> phones) async {
   });
   await markers(tester, [a, kept, d]);
   await real(tester, () async {
+    final attempts = j.dialed(waiting.i);
     await j.command(d.i, 'away', 1);
     await j.command(d.i, 'loss');
     final trio = [a, kept, waiting];
-    await until(
+    final reuse = await until(
       () => trio.every(
         (p) =>
             p.o.present == 2 &&
@@ -800,6 +885,9 @@ Future<void> four(WidgetTester tester, JVM j, List<Phone> phones) async {
       'slot reuse',
       limit: 45000,
     );
+    expect(reuse, lessThanOrEqualTo(45000));
+    expect(j.dialed(waiting.i), greaterThan(attempts));
+    note('slotReuseMs=$reuse newDial=true');
     await matrix(trio, 'fourReuse');
     expect(trio.every((p) => p.state['members'] == 4 && p.o.sas == null), true);
     guard.finish('fourRadios');

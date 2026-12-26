@@ -114,7 +114,7 @@ class JVM {
     }
     if (kind != 'p9') {
       final result = await send(n, kind, b);
-      if (reentryCase) {
+      if (reentryCase || scenario == 'b2Four') {
         final method = codec.decodeMethodCall(b).method;
         if (const {'stopAll', 'closeSharedInvite'}.contains(method) &&
             codec.decodeEnvelope(result) == true) {
