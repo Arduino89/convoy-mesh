@@ -617,11 +617,23 @@ Future<void> reentry(WidgetTester tester, JVM j, List<Phone> phones) async {
             to.o.present == 2 &&
             phones.every((from) => from == to || defect(from, to) == null),
       );
-      await until(
-        () => lost() || received(),
-        'first six',
-        limit: 12000 - (ms() - tap),
-      );
+      try {
+        await until(
+          () => lost() || received(),
+          'first six',
+          limit: 12000 - (ms() - tap),
+        );
+        if (!lost()) expect(ms() - tap, lessThanOrEqualTo(12000));
+      } catch (_) {
+        final missing = [
+          for (final to in phones)
+            for (final from in phones)
+              if (from != to && defect(from, to) != null)
+                '${from.label}${to.label}=${defect(from, to)}',
+        ];
+        log('incomplete afterMs=${ms() - tap} directions=${missing.join(",")}');
+        rethrow;
+      }
       if (!lost()) {
         log('firstSixMs=${ms() - tap}');
         watch(a, c);
