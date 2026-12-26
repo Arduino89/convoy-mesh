@@ -1,0 +1,599 @@
+part of 'field_test.dart';
+
+// Optional sensitivity check, separate from the primary reproduction.
+// Relay bytes unchanged for every B -> A connection. If B itself closes,
+// A sees silence instead of an immediate TCP close. Never disconnect a
+// client, fail a write, inject a frame or choose a recovery role.
+class _LateClose {
+  final streams = <Socket>[];
+  final releases = <Timer>[];
+  late final ServerSocket server;
+  Future<void> start(JVM j, Phone a, Phone b, void Function(String) log) async {
+    final net = Platform.environment['BANK_NET']!;
+    final real = '127.0.$net.${11 + a.i}';
+    final alias = '127.0.$net.${85 + a.i}';
+    server = await ServerSocket.bind(alias, 41072);
+    j.clientAddress = (i, dst) => i == b.i && dst == real ? alias : dst;
+    server.listen((client) async {
+      final owner = await Socket.connect(real, 41072);
+      streams.addAll([owner, client]);
+      var closed = false;
+      void localClose() {
+        if (closed) return;
+        closed = true;
+        log('clientClosed delayedNoticeMs=40000');
+        releases.add(Timer(const Duration(seconds: 40), owner.destroy));
+      }
+
+      void remoteClose() {
+        closed = true;
+        client.destroy();
+        owner.destroy();
+      }
+
+      client.done.catchError((_) => localClose());
+      owner.done.catchError((_) => remoteClose());
+      client.listen(
+        owner.add,
+        onError: (_) => localClose(),
+        onDone: localClose,
+      );
+      owner.listen(
+        (d) {
+          if (!closed) client.add(d);
+        },
+        onError: (_) => remoteClose(),
+        onDone: remoteClose,
+      );
+    });
+  }
+
+  Future<void> finish() async {
+    await server.close();
+    for (final link in streams) {
+      link.destroy();
+    }
+    for (final t in releases) {
+      t.cancel();
+    }
+  }
+}
+
+// B5. On the full path the three controllers use their own stopwatches,
+// native clocks and timers. Align a user tap, never a heartbeat or a loss.
+Future<void> reentry(WidgetTester tester, JVM j, List<Phone> phones) async {
+  var [a, b, c] = phones;
+  final pair = [a, b];
+  final field = scenario == 'b5Field';
+  final flip = scenario == 'b5Flip';
+  final fast = scenario == 'b5Fast';
+  final first = scenario == 'b5First';
+  final crossing = scenario.startsWith('b5Edge');
+  final ownerInvites = scenario == 'b5Owner' || scenario == 'b5EdgeOwner';
+  final omitRevoke = crossing || scenario == 'b5Keep';
+  final lead = int.parse(Platform.environment['B5_LEAD_MS'] ?? '820');
+  final transit = int.parse(Platform.environment['B5_RX_MS'] ?? '60');
+  final clock = Stopwatch()..start();
+  int ms() => clock.elapsedMilliseconds;
+  void log(String s) => note('t=${ms()} $s');
+  final pulses = <int, int>{};
+  final last = <int, String>{};
+  final byId = {for (final p in phones) p.i: p};
+  var stage = 'start';
+  var trace = false, gap = false;
+  j.deliveryMs = transit;
+  j.phase = (i, op) {
+    if (op == 'pulse') pulses[i] = ms();
+    if (trace &&
+        const {
+          'pulse',
+          'drop',
+          'stopAll',
+          'closeLink',
+          'createOwnerGroup',
+          'discoverPeers',
+          'open',
+          'connectPeer',
+        }.contains(op)) {
+      final p = byId[i]!;
+      final detail = op == 'closeLink'
+          ? ' prior=${last[i]} rotations=${p.o.rotations}'
+          : '';
+      log('${p.label} $op$detail');
+    }
+  };
+  j.observed = (i, op, r) {
+    final key =
+        'members=${r["members"] ?? 0} peers=${(r["peers"] as List).length} sockets=${(r["verifiedSlots"] as List).length}';
+    if (last[i] != key) {
+      last[i] = key;
+      log('${byId[i]!.label} $op $key');
+    }
+  };
+  int rotations() => phones.fold(0, (n, p) => n + p.o.rotations);
+  String counts() => phones.map((p) => p.o.present).join();
+  Timer? support;
+  _LateClose? proxy;
+  final guards = <PairGuard>[];
+  PairGuard watch(Phone x, Phone y, {bool fresh = true}) {
+    final g = fresh ? FreshPair(x, y) : PairGuard(x, y);
+    guards.add(g);
+    return g;
+  }
+
+  late PairGuard guard;
+  var visible = 0, expiries = 0;
+  Future<void> startGuest(Phone p) async {
+    if (p.o.active) {
+      expect(p.o.canRetryJoin, true);
+      await p.o.retryJoin(a.o.room!);
+    } else {
+      await p.start(SharedOutingStart.join, a.o.room);
+    }
+  }
+
+  // Withhold only the searching guest's discovery on designated early
+  // attempts. The real owner's advertisement and both deadlines still run.
+  Future<void> missed(Phone p, String label) async {
+    stage = label;
+    final start = ms();
+    final dials = j.dialed(p.i);
+    await j.command(p.i, 'away', 1);
+    await a.o.invite();
+    await until(() => a.o.room != null, 'offer $label');
+    final opened = ms();
+    await startGuest(p);
+    if (p != b) {
+      expect((await j.advertising(a))['public'], true);
+      while (ms() - opened < 41000) {
+        await matrix(pair, label);
+        expect(a.o.inviting && !p.o.connected && p.o.sas == null, true);
+        await Future<void>.delayed(const Duration(seconds: 3));
+      }
+    }
+    await until(
+      () =>
+          !a.o.inviting &&
+          p.o.radioReleased &&
+          p.o.canRetryJoin &&
+          a.o.canInvite,
+      'expire $label',
+      limit: 62000 - (ms() - opened),
+    );
+    expect(
+      j.dialed(p.i) == dials &&
+          p.o.sas == null &&
+          !p.o.connected &&
+          p.o.participantNames.isEmpty &&
+          p.o.directs.isEmpty &&
+          a.o.room == null &&
+          p.o.status.contains('riprova'),
+      true,
+    );
+    if (p != b) {
+      final ad = await j.advertising(a);
+      expect(
+        ad['public'] == false && ad['private'] == true && ad['formed'] == true,
+        true,
+      );
+      expiries++;
+    }
+    expect(ms() - start, inInclusiveRange(60000, 62000));
+    log('$label expired ms=${ms() - start} dials=0 approval=0 live=0 retry=1');
+    await j.command(p.i, 'away', 0);
+  }
+
+  Future<void> outcome() async {
+    final tokens = DesignPresets.paletteOf(OutdoorPalettePreset.pinoECarta);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildConvoyTheme(tokens),
+        home: Scaffold(
+          body: SharedGroup(
+            outing: a.o,
+            onWithdraw: () async {},
+            tokens: tokens,
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Inserisci un nuovo partecipante'), findsOneWidget);
+    if (find.textContaining('Invito non confermato').evaluate().isNotEmpty) {
+      visible++;
+    }
+    log('visibleExpiry=$visible/$expiries');
+    await tester.pumpWidget(const SizedBox.shrink());
+  }
+
+  var tap = 0;
+  Future<void> admit(Phone sender, Phone guest, {bool align = false}) async {
+    expect(sender.o.canInvite, true);
+    await sender.o.invite();
+    await until(
+      () => sender.o.room != null && sender.o.room == a.o.room,
+      'code',
+    );
+    await startGuest(guest);
+    await until(() => a.o.sas != null && guest.o.sas != null, 'sas');
+    expect(
+      a.o.sas == guest.o.sas && (sender == a || sender.o.sas == null),
+      true,
+    );
+    if (sender != a) {
+      expect(sender.o.viaRadioOwner && a.o.requestedByPeer, true);
+    }
+    final ownerFirst = align && ownerInvites;
+    if (align && crossing) {
+      trace = true;
+      stage = 'pendingSAS';
+      log('opened currentOwner=${a.label} request=${sender.label}');
+    }
+    await (ownerFirst ? a : guest).o.approve();
+    await Future<void>.delayed(
+      Duration(
+        milliseconds: !align
+            ? 350
+            : crossing
+            ? 18000
+            : field
+            ? 13000
+            : 350,
+      ),
+    );
+    expect(
+      !guest.o.connected &&
+          guest.o.directs.isEmpty &&
+          guest.o.participantNames.isEmpty,
+      true,
+    );
+    log(
+      'request=${sender.label} approve=${a.label}+${guest.label} unilateralAccess=0',
+    );
+    if (align) {
+      expect(
+        guard.kept && guest.o.sas != null && guest.o.sas == a.o.sas,
+        true,
+        reason: 'pair or SAS lost before final confirmation',
+      );
+      final prev = pulses[b.i];
+      await until(() => pulses[b.i] != prev, 'pulse alignment');
+      await Future<void>.delayed(Duration(milliseconds: 5000 - lead));
+      trace = true;
+      stage = 'readmit';
+      log(
+        'finalApproval afterPulseMs=${ms() - pulses[b.i]!} selectedLead=$lead',
+      );
+    }
+    tap = ms();
+    await (ownerFirst ? guest : a).o.approve();
+    await until(
+      () => guest.o.connected && a.o.presentPeers.any(guest.o.owns),
+      'accepted',
+    );
+  }
+
+  Future<void> exchange(List<Phone> group, String phase) async {
+    await real(tester, () async {
+      await matrix(group, phase);
+    });
+    await markers(tester, group);
+  }
+
+  var left = 0;
+  Future<void> at(int seconds) async {
+    await real(tester, () async {
+      while (ms() - left < seconds * 1000 - 13000) {
+        await Future<void>.delayed(const Duration(seconds: 7));
+        await matrix(pair, 'waiting');
+      }
+      final remaining = left + seconds * 1000 - ms();
+      if (remaining > 0) {
+        await Future<void>.delayed(Duration(milliseconds: remaining));
+      }
+    });
+  }
+
+  try {
+    await real(tester, () async {
+      log('mode=$scenario rxDelayMs=$transit wall=${!fast} founder=${a.label}');
+      if (scenario == 'b5Fin') {
+        proxy = _LateClose();
+        await proxy!.start(j, a, b, log);
+      }
+      support = Timer.periodic(const Duration(seconds: 1), (_) {
+        for (final p in phones) {
+          if (p.o.active && !(p == a && gap)) p.support();
+        }
+      });
+      await a.start(SharedOutingStart.create);
+      if (field) await missed(b, 'first');
+      await admit(a, b);
+    });
+    await exchange(pair, 'pair');
+    void protect() {
+      guard = watch(a, b, fresh: !fast && scenario != 'b5Gap');
+    }
+
+    await real(tester, () async {
+      for (final p in phones) {
+        p.o.setProjectionVisible(true);
+      }
+      if (!flip) protect();
+      left = ms();
+      if (!first) {
+        await admit(b, c);
+        await until(
+          () => phones.every((p) => p.o.present == 2),
+          'first triangle',
+        );
+      }
+    });
+    String? old;
+    if (!first) {
+      await exchange(phones, 'initial');
+      if (field) await exchange(phones, 'initialChanged');
+      if (flip) {
+        await real(tester, () async {
+          final founder = a;
+          final before = {for (final p in phones) p: j.created(p.i)};
+          await j.command(founder.i, 'loss');
+          await until(() => !founder.o.connected, 'loss');
+          await until(
+            () => phones.every((p) => p.o.present == 2),
+            'new bridge',
+            limit: 45000,
+          );
+          a = phones.singleWhere((p) => j.created(p.i) > before[p]!);
+          expect(a != founder, true);
+          b = founder;
+          c = phones.singleWhere((p) => p != a && p != b);
+          pair.setAll(0, [a, b]);
+          log(
+            'transferred founder=${b.label} bridge=${a.label} guest=${c.label}',
+          );
+        });
+        await exchange(phones, 'transferred');
+        await real(tester, () async {
+          protect();
+        });
+      }
+      old = c.state['own'] as String;
+      final sponsor = flip ? b : a;
+      if (field || scenario == 'b5Gap') {
+        await real(tester, () async {
+          await until(
+            () => pair.every((p) => p.o.trails[old]?.isNotEmpty == true),
+            'third journal',
+          );
+          log('oldHistory=2');
+        });
+      }
+      await real(tester, () async {
+        stage = 'stop';
+        await c.o.stop();
+        await until(
+          () => pair.every(
+            (p) => p.o.present == 1 && !p.o.presentPeers.contains(old),
+          ),
+          'left',
+        );
+        left = ms();
+        expect(
+          !c.o.active &&
+              !c.o.canResume &&
+              c.o.radioReleased &&
+              sponsor.o.revocable.containsValue(old) &&
+              pair.every(
+                (p) => p.state['members'] == 3 && !p.o.directs.containsKey(old),
+              ),
+          true,
+        );
+        log('stopped=1 resumable=0 revocable=1 sponsor=${sponsor.label}');
+      });
+      await exchange(pair, 'remaining');
+      if (field || scenario == 'b5Expiry') {
+        if (field) await at(48);
+        for (final index in field ? [1, 2] : [1]) {
+          await real(tester, () async {
+            await missed(c, 'pending$index');
+          });
+          await outcome();
+          await exchange(pair, 'afterMiss$index');
+        }
+        await real(tester, () async {
+          await c.o.stop();
+        });
+        if (scenario == 'b5Expiry') {
+          guard.finish('expiry');
+          expect(visible, expiries, reason: 'expiry not visible');
+          return;
+        }
+        await at(220);
+      }
+      if (!omitRevoke) {
+        await real(tester, () async {
+          stage = 'revoke';
+          final ticket = sponsor.o.revocable.entries
+              .singleWhere((e) => e.value == old)
+              .key;
+          await sponsor.o.revoke(ticket);
+          await until(
+            () => pair.every(
+              (p) =>
+                  p.state['members'] == 2 &&
+                  !p.o.participantNames.containsKey(old) &&
+                  !p.o.directs.containsKey(old) &&
+                  p.o.trails[old]?.isNotEmpty != true,
+            ),
+            'revoked',
+          );
+          expect(!sponsor.o.revocable.containsValue(old), true);
+          log('oldRevoked=1 retainedPair=1');
+        });
+        await exchange(pair, 'afterRevocation');
+      } else {
+        c.previousIdentity = old;
+      }
+    }
+    if (field) {
+      await at(265);
+      await real(tester, () async {
+        await missed(c, 'pending3');
+      });
+      await outcome();
+      await exchange(pair, 'afterMiss3');
+      await at(373);
+    } else if (!fast && scenario != 'b5Short') {
+      await at(
+        crossing
+            ? 290
+            : omitRevoke
+            ? 188
+            : 310,
+      );
+    }
+    if (scenario == 'b5Gap') {
+      await real(tester, () async {
+        stage = 'gpsGap';
+        final before = b.o.framesIn;
+        gap = true;
+        await Future<void>.delayed(const Duration(seconds: 35));
+        expect(
+          b.o.framesIn > before &&
+              b.o.present == 1 &&
+              b.o.directs.isEmpty &&
+              defect(b, a) == null &&
+              guard.kept,
+          true,
+        );
+        log('supportGap=35s presence=11 fresh=10 stillRx=1');
+        gap = false;
+      });
+      await exchange(pair, 'gpsRecovered');
+    }
+    await real(tester, () async {
+      stage = 'invite';
+      if (fast) {
+        final prev = pulses[b.i];
+        await until(() => pulses[b.i] != prev, 'pulse');
+        await Future<void>.delayed(const Duration(milliseconds: 800));
+        final rx = [a.o.framesIn, b.o.framesIn];
+        for (final p in pair) {
+          p.offset += 310000;
+        }
+        log('controllerAdvanceMs=310000');
+        await admit(b, c, align: true);
+        expect(a.o.framesIn > rx.first && b.o.framesIn > rx.last, true);
+      } else {
+        log('sinceDropOrPairMs=${ms() - left}');
+        await admit(ownerInvites ? a : b, c, align: true);
+      }
+      if (old != null) expect(!c.o.owns(old), true);
+      bool lost() => !guard.kept || rotations() > 0;
+      bool received() => phones.every(
+        (to) =>
+            to.o.present == 2 &&
+            phones.every((from) => from == to || defect(from, to) == null),
+      );
+      await until(
+        () => lost() || received(),
+        'first six',
+        limit: 12000 - (ms() - tap),
+      );
+      if (!lost()) {
+        log('firstSixMs=${ms() - tap}');
+        watch(a, c);
+        watch(b, c);
+        if (fast || scenario == 'b5Gap') watch(a, b);
+        await matrix(phones, 'firstLive', advance: false);
+        while (ms() - tap < 7500 && !lost()) {
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        }
+      }
+      if (lost()) {
+        // Record recovery, but never let later success mask a break of A-B.
+        final start = ms();
+        var zero = 0, allDown = false;
+        while (ms() - tap < 105000 && phones.any((p) => p.o.present != 2)) {
+          if (phones.every((p) => p.o.present == 0)) {
+            if (!allDown) {
+              log(
+                'allDown=1 direct=${phones.map((p) => p.o.directs.length).join()}',
+              );
+              allDown = true;
+            }
+            zero++;
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        }
+        log(
+          'BLOCK continuity kept=${guard.kept} rotations=${rotations()} present=${counts()} zeroSamples100ms=$zero observeMs=${ms() - start}',
+        );
+        throw StateError('lost the existing pair');
+      }
+      trace = false;
+      expect(
+        phones.every(
+          (p) =>
+              p.state['members'] == (omitRevoke ? 4 : 3) &&
+              !p.o.inviting &&
+              p.o.sas == null &&
+              !p.o.status.contains('Invito non'),
+        ),
+        true,
+      );
+      stage = 'trio';
+    });
+    await markers(tester, phones);
+    final stable = ms();
+    var n = 0;
+    do {
+      await exchange(phones, 'changed${++n}');
+      expect(rotations(), 0);
+      if (old != null) {
+        for (final p in phones) {
+          expect(
+            !p.o.presentPeers.contains(old) && !p.o.directs.containsKey(old),
+            true,
+          );
+          if (!omitRevoke) {
+            expect(
+              !p.o.participantNames.containsKey(old) &&
+                  p.o.trails[old]?.isNotEmpty != true,
+              true,
+            );
+          }
+        }
+      }
+    } while (ms() - stable < (field || scenario == 'b5Fin' ? 105000 : 35000));
+    await real(tester, () async {
+      for (final g in guards) {
+        g.finish('${g.a.label}-${g.b.label}');
+      }
+      log('stable=${ms() - stable}ms changes=$n rotations=${rotations()}');
+      expect(visible, expiries, reason: 'expiry not visible');
+    });
+  } catch (_) {
+    log('BLOCK stage=$stage present=${counts()} rotations=${rotations()}');
+    rethrow;
+  } finally {
+    support?.cancel();
+    for (final g in guards) {
+      if (g is FreshPair) g.timer.cancel();
+      for (final p in [g.a, g.b]) {
+        p.o.removeListener(g.check);
+      }
+    }
+    j.phase = null;
+    j.observed = null;
+    if (proxy != null) {
+      await real(tester, () async {
+        for (final p in phones) {
+          await p.o.stop();
+        }
+        await proxy!.finish();
+      });
+    }
+  }
+}

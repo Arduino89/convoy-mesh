@@ -14,7 +14,9 @@ import 'package:convoy_mesh/ledger/shared_outing_controller.dart';
 import 'package:convoy_mesh/ledger/ledger_foundation.dart';
 
 const aliases = ['Nord', 'Est', 'Sud', 'Ovest'];
-final timed = scenario.startsWith('b3') || scenario.startsWith('b4');
+final reentryCase = scenario.startsWith('b5');
+final timed =
+    reentryCase || scenario.startsWith('b3') || scenario.startsWith('b4');
 final remoteSite = {'b3Cold', 'b3Open', 'b3Gps', 'b3Pan'}.contains(scenario);
 final scenario = Platform.environment['CASE'] ?? 'host';
 final order = Platform.environment['ORDER'] ?? '012';
@@ -49,6 +51,9 @@ class ObservedRetry extends SharedOutingRetry {
 class JVM {
   late Process p;
   void Function(int, String)? phase;
+  int deliveryMs = 0;
+  String Function(int, String)? clientAddress;
+  void Function(int, String, Map)? observed;
   int seq = 0;
   // Observe only. Cross-slot writes are transport evidence, not proof of
   // a direct. Only the authenticated recipient can identify the sample.
@@ -107,6 +112,9 @@ class JVM {
       return result;
     }
     final call = codec.decodeMethodCall(b);
+    if (call.method == 'receive' && deliveryMs > 0) {
+      await Future<void>.delayed(Duration(milliseconds: deliveryMs));
+    }
     if (call.method == 'receive' && blockedSources.contains(n)) {
       final args = Map.of(call.arguments as Map)..remove('time');
       b = codec.encodeMethodCall(MethodCall(call.method, args));
@@ -148,6 +156,7 @@ class JVM {
           }
           final prev = states[n]?['peers'] as List? ?? const [];
           states[n] = payload;
+          observed?.call(n, call.method, payload);
           if (payload['sas'] != null) phase?.call(n, 'sas');
           if (payload['connected'] == true &&
               (payload['peers'] as List).length > prev.length) {
@@ -204,9 +213,19 @@ class JVM {
                   phase!(int.parse(r.first.substring(1)), event['type']);
                 }
               }
-              events[r.first]!.add(
-                Map<String, Object?>.from(codec.decodeEnvelope(env) as Map),
+              final evt = Map<String, Object?>.from(
+                codec.decodeEnvelope(env) as Map,
               );
+              final redirect = clientAddress;
+              if (redirect != null &&
+                  evt['type'] == 'group_formed' &&
+                  evt['role'] == 'client') {
+                evt['group_owner_host'] = redirect(
+                  int.parse(r.first.substring(1)),
+                  evt['group_owner_host'] as String,
+                );
+              }
+              events[r.first]!.add(evt);
             } else {
               pending.remove(r.first)!.complete(env);
             }
@@ -260,6 +279,8 @@ class Phone {
   final int i;
   late SharedOutingController o;
   late final retry = ObservedRetry(i);
+  final age = Stopwatch()..start();
+  int offset = 0;
   Phone(this.jvm, this.i) {
     for (final kind in ['p9', 'radio']) {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
@@ -269,6 +290,9 @@ class Phone {
         StreamController<Map<String, Object?>>.broadcast();
     o = SharedOutingController(
       channel: MethodChannel('p9$i'),
+      elapsedMillis: scenario == 'b5Fast'
+          ? () => age.elapsedMilliseconds + offset
+          : null,
       // Reproduce two ordinary, unlucky draws (both owners, then both
       // scanners) if the authenticated successor roles are ever discarded.
       // Only retry jitter/role draws are seeded. Keys and SAS stay random.

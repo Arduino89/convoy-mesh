@@ -21,6 +21,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 
 part 'upgrade.dart';
+part 'reentry.dart';
 
 extension Start on Phone {
   Future<void> start(SharedOutingStart mode, [String? room]) => o.start(
@@ -809,7 +810,7 @@ void main() {
         for (final p in phones) {
           await j.command(p.i, 'mode', 7);
         }
-        if (scenario.startsWith('b4')) return;
+        if (scenario.startsWith('b4') || reentryCase) return;
         if (scenario.startsWith('upgrade')) {
           for (final p in phones) {
             await p.o.restore();
@@ -927,6 +928,10 @@ void main() {
         }
         await matrix(phones, 'first');
       });
+      if (reentryCase) {
+        await reentry(tester, j, phones);
+        return;
+      }
       if (scenario.startsWith('b4')) {
         await upgrade(tester, j, phones);
         return;
@@ -1260,7 +1265,7 @@ void main() {
         );
       });
     }
-  }, timeout: const Timeout(Duration(minutes: 4)));
+  }, timeout: Timeout(Duration(minutes: reentryCase ? 16 : 4)));
 }
 
 // B3. Roles follow the admission order, independently of phone labels.

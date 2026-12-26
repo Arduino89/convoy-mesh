@@ -29,11 +29,11 @@ done
 current=$(bash "$here/prepare.sh" "$app" "$kit")
 previous=$(bash "$here/prepare.sh" "$old" "$kit")
 cp "$here"/{bank.dart,seed49_test.dart} "$previous/"
-cp "$here"/{bank.dart,field_test.dart,upgrade.dart} "$current/"
+cp "$here"/{bank.dart,field_test.dart,upgrade.dart,reentry.dart} "$current/"
 # Reuse the production test doubles on the current checkout only.
 sed -n '/^class _LocationPlatform /,/^class _Harness /{ /^class _Harness /!p; }' \
   "$app/test/location_service_contract_test.dart" >> "$current/field_test.dart"
-(cd "$app" && dart analyze "$current/bank.dart" "$current/field_test.dart" "$current/upgrade.dart")
+(cd "$app" && dart analyze "$current/bank.dart" "$current/field_test.dart" "$current/upgrade.dart" "$current/reentry.dart")
 (cd "$old" && dart analyze "$previous/bank.dart" "$previous/seed49_test.dart")
 # Raw fixture state has synthetic keys. Keep only the redacted summary.
 private=$(mktemp -d "$current/local.XXXXXXXX")
@@ -116,6 +116,11 @@ for spec in "$@"; do
     b4New|b4NewClean|b4Lag|b4LagClean|b4Done) [[ $FIELD_SQL == 1 && $ORDER =~ ^(012|102)$ && $FLAGS == 11 ]] ;;
     b4Rejoin|b4Refuse|b4Left|b4Interrupted|b4Resume|b4Restart|b4Again|b4LimitGuest) [[ $FIELD_SQL == 1 && $ORDER == 012 && $FLAGS == 11 ]] ;;
     b4LimitOwner) [[ $FIELD_SQL == 1 && $ORDER == 102 && $FLAGS == 11 ]] ;;
+    b5Field|b5Fast|b5Short|b5Keep|b5Owner|b5Flip|b5Gap|b5First|b5Fin|b5Expiry|b5Edge|b5EdgeOwner)
+      [[ ${FIELD_SQL:-0} == 1 ]]
+      export B5_LEAD_MS=${B5_LEAD_MS:-820} B5_RX_MS=${B5_RX_MS:-60}
+      [[ $B5_LEAD_MS =~ ^[1-9][0-9]{1,3}$ && $B5_LEAD_MS -lt 5000 && $B5_RX_MS =~ ^([1-9][0-9]?|0)$ ]]
+      ;;
     *) echo "Unknown scenario" >&2; exit 2 ;;
   esac
   [[ $ORDER =~ ^(012|021|102|120|201|210)$ && $FLAGS =~ ^(1|5|11)$ ]]
