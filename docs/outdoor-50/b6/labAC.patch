@@ -1,0 +1,9 @@
+diff --git a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+index aabcf9f..272c3ea 100644
+--- a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
++++ b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+@@ -98,3 +98,3 @@ class _TrioTurn {
+   // let the successor listen later and make a shorter offer.
+-  int get offerMs => shortOffer ? 8000 : 12000;
++  int get offerMs => shortOffer ? 8000 : 15000;
+   _TrioTurn get next => _TrioTurn(step.next, shortOffer: shortOffer);
