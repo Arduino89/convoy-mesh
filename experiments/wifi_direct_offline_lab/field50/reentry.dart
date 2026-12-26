@@ -1,10 +1,12 @@
 part of 'field_test.dart';
 
 // Optional sensitivity check, separate from the primary reproduction.
-// Relay bytes unchanged for every B -> A connection. If B itself closes,
-// A sees silence instead of an immediate TCP close. Never disconnect a
-// client, fail a write, inject a frame or choose a recovery role.
-class _LateClose {
+// b5Fin forwards every byte but delays notification of the client's
+// own close. Only the two negative deadline controls withhold the offer.
+// Never inject a frame, choose a role or disconnect a live client.
+class _TimingProbe {
+  bool holdOffer = false;
+  bool held = false;
   final streams = <Socket>[];
   final releases = <Timer>[];
   late final ServerSocket server;
@@ -40,7 +42,11 @@ class _LateClose {
       );
       owner.listen(
         (d) {
-          if (!closed) client.add(d);
+          if (holdOffer) {
+            held = true;
+          } else if (!closed) {
+            client.add(d);
+          }
         },
         onError: (_) => remoteClose(),
         onDone: remoteClose,
@@ -70,6 +76,8 @@ Future<void> reentry(WidgetTester tester, JVM j, List<Phone> phones) async {
   final first = scenario == 'b5First';
   final crossing = scenario.startsWith('b5Edge');
   final reading = scenario.startsWith('b5Read');
+  final limit = scenario == 'b5ReadLimit';
+  final stalled = limit || scenario == 'b5ReadStall';
   final ownerInvites =
       scenario == 'b5Owner' ||
       scenario == 'b5EdgeOwner' ||
@@ -86,6 +94,7 @@ Future<void> reentry(WidgetTester tester, JVM j, List<Phone> phones) async {
   var stage = 'start';
   var pendingDrops = 0;
   int? sawSas;
+  int? clearedAt, dropAt;
   var leftSas = false;
   var trace = false, gap = false;
   j.deliveryMs = transit;
@@ -93,6 +102,7 @@ Future<void> reentry(WidgetTester tester, JVM j, List<Phone> phones) async {
     if (op == 'pulse') pulses[i] = ms();
     if (reading && trace && i == a.i && op == 'drop') {
       pendingDrops++;
+      dropAt = ms();
       log(
         'bridgeDrop slotExpired=${a.o.lastFailure == 'secondo socket · Collegamento scaduto'}',
       );
@@ -123,6 +133,7 @@ Future<void> reentry(WidgetTester tester, JVM j, List<Phone> phones) async {
         r['sas'] == null &&
         !leftSas) {
       leftSas = true;
+      clearedAt = ms();
       log(
         'leftSas op=$op afterMs=${ms() - sawSas!} verified=${(r["verifiedSlots"] as List).length}',
       );
@@ -137,7 +148,7 @@ Future<void> reentry(WidgetTester tester, JVM j, List<Phone> phones) async {
   int rotations() => phones.fold(0, (n, p) => n + p.o.rotations);
   String counts() => phones.map((p) => p.o.present).join();
   Timer? support;
-  _LateClose? proxy;
+  _TimingProbe? proxy;
   final guards = <PairGuard>[];
   PairGuard watch(Phone x, Phone y, {bool fresh = true}) {
     final g = fresh ? FreshPair(x, y) : PairGuard(x, y);
@@ -259,6 +270,7 @@ Future<void> reentry(WidgetTester tester, JVM j, List<Phone> phones) async {
   var tap = 0;
   Future<void> admit(Phone sender, Phone guest, {bool align = false}) async {
     expect(sender.o.canInvite, true);
+    final start = ms();
     await sender.o.invite();
     await until(
       () => sender.o.room != null && sender.o.room == a.o.room,
@@ -308,9 +320,15 @@ Future<void> reentry(WidgetTester tester, JVM j, List<Phone> phones) async {
         reason: 'pair or SAS lost before final confirmation',
       );
       final alignOn = reading ? a.i : b.i;
-      final prev = pulses[alignOn];
-      await until(() => pulses[alignOn] != prev, 'pulse alignment');
-      await Future<void>.delayed(Duration(milliseconds: 5000 - lead));
+      if (limit) {
+        await Future<void>.delayed(
+          Duration(milliseconds: start + 54000 - ms()),
+        );
+      } else {
+        final prev = pulses[alignOn];
+        await until(() => pulses[alignOn] != prev, 'pulse alignment');
+        await Future<void>.delayed(Duration(milliseconds: 5000 - lead));
+      }
       trace = true;
       stage = 'readmit';
       log(
@@ -318,7 +336,35 @@ Future<void> reentry(WidgetTester tester, JVM j, List<Phone> phones) async {
       );
     }
     tap = ms();
+    if (align && stalled) proxy!.holdOffer = true;
     await (ownerFirst ? guest : a).o.approve();
+    if (align && stalled) {
+      await until(
+        () => pendingDrops == 1 && !a.o.inviting,
+        'pending deadline',
+        limit: limit ? start + 62000 - ms() : 18000,
+      );
+      final elapsed = dropAt! - clearedAt!;
+      log(
+        'stalled held=${proxy!.held} afterSasMs=$elapsed afterInviteMs=${dropAt! - start}',
+      );
+      expect(proxy!.held, true);
+      if (limit) {
+        expect(elapsed, lessThan(12000));
+        expect(dropAt! - start, inInclusiveRange(60000, 62000));
+      } else {
+        expect(elapsed, inInclusiveRange(12000, 18000));
+      }
+      expect(
+        !guest.o.connected &&
+            guest.o.directs.isEmpty &&
+            guest.o.participantNames.isEmpty &&
+            a.o.canInvite &&
+            pair.every((p) => p.state['members'] == 2 && p.o.present == 1),
+        true,
+      );
+      return;
+    }
     await until(
       () => guest.o.connected && a.o.presentPeers.any(guest.o.owns),
       'accepted',
@@ -350,7 +396,7 @@ Future<void> reentry(WidgetTester tester, JVM j, List<Phone> phones) async {
     await real(tester, () async {
       log('mode=$scenario rxDelayMs=$transit wall=${!fast} founder=${a.label}');
       if (scenario == 'b5Fin') {
-        proxy = _LateClose();
+        proxy = _TimingProbe();
         await proxy!.start(j, a, b, log);
       }
       support = Timer.periodic(const Duration(seconds: 1), (_) {
@@ -532,6 +578,20 @@ Future<void> reentry(WidgetTester tester, JVM j, List<Phone> phones) async {
         gap = false;
       });
       await exchange(pair, 'gpsRecovered');
+    }
+    if (stalled) {
+      await real(tester, () async {
+        proxy = _TimingProbe();
+        await proxy!.start(j, a, c, log);
+        await admit(a, c, align: true);
+        await c.o.stop();
+      });
+      await exchange(pair, 'afterStall');
+      guard.finish('afterStall');
+      expiries++;
+      await outcome();
+      expect(visible, 1, reason: 'unsuccessful invitation must be visible');
+      return;
     }
     await real(tester, () async {
       stage = 'invite';
