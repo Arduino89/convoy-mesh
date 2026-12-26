@@ -429,9 +429,8 @@ class SharedOutingController extends ChangeNotifier {
     _clientInvite?.cancel();
     _clientInvite = Timer(duration, () {
       if (!_current(id)) return;
-      final unanswered = _room == null;
       _forgetClientInvite();
-      if (unanswered) _reportInviteFailure();
+      _reportInviteFailure();
       _notify();
     });
     _notify();
@@ -462,8 +461,8 @@ class SharedOutingController extends ChangeNotifier {
       }
     } else if (_clientInvite != null) {
       if (signal == 'closed') {
-        if (_room == null) _reportInviteFailure();
         _forgetClientInvite();
+        _reportInviteFailure();
         _notify();
       } else if (present == 1 && _room == null &&
           WifiDirectGroupOnboarding.validRoom(signal)) {
@@ -1590,7 +1589,11 @@ class SharedOutingController extends ChangeNotifier {
         _retry.linked();
       }
       _peers = peers;
-      if (_clientInvite != null && (!connected || present != 1 || !_mayInvite)) {
+      if (present > 1) _inviteFailed = false;
+      // On success the bridge sends the signed admission before the close
+      // notice. The new inner link can still be authenticating at that point.
+      if (_clientInvite != null &&
+          (!connected || present != 1 || !_mayInvite || _members > previousMembers)) {
         _forgetClientInvite();
         transitioned = true;
       }
