@@ -2,6 +2,16 @@
 
 ## STATUS
 
+**26 dicembre 2026 · Outdoor +51 · B5 depositato · HOLD_INDEPENDENT_REVIEW / FIELD_FAIL / RF_UNVERIFIED / HOLD_APK** · [Mandato](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8080162296) · [Rapporto](https://github.com/Arduino89/convoy-mesh/blob/e7309866af1aab87a4e9237ecf829f9542e22877/docs/outdoor-50/b5.md) · [Prove](https://github.com/Arduino89/convoy-mesh/blob/e7309866af1aab87a4e9237ecf829f9542e22877/docs/outdoor-50/b5/matrix.csv) · [Impronte](https://github.com/Arduino89/convoy-mesh/blob/e7309866af1aab87a4e9237ecf829f9542e22877/docs/outdoor-50/b5/SHA256SUMS).
+
+Ramo tecnico `fix/outdoor-50-field-20261224` da `067da528eb19fe2573b96caf14731cbe1f169609`. Controller `9fc00cc`, `e5ac1d3`, `12ffc42` e `76ecaf5`. Ricevute `e7309866af1aab87a4e9237ecf829f9542e22877`. La +51 consegnata è invariata. Il ramo della PR contiene solo questo aggiornamento di continuità per B5.
+
+Dopo Stop e revoca il compagno poteva chiudere per ricerca volontaria fra il nuovo elenco e la verifica del secondo peer. Il ponte poteva inoltre far scadere la verifica dello slot includendo il tempo di lettura del SAS. Corretti entrambi i percorsi e l'esito visibile dei tentativi sul ponte e sul richiedente. Stesso banco a tempo reale `cf4898a`, rilascio del compagno a +768 ms sulla +51, coppia ininterrotta sul delta, primi sei flussi a +6,138 s e 22 cambi visibili in 108,488 s. Sentinelle B1–B4 ripetute. Le 136 finestre PostHog ammettono questa spiegazione del distacco. Il successivo mancato incontro fisico resta aperto.
+
+**In attesa della review indipendente di Jarvis** sul delta e di un giudizio distinto sulla [proposta non integrata](https://github.com/Arduino89/convoy-mesh/blob/e7309866af1aab87a4e9237ecf829f9542e22877/docs/outdoor-50/b5/proposta.md). Senza revoca, un invito in corso allo scoccare dei cinque minuti può ancora perdere la coppia prima del consenso. Entrambe le varianti restano BLOCK sul codice attivo. Nessun nuovo gate autorizzato. Prova fisica a tre descritta nel rapporto.
+
+### Collaudo +51 · apertura B5
+
 **26 dicembre 2026 · Outdoor +51 · Collaudo fisico fallito al rientro · [B5 affidato a Codex](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8080162296)**. Dopo il primo trio funzionante, Stop, tentativi e revoca, la riammissione termina con tre telefoni isolati. Causa aperta. Prossimo passo B5 sul sorgente +51, poi review indipendente prima di valutare un nuovo APK.
 
 ### Consegna +51 · stato precedente
