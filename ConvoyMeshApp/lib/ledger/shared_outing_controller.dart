@@ -1611,6 +1611,14 @@ class SharedOutingController extends ChangeNotifier {
       for (final slot in _verified.difference(priorSlots)) {
         if (_clients.containsKey(slot)) _lastFrame[slot] = now;
       }
+      // The bridge clears the SAS once both sides consent. Start the
+      // pending slot's 12 s verification then, without charging the time
+      // spent comparing it or extending the original invitation window.
+      if (_extraInvite && approved && sas != null && result['sas'] == null) {
+        for (final slot in _clients.keys) {
+          if (!_verified.contains(slot)) _lastFrame[slot] = now;
+        }
+      }
       if (connected && !wasConnected) {
         _relayCheck = null;
         linkMs = now - _radioStart;
