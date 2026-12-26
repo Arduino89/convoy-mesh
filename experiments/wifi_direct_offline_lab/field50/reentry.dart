@@ -69,7 +69,11 @@ Future<void> reentry(WidgetTester tester, JVM j, List<Phone> phones) async {
   final fast = scenario == 'b5Fast';
   final first = scenario == 'b5First';
   final crossing = scenario.startsWith('b5Edge');
-  final ownerInvites = scenario == 'b5Owner' || scenario == 'b5EdgeOwner';
+  final reading = scenario.startsWith('b5Read');
+  final ownerInvites =
+      scenario == 'b5Owner' ||
+      scenario == 'b5EdgeOwner' ||
+      scenario == 'b5ReadOwner';
   final omitRevoke = crossing || scenario == 'b5Keep';
   final lead = int.parse(Platform.environment['B5_LEAD_MS'] ?? '820');
   final transit = int.parse(Platform.environment['B5_RX_MS'] ?? '60');
@@ -80,10 +84,19 @@ Future<void> reentry(WidgetTester tester, JVM j, List<Phone> phones) async {
   final last = <int, String>{};
   final byId = {for (final p in phones) p.i: p};
   var stage = 'start';
+  var pendingDrops = 0;
+  int? sawSas;
+  var leftSas = false;
   var trace = false, gap = false;
   j.deliveryMs = transit;
   j.phase = (i, op) {
     if (op == 'pulse') pulses[i] = ms();
+    if (reading && trace && i == a.i && op == 'drop') {
+      pendingDrops++;
+      log(
+        'bridgeDrop slotExpired=${a.o.lastFailure == 'secondo socket · Collegamento scaduto'}',
+      );
+    }
     if (trace &&
         const {
           'pulse',
@@ -103,6 +116,17 @@ Future<void> reentry(WidgetTester tester, JVM j, List<Phone> phones) async {
     }
   };
   j.observed = (i, op, r) {
+    if (reading &&
+        trace &&
+        i == a.i &&
+        sawSas != null &&
+        r['sas'] == null &&
+        !leftSas) {
+      leftSas = true;
+      log(
+        'leftSas op=$op afterMs=${ms() - sawSas!} verified=${(r["verifiedSlots"] as List).length}',
+      );
+    }
     final key =
         'members=${r["members"] ?? 0} peers=${(r["peers"] as List).length} sockets=${(r["verifiedSlots"] as List).length}';
     if (last[i] != key) {
@@ -250,9 +274,10 @@ Future<void> reentry(WidgetTester tester, JVM j, List<Phone> phones) async {
       expect(sender.o.viaRadioOwner && a.o.requestedByPeer, true);
     }
     final ownerFirst = align && ownerInvites;
-    if (align && crossing) {
+    if (align && (crossing || reading)) {
       trace = true;
       stage = 'pendingSAS';
+      sawSas = ms();
       log('opened currentOwner=${a.label} request=${sender.label}');
     }
     await (ownerFirst ? a : guest).o.approve();
@@ -260,7 +285,7 @@ Future<void> reentry(WidgetTester tester, JVM j, List<Phone> phones) async {
       Duration(
         milliseconds: !align
             ? 350
-            : crossing
+            : crossing || reading
             ? 18000
             : field
             ? 13000
@@ -282,13 +307,14 @@ Future<void> reentry(WidgetTester tester, JVM j, List<Phone> phones) async {
         true,
         reason: 'pair or SAS lost before final confirmation',
       );
-      final prev = pulses[b.i];
-      await until(() => pulses[b.i] != prev, 'pulse alignment');
+      final alignOn = reading ? a.i : b.i;
+      final prev = pulses[alignOn];
+      await until(() => pulses[alignOn] != prev, 'pulse alignment');
       await Future<void>.delayed(Duration(milliseconds: 5000 - lead));
       trace = true;
       stage = 'readmit';
       log(
-        'finalApproval afterPulseMs=${ms() - pulses[b.i]!} selectedLead=$lead',
+        'finalApproval afterPulseMs=${ms() - pulses[alignOn]!} selectedLead=$lead',
       );
     }
     tap = ms();
@@ -479,7 +505,7 @@ Future<void> reentry(WidgetTester tester, JVM j, List<Phone> phones) async {
       await outcome();
       await exchange(pair, 'afterMiss3');
       await at(373);
-    } else if (!fast && scenario != 'b5Short') {
+    } else if (!fast && !reading && scenario != 'b5Short') {
       await at(
         crossing
             ? 290
@@ -566,6 +592,10 @@ Future<void> reentry(WidgetTester tester, JVM j, List<Phone> phones) async {
           'BLOCK continuity kept=${guard.kept} rotations=${rotations()} present=${counts()} zeroSamples100ms=$zero observeMs=${ms() - start}',
         );
         throw StateError('lost the existing pair');
+      }
+      if (reading) {
+        expect(leftSas, true);
+        expect(pendingDrops, 0, reason: 'second socket retired after consent');
       }
       trace = false;
       expect(

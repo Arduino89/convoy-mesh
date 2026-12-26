@@ -12,6 +12,9 @@ class SharedOutingIntegrationTest {
 
     @Test fun thirdMemberNeedsBothApprovalsWhilePairStaysAuthenticated() = triangle(true, true)
 
+    @Test fun pendingInnerDeadlineDoesNotMeanTheOuterMemberWasRevoked() =
+        triangle(true, thirdAdmission = true, pendingInner = true)
+
     @Test fun namesRequireMutualAdmissionAndNeverEnterHistory() {
         val a = Phone(0).apply { replica.create(flags); replica.displayName = "  Lù 🥾  " }
         val b = Phone(0).apply { replica.displayName = "Ari" }
@@ -83,7 +86,7 @@ class SharedOutingIntegrationTest {
         assertNull(b.replica.pairOwner())
     }
 
-    private fun triangle(history: Boolean, thirdAdmission: Boolean = false) {
+    private fun triangle(history: Boolean, thirdAdmission: Boolean = false, pendingInner: Boolean = false) {
         val rights = if (history) SharedOutingAuthority.allRights else SharedOutingAuthority.relay
         val a = Phone(rights).apply { replica.create(flags) }
         val b = Phone(rights)
@@ -144,7 +147,24 @@ class SharedOutingIntegrationTest {
             assertFalse(a.replica.isMember(c.key.id))
             assertTrue(c.replica.participantNames.isEmpty())
             assertFalse(a.replica.participantNames.containsKey(c.key.id))
-            enqueue(2, rooms[2].approve()); drain()
+            enqueue(2, rooms[2].approve())
+            if (pendingInner) {
+                // Pause after the route offer, before the inner handshake.
+                // The bridge and C are already mutually authenticated.
+                val client = rooms[2]
+                while (client.links.size < 2) step()
+                val outer = client.connected.single()
+                assertEquals(a.key.id, outer.connectedPeer)
+                c.elapsed += 11999
+                assertTrue(client.pulse().isNotEmpty())
+                c.elapsed++
+                assertThrows(IllegalStateException::class.java) { client.pulse() }
+                assertTrue(c.replica.isMember() && c.replica.isMember(a.key.id))
+                assertSame(outer, client.connected.single())
+                rooms.forEach { it.close() }
+                return
+            }
+            drain()
             checkNames()
             assertTrue(rooms.all { it.connected.size == 2 && it.sas == null })
             assertSame(first, rooms[0].connected.first())
