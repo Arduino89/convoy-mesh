@@ -975,7 +975,7 @@ void main() {
         await lostTrio(tester, successor);
         final oldScan = radio.acquired[1];
         final first = radio.acquired.last;
-        await tick(tester, 23999);
+        await tick(tester, successor ? 15999 : 23999);
         expect(radio.released, isNot(contains(first)));
         await tick(tester, 1);
         expect(radio.released.last, first);
@@ -1000,9 +1000,17 @@ void main() {
 
       pairing('B6 keeps the 40 s budget and rests between turns (offer=$successor)', (tester) async {
         await lostTrio(tester, successor);
-        await tick(tester, 24000);
+        await tick(tester, successor ? 16000 : 24000);
+        if (successor) {
+          final firstSearch = radio.acquired.last;
+          await tick(tester, 11999);
+          expect(outing.radioReleased, false);
+          await tick(tester, 1);
+          expect(radio.released.last, firstSearch);
+          expect(radio.scans, 4);
+        }
         final last = radio.acquired.last;
-        await tick(tester, 15999);
+        await tick(tester, successor ? 11999 : 15999);
         expect(outing.radioReleased, false);
         await tick(tester, 1);
         expect(radio.released.last, last);
@@ -1039,7 +1047,7 @@ void main() {
         final attempts = radio.acquired.length;
         final id = radio.acquired.last;
         radio.blockCleanup = true;
-        await tick(tester, 24000);
+        await tick(tester, successor ? 16000 : 24000);
         await tick(tester, 7000);
         await tick(tester, 60000);
         expect(radio.acquired, hasLength(attempts));
@@ -1109,13 +1117,95 @@ void main() {
       });
     }
 
+    for (final (age, wait, refresh, probe) in [
+      (10999, 0, false, false),
+      (11000, 0, false, true),
+      (24000, 2000, false, true),
+      (25000, 10000, false, false),
+      (24000, 0, true, false),
+      (0, 26000, false, false),
+    ]) {
+      pairing('B6 quiet inner link, age=$age wait=$wait refresh=$refresh', (tester) async {
+        await joinedTrio(tester, successor: false);
+        Future<void> receive(int innerAge) async {
+          onReceive = {
+            ...trio(false),
+            'scope': 'test', 'member': true, 'connected': true,
+            'hint': 'aaaaaaaaaaaaaaaa', 'innerAgeMs': innerAge,
+          };
+          await socket.peerLine!(base64Encode([1]));
+          await tester.pump();
+          expect(outing.present, 2);
+          expect(outing.directs, isEmpty);
+        }
+
+        now = 26000;
+        await receive(age);
+        if (refresh) await receive(0);
+        now += wait;
+        await loseOuter(tester);
+        // Only a responsive outer link with a silent inner peer can
+        // suggest an earlier loss. Simultaneous silence is not a gap.
+        expect(radio.scans, probe ? 2 : 1);
+        await tick(tester, 3000);
+        expect(radio.advertised, probe ? ['aaaaaaaaaaaaaaaa'] : isEmpty);
+        expect(outing.sas, isNull);
+      });
+    }
+
+    for (final (members, slots) in [(3, 2), (3, 1), (4, 2)]) {
+      pairing('B6 former relay, members=$members slots=$slots', (tester) async {
+        owner = true;
+        onApprove = {
+          'members': members,
+          'verifiedSlots': [0, if (slots == 2) 1],
+          'peers': ['left', 'right'],
+          'peer': 'left',
+        };
+        await outing.start(SharedOutingStart.create, 0);
+        await outing.invite();
+        await tester.pump(Duration.zero);
+        radio.group('group_owner');
+        await tester.pump();
+        await outing.approve();
+        expect(outing.present, 2);
+        await loseOuter(tester);
+        await tick(tester, 3000);
+        expect(radio.scans, 1);
+        await tick(tester, 16000);
+        if (slots < 2 || members == 3) {
+          expect(outing.radioReleased, true);
+          if (slots < 2) return;
+          await tick(tester, 3999);
+          expect(outing.radioReleased, true);
+          await tick(tester, 2001);
+          expect(radio.scans, 1);
+          expect(radio.advertised.last, 'aaaaaaaaaaaaaaaa');
+          expect(radio.advertised, hasLength(2));
+          await tick(tester, 12000);
+          expect(outing.radioReleased, true);
+          await tick(tester, 6000);
+          expect(radio.scans, 2);
+          await tick(tester, 16000);
+        } else {
+          expect(outing.radioReleased, false);
+          await tick(tester, 24000);
+          expect(radio.scans, 1);
+          expect(radio.advertised, hasLength(1));
+        }
+        expect(outing.radioReleased, true);
+        expect(outing.sas, isNull);
+      });
+    }
+
     pairing('B6 one transient cleanup error rechecks the old id before discovery', (tester) async {
       await lostTrio(tester, true);
       final count = radio.acquired.length;
       final id = radio.acquired.last;
       radio.blockCleanup = true;
-      await tick(tester, 24000);
+      await tick(tester, 16000);
       expect(radio.acquired, hasLength(count));
+      expect(radio.stopRequests.where((s) => s == id), hasLength(1));
       expect(radio.stopRequests.last, id);
       radio.blockCleanup = false;
       await tick(tester, 7000);

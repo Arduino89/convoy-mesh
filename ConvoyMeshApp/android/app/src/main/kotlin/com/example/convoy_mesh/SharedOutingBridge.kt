@@ -173,6 +173,7 @@ internal class SharedOutingBridge(context: Context, private val ownerRunning: ()
             "peers" to active.mapNotNull { it.connectedPeer },
             "verifiedSlots" to room?.verifiedSlots.orEmpty(),
             "relayOwnerNext" to room?.relayOwnerNext,
+            "innerAgeMs" to room?.innerAgeMs(now),
             "directs" to active.mapNotNull { it.direct(now) }.map { fix ->
                 val point = fix.point
                 mapOf("author" to point.author, "id" to point.id,

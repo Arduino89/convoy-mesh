@@ -66,6 +66,11 @@ internal class SharedOutingRoom(
         ?.takeIf { replica.isMember() && replica.isMember(it) }
         ?.let { replica.member.id < it }
 
+    // Local scheduling hint only. innerRx advances on an authenticated
+    // inner receive, even without GPS. Outer traffic cannot renew it.
+    fun innerAgeMs(now: Long): Long? =
+        if (relayOwnerNext == false) (now - innerRx).coerceAtLeast(0) else null
+
     data class Write(val slot: Int, val frame: ByteArray, val receipt: Boolean = false)
     private fun send(slot: Int, frames: List<ByteArray>) = frames.map { Write(slot, it) }
     private fun toInner(frames: List<ByteArray>): List<Write> {

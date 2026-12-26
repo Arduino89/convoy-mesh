@@ -8,6 +8,7 @@ import java.util.ArrayDeque
 
 class SharedOutingIntegrationTest {
     @Test fun threeIndependentLinksDuringBacklogAndAfterOwnerLoss() = triangle(false)
+    @Test fun outerFramesCannotRefreshASilentInnerPeerWithoutGps() = triangle(false, quiet = true)
     @Test fun previouslyUnknownPeersLearnOneAnotherAndEnforceRevocation() = triangle(true)
 
     @Test fun thirdMemberNeedsBothApprovalsWhilePairStaysAuthenticated() = triangle(true, true)
@@ -86,7 +87,10 @@ class SharedOutingIntegrationTest {
         assertNull(b.replica.pairOwner())
     }
 
-    private fun triangle(history: Boolean, thirdAdmission: Boolean = false, pendingInner: Boolean = false) {
+    private fun triangle(
+        history: Boolean, thirdAdmission: Boolean = false,
+        pendingInner: Boolean = false, quiet: Boolean = false,
+    ) {
         val rights = if (history) SharedOutingAuthority.allRights else SharedOutingAuthority.relay
         val a = Phone(rights).apply { replica.create(flags) }
         val b = Phone(rights)
@@ -173,7 +177,7 @@ class SharedOutingIntegrationTest {
             return
         }
         open(2)
-        assertTrue(rooms.all { it.relayOwnerNext == null })
+        assertTrue(rooms.all { it.relayOwnerNext == null && it.innerAgeMs(a.elapsed) == null })
         while (rooms.any { it.connected.size < 2 }) step()
         assertNull(rooms[0].relayOwnerNext)
         assertEquals(b.key.id < c.key.id, rooms[1].relayOwnerNext)
@@ -197,6 +201,22 @@ class SharedOutingIntegrationTest {
         tick(); drain()
         checkNames()
         assertTrue(rooms.all { it.connected.all { link -> link.direct() == null } })
+        if (quiet) {
+            val scanner = (1..2).single { rooms[it].relayOwnerNext == false }
+            val client = rooms[scanner]
+            val clock = phones[scanner]
+            assertTrue(rooms.filter { it !== client }.all { it.innerAgeMs(clock.elapsed) == null })
+            assertEquals(0L, client.innerAgeMs(clock.elapsed))
+            phones.forEach { it.wall += 11000; it.elapsed += 11000 }
+            enqueue(0, rooms[0].pulse()); drain()
+            assertEquals(11000L, client.innerAgeMs(clock.elapsed))
+            tick(); drain()
+            assertEquals(0L, client.innerAgeMs(clock.elapsed))
+            assertTrue(client.connected.size == 2 && client.connected.all { it.direct() == null })
+            rooms.forEach { it.close() }
+            assertNull(client.innerAgeMs(clock.elapsed))
+            return
+        }
         gps = true
         tick(); drain()
         assertTrue(rooms.all { it.connected.all { link -> link.direct() != null } })
@@ -217,7 +237,7 @@ class SharedOutingIntegrationTest {
         val stale = rooms[2].pulse().last()
         rooms[2].close()
         enqueue(0, rooms[0].drop(1)); drain()
-        assertTrue(rooms.all { it.relayOwnerNext == null })
+        assertTrue(rooms.all { it.relayOwnerNext == null && it.innerAgeMs(b.elapsed) == null })
         assertEquals(1, rooms[1].connected.size)
         open(2); drain()
         tick(); drain()

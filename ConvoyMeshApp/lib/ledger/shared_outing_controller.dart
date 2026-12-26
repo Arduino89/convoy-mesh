@@ -84,7 +84,7 @@ enum _PrivateStep {
   };
 }
 
-// Only the first, guided turn shares one deadline across two sessions.
+// Only the first, guided turn shares one deadline across its sessions.
 typedef _TrioTurn = ({_PrivateStep step, int? until});
 
 /// Owns the contact and projection of the native shared replica. The shell
@@ -262,7 +262,7 @@ class SharedOutingController extends ChangeNotifier {
   // Only a lost, verified contact can recheck a failed release automatically.
   String? _verifiedReleaseId;
   bool? _relayOwnerNext;
-  int? _relayGapUntil;
+  int? _relayGapUntil, _innerRxAt;
   Duration? _relayCheck;
   _TrioTurn? _trioTurn;
   // Only for the private attempt selected by a verified relay loss.
@@ -849,7 +849,13 @@ class SharedOutingController extends ChangeNotifier {
             final step = turn?.step ??
                 (host ? _PrivateStep.offer : _PrivateStep.shortSearch);
             _trioTurn = (step: step, until: _radioStart + budget);
-            _windowEnds = _radioStart + budget - _scanMs;
+            // When startup is prompt, reserve two distinct chances for
+            // the successor to hear a private TXT. A lost first chance
+            // must not cost an entire second backoff.
+            final reserve = step == _PrivateStep.offer && budget == _rendezvousMs
+                ? 2 * _offerMs
+                : _scanMs;
+            _windowEnds = _radioStart + budget - reserve;
           } else {
             final windowMs = checkRelayFor?.inMilliseconds ??
                 switch ((admission, afterRelay, host)) {
@@ -860,6 +866,12 @@ class SharedOutingController extends ChangeNotifier {
                   _ => _scanMs,
                 };
             _windowEnds = deadline ?? _radioStart + windowMs;
+            // Keep the original deadline. Divide the remainder once,
+            // only if each new scan has at least two heartbeat periods.
+            if (retryUntil == null && turn?.until != null && !host &&
+                _windowEnds - _radioStart >= 4 * _pulseMs) {
+              _windowEnds = _radioStart + (_windowEnds - _radioStart) ~/ 2;
+            }
           }
           status = admission
               ? (host ? 'Preparazione dell’invito' : 'Ricerca dell’invito')
@@ -1392,13 +1404,13 @@ class SharedOutingController extends ChangeNotifier {
     if (!emptyCheck) diagnostics?.count(cause);
     final run = _generation;
     // The old relay has no inner role. Two verified sockets prove it
-    // should scan for the survivors once, even with historical tickets.
+    // should look for the survivors too. Only an exact trio keeps cycling.
     final linkLost = cause == P9Metric.disconnected ||
         cause == P9Metric.socketLost ||
         cause == P9Metric.timeout;
-    final returningRelay = linkLost && _members > 3 && connected &&
+    final returningRelay = linkLost && _members >= 3 && connected &&
         _host && present == 2 && _verified.length == 2;
-    final role = returningRelay ? false : _recentRelayRole;
+    final role = returningRelay && _members > 3 ? false : _recentRelayRole;
     final recoveryHost = checked ? true : _recoveryRole(cause, role);
     final afterRelay = _members >= 3 &&
         recoveryHost != null && (checked || role != null);
@@ -1407,10 +1419,16 @@ class SharedOutingController extends ChangeNotifier {
     }
     // The other client may already be listening. Allow for one heartbeat
     // between its loss and our observation. Probe before offering.
-    final gap = _relayGapUntil;
+    final gap = _relayGapUntil, inner = _innerRxAt;
+    const lead = _scanMs - _pulseMs;
+    // A missing FIN can leave both peers "present". Only traffic from
+    // the outer link *after* the inner went quiet suggests a head start.
+    // Equal silence on both links must keep the original pair of roles.
     final lateScanner = role == false && recoveryHost == false &&
-        _members == 3 && gap != null &&
-        _elapsed - (gap - _detectionMs) >= _scanMs - _pulseMs;
+        _members == 3 &&
+        (gap != null && _elapsed - (gap - _detectionMs) >= lead ||
+            inner != null && _elapsed - inner < _detectionMs &&
+                _lastRx - inner >= lead);
     final checkRelay = (role == true && recoveryHost == true || lateScanner) &&
         connected && _members >= 3 && linkLost;
     final turn = _trioTurn;
@@ -1503,7 +1521,16 @@ class SharedOutingController extends ChangeNotifier {
         turn: lateScanner ? (step: _PrivateStep.shortSearch, until: null) : null,
       );
     } else {
-      _resumeKnown(delay, host: recoveryHost, afterRelay: afterRelay);
+      // A returning relay starts with the same 16 s scan as before.
+      // Only after verified trio loss, bound its next gaps as well.
+      _resumeKnown(
+        delay,
+        host: recoveryHost,
+        afterRelay: afterRelay,
+        turn: returningRelay && _members == 3 && _knownGroup
+            ? (step: _PrivateStep.searchAgain, until: null)
+            : null,
+      );
     }
   }
 
@@ -1516,7 +1543,7 @@ class SharedOutingController extends ChangeNotifier {
   Future<void> _releaseContact() async {
     final id = _radio;
     _relayOwnerNext = null;
-    _relayGapUntil = null;
+    _relayGapUntil = _innerRxAt = null;
     _relayCheck = null;
     _trioTurn = null;
     _relayRendezvous = false;
@@ -1597,7 +1624,7 @@ class SharedOutingController extends ChangeNotifier {
     final scope = result['scope'] as String?;
     if (scope != _scope || result['hint'] != _hint) {
       _relayOwnerNext = null;
-      _relayGapUntil = null;
+      _relayGapUntil = _innerRxAt = null;
       _trioTurn = null;
       _relayRendezvous = false;
     }
@@ -1704,10 +1731,15 @@ class SharedOutingController extends ChangeNotifier {
         final client = !_host && _members >= 3 && _verified.contains(0);
         if (client && present == 2) {
           _relayOwnerNext = result['relayOwnerNext'] as bool?;
+          final age = result['innerAgeMs'];
+          _innerRxAt = _relayOwnerNext == false && _members == 3 &&
+                  age is int && age >= 0
+              ? now - age
+              : null;
           _relayGapUntil = null;
         } else if (!client || present != 1 || _relayGapUntil == null) {
           _relayOwnerNext = null;
-          _relayGapUntil = null;
+          _relayGapUntil = _innerRxAt = null;
         }
       }
       for (final slot in _verified.difference(priorSlots)) {
