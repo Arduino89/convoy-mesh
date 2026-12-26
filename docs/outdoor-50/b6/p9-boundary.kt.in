@@ -1,0 +1,46 @@
+@Test fun b6CurrentAndSupersededRepliesHaveDifferentEffects() {
+        val a = Phone(SharedOutingAuthority.relay).apply { replica.create(flags) }
+        val b = Phone(SharedOutingAuthority.relay)
+        val link = a.invite(b)
+        fun advance(ms: Long) {
+            for (p in listOf(a,b)) { p.wall += ms; p.elapsed += ms }
+        }
+        fun next() = link.a.receive(link.b.presence().single()) {
+            link.a.liveSample(1, a.wall, 123, 456, 30)
+        }.single()
+        fun confirm() {
+            advance(1000)
+            link.b.receive(next())
+            assertEquals(a.wall, link.b.direct()!!.point.timeMs)
+            assertTrue(link.b.authenticated)
+        }
+        for (delay in listOf(4999L, 5000L, 5001L, 5610L)) {
+            confirm()
+            val old = a.wall
+            advance(1000)
+            val sent = a.wall
+            val current = next()
+            advance(delay)
+            assertEquals(old, link.b.direct()!!.point.timeMs)
+            link.b.receive(current)
+            assertTrue(link.b.authenticated)
+            if (delay <= 5000) assertEquals(sent, link.b.direct()!!.point.timeMs)
+            else assertNull(link.b.direct())
+            val visible = link.b.direct() != null
+            confirm()
+            println("BOUND current delayMs=$delay visible=$visible resumed=true")
+        }
+        val old = a.wall
+        advance(1000)
+        val late = next()
+        advance(5000)
+        val sent = a.wall
+        val current = next()
+        advance(610)
+        link.b.receive(late)
+        assertEquals(old, link.b.direct()!!.point.timeMs)
+        link.b.receive(current)
+        assertEquals(sent, link.b.direct()!!.point.timeMs)
+        println("BOUND superseded delayMs=5610 retained=true updated=true")
+        link.close()
+    }

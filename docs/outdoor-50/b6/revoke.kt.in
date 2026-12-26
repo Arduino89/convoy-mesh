@@ -1,0 +1,48 @@
+@Test fun inFlightPageFromAnAuthorWhoIsNoLongerInTheGroup() {
+        for (stage in 0..2) {
+            val flags = SharedOutingAuthority.relay or SharedOutingAuthority.archive
+            val a = Phone(flags).apply { replica.create(flags) }
+            val b = Phone(flags)
+            val c = Phone(flags)
+            a.invite(b).close()
+            a.invite(c).close()
+            a.reconnect(b).close()
+            b.reconnect(c).close()
+            a.reconnect(c).close()
+            val pair = a.reconnect(b)
+            c.point()
+            a.reconnect(c).close()
+            assertEquals(1, a.count(c))
+            assertEquals(0, b.count(c))
+            val offer = pair.a.pump().single()
+            val pending = pair.b.receive(offer).single()
+            fun revoke() {
+                a.replica.revoke(a.replica.authority!!.membership(c.key.id)!!.ticket)
+                assertFalse(a.replica.isMember(c.key.id))
+                assertTrue(pair.a.authorityChanged().isNotEmpty())
+                assertEquals(0, a.count(c))
+                assertTrue(pair.a.authenticated && pair.b.authenticated)
+            }
+            if (stage == 0) {
+                revoke()
+                assertThrows(IllegalArgumentException::class.java) { pair.a.receive(pending) }
+                assertEquals(0, b.count(c))
+                println("CONTROL pending=list rejected=1")
+            } else {
+                val inventory = pair.a.receive(pending).single()
+                val request = pair.b.receive(inventory).single()
+                if (stage == 1) {
+                    revoke()
+                    assertThrows(IllegalArgumentException::class.java) { pair.a.receive(request) }
+                    assertEquals(0, b.count(c))
+                    println("CONTROL pending=want rejected=1")
+                } else {
+                    val data = pair.a.receive(request).single()
+                    pair.b.receive(data)
+                    assertEquals(1, b.count(c))
+                    println("CONTROL pending=beforeRevocation accepted=1")
+                }
+            }
+            pair.close()
+        }
+    }
