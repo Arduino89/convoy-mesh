@@ -985,6 +985,25 @@ void main() {
       });
     }
 
+    pairing('B6 keeps a slow list usable on a later search', (tester) async {
+      await lostTrio(tester, false);
+      await tick(tester, 24000);
+      await tick(tester, 16000);
+      expect(outing.radioReleased, true);
+      // Wait for the next private search after an empty offer.
+      for (var i = 0; i < 24 && radio.scans == 3; i++) {
+        await tick(tester, 1000);
+      }
+      expect(radio.scans, 4);
+      expect(radio.advertised, ['aaaaaaaaaaaaaaaa']);
+      final listening = radio.acquired.last;
+      await tick(tester, 12250);
+      privateList(listening, 'slow');
+      await tester.pump();
+      expect(radio.dialed, ['first', 'slow']);
+      expect(outing.sas, isNull);
+    });
+
     for (final successor in [false, true]) {
       pairing('B6 stale list cannot dial in a fresh search (offer=$successor)', (tester) async {
         await lostTrio(tester, successor);
@@ -1033,7 +1052,7 @@ void main() {
         // Exercise both cycles twice, right up to each boundary.
         final cycle = successor
             ? [(4, false, 16), (12, false, 16), (4, true, 12)]
-            : [(2, true, 16), (2, false, 12)];
+            : [(2, true, 12), (2, false, 16)];
         for (final (pause, host, length) in [...cycle, ...cycle]) {
           final offers = radio.advertised.length, scans = radio.scans;
           await tick(tester, pause * 1000 - 1);

@@ -66,21 +66,21 @@ class SharedOutingRotation {
 // In these repeating steps, gaps are at most 24 s of scheduled time including
 // 0–2 s of independent jitter on each pause. Times here are in seconds.
 enum _PrivateStep {
-  search(16, 4),
-  searchAgain(16, 12),
-  offer(12, 4),
-  longOffer(16, 2),
-  shortSearch(12, 2);
+  search(4),
+  searchAgain(12),
+  offer(4),
+  alternateOffer(2),
+  alternateSearch(2);
 
-  const _PrivateStep(this.seconds, this.pause);
-  final int seconds, pause;
-  bool get host => this == offer || this == longOffer;
+  const _PrivateStep(this.pause);
+  final int pause;
+  bool get host => this == offer || this == alternateOffer;
   _PrivateStep get next => switch (this) {
     offer => search,
     search => searchAgain,
     searchAgain => offer,
-    shortSearch => longOffer,
-    longOffer => shortSearch,
+    alternateSearch => alternateOffer,
+    alternateOffer => alternateSearch,
   };
 }
 
@@ -851,13 +851,13 @@ class SharedOutingController extends ChangeNotifier {
             final budget = (lost + _pulseMs + _rendezvousMs - _radioStart)
                 .clamp(_offerMs + _scanMs, _rendezvousMs);
             final step = turn?.step ??
-                (host ? _PrivateStep.offer : _PrivateStep.shortSearch);
+                (host ? _PrivateStep.offer : _PrivateStep.alternateSearch);
             _trioTurn = (step: step, until: _radioStart + budget);
             // When the scanner takes over, cover a late peer's swap
-            // and keep one ordinary 12 s search in the same budget.
+            // and keep a final 12 s search in the same budget.
             // A silent successor instead offers first, then listens.
             final first = switch (turn?.step) {
-              _PrivateStep.shortSearch => budget - _offerMs,
+              _PrivateStep.alternateSearch => budget - _offerMs,
               _PrivateStep.offer => _swapMs,
               // Reserve two independent searches after a prompt offer.
               _ when host && budget == _rendezvousMs => budget - 2 * _offerMs,
@@ -869,7 +869,9 @@ class SharedOutingController extends ChangeNotifier {
                 switch ((admission, afterRelay, host)) {
                   (true, _, _) => 60000,
                   (_, true, _) => _rendezvousMs,
-                  _ when turn != null => turn.step.seconds * 1000,
+                  // Preserve a full 16 s discovery on every repeat.
+                  // A 12 s search could miss every slow list indefinitely.
+                  (_, _, true) when turn != null => _offerMs,
                   (_, _, true) => 32000,
                   _ => _scanMs,
                 };
@@ -1574,7 +1576,7 @@ class SharedOutingController extends ChangeNotifier {
         code: hint,
         admission: false,
         checkRelayFor: listen,
-        turn: temporary ? (step: _PrivateStep.shortSearch, until: null) : null,
+        turn: temporary ? (step: _PrivateStep.alternateSearch, until: null) : null,
       );
     } else {
       // A returning relay starts with the same 16 s scan as before.
