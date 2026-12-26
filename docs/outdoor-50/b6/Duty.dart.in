@@ -1,0 +1,167 @@
+// Same random draws source in each version. null means the former relay.
+// Force only the initial private role. No peers return in the next 300 simulated seconds.
+class _Seeded extends SharedOutingRetry {
+  _Seeded(int seed, this.relay) : super(Random(seed));
+  final bool relay;
+  bool first = true;
+  @override
+  bool hostNext() {
+    if (!first) return super.hostNext();
+    first = false;
+    return relay;
+  }
+}
+
+class _NoGuest extends _Socket {
+  _NoGuest(this.openOnce);
+  bool openOnce;
+  @override
+  Future<void> startGroupOwnerServer({
+    required int port,
+    required void Function(int) onSocketOpen,
+    required FutureOr<void> Function(String) onLineReceived,
+    required void Function(String) onSocketDisconnected,
+    required void Function(String, String) onSocketError,
+  }) async {
+    if (openOnce) {
+      openOnce = false;
+      onSocketOpen(port);
+    }
+  }
+}
+
+void main() {
+  for (final (owner, label) in <(bool?, String)>[
+    (false, 'DUTY'), (true, 'DUTY'), (null, 'RELAY'),
+    (false, 'DARK'), (true, 'DARK'), (false, 'LATE'),
+    (false, 'AGED'), (true, 'AGED'),
+    (false, 'GAP'), (true, 'GAP'),
+  ]) {
+   for (final seed in [1,3,2,4,5,7,9,13,22,42,63,137,313,997,2026,99991]) {
+    testWidgets('scheduled windows $label $seed $owner', (tester) async {
+      final hint = '0'.padLeft(16, '0');
+      final radio = _Radio();
+      final channel = MethodChannel('study-$seed');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      // DARK loses both routes together but notices only after 30 s.
+      // LATE still receives relay frames after the other client vanishes.
+      var ms = label == 'LATE' ? 24000 : 0;
+      final socket = _NoGuest(owner == null);
+      final c = SharedOutingController(
+        channel: channel,
+        platform: radio,
+        socket: socket,
+        retry: _Seeded(seed, owner == null),
+        elapsedMillis: () => ms,
+        runtimePulse: () async {},
+      );
+      messenger.setMockMethodCallHandler(channel, (call) async => {
+        'scope': 'local', 'member': true, 'members': 3, 'hint': hint,
+        if (call.method == 'receive' && (label == 'AGED' || label == 'GAP')) ...{
+          'connected': true, 'verifiedSlots': [0], 'peers': ['owner'],
+        },
+        if (call.method == 'open') ...{
+          'connected': true, 'verifiedSlots': [0, if (owner == null) 1], 'relayOwnerNext': owner,
+          if (label == 'LATE') 'innerAgeMs': 24000,
+          'peer': 'owner', 'peers': ['owner', 'other'], 'idle': true,
+        },
+      });
+      try {
+        await c.start(SharedOutingStart.resume, 0);
+        await tester.pump(Duration.zero);
+        if (owner != null) {
+          radio.callbacks.add({
+            'type': 'peers_updated', 'session_id': radio.acquired.single,
+            'peers': [{'peer_id': 'synthetic', 'group_hint': hint}],
+          });
+        }
+        await tester.pump();
+        expect(c.present, 2);
+        // Only shift the age reported at loss. No event is injected
+        // inside the 300 s schedule. Do not model traffic here.
+        if (label == 'AGED' || label == 'GAP') {
+          // A confirmed peer drop with only the verified outer left.
+          await socket.peerLine!('AQ==');
+          await tester.pump();
+          expect(c.present, 1);
+          ms += label == 'GAP' ? 24000 : 35000;
+          await socket.peerLine!('AQ==');
+          await tester.pump();
+          expect(c.present, 1);
+        }
+        if (label == 'DARK') ms += 30000;
+        radio.callbacks.add({
+          'type': 'p2p_disconnected', 'session_id': radio.acquired.single,
+        });
+        await tester.pump();
+        var last = '-', scan = 0, host = 0, gap = 0, longest = 0;
+        var scans = radio.scans, hosts = radio.advertised.length;
+        final transitions = <String>[];
+        String seconds(int millis) =>
+            millis % 1000 == 0 ? '${millis ~/ 1000}' : '${millis / 1000}';
+        // All initial silent offsets and their midpoints are on 125 ms
+        // boundaries. Once that turn is released the rests and recurring
+        // windows are whole seconds from that exact release.
+        var fine = label != 'DUTY' && label != 'RELAY';
+        for (int t = 0; t < 300000;) {
+          await tester.pump(Duration.zero);
+          expect(c.connected || c.sas != null || c.directs.isNotEmpty, false);
+          expect(radio.acquired.length - radio.released.length, c.radioReleased ? 0 : 1);
+          final next = c.radioReleased ? '-' :
+              radio.scans > scans ? 'S' :
+              radio.advertised.length > hosts ? 'G' : last;
+          if (next != last || radio.scans > scans || radio.advertised.length > hosts) transitions.add('${seconds(t)}$next');
+          if (t >= 40000 && next == '-') fine = false;
+          final step = min(300000-t, fine ? 125 : 1000);
+          if (next == 'S') {
+            scan += step;
+            gap = 0;
+          } else {
+            if (next == 'G') host += step;
+            gap += step;
+            longest = max(longest, gap);
+          }
+          last = next;
+          scans = radio.scans;
+          hosts = radio.advertised.length;
+          t += step;
+          if (t == 300000) break; // Exclude starts exactly at t=300 s.
+          ms += step;
+          await tester.pump(Duration(milliseconds: step));
+        }
+        expect(radio.dialed, hasLength(owner == null ? 0 : 1));
+        expect(scans + hosts, radio.acquired.length);
+        // Preserve distinct starts even on two consecutive scans.
+        expect(transitions.where((t) => !t.endsWith('-')).length,
+            radio.acquired.length - 1);
+        if (label == 'AGED') {
+          expect(transitions.first, anyOf('2S','3S'));
+        } else if (label == 'DARK' && transitions.first == '0G') {
+          expect(owner, true);
+          expect(transitions[1], anyOf('4S','4.25S'));
+        } else if (label == 'DARK' && transitions.first == '0S' && owner == false) {
+          expect(transitions[1], '2.5G');
+        } else if (label == 'DARK' && transitions.first == '1S') {
+          expect(owner, false);
+          expect(transitions[1], '4G');
+        } else if (label == 'LATE' || label == 'GAP') {
+          expect(transitions.first, anyOf('0S', '2S', '3S'));
+        } else {
+          expect(transitions.first, owner == true ? '0S' : anyOf('2S','3S'));
+          expect(transitions[owner == true ? 1 : 0],
+              owner == true ? anyOf('2G', '3G') : anyOf('2S', '3S'));
+        }
+        print('$label successor=$owner seed=$seed scan=${seconds(scan)} host=${seconds(host)} active=${seconds(scan + host)} '
+            'starts=${radio.acquired.length - 1} longestNoScan=${seconds(longest)} '
+            'timeline=${transitions.join(" ")}');
+      } finally {
+        await c.stop();
+        expect(radio.released, radio.acquired);
+        c.dispose();
+        await radio.callbacks.close();
+        messenger.setMockMethodCallHandler(channel, null);
+      }
+    });
+  }
+}
+}
