@@ -1,0 +1,214 @@
+diff --git a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+index e548e7f..a6566a8 100644
+--- a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
++++ b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+@@ -31,11 +31,14 @@ class SharedOutingRetry {
+   }
+
+   // Count cleanup against the pause. Never schedule before it succeeds.
+-  Duration _trioRest(_PrivateStep next, int spentMs) {
+-    // Jitter once per cycle. Even if a whole scan misses the TXT,
+-    // a new search starts within 12 + 16 + 1 + 1 + 6 = 36 nominal
+-    // seconds. Cleanup still has to finish before starting anything.
+-    final budget = (next == _PrivateStep.searchAgain ? 4 + _random.nextInt(3) : 1) * 1000;
++  Duration _trioRest(_TrioTurn next, int spentMs) {
++    // Jitter once per cycle. Rest longer when the offer is shorter.
++    // In the repeating cycle, even after losing one TXT the next scan
++    // starts within 36 nominal seconds including one scan (16), offer plus
++    // variable rest (16 to 18), and two 1 s pauses. Excludes radio lag.
++    final budget = next.step == _PrivateStep.searchAgain
++        ? _TrioTurn.scanMs - next.offerMs + _random.nextInt(3) * 1000
++        : 1000;
+     return Duration(milliseconds: budget - spentMs.clamp(0, budget));
+   }
+
+@@ -81,7 +84,20 @@ enum _PrivateStep {
+ }
+
+ // Only the first, guided turn shares one deadline across its sessions.
+-typedef _TrioTurn = ({_PrivateStep step, int? until});
++class _TrioTurn {
++  const _TrioTurn(this.step, {this.until, this.shortOffer = false});
++
++  final _PrivateStep step;
++  final int? until;
++  final bool shortOffer;
++  static const scanMs = 16000;
++
++  // With identical durations, a staggered loss can leave both clients
++  // offering and listening together. Keep the two 16 s searches, but
++  // let the successor listen later and make a shorter offer.
++  int get offerMs => shortOffer ? 8000 : 12000;
++  _TrioTurn get next => _TrioTurn(step.next, shortOffer: shortOffer);
++}
+
+ /// Owns the contact and projection of the native shared replica. The shell
+ /// owns GPS and the existing foreground runtime. No shared callback starts
+@@ -189,8 +205,8 @@ class SharedOutingController extends ChangeNotifier {
+   final _rotation = SharedOutingRotation();
+   static const _port = 41072;
+   static const _pulseMs = 5000;
+-  static const _scanMs = 16000;
+-  static const _offerMs = 12000;
++  static const _scanMs = _TrioTurn.scanMs;
++  static const _minimumLegMs = 12000;
+   // A 2 s list can straddle two searches. Leave more than twice that
+   // on offer, yet time for a second list before the pair's deadline.
+   static const _swapMs = 4250;
+@@ -843,20 +859,24 @@ class SharedOutingController extends ChangeNotifier {
+               lost != null && releaseId == null && deadline == null) {
+             // Reserve the last scan even if the first search never saw
+             // an announcement. Charge startup beyond one heartbeat to
+-            // the first leg, down to one ordinary private offer.
++            // the first leg, reserving at least 12 s for the next one.
+             final budget = (lost + _pulseMs + _rendezvousMs - _radioStart)
+-                .clamp(_offerMs + _scanMs, _rendezvousMs);
++                .clamp(_minimumLegMs + _scanMs, _rendezvousMs);
+             final step = turn?.step ??
+                 (host ? _PrivateStep.offer : _PrivateStep.searchAgain);
+-            _trioTurn = (step: step, until: _radioStart + budget);
++            _trioTurn = _TrioTurn(
++              step,
++              until: _radioStart + budget,
++              shortOffer: step == _PrivateStep.offer,
++            );
+             // When the scanner takes over, cover a late peer's swap
+             // and keep a final 12 s search in the same budget.
+             // A silent successor instead offers first, then listens.
+             final first = switch (turn?.step) {
+-              _PrivateStep.searchAgain => budget - _offerMs,
++              _PrivateStep.searchAgain => budget - _minimumLegMs,
+               _PrivateStep.offer => _swapMs,
+               // Reserve two independent searches after a prompt offer.
+-              _ when host && budget == _rendezvousMs => budget - 2 * _offerMs,
++              _ when host && budget == _rendezvousMs => budget - 2 * _minimumLegMs,
+               _ => budget - _scanMs,
+             };
+             _windowEnds = _radioStart + first;
+@@ -867,7 +887,7 @@ class SharedOutingController extends ChangeNotifier {
+                   (_, true, _) => _rendezvousMs,
+                   // Preserve a full 16 s discovery on every repeat.
+                   // A 12 s search could miss every slow list indefinitely.
+-                  (_, _, true) when turn != null => _offerMs,
++                  (_, _, true) when turn != null => turn.offerMs,
+                   (_, _, true) => 32000,
+                   _ => _scanMs,
+                 };
+@@ -1492,7 +1512,7 @@ class SharedOutingController extends ChangeNotifier {
+           _retry.nextDelay(),
+           host: recoveryHost ?? false,
+           afterRelay: afterRelay,
+-          turn: emptyTurn ? (step: _PrivateStep.search, until: null) : null,
++          turn: emptyTurn ? const _TrioTurn(_PrivateStep.search) : null,
+         );
+       }
+       _notify();
+@@ -1532,7 +1552,7 @@ class SharedOutingController extends ChangeNotifier {
+       _resumeKnown(
+         Duration(milliseconds: max(0, lost + _detectionMs - _elapsed)),
+         host: false,
+-        turn: (step: _PrivateStep.searchAgain, until: null),
++        turn: const _TrioTurn(_PrivateStep.searchAgain),
+       );
+       return;
+     }
+@@ -1541,11 +1561,11 @@ class SharedOutingController extends ChangeNotifier {
+       if (end != null && _windowEnds < end && _elapsed < end) {
+         _resumeKnown(Duration.zero, host: false, turn: turn);
+       } else {
+-        final next = turn.step.next;
++        final next = turn.next;
+         _resumeKnown(
+           _retry._trioRest(next, _elapsed - _windowEnds),
+-          host: next.host,
+-          turn: (step: next, until: null),
++          host: next.step.host,
++          turn: next,
+         );
+       }
+       return;
+@@ -1556,7 +1576,7 @@ class SharedOutingController extends ChangeNotifier {
+         Duration.zero,
+         host: true,
+         afterRelay: true,
+-        turn: (step: _PrivateStep.offer, until: null),
++        turn: const _TrioTurn(_PrivateStep.offer),
+       );
+     } else if (checkRelay) {
+       diagnostics?.count(P9Metric.relayCheck);
+@@ -1572,7 +1592,7 @@ class SharedOutingController extends ChangeNotifier {
+         code: hint,
+         admission: false,
+         checkRelayFor: listen,
+-        turn: temporary ? (step: _PrivateStep.searchAgain, until: null) : null,
++        turn: temporary ? const _TrioTurn(_PrivateStep.searchAgain) : null,
+       );
+     } else {
+       // A returning relay starts with the same 16 s scan as before.
+@@ -1582,7 +1602,7 @@ class SharedOutingController extends ChangeNotifier {
+         host: recoveryHost,
+         afterRelay: afterRelay,
+         turn: returningRelay && _members == 3 && _knownGroup
+-            ? (step: _PrivateStep.searchAgain, until: null)
++            ? const _TrioTurn(_PrivateStep.searchAgain)
+             : null,
+       );
+     }
+diff --git a/ConvoyMeshApp/test/shared_outing_controller_test.dart b/ConvoyMeshApp/test/shared_outing_controller_test.dart
+index 18216dd..861acae 100644
+--- a/ConvoyMeshApp/test/shared_outing_controller_test.dart
++++ b/ConvoyMeshApp/test/shared_outing_controller_test.dart
+@@ -1029,6 +1029,37 @@ void main() {
+       }, seed: seed);
+     }
+
++    for (final successor in [false, true]) {
++      pairing('B6 complementary roles after a 13 s split (offer=$successor)', (tester) async {
++        // Both independently took the same draws. The scanner lost
++        // contact first. The other phone did not learn about that loss.
++        await lostTrio(tester, successor);
++        final shift = successor ? 13000 : 0;
++        var lastSearch = radio.acquired.last;
++        while (now + shift < 98500) {
++          final previous = radio.scans;
++          await tick(tester, 500);
++          if (previous != radio.scans) lastSearch = radio.acquired.last;
++        }
++        // The owner started its second private offer at 96 s. An
++        // announcement delayed by 2.5 s must arrive in a live scan.
++        expect(now + shift, 98500);
++        expect(outing.radioReleased, false);
++        expect(outing.sas, isNull);
++        if (successor) {
++          expect(radio.acquired.last, lastSearch);
++          expect(radio.advertised, hasLength(1));
++          privateList(lastSearch, 'survivor');
++          await tester.pump();
++          expect(radio.dialed, ['first', 'survivor']);
++        } else {
++          expect(radio.advertised, ['aaaaaaaaaaaaaaaa', 'aaaaaaaaaaaaaaaa']);
++          expect(radio.released, contains(lastSearch));
++          expect(radio.dialed, ['first']);
++        }
++      }, seed: 3);
++    }
++
+     pairing('B6 keeps a slow list usable on a later search', (tester) async {
+       await lostTrio(tester, false);
+       await tick(tester, 24000);
+@@ -1096,13 +1127,13 @@ void main() {
+         // A whole missed search must leave time for another one,
+         // even on the third round. Only the longer pause has jitter.
+         final cycle = successor
+-            ? [(1, false, 16), (4, false, 16), (1, true, 12)]
++            ? [(1, false, 16), (8, false, 16), (1, true, 8)]
+             : [(1, true, 12), (1, false, 16), (4, false, 16)];
+         for (final (pause, host, length) in [...cycle, ...cycle, ...cycle]) {
+           final offers = radio.advertised.length, scans = radio.scans;
+           await tick(tester, pause * 1000 - 1);
+           expect(outing.radioReleased, true);
+-          for (final ms in [1, if (pause == 4) ...[1000, 1000]]) {
++          for (final ms in [1, if (pause != 1) ...[1000, 1000]]) {
+             await tick(tester, ms);
+             if (!outing.radioReleased) break;
+           }

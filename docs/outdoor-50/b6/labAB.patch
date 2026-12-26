@@ -1,0 +1,108 @@
+diff --git a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+index a6566a8..aabcf9f 100644
+--- a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
++++ b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+@@ -32,12 +32,13 @@ class SharedOutingRetry {
+
+   // Count cleanup against the pause. Never schedule before it succeeds.
+   Duration _trioRest(_TrioTurn next, int spentMs) {
+-    // Jitter once per cycle. Rest longer when the offer is shorter.
++    // Jitter by at most 1 s per cycle. A wider range can align the
++    // two offers after only a few cycles of independent retries.
+     // In the repeating cycle, even after losing one TXT the next scan
+-    // starts within 36 nominal seconds including one scan (16), offer plus
+-    // variable rest (16 to 18), and two 1 s pauses. Excludes radio lag.
++    // starts within 35 nominal seconds including one scan (16), offer plus
++    // variable rest (16 to 17), and two 1 s pauses. Excludes radio lag.
+     final budget = next.step == _PrivateStep.searchAgain
+-        ? _TrioTurn.scanMs - next.offerMs + _random.nextInt(3) * 1000
++        ? _TrioTurn.scanMs - next.offerMs + _random.nextInt(2) * 1000
+         : 1000;
+     return Duration(milliseconds: budget - spentMs.clamp(0, budget));
+   }
+diff --git a/ConvoyMeshApp/test/shared_outing_controller_test.dart b/ConvoyMeshApp/test/shared_outing_controller_test.dart
+index 861acae..7d060a2 100644
+--- a/ConvoyMeshApp/test/shared_outing_controller_test.dart
++++ b/ConvoyMeshApp/test/shared_outing_controller_test.dart
+@@ -1029,35 +1029,44 @@ void main() {
+       }, seed: seed);
+     }
+
++    // Reproduce two independent recovery timelines. Both devices must
++    // keep the same session through an actual 2.5 s list delay.
+     for (final successor in [false, true]) {
+-      pairing('B6 complementary roles after a 13 s split (offer=$successor)', (tester) async {
+-        // Both independently took the same draws. The scanner lost
+-        // contact first. The other phone did not learn about that loss.
+-        await lostTrio(tester, successor);
+-        final shift = successor ? 13000 : 0;
+-        var lastSearch = radio.acquired.last;
+-        while (now + shift < 98500) {
+-          final previous = radio.scans;
+-          await tick(tester, 500);
+-          if (previous != radio.scans) lastSearch = radio.acquired.last;
+-        }
+-        // The owner started its second private offer at 96 s. An
+-        // announcement delayed by 2.5 s must arrive in a live scan.
+-        expect(now + shift, 98500);
+-        expect(outing.radioReleased, false);
+-        expect(outing.sas, isNull);
+-        if (successor) {
+-          expect(radio.acquired.last, lastSearch);
+-          expect(radio.advertised, hasLength(1));
+-          privateList(lastSearch, 'survivor');
+-          await tester.pump();
+-          expect(radio.dialed, ['first', 'survivor']);
+-        } else {
+-          expect(radio.advertised, ['aaaaaaaaaaaaaaaa', 'aaaaaaaaaaaaaaaa']);
+-          expect(radio.released, contains(lastSearch));
+-          expect(radio.dialed, ['first']);
+-        }
+-      }, seed: 3);
++      for (final delayedLoss in [true, false]) {
++        final shift = delayedLoss && successor ? 13000 : 0;
++        final seed = delayedLoss ? 3 : (successor ? 10016 : 10029);
++        final title = delayedLoss ? '13 s split' : '206.5 s apart';
++        pairing('B6 complementary roles after $title (successor=$successor)', (tester) async {
++          // A staggered loss with the same draws, then simultaneous
++          // loss with different draws. Neither sees the other leave.
++          await lostTrio(tester, successor);
++          var lastSearch = radio.acquired.last;
++          final offerAt = delayedLoss ? 95000 : 237000;
++          while (now + shift < offerAt) {
++            final previous = radio.scans;
++            await tick(tester, 500);
++            if (previous != radio.scans) lastSearch = radio.acquired.last;
++          }
++          expect(now + shift, offerAt);
++          final session = radio.acquired.last;
++          expect(outing.radioReleased, false);
++          await tick(tester, 2500);
++          expect(outing.radioReleased, false);
++          expect(radio.acquired.last, session);
++          expect(outing.sas, isNull);
++          if (successor == delayedLoss) {
++            expect(session, lastSearch);
++            privateList(session, 'survivor');
++            await tester.pump();
++            expect(radio.dialed, ['first', 'survivor']);
++          } else {
++            expect(session, isNot(lastSearch));
++            expect(radio.advertised.last, 'aaaaaaaaaaaaaaaa');
++            expect(radio.released, contains(lastSearch));
++            expect(radio.dialed, ['first']);
++          }
++        }, seed: seed);
++      }
+     }
+
+     pairing('B6 keeps a slow list usable on a later search', (tester) async {
+@@ -1133,7 +1142,7 @@ void main() {
+           final offers = radio.advertised.length, scans = radio.scans;
+           await tick(tester, pause * 1000 - 1);
+           expect(outing.radioReleased, true);
+-          for (final ms in [1, if (pause != 1) ...[1000, 1000]]) {
++          for (final ms in [1, if (pause != 1) 1000]) {
+             await tick(tester, ms);
+             if (!outing.radioReleased) break;
+           }

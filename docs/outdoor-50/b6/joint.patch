@@ -1,0 +1,44 @@
+diff --git a/experiments/wifi_direct_offline_lab/field50/reentry.dart b/experiments/wifi_direct_offline_lab/field50/reentry.dart
+index d0c1906..943ab2c 100644
+--- a/experiments/wifi_direct_offline_lab/field50/reentry.dart
++++ b/experiments/wifi_direct_offline_lab/field50/reentry.dart
+@@ -450,6 +450,9 @@ Future<void> reentry(WidgetTester tester, JVM j, List<Phone> phones) async {
+         for (final p in survivors) {
+           p.o.addListener(notice);
+         }
++        final delays = <Timer>[];
++        final lag = int.parse(Platform.environment['B6_LAG_MS']!);
++        var delivered = 0;
+         try {
+           await real(tester, () async {
+             // The clients cannot reach each other after the relay stops.
+@@ -492,6 +495,16 @@ Future<void> reentry(WidgetTester tester, JVM j, List<Phone> phones) async {
+               ),
+               true,
+             );
++            // Delay the actual positive TXT event on both survivors.
++            // Keep the original payload, even when the session has ended.
++            j.listDelivery = (i, event, send) {
++              final arrived = ms();
++              log('queued=${byId[i]!.label} lag=$lag');
++              delays.add(Zone.root.createTimer(Duration(milliseconds: lag), () {
++                log('dispatched=${++delivered} lagMs=${ms() - arrived}');
++                send();
++              }));
++            };
+             final start = ms();
+             log('outsideMs=${start - outside} separated=2');
+             await j.command(firstLoss.i, 'away', 0);
+@@ -521,7 +534,12 @@ Future<void> reentry(WidgetTester tester, JVM j, List<Phone> phones) async {
+           }
+           expect(sas, false);
+           log('steadyMs=${ms() - began} sas=$sas changes=$changes');
++          expect(delivered, greaterThan(0));
+         } finally {
++          j.listDelivery = null;
++          for (final timer in delays) {
++            timer.cancel();
++          }
+           for (final p in survivors) {
+             p.o.removeListener(notice);
+           }

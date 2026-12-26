@@ -1,0 +1,72 @@
+diff --git a/experiments/wifi_direct_offline_lab/field50/TcpRig.java b/experiments/wifi_direct_offline_lab/field50/TcpRig.java
+index 78545d7..fd99efd 100644
+--- a/experiments/wifi_direct_offline_lab/field50/TcpRig.java
++++ b/experiments/wifi_direct_offline_lab/field50/TcpRig.java
+@@ -42,7 +42,11 @@ class TcpRig implements EventChannel.EventSink {
+   if(away || owner.away || owner==this||owner.m.ad==null || !owner.m.state.groupFormed || m.txt==null || c.receiver==null || m.state.groupFormed)return;
+   if((mode&256)!=0 && owner.slot==0) return;
+   // Lose one whole opportunity. No callback, even when TXT would repeat.
+-  if(missAd){missAd=false;missed++;return;}
++  if(missAd){
++   missAd=false;missed++;
++   send("u"+slot,codec.encodeSuccessEnvelope(true)); // observation only
++   return;
++  }
+   var ad=owner.m.ad; m.state.groupOwnerAddress=address(owner.slot);
+   if("1".equals(System.getenv("FIELD_SQL")))
+    send("m"+owner.slot,codec.encodeSuccessEnvelope(true));
+diff --git a/experiments/wifi_direct_offline_lab/field50/bank.dart b/experiments/wifi_direct_offline_lab/field50/bank.dart
+index 1f8de9e..12484d3 100644
+--- a/experiments/wifi_direct_offline_lab/field50/bank.dart
++++ b/experiments/wifi_direct_offline_lab/field50/bank.dart
+@@ -53,6 +53,7 @@ class ObservedRetry extends SharedOutingRetry {
+ class JVM {
+   late Process p;
+   void Function(int, String)? phase;
++  void Function(int)? omitted;
+   int deliveryMs = 0;
+   void Function(int, MethodCall)? radioCall;
+   void Function(int, Map<String, Object?>, void Function())? listDelivery;
+@@ -218,6 +219,10 @@ class JVM {
+           (line) {
+             final r = line.split(' ');
+             final env = ByteData.sublistView(base64Decode(r.last));
++            if (r.first.startsWith('u')) {
++              omitted?.call(int.parse(r.first.substring(1)));
++              return;
++            }
+             if (r.first.startsWith('m')) {
+               phase?.call(int.parse(r.first.substring(1)), 'advertised');
+               return;
+diff --git a/experiments/wifi_direct_offline_lab/field50/recovery.dart b/experiments/wifi_direct_offline_lab/field50/recovery.dart
+index 0a21ed7..194e8f0 100644
+--- a/experiments/wifi_direct_offline_lab/field50/recovery.dart
++++ b/experiments/wifi_direct_offline_lab/field50/recovery.dart
+@@ -47,6 +47,11 @@ Future<void> _recoverClient(
+   var lists = 0, delivered = 0, late = 0, releases = 0;
+   Object? active;
+   var back = -1;
++  var omitted = 0;
++  j.omitted = (n) {
++    invalid |= n != c.i || back < 0 || !listening.contains(active);
++    log('omitted=${++omitted} onScan=$scans');
++  };
+   j.radioCall = (n, call) {
+     if (n != c.i) return;
+     final id = call.arguments['sessionId'];
+@@ -155,6 +160,7 @@ Future<void> _recoverClient(
+           'dials=$dials invalid=$invalid offers=$offers scans=$scans ack=${acks() - before}',
+         );
+       }
++      expect(omitted, miss);
+       expect((await j.advertising(c))['missed'], miss);
+       expect(phones.every((p) => p.state['members'] == 3), true);
+       expect(dials, 1);
+@@ -194,6 +200,7 @@ Future<void> _recoverClient(
+     for (final p in phones) {
+       p.o.removeListener(check);
+     }
++    j.omitted = null;
+     j.radioCall = null;
+     j.listDelivery = null;
+   }

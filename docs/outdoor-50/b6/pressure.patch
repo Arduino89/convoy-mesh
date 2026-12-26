@@ -1,0 +1,42 @@
+diff --git a/experiments/wifi_direct_offline_lab/field50/prepare.sh b/experiments/wifi_direct_offline_lab/field50/prepare.sh
+index c49c88b..0c4543b 100644
+--- a/experiments/wifi_direct_offline_lab/field50/prepare.sh
++++ b/experiments/wifi_direct_offline_lab/field50/prepare.sh
+@@ -23,10 +23,12 @@ sed -n '/^    private fun encodeState/,$p' "$src/SharedOutingArchive.kt" >>"$wor
+ fi
+ # Compile the actual adapter against the Android SDK, not the runtime stand-ins.
+ sed -i 's/context.bankSlot/context.javaClass.getField("bankSlot").getInt(context)/' "$work/Archive.kt"
+-# Separate diagnostic binary. Observe durations only, after the decision.
+-sed '/^                if (point == null || !liveAvailable) return emptyList()/i\                if (!liveAvailable || transit >= 4_000L) System.err.println("B6timing live=$liveAvailable ageMs=$sourceAge tripMs=$transit")
++# Count inner replies on either client. Log only relative times and flags.
++sed -e '/^                if (sequence != liveSequence) return emptyList()/i\                if (route == null && sequence != liveSequence) System.err.println("B6timing displaced=1")
++' -e '/^                if (point == null || !liveAvailable) return emptyList()/i\                if (route == null) System.err.println("B6timing innerLive=$liveAvailable tripMs=$transit ageMs=$sourceAge")
+ ' "$src/SharedOutingLink.kt" >"$work/SharedOutingLink.kt"
+-grep -q 'B6timing live=' "$work/SharedOutingLink.kt"
++grep -q 'B6timing displaced=' "$work/SharedOutingLink.kt"
++grep -q 'B6timing innerLive=' "$work/SharedOutingLink.kt"
+ "$kit/kotlinc/bin/kotlinc" -jvm-target 17 -cp "$droid:$engine:$kit/androidx-core.jar" -d "$work/compiled" \
+   "$work/Archive.kt" "$here/Owners.kt" \
+   "$src"/{ConvoyWifiDirectLabAdapter,WifiDirectSession,WifiDirectCleanup,WifiDirectGroupKey,WifiDirectLabAead,PeerOutingAuthority}.kt \
+diff --git a/experiments/wifi_direct_offline_lab/field50/recovery.dart b/experiments/wifi_direct_offline_lab/field50/recovery.dart
+index 0a21ed7..1ea1912 100644
+--- a/experiments/wifi_direct_offline_lab/field50/recovery.dart
++++ b/experiments/wifi_direct_offline_lab/field50/recovery.dart
+@@ -169,10 +169,17 @@ Future<void> _recoverClient(
+       guards.addAll([FreshPair(a, c), FreshPair(b, c)]);
+     });
+     final begin = ms();
++    // After authenticated reentry and the first six fixes, change only
++    // the cost of processing incoming frames on the same three phones.
++    final previous = j.deliveryMs;
++    j.deliveryMs = option('PRESSURE_MS');
++    log('pressureMs=${j.deliveryMs} previousMs=$previous');
+     var changes = 0;
+     do {
++      log('trialMove=${changes + 1}');
+       await exchange(phones, 'again${++changes}');
+     } while (ms() - begin < 35000);
++    j.deliveryMs = previous;
+     await real(tester, () async {
+       for (final g in guards) {
+         g.finish('steady');

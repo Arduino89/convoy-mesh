@@ -1,0 +1,142 @@
+diff --git a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+index 7baefda..e6d96d1 100644
+--- a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
++++ b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+@@ -31,8 +31,10 @@ class SharedOutingRetry {
+   }
+
+   // Count cleanup against the pause. Never schedule before it succeeds.
+-  Duration _trioRest(_PrivateStep next, int spentMs) {
+-    final budget = (next.pause + _random.nextInt(3)) * 1000;
++  Duration _trioRest(int spentMs, {required bool backOff}) {
++    // Only the gap between two searches can grow. With no startup cost,
++    // a 12 s offer + 16 s search + 3 + 3 + 10 s of rest is still < 45 s.
++    final budget = ((backOff ? 8 : 1) + _random.nextInt(3)) * 1000;
+     return Duration(milliseconds: budget - spentMs.clamp(0, budget));
+   }
+
+@@ -63,14 +65,12 @@ class SharedOutingRotation {
+ // One cycle for a lost member of a verified trio. Start at different
+ // steps according to the last authenticated roles. Two separate searches
+ // per offer give a missed advertisement another chance, even if neither
+-// peer learned about the loss. Pauses in seconds, plus 0–2 s jitter.
++// peer learned about the loss.
+ enum _PrivateStep {
+-  search(1),
+-  searchAgain(6),
+-  offer(1);
++  search,
++  searchAgain,
++  offer;
+
+-  const _PrivateStep(this.pause);
+-  final int pause;
+   bool get host => this == offer;
+   _PrivateStep get next => switch (this) {
+     offer => search,
+@@ -1541,8 +1541,14 @@ class SharedOutingController extends ChangeNotifier {
+         _resumeKnown(Duration.zero, host: false, turn: turn);
+       } else {
+         final next = turn.step.next;
++        // Keep the first two ordinary searches close together. A lost
++        // TXT just after the guided turn must leave room for a new list
++        // and authentication. Rest longer on prolonged isolation, without
++        // adding a timer, extending the turn or changing the release rule.
++        final backOff = next == _PrivateStep.searchAgain && lost != null &&
++            _windowEnds - lost >= 2 * _rendezvousMs;
+         _resumeKnown(
+-          _retry._trioRest(next, _elapsed - _windowEnds),
++          _retry._trioRest(_elapsed - _windowEnds, backOff: backOff),
+           host: next.host,
+           turn: (step: next, until: null),
+         );
+diff --git a/ConvoyMeshApp/test/shared_outing_controller_test.dart b/ConvoyMeshApp/test/shared_outing_controller_test.dart
+index 9256041..2c0edeb 100644
+--- a/ConvoyMeshApp/test/shared_outing_controller_test.dart
++++ b/ConvoyMeshApp/test/shared_outing_controller_test.dart
+@@ -985,33 +985,35 @@ void main() {
+       });
+     }
+
+-    pairing('B6 one missed announcement after the guided turn', (tester) async {
+-      await lostTrio(tester, false);
+-      await tick(tester, 24000);
+-      await tick(tester, 16000);
+-      // A late return at 44.5 s, then one complete search with no TXT.
+-      const back = 44500, lag = 7000;
+-      while (now < back) {
+-        await tick(tester, 500);
+-      }
+-      expect(radio.scans, 3);
+-      expect(radio.advertised, ['aaaaaaaaaaaaaaaa']);
+-      final listening = <String>[];
+-      while (now + lag < back + 45000 && listening.length < 2) {
+-        final previous = radio.scans;
+-        await tick(tester, 500);
+-        if (radio.scans != previous) listening.add(radio.acquired.last);
+-      }
+-      expect(listening, hasLength(2));
+-      expect(radio.released, contains(listening.first));
+-      await tick(tester, lag);
+-      expect(now - back, lessThan(45000));
+-      privateList(listening.first, 'stale');
+-      privateList(listening.last, 'retry');
+-      await tester.pump();
+-      expect(radio.dialed, ['first', 'retry']);
+-      expect(outing.sas, isNull);
+-    }, seed: 1);
++    for (final back in [42000, 44500]) {
++      pairing('B6 one missed announcement after the guided turn ($back)', (tester) async {
++        await lostTrio(tester, false);
++        await tick(tester, 24000);
++        await tick(tester, 16000);
++        // Return at or just after release, then lose the first TXT.
++        const lag = 7000;
++        while (now < back) {
++          await tick(tester, 500);
++        }
++        expect(radio.scans, 3);
++        expect(radio.advertised, back == 42000 ? isEmpty : ['aaaaaaaaaaaaaaaa']);
++        final listening = <String>[];
++        while (now + lag < back + 45000 && listening.length < 2) {
++          final previous = radio.scans;
++          await tick(tester, 500);
++          if (radio.scans != previous) listening.add(radio.acquired.last);
++        }
++        expect(listening, hasLength(2));
++        expect(radio.released, contains(listening.first));
++        await tick(tester, lag);
++        expect(now - back, lessThan(45000));
++        privateList(listening.first, 'stale');
++        privateList(listening.last, 'retry');
++        await tester.pump();
++        expect(radio.dialed, ['first', 'retry']);
++        expect(outing.sas, isNull);
++      }, seed: 1);
++    }
+
+     pairing('B6 keeps a slow list usable on a later search', (tester) async {
+       await lostTrio(tester, false);
+@@ -1077,11 +1079,17 @@ void main() {
+         await tick(tester, 1);
+         expect(radio.released.last, last);
+         expect(outing.radioReleased, true);
+-        // Exercise both starting points twice, right up to each boundary.
+-        final cycle = successor
+-            ? [(1, false, 16), (6, false, 16), (1, true, 12)]
+-            : [(1, true, 12), (1, false, 16), (6, false, 16)];
+-        for (final (pause, host, length) in [...cycle, ...cycle]) {
++        // A first missed announcement needs a second chance before
++        // backing off. Check both starting points and every duration.
++        final cycle = [
++          for (final secondRest in [1, 8, 8])
++            if (successor) ...[
++              (1, false, 16), (secondRest, false, 16), (1, true, 12),
++            ] else ...[
++              (1, true, 12), (1, false, 16), (secondRest, false, 16),
++            ],
++        ];
++        for (final (pause, host, length) in cycle) {
+           final offers = radio.advertised.length, scans = radio.scans;
+           await tick(tester, pause * 1000 - 1);
+           expect(outing.radioReleased, true);

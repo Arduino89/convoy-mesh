@@ -1,0 +1,76 @@
+diff --git a/experiments/wifi_direct_offline_lab/field50/bank.dart b/experiments/wifi_direct_offline_lab/field50/bank.dart
+index acdafc0..e254db7 100644
+--- a/experiments/wifi_direct_offline_lab/field50/bank.dart
++++ b/experiments/wifi_direct_offline_lab/field50/bank.dart
+@@ -25,8 +25,24 @@ void note(String s) => stdout.writeln('GATE $scenario $order $s');
+
+ const codec = StandardMethodCodec();
+
+-// Count fallback draws without choosing an authenticated role. The native
++// Initialize retry draws after the election. The native
+ // inner link still elects the successor with fresh keys on each run.
++class RoleDraws implements Random {
++  Random? _source;
++  void choose(int seed) {
++    if (_source != null) throw StateError('already assigned');
++    _source = Random(seed);
++  }
++
++  // A draw before the authenticated election fails this test.
++  @override
++  int nextInt(int max) => _source!.nextInt(max);
++  @override
++  bool nextBool() => _source!.nextBool();
++  @override
++  double nextDouble() => _source!.nextDouble();
++}
++
+ class ObservedRetry extends SharedOutingRetry {
+   ObservedRetry(int i)
+     : super(
+@@ -294,6 +310,7 @@ class Phone {
+   final JVM jvm;
+   final int i;
+   late SharedOutingController o;
++  final roleDraws = RoleDraws();
+   late final retry = ObservedRetry(i);
+   final age = Stopwatch()..start();
+   int offset = 0;
+@@ -316,7 +333,9 @@ class Phone {
+           ? SharedOutingRetry(Random([3, 5, 9][i]))
+           : scenario == 'b4Restart'
+           ? SharedOutingRetry(Random(i + 1))
+-          : scenario.startsWith('b2') || scenario == 'b5Apart'
++          : scenario == 'b5Apart'
++          ? SharedOutingRetry(roleDraws)
++          : scenario.startsWith('b2')
+           ? retry
+           : null,
+       platform: Radio(MethodChannel('radio$i'), rx),
+diff --git a/experiments/wifi_direct_offline_lab/field50/reentry.dart b/experiments/wifi_direct_offline_lab/field50/reentry.dart
+index e49b740..81282ce 100644
+--- a/experiments/wifi_direct_offline_lab/field50/reentry.dart
++++ b/experiments/wifi_direct_offline_lab/field50/reentry.dart
+@@ -433,6 +433,13 @@ Future<void> reentry(WidgetTester tester, JVM j, List<Phone> phones) async {
+       if (scenario == 'b5Apart') {
+         stage = 'split';
+         final survivors = [b, c];
++        // Do not seed election, authentication or the radio in either role.
++        final s = survivors.singleWhere((p) => p.state['relayOwnerNext'] == true);
++        final q = survivors.singleWhere((p) => p.state['relayOwnerNext'] == false);
++        a.roleDraws.choose(1);
++        s.roleDraws.choose(10016);
++        q.roleDraws.choose(10029);
++        log('splitSeeds successor=10016 scanner=10029 first=${s == b ? "B" : "C"}');
+         final ids = {for (final p in survivors) p: p.state['own']};
+         var seenSas = false;
+         void notice() {
+@@ -455,7 +462,7 @@ Future<void> reentry(WidgetTester tester, JVM j, List<Phone> phones) async {
+             expect(!a.o.canResume && !a.o.active, true);
+             left = ms();
+             log('founderStopped=1 separated=2');
+-            await Future<void>.delayed(const Duration(seconds: 111));
++            await Future<void>.delayed(const Duration(milliseconds: 206500));
+             expect(survivors.every((p) => p.o.active && p.o.present == 0 &&
+                 p.o.directs.isEmpty && p.state['members'] == 3), true);
+             expect(seenSas, false);
