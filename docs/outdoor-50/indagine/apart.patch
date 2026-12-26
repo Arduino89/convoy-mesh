@@ -1,0 +1,125 @@
+diff --git a/experiments/wifi_direct_offline_lab/field50/bank.dart b/experiments/wifi_direct_offline_lab/field50/bank.dart
+index 6d4f796..acdafc0 100644
+--- a/experiments/wifi_direct_offline_lab/field50/bank.dart
++++ b/experiments/wifi_direct_offline_lab/field50/bank.dart
+@@ -31,7 +31,9 @@ class ObservedRetry extends SharedOutingRetry {
+   ObservedRetry(int i)
+     : super(
+         Random(
+-          scenario == 'b2Return' && i == int.parse(order[0])
++          scenario == 'b5Apart' && i == 2
++              ? 3
++              : scenario == 'b2Return' && i == int.parse(order[0])
+               ? 8
+               : scenario == 'b2BusyDial' && i != int.parse(order[0])
+               ? 5
+@@ -314,7 +316,7 @@ class Phone {
+           ? SharedOutingRetry(Random([3, 5, 9][i]))
+           : scenario == 'b4Restart'
+           ? SharedOutingRetry(Random(i + 1))
+-          : scenario.startsWith('b2')
++          : scenario.startsWith('b2') || scenario == 'b5Apart'
+           ? retry
+           : null,
+       platform: Radio(MethodChannel('radio$i'), rx),
+diff --git a/experiments/wifi_direct_offline_lab/field50/gate.sh b/experiments/wifi_direct_offline_lab/field50/gate.sh
+index 29df120..a7d22ee 100644
+--- a/experiments/wifi_direct_offline_lab/field50/gate.sh
++++ b/experiments/wifi_direct_offline_lab/field50/gate.sh
+@@ -116,6 +116,7 @@ for spec in "$@"; do
+     b4New|b4NewClean|b4Lag|b4LagClean|b4Done) [[ $FIELD_SQL == 1 && $ORDER =~ ^(012|102)$ && $FLAGS == 11 ]] ;;
+     b4Rejoin|b4Refuse|b4Left|b4Interrupted|b4Resume|b4Restart|b4Again|b4LimitGuest) [[ $FIELD_SQL == 1 && $ORDER == 012 && $FLAGS == 11 ]] ;;
+     b4LimitOwner) [[ $FIELD_SQL == 1 && $ORDER == 102 && $FLAGS == 11 ]] ;;
++    b5Apart) [[ $FIELD_SQL == 1 && $ORDER == 012 && $FLAGS == 11 ]] ;;
+     b5Field|b5Fast|b5Short|b5Keep|b5Owner|b5Flip|b5Gap|b5First|b5Fin|b5Expiry|b5Repeat|b5Cleanup|b5Edge|b5EdgeOwner|b5Read|b5ReadOwner|b5ReadStall|b5ReadLimit)
+       [[ ${FIELD_SQL:-0} == 1 ]]
+       export B5_LEAD_MS=${B5_LEAD_MS:-820} B5_RX_MS=${B5_RX_MS:-60}
+diff --git a/experiments/wifi_direct_offline_lab/field50/reentry.dart b/experiments/wifi_direct_offline_lab/field50/reentry.dart
+index d4e4e6a..e49b740 100644
+--- a/experiments/wifi_direct_offline_lab/field50/reentry.dart
++++ b/experiments/wifi_direct_offline_lab/field50/reentry.dart
+@@ -430,6 +430,84 @@ Future<void> reentry(WidgetTester tester, JVM j, List<Phone> phones) async {
+     String? old;
+     if (!first) {
+       await exchange(phones, 'initial');
++      if (scenario == 'b5Apart') {
++        stage = 'split';
++        final survivors = [b, c];
++        final ids = {for (final p in survivors) p: p.state['own']};
++        var seenSas = false;
++        void notice() {
++          if (survivors.any((p) => p.o.sas != null)) seenSas = true;
++        }
++
++        for (final p in survivors) {
++          p.o.addListener(notice);
++        }
++        try {
++          await real(tester, () async {
++            guard.finish('prior');
++            guards.clear();
++            trace = true;
++            for (final p in survivors) {
++              await j.command(p.i, 'away', 1);
++            }
++            await a.o.stop();
++            await until(() => survivors.every((p) => !p.o.connected), 'split');
++            expect(!a.o.canResume && !a.o.active, true);
++            left = ms();
++            log('founderStopped=1 separated=2');
++            await Future<void>.delayed(const Duration(seconds: 111));
++            expect(survivors.every((p) => p.o.active && p.o.present == 0 &&
++                p.o.directs.isEmpty && p.state['members'] == 3), true);
++            expect(seenSas, false);
++            stage = 'apart';
++            int calls() => j.dialed(b.i) + j.dialed(c.i);
++            int scans() => b.o.scans + c.o.scans;
++            final initialCalls = calls(), initialScans = scans();
++            final start = ms();
++            log('outsideMs=${start - left} survivors=2');
++            for (final p in survivors) {
++              await j.command(p.i, 'away', 0);
++            }
++            try {
++              await until(
++                () => survivors.every((p) => p.o.connected && p.o.present == 1),
++                'apart',
++                limit: 45000 - (ms() - start),
++              );
++              expect(ms() - start, lessThanOrEqualTo(45000));
++            } finally {
++              log('backMs=${ms() - start} survivors=2 roles=${counts()} '
++                  'rotations=${rotations()} sas=$seenSas '
++                  'scans=${scans() - initialScans} calls=${calls() - initialCalls}');
++            }
++            expect(survivors.every((p) => p.state['own'] == ids[p] &&
++                p.state['members'] == 3 && !p.o.inviting), true);
++            expect(seenSas || a.o.active, false);
++            stage = 'survivors';
++            trace = false;
++          });
++          await exchange(survivors, 'matrixBack');
++          await real(tester, () async {
++            watch(b, c);
++          });
++          final began = ms();
++          var changes = 0;
++          do {
++            await exchange(survivors, 'again${++changes}');
++          } while (ms() - began < 35000);
++          await real(tester, () async {
++            log('steadyMs=${ms() - began} changes=$changes');
++            guards.single.finish('steady');
++            expect(seenSas || a.o.active, false);
++            expect(rotations(), 0);
++          });
++        } finally {
++          for (final p in survivors) {
++            p.o.removeListener(notice);
++          }
++        }
++        return;
++      }
+       if (field) await exchange(phones, 'initialChanged');
+       if (flip) {
+         await real(tester, () async {

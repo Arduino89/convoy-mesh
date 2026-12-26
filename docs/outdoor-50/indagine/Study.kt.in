@@ -1,0 +1,444 @@
+    // The queue models lossless FIFO delivery. Each element is a real P9 write.
+    // The tunnel hypothesis is counted separately.
+    private class Mesh(val mode: Int) {
+        val p = List(3) { Phone(mode) }
+        val r = p.mapIndexed { i, phone -> SharedOutingRoom(phone.replica, i == 0, mode) }
+        private val q = ArrayDeque<Pair<Int, SharedOutingRoom.Write>>()
+        var sent = 0
+        var volume = 0L
+        var steps = 0
+        var silent = -1
+        var tick = 0
+        var previous = mapOf<Pair<Int, Int>, String>()
+        init {
+            p[0].replica.create(mode)
+            p.forEachIndexed { i, phone -> phone.replica.displayName = "T$i" }
+        }
+        fun enqueue(i: Int, msgs: List<SharedOutingRoom.Write>) {
+            msgs.forEach { q.add(i to it) }
+        }
+        fun pump() {
+            while (q.isNotEmpty()) {
+                check(++steps < 1000)
+                repeat(q.size) {
+                    val (f, w) = q.removeFirst()
+                    sent++
+                    volume += w.frame.size
+                    val to = if (f == 0) w.slot + 1 else 0
+                    val dest = p[to]
+                    enqueue(to, r[to].receive(if (to == 0) f - 1 else 0, w.frame) {
+                        if (silent == to) null
+                        else it.liveSample(1, dest.wall, tick + to, tick - to, 30)
+                    })
+                }
+            }
+        }
+        fun open(i: Int, new: Boolean) {
+            enqueue(0, r[0].open(i - 1, new))
+            enqueue(i, r[i].open(0, new))
+            pump()
+            if (new) {
+                val s = checkNotNull(r[0].sas)
+                check(s.length == 6 && s == r[i].sas)
+            } else check(r.all { it.sas == null })
+        }
+        fun confirm(i: Int) { enqueue(i, r[i].approve()); pump() }
+        fun block(i: Int) {
+            check(!p[i].replica.isMember() && p[i].journal.state == null)
+            check(p[i].replica.participantNames.isEmpty() && p[i].replica.visible().none())
+            check(p[i].journal.disk.isEmpty() && r[i].connected.isEmpty())
+            check(r[i].links.all { it.direct() == null && it.receivedPoints == 0 })
+            check(p.take(i).none { it.replica.isMember(p[i].key.id) })
+        }
+        fun beat(n: Int) {
+            tick++
+            p.forEach { it.wall += 5000; it.elapsed += 5000 }
+            repeat(n) { enqueue(it, r[it].pulse()) }
+            pump()
+            val now = mutableMapOf<Pair<Int, Int>, String>()
+            repeat(n) { i ->
+                val expected = (0 until n).filter { it != i }
+                check(r[i].connected.size == n - 1)
+                for (j in expected) {
+                    val peer = p[j].key.id
+                    val link = r[i].connected.single { it.connectedPeer == peer }
+                    check(p[i].replica.participantNames[peer] == "T$j")
+                    if (j == silent) {
+                        check(link.direct() == null)
+                        continue
+                    }
+                    val fix = checkNotNull(link.direct())
+                    val point = fix.point
+                    check(point.author == peer && point.timeMs == p[j].wall)
+                    check(point.latE7 == tick + j && point.lonE7 == tick - j)
+                    check(fix.ageAt(p[i].elapsed) in 0..15000L && previous[i to j] != point.digest)
+                    now[i to j] = point.digest
+                }
+            }
+            check(now.size == (n - if (silent in 0 until n) 1 else 0) * (n - 1))
+            previous = now
+        }
+        fun pair() {
+            open(1, true)
+            confirm(0)
+            block(1)
+            confirm(1)
+            beat(2)
+        }
+        fun request(): Boolean {
+            val control = r[1].inviteControl(null)
+            check(control.size == 1)
+            enqueue(1, control)
+            pump()
+            return r[0].takeInviteSignal() == "request"
+        }
+        fun announce() {
+            check(request())
+            val placeholder = String(CharArray(2) { '0' })
+            enqueue(0, r[0].inviteControl(placeholder)); pump()
+            check(r[1].takeInviteSignal() == placeholder)
+        }
+        fun cut() {
+            r[2].close()
+            enqueue(0, r[0].drop(1)); pump()
+            check(r[1].relayOwnerNext == null)
+        }
+        fun close() { r.forEach { it.close() } }
+    }
+
+    private fun compare(mode: Int, delegated: Boolean) = with(Mesh(mode)) {
+        pair()
+        val (a, b, c) = p
+        val ab = r[0].connected.single()
+        val ba = r[1].connected.single()
+        val sponsor = if (delegated) b else a
+        val mark = sent
+        val size = volume
+        val stage = steps
+        var extra = 0
+        var extraBytes = 0L
+        announce()
+        // The extra B-C Contact is the entire hypothesis. No A-C radio,
+        // queue, forwarding authorisation or transport for it is implemented.
+        val intro = if (delegated) Contact(b, c, true) else null
+        if (intro == null) {
+            open(2, true)
+            check(r[1].sas == null)
+            confirm(0)
+        } else {
+            intro.begin()
+            check(r.all { it.sas == null })
+            check(checkNotNull(intro.a.sas).length == 6 && intro.a.sas == intro.b.sas)
+            intro.queue(intro.b, intro.a.approve()); intro.drive()
+        }
+        repeat(4) {
+            beat(2)
+            block(2)
+            if (intro != null) {
+                check(!intro.a.authenticated && !intro.b.authenticated)
+                check(intro.b.direct() == null && intro.b.receivedPoints == 0)
+            }
+        }
+        if (intro == null) confirm(2) else {
+            intro.queue(intro.a, intro.b.approve()); intro.drive()
+            check(intro.a.authenticated && intro.b.authenticated)
+            extra = intro.frames
+            extraBytes = intro.a.sentBytes.toLong() + intro.b.sentBytes
+            intro.close()
+            check(!a.replica.isMember(c.key.id))
+            enqueue(1, r[1].changed()); pump()
+            check(a.replica.isMember(c.key.id))
+            open(2, false)
+        }
+        check(r.all { it.sas == null && it.connected.size == 2 })
+        check(c.key.id in sponsor.replica.issuedForRevocation().values)
+        check(c.key.id !in (if (delegated) a else b).replica.issuedForRevocation().values)
+        beat(3)
+        val f = sent - mark
+        val vol = volume - size
+        val cycles = steps - stage
+        repeat(21) { beat(3) }
+        silent = 2
+        repeat(7) { beat(3) }
+        silent = -1
+        beat(3)
+        cut()
+        repeat(7) { beat(2) }
+        val count = sent
+        open(2, false)
+        beat(3)
+        val restart = sent - count
+        check(r[0].connected.first() === ab && r[1].connected.first() === ba)
+        val owner = checkNotNull(r[1].relayOwnerNext)
+        check(!owner == checkNotNull(r[2].relayOwnerNext))
+        close()
+        a.replica.finish()
+        a.reboot()
+        check(!a.replica.isMember())
+        val host = if (owner) b else c
+        val guest = if (owner) c else b
+        val direct = host.reconnect(guest)
+        val privateFrames = direct.frames
+        listOf(b, c).forEach { it.wall += 5000; it.elapsed += 5000 }
+        fun fresh(source: Phone, x: SharedOutingLink, y: SharedOutingLink) {
+            val answer = y.receive(x.presence().single()) {
+                y.liveSample(1, source.wall, tick, -tick, 30)
+            }
+            check(x.receive(answer.single()).isEmpty())
+            check(x.direct()?.point?.author == source.key.id)
+        }
+        fresh(guest, direct.a, direct.b)
+        fresh(host, direct.b, direct.a)
+        direct.close()
+        val d = Phone(mode)
+        b.invite(d).close()
+        c.reconnect(d).close()
+        check(c.replica.isMember(d.key.id))
+        println("FLOW rights=$mode signer=${if(delegated) 'B' else 'A'} roomFrames=$f roomBytes=$vol " +
+            "introFrames=$extra introBytes=$extraBytes roomRounds=$cycles rejoinFrames=$restart " +
+            "noFounderFrames=$privateFrames approvals=2 hiddenBeforeBoth=1 pairIntact=1 " +
+            "beats6=22 beats4=7 restored6=1 lostThirdBeats2=7 rejoin6=1 newGO2=1 newAdmission=1")
+    }
+
+    private fun ticket(author: Phone, target: Phone) =
+        author.replica.issuedForRevocation().entries.single { it.value == target.key.id }.key
+
+    private fun rights() {
+        val a = Phone().apply { replica.create(flags) }
+        val b = Phone()
+        val c = Phone()
+        a.invite(b).close()
+        a.invite(c).close()
+        b.reconnect(a).close()
+        val shared = checkNotNull(b.replica.discoveryHint())
+        check(shared == a.replica.discoveryHint() && shared == c.replica.discoveryHint())
+        val outsider = Phone()
+        val uninvited = Contact(a, outsider, false)
+        assertThrows(IllegalArgumentException::class.java) { uninvited.begin() }
+        check(!uninvited.a.authenticated && !uninvited.b.authenticated)
+        check(uninvited.a.dataSent == 0 && uninvited.b.direct() == null)
+        check(outsider.journal.state == null && outsider.replica.participantNames.isEmpty())
+        uninvited.close()
+        a.replica.revoke(ticket(a, c))
+        check(!a.replica.isMember(c.key.id))
+        check(shared == a.replica.discoveryHint())
+        check(b.replica.isMember(c.key.id) && c.replica.isMember())
+        // A's decision has not reached either side of the partition.
+        b.point()
+        b.reconnect(c).close()
+        check(c.count(b) == 1)
+        b.reconnect(a).close()
+        check(!b.replica.isMember(c.key.id) && c.replica.isMember())
+        b.point(1)
+        check(b.replica.offers(b.key.id, 0, c.key.id, 2).isEmpty())
+        val old = Contact(b, c, false)
+        old.begin()
+        check(!old.a.authenticated && !old.b.authenticated)
+        check(old.a.dataSent + old.b.dataSent == 0 && old.a.direct() == null && old.b.direct() == null)
+        check(!c.replica.isMember() && c.replica.discoveryHint() == null)
+        check(c.count(b) == 0 && c.replica.participantNames.isEmpty())
+        old.close()
+        c.reboot()
+        check(!c.replica.isMember())
+        b.replica.finish()
+        b.reboot()
+        check(!b.replica.isMember() && b.replica.discoveryHint() == null)
+        check(!b.replica.mayInvite() && b.replica.pendingWithdrawal() == null)
+        check(b.replica.offers(b.key.id, 0, a.key.id, 2).isEmpty())
+        check(a.replica.isMember(b.key.id))
+        println("RIGHTS privateDenied=1 sameHintBeforeDelivery=1 isolatedAcceptedRows=1 " +
+            "afterDeliveryData=0 removedAfterBoot=1 stopReopened=0 stopTicketElsewhere=1")
+    }
+
+    private fun ancestry() {
+        for (sponsorB in listOf(false, true)) for (withdraw in listOf(false, true)) {
+            val a = Phone().apply { replica.create(flags) }
+            val b = Phone()
+            val c = Phone()
+            a.invite(b).close()
+            (if (sponsorB) b else a).invite(c).close()
+            b.reconnect(a).close()
+            c.reconnect(b).close()
+            if (withdraw) {
+                b.replica.withdraw()
+                val event = Contact(a, b, false)
+                event.begin()
+                check(!event.a.authenticated && !event.b.authenticated)
+                check(event.a.dataSent + event.b.dataSent == 0)
+                check(b.replica.pendingWithdrawal() == null)
+                event.close()
+            } else a.replica.revoke(ticket(a, b))
+            check(!a.replica.isMember(b.key.id))
+            val survives = !sponsorB || withdraw
+            check(a.replica.isMember(c.key.id) == survives)
+            a.reboot()
+            val resume = Contact(a, c, false)
+            resume.begin()
+            check(resume.a.authenticated == survives && resume.b.authenticated == survives)
+            check(resume.a.sas == null && resume.b.sas == null)
+            check(c.replica.isMember() == survives)
+            resume.close()
+            println("CHAIN signer=${if(sponsorB) 'B' else 'A'} action=${if(withdraw) "withdrawB" else "revokeB"} " +
+                "Cresumes=${if(survives) 1 else 0}")
+        }
+    }
+
+    private fun capacity() {
+        with(Mesh(7)) {
+            pair()
+            val (a, b) = p
+            // Stock quota test extended by one legitimate connected requester.
+            repeat(31) { a.replica.makeOffer(Phone().key.publicKey) }
+            check(a.journal.state?.issued?.size == 32)
+            check(!a.replica.mayInvite() && b.replica.mayInvite())
+            check(!request())
+            beat(2)
+            close()
+            a.reboot()
+            check(!a.replica.mayInvite())
+            b.invite(p[2]).close()
+            b.reconnect(a).close()
+            check(a.replica.isMember(p[2].key.id))
+            println("CAP issued=32 pairLive=1 requesterEligible=1 requestRelayed=0 BDirectAdmission=1")
+        }
+        val a = Phone().apply { replica.create(flags) }
+        repeat(19) {
+            val other = Phone()
+            a.invite(other).close()
+            other.replica.finish()
+            a.replica.revoke(ticket(a, other))
+        }
+        a.reboot()
+        check(a.replica.authority!!.memberIds().size == 1)
+        check(!a.replica.mayInvite() && !a.replica.authority!!.hasRoom())
+        println("CAP distinct=20 activeMembers=1 canAdmit=0")
+    }
+
+    private fun floors() {
+        val a = Phone(1).apply { replica.create(flags) }
+        val b = Phone(1)
+        val c = Phone(1)
+        a.invite(b).close()
+        a.point()
+        a.reconnect(b).close()
+        check(b.count(a) == 1)
+        a.invite(c).close()
+        b.reconnect(c).close()
+        check(c.count(a) == 0)
+        check(b.replica.discoveryHint() == c.replica.discoveryHint())
+        a.point(1)
+        a.reconnect(b).close()
+        b.reconnect(c).close()
+        check(b.count(a) == 2 && c.count(a) == 1)
+        check(c.replica.visible(a.key.id).single().id == b.replica.visible(a.key.id).last().id)
+        check(c.journal.disk.isEmpty())
+        println("FLOOR sameHint=1 before=1/0 after=2/1 receivedArchive=0")
+    }
+
+    private fun versions(hostP: Boolean, clientP: Boolean) {
+        val a = Phone().apply { replica.create(flags) }
+        val b = Phone()
+        a.invite(b).close()
+        a.invite(Phone()).close()
+        a.reconnect(b).close()
+        val p = listOf(a, b)
+        // Each endpoint runs exactly one room, chosen independently. Link,
+        // replica and wire are unmodified and common to the two builds.
+        val mode = listOf(hostP, clientP)
+        val old = p.mapIndexed { i, t -> if (mode[i]) null else SharedOutingRoom(t.replica, i == 0, t.flags) }
+        val new = p.mapIndexed { i, t -> if (mode[i]) ProposalRoom(t.replica, i == 0, t.flags) else null }
+        val q = ArrayDeque<Pair<Int, ByteArray>>()
+        fun post(i: Int, msgs: List<ByteArray>) = msgs.forEach { q.add(1 - i to it) }
+        fun signal(i: Int): String? =
+            if (mode[i]) new[i]!!.takeInviteSignal() else old[i]!!.takeInviteSignal()
+        fun connection(i: Int) = (new[i]?.connected ?: old[i]!!.connected).single()
+        fun send(i: Int, code: String? = null, hint: Boolean? = null) {
+            post(i, new[i]?.inviteControl(code, hint)?.map { it.frame }
+                ?: old[i]!!.inviteControl(code).map { it.frame })
+        }
+        fun drain() {
+            var n = 0
+            while (q.isNotEmpty()) {
+                check(++n < 500)
+                val (i,frame) = q.removeFirst()
+                post(i, new[i]?.receive(0,frame){null}?.map { it.frame }
+                    ?: old[i]!!.receive(0,frame){null}.map { it.frame })
+            }
+        }
+        for (i in p.indices) post(i, new[i]?.open(0,false)?.map { it.frame }
+            ?: old[i]!!.open(0,false).map { it.frame })
+        drain()
+        val prior = p.map { it.replica.authorityRevision }
+        val links = p.indices.map { connection(it) }
+        if (hostP) {
+            send(0, hint=true)
+            check(q.size == 1)
+            drain()
+        }
+        val got = signal(1)
+        check(got == if (hostP && clientP) "advertising" else null)
+        if (hostP) {
+            send(0,hint=false)
+            drain()
+            check(signal(1) == "closed")
+        }
+        send(1); drain()
+        check(signal(0) == "request")
+        val placeholder = String(CharArray(2) { '0' })
+        send(0, placeholder); drain()
+        check(signal(1) == placeholder)
+        send(0); drain()
+        check(signal(1) == "closed")
+        for (i in p.indices) {
+            check(prior[i] == p[i].replica.authorityRevision)
+            check(connection(i) === links[i] && links[i].sas == null && links[i].direct() == null)
+            new[i]?.close()
+            old[i]?.close()
+        }
+        println("MIX hostP=$hostP clientP=$clientP heard=${got != null} oldRequestWorks=1 sameLink=1 unchangedAuthority=1")
+    }
+
+    private fun lifetime() {
+        val a = Phone().apply { replica.create(flags) }
+        val b = Phone()
+        a.invite(b).close()
+        for (t in listOf(a, b)) {
+            t.wall += 7L * 24 * 3600000
+            t.elapsed = 10000L
+            t.reboot()
+        }
+        a.reconnect(b).close()
+        check(a.replica.isMember() && b.replica.isMember())
+        println("AGE days=7 stillActive=1 explicitContact=1 sas=0")
+    }
+
+    fun run() {
+        for (mode in listOf(1, 5)) for (other in listOf(false, true)) compare(mode, other)
+        rights()
+        ancestry()
+        floors()
+        capacity()
+        lifetime()
+        for (hostP in listOf(false, true)) for (clientP in listOf(false, true)) versions(hostP, clientP)
+    }
+}
+
+fun main() {
+    Study().run()
+    val originals = listOf(
+        "knownContactRejectsOldFramesAndOtherOutingsAndValidatesPointOrigin",
+        "targetedRevocationDoesNotAllowTheRecipientsOwnKeyToBypassRestore",
+        "interruptedOffersReuseTicketAcrossRebootAndRequireApproval",
+        "isolatedWithdrawalAfterRebootSendsOnlyItsSignedEventAndSurvivesLostReceipt",
+        "pendingInnerDeadlineDoesNotMeanTheOuterMemberWasRevoked",
+        "historicalLiveCannotBeRelabelledBeforeFirstPulse",
+        "cachedLiveCannotCrossRaisedFloorEvenAfterHistoryAdvances",
+        "onlyFirstPartyLiveDataSetsTheMarkerAndArchiveRequiresBothChoices"
+    )
+    for (name in originals) {
+        val result = org.junit.runner.JUnitCore().run(
+            org.junit.runner.Request.method(SharedOutingIntegrationTest::class.java, name))
+        check(result.wasSuccessful() && result.runCount == 1) { "failed: $name" }
+        println("STOCK pass=$name")
+    }
+}

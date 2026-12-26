@@ -1,0 +1,15 @@
+diff --git a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+index 1e66e26..25d90b0 100644
+--- a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
++++ b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+@@ -790,6 +790,10 @@ class SharedOutingController extends ChangeNotifier {
+               switch ((admission, afterRelay, host)) {
+                 (true, _, _) => 60000,
+                 (_, true, _) => _rendezvousMs,
++                // Isolated discriminator. Only on a late fallback with
++                // three members, split the ordinary empty window into 16+16.
++                (_, _, true) when _knownGroup && _members == 3 &&
++                    code == _hint && delay >= const Duration(seconds: 16) => 16000,
+                 (_, _, true) => 32000,
+                 _ => 16000,
+               };

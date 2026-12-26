@@ -1,0 +1,12 @@
+diff --git a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+index 12d8d28..8157d8d 100644
+--- a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
++++ b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+@@ -50,6 +50,7 @@ class SharedOutingRotation {
+           {required bool idle, int present = 0}) =>
+       present < members - 1 &&
+       members > 2 &&
++      !(members == 3 && present == 1) &&
+       (contactMs >= 300000 * _leaseScale ||
+           idle && !(members == 3 && present == 1) && contactMs >= 180000 * _leaseScale);
+ }

@@ -1,0 +1,13 @@
+diff --git a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+index adea9fd..a6dad43 100644
+--- a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
++++ b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+@@ -1403,7 +1403,7 @@ class SharedOutingController extends ChangeNotifier {
+     diagnostics?.count(P9Metric.retry);
+     final delay = _retry.nextDelay();
+     const checkFor = Duration(seconds: 8);
+-    if (emptySearch && delay >= checkFor) {
++    if (emptySearch && (wasOwner || delay >= checkFor)) {
+       if (wasOwner) {
+         // Finish an empty owner attempt by listening once, as in probe S.
+         _resumeKnown(Duration.zero, host: false);

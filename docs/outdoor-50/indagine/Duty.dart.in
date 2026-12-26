@@ -1,0 +1,106 @@
+// Same random draws source in each version. Only the initial connection is
+// forced to be a client. No peers return in the next 300 simulated seconds.
+class _Seeded extends SharedOutingRetry {
+  _Seeded(int seed) : super(Random(seed));
+  bool first = true;
+  @override
+  bool hostNext() {
+    if (!first) return super.hostNext();
+    return first = false;
+  }
+}
+
+class _NoGuest extends _Socket {
+  @override
+  Future<void> startGroupOwnerServer({
+    required int port,
+    required void Function(int) onSocketOpen,
+    required FutureOr<void> Function(String) onLineReceived,
+    required void Function(String) onSocketDisconnected,
+    required void Function(String, String) onSocketError,
+  }) async {}
+}
+
+void main() {
+  for (final (seed, owner) in [(1,false), (3,false), (1,true), (3,true)]) {
+    testWidgets('scheduled windows $seed $owner', (tester) async {
+      final hint = '0'.padLeft(16, '0');
+      final radio = _Radio();
+      final channel = MethodChannel('study-$seed');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      var ms = 0;
+      final c = SharedOutingController(
+        channel: channel,
+        platform: radio,
+        socket: _NoGuest(),
+        retry: _Seeded(seed),
+        elapsedMillis: () => ms,
+        runtimePulse: () async {},
+      );
+      messenger.setMockMethodCallHandler(channel, (call) async => {
+        'scope': 'local', 'member': true, 'members': 3, 'hint': hint,
+        if (call.method == 'open') ...{
+          'connected': true, 'verifiedSlots': [0], 'relayOwnerNext': owner,
+          'peer': 'owner', 'peers': ['owner', 'other'], 'idle': true,
+        },
+      });
+      try {
+        await c.start(SharedOutingStart.resume, 0);
+        await tester.pump(Duration.zero);
+        radio.callbacks.add({
+          'type': 'peers_updated', 'session_id': radio.acquired.single,
+          'peers': [{'peer_id': 'synthetic', 'group_hint': hint}],
+        });
+        await tester.pump();
+        expect(c.present, 2);
+        radio.callbacks.add({
+          'type': 'p2p_disconnected', 'session_id': radio.acquired.single,
+        });
+        await tester.pump();
+        var last = '-', scan = 0, host = 0, gap = 0, longest = 0;
+        var scans = radio.scans, hosts = radio.advertised.length;
+        final transitions = <String>[];
+        for (int t = 0; t < 300; t++) {
+          await tester.pump(Duration.zero);
+          expect(c.connected || c.sas != null || c.directs.isNotEmpty, false);
+          expect(radio.acquired.length - radio.released.length, c.radioReleased ? 0 : 1);
+          final next = c.radioReleased ? '-' :
+              radio.scans > scans ? 'S' :
+              radio.advertised.length > hosts ? 'G' : last;
+          if (next != last) transitions.add('$t$next');
+          if (next == 'S') {
+            scan++;
+            gap = 0;
+          } else {
+            if (next == 'G') host++;
+            longest = max(longest, ++gap);
+          }
+          last = next;
+          scans = radio.scans;
+          hosts = radio.advertised.length;
+          ms += 1000;
+          await tester.pump(const Duration(seconds: 1));
+        }
+        expect(radio.dialed, hasLength(1));
+        expect(scans + hosts, radio.acquired.length);
+        // The 40 s guided attempt is in the assigned role, following
+        // a 2 or 3 s preflight if the client is the successor.
+        expect(owner ? host : scan, greaterThanOrEqualTo(40));
+        final guided = seed == 1 ? 2 : 3;
+        expect(transitions[owner ? 1 : 0], owner ? '${guided}G' : '${guided}S');
+        expect(transitions[owner ? 2 : 1].startsWith('${guided + 40}'), true);
+        expect(host, greaterThan(0));
+        expect(transitions.first, owner ? '0S' : seed == 1 ? '2S' : '3S');
+        print('DUTY successor=$owner seed=$seed scan=$scan host=$host active=${scan + host} '
+            'starts=${radio.acquired.length - 1} longestNoScan=$longest '
+            'timeline=${transitions.join(" ")}');
+      } finally {
+        await c.stop();
+        expect(radio.released, radio.acquired);
+        c.dispose();
+        await radio.callbacks.close();
+        messenger.setMockMethodCallHandler(channel, null);
+      }
+    });
+  }
+}

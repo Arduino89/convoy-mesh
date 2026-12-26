@@ -1,0 +1,806 @@
+id,tMs,observation
+freeVia,13991,stopped=1 resumable=0 revocable=1 sponsor=C
+freeVia,303997,sinceDropOrPairMs=290007
+freeVia,304401,opened currentOwner=C request=A
+freeVia,330697,finalApproval afterPulseMs=4190 selectedLead=820
+freeVia,337008,firstSixMs=6311
+freeVia,377257,stable=38663ms changes=8 rotations=0
+freeOwner,9348,stopped=1 resumable=0 revocable=1 sponsor=B
+freeOwner,299351,sinceDropOrPairMs=290003
+freeOwner,299650,opened currentOwner=B request=B
+freeOwner,325562,finalApproval afterPulseMs=4189 selectedLead=820
+freeOwner,331748,firstSixMs=6186
+freeOwner,371904,stable=38569ms changes=8 rotations=0
+pairBack,290414,outsideMs=280004 private=1 muted=false
+pairBack,290417,B connectPeer
+pairBack,291513,backMs=1096 kept=true fresh=true roles=222 rotations=0 sas=false scans=0 calls=1 mutedCallbacks=0
+pairBack,331460,steadyMs=35185 changes=7
+stockBack,294180,outsideMs=280008 private=1 muted=false
+stockBack,294186,B connectPeer
+stockBack,295844,backMs=1669 kept=true fresh=true roles=222 rotations=0 sas=false scans=0 calls=1 mutedCallbacks=0
+stockBack,341645,steadyMs=39608 changes=8
+pairMute,290159,outsideMs=280021 private=1 muted=true
+pairMute,291133,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+pairMute,311142,B discoverPeers
+pairMute,327144,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+pairMute,335155,backMs=45008 kept=true fresh=true roles=101 rotations=0 sas=false scans=1 calls=0 mutedCallbacks=2
+pairMute,335163,BLOCK stage=back present=101 rotations=0
+stockMute,290493,outsideMs=280007 private=1 muted=true
+stockMute,291413,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+stockMute,311419,C discoverPeers
+stockMute,311796,B closeLink prior=members=3 peers=1 sockets=1 rotations=1
+stockMute,311801,A closeLink prior=members=3 peers=1 sockets=1 rotations=0
+stockMute,313810,B discoverPeers
+stockMute,313811,A createOwnerGroup
+stockMute,313812,B connectPeer
+stockMute,313813,C connectPeer
+stockMute,315925,backMs=25433 kept=false fresh=false roles=222 rotations=1 sas=false scans=1 calls=1 mutedCallbacks=2
+stockMute,360510,steadyMs=39428 changes=8
+stockMute,360512,BLOCK stage=matrixBack present=222 rotations=1
+roles0,57012,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+roles0,61027,B discoverPeers
+roles0,77028,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+roles0,89039,B discoverPeers
+roles0,105040,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+roles0,121051,B createOwnerGroup
+roles0,135144,outsideMs=120005 private=1 muted=false backRole=B creates=1 priorScans=4
+roles0,153052,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+roles0,174071,B createOwnerGroup
+roles0,180155,backMs=45003 kept=true fresh=true roles=101 rotations=0 sas=false scans=0 calls=0 mutedCallbacks=0
+roles0,180162,BLOCK stage=back present=101 rotations=0
+roles1,55856,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+roles1,59878,B discoverPeers
+roles1,75883,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+roles1,87901,B discoverPeers
+roles1,103911,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+roles1,119925,B createOwnerGroup
+roles1,134466,outsideMs=120059 private=1 muted=false backRole=B creates=1 priorScans=4
+roles1,151930,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+roles1,172948,B discoverPeers
+roles1,172982,B connectPeer
+roles1,174279,backMs=39863 kept=true fresh=true roles=222 rotations=0 sas=false scans=1 calls=1 mutedCallbacks=0
+roles1,218946,steadyMs=39472 changes=8
+roles1,,fallback attempt=4 chooseScan=1
+rolesEarly,51633,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+rolesEarly,55675,B discoverPeers
+rolesEarly,71679,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+rolesEarly,83686,B discoverPeers
+rolesEarly,99689,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+rolesEarly,109859,outsideMs=100031 private=1 muted=false backRole=B creates=0 priorScans=4
+rolesEarly,115900,B createOwnerGroup
+rolesEarly,147807,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+rolesEarly,154862,backMs=45028 kept=true fresh=true roles=101 rotations=0 sas=false scans=0 calls=0 mutedCallbacks=0
+rolesEarly,154874,BLOCK stage=back present=101 rotations=0
+rolesEarly,,fallback attempt=4 chooseScan=1
+scan92,56761,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+scan92,60779,B discoverPeers
+scan92,76780,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+scan92,88794,B discoverPeers
+scan92,104895,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+scan92,111037,outsideMs=92189 private=1 muted=false backRole=B creates=0 priorScans=4
+scan92,120990,B createOwnerGroup
+scan92,153056,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+scan92,153084,B discoverPeers
+scan92,153091,B connectPeer
+scan92,154260,backMs=43322 kept=true fresh=true roles=222 rotations=0 sas=false scans=1 calls=1 mutedCallbacks=0
+scan92,194508,steadyMs=35422 changes=7
+split92,56001,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+split92,60092,B discoverPeers
+split92,76066,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+split92,88073,B discoverPeers
+split92,104074,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+split92,106214,outsideMs=92076 private=1 muted=false backRole=B creates=0 priorScans=4
+split92,120099,B createOwnerGroup
+split92,136086,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+split92,136103,B discoverPeers
+split92,136107,B connectPeer
+split92,137628,backMs=31481 kept=true fresh=true roles=222 rotations=0 sas=false scans=1 calls=1 mutedCallbacks=0
+split92,177549,steadyMs=35528 changes=7
+split120,56150,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+split120,60167,C discoverPeers
+split120,76163,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+split120,88174,C discoverPeers
+split120,104173,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+split120,120225,C createOwnerGroup
+split120,134388,outsideMs=120108 private=1 muted=false backRole=C creates=1 priorScans=4
+split120,136226,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+split120,136396,C discoverPeers
+split120,136406,C connectPeer
+split120,137767,backMs=3416 kept=true fresh=true roles=222 rotations=0 sas=false scans=1 calls=1 mutedCallbacks=0
+split120,178207,steadyMs=35925 changes=7
+endB,13956,C discoverPeers
+endB,53955,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+endB,57975,C discoverPeers
+endB,73970,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+endB,85980,C discoverPeers
+endB,101982,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+endB,101988,releasedAfterThird=1 ageMs=89772
+endB,101991,outsideMs=89775 private=1 muted=false backRole=C creates=0 priorScans=4
+endB,117993,C createOwnerGroup
+endB,147017,backMs=45021 kept=true fresh=true roles=110 rotations=0 sas=false scans=0 calls=0 mutedCallbacks=0
+endB,147020,BLOCK stage=back present=110 rotations=0
+endS,55587,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+endS,59600,B discoverPeers
+endS,75616,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+endS,87653,B discoverPeers
+endS,103665,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+endS,103670,releasedAfterThird=1 ageMs=90003
+endS,103690,outsideMs=90022 private=1 muted=false backRole=B creates=0 priorScans=4
+endS,119696,B createOwnerGroup
+endS,148685,backMs=45007 kept=true fresh=true roles=101 rotations=0 sas=false scans=0 calls=0 mutedCallbacks=0
+endS,148688,BLOCK stage=back present=101 rotations=0
+endT,56686,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+endT,60697,C discoverPeers
+endT,76701,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+endT,88715,C discoverPeers
+endT,104746,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+endT,104761,releasedAfterThird=1 ageMs=89947
+endT,104816,outsideMs=90002 private=1 muted=false backRole=C creates=0 priorScans=4
+endT,120847,C createOwnerGroup
+endT,136835,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+endT,136841,C discoverPeers
+endT,136843,C connectPeer
+endT,138555,backMs=33506 kept=true fresh=true roles=222 rotations=0 sas=false scans=1 calls=1 mutedCallbacks=0
+endT,182752,steadyMs=39592 changes=8
+longLeave,11266,stopped=1 resumable=0 revocable=1 sponsor=C withdrawn=true
+longLeave,301269,sinceDropOrPairMs=290003
+longLeave,301781,opened currentOwner=C request=A
+longLeave,326266,finalApproval afterPulseMs=4188 selectedLead=820
+longLeave,332610,firstSixMs=6342
+longLeave,333831,watchMs=310000 oldTicket=false afterApprovalMs=7563
+longLeave,647577,stable=313518ms changes=63 rotations=0
+scan100,57020,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+scan100,61046,B discoverPeers
+scan100,77038,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+scan100,89097,B discoverPeers
+scan100,105067,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+scan100,115173,outsideMs=100004 private=1 muted=false backRole=B creates=0 priorScans=4
+scan100,121096,B createOwnerGroup
+scan100,153519,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+scan100,154025,B discoverPeers
+scan100,154063,B connectPeer
+scan100,155690,backMs=40516 kept=true fresh=true roles=222 rotations=0 sas=false scans=1 calls=1 mutedCallbacks=0
+scan100,200797,steadyMs=38784 changes=8
+scan120,57274,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+scan120,61302,B discoverPeers
+scan120,77302,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+scan120,89318,B discoverPeers
+scan120,105318,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+scan120,121349,B createOwnerGroup
+scan120,139605,outsideMs=120039 private=1 muted=false backRole=B creates=1 priorScans=4
+scan120,153339,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+scan120,153389,B discoverPeers
+scan120,153397,B connectPeer
+scan120,156539,backMs=16957 kept=true fresh=true roles=222 rotations=0 sas=false scans=1 calls=1 mutedCallbacks=0
+scan120,201445,steadyMs=39525 changes=8
+refreshMute,293023,outsideMs=280015 private=1 muted=true
+refreshMute,293031,C connectPeer
+refreshMute,294323,backMs=1309 kept=true fresh=true roles=222 rotations=0 sas=false scans=0 calls=1 mutedCallbacks=0
+refreshMute,334514,steadyMs=35263 changes=7
+refreshMute,,privateRefresh=true
+refreshFault,56939,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+refreshFault,61161,C discoverPeers
+refreshFault,77259,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+refreshFault,89352,C discoverPeers
+refreshFault,105341,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+refreshFault,121355,C createOwnerGroup
+refreshFault,153367,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+refreshFault,174403,C createOwnerGroup
+refreshFault,206400,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+refreshFault,227415,C createOwnerGroup
+refreshFault,259415,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+refreshFault,280424,C discoverPeers
+refreshFault,282701,A closeLink prior=members=3 peers=1 sockets=1 rotations=0
+refreshFault,282705,B closeLink prior=members=3 peers=1 sockets=1 rotations=0
+refreshFault,284711,A createOwnerGroup
+refreshFault,284712,B discoverPeers
+refreshFault,284714,B connectPeer
+refreshFault,296424,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+refreshFault,299052,atReturn kept=false failures=1 private=true
+refreshFault,299067,BLOCK stage=back present=110 rotations=0
+refreshFault,,privateRefresh=false
+longKeep,16916,stopped=1 resumable=0 revocable=1 sponsor=C
+longKeep,306936,sinceDropOrPairMs=290021
+longKeep,307623,opened currentOwner=C request=A
+longKeep,330994,finalApproval afterPulseMs=4231 selectedLead=820
+longKeep,331805,C receive members=4 peers=2 sockets=2
+longKeep,333607,B receive members=4 peers=2 sockets=1
+longKeep,333725,A receive members=4 peers=2 sockets=1
+longKeep,337210,firstSixMs=6215
+longKeep,338509,watchMs=310000 oldTicket=true afterApprovalMs=7513
+longKeep,511937,C closeLink prior=members=4 peers=2 sockets=2 rotations=1
+longKeep,511954,B closeLink prior=members=4 peers=2 sockets=1 rotations=0
+longKeep,512033,A closeLink prior=members=4 peers=2 sockets=1 rotations=0
+longKeep,512045,B discoverPeers
+longKeep,513999,C createOwnerGroup
+longKeep,514011,B connectPeer
+longKeep,514048,A discoverPeers
+longKeep,514054,A connectPeer
+longKeep,514859,C receive members=4 peers=2 sockets=2
+longKeep,515705,B receive members=4 peers=2 sockets=1
+longKeep,515828,A receive members=4 peers=2 sockets=1
+longKeep,520339,sinceApprovalMs=189344 kept=false
+longKeep,520341,BLOCK stage=trio present=222 rotations=1
+longKeep,,BLOCK changed35 count/sample rxDelta=71/37/36
+longDrop,20257,stopped=1 resumable=0 revocable=1 sponsor=C
+longDrop,22417,oldRevoked=1 retainedPair=1
+longDrop,310273,sinceDropOrPairMs=290017
+longDrop,310885,opened currentOwner=C request=A
+longDrop,335954,finalApproval afterPulseMs=4182 selectedLead=820
+longDrop,342299,firstSixMs=6344
+longDrop,343986,watchMs=310000 oldTicket=false afterApprovalMs=8031
+longDrop,659011,stable=311340ms changes=63 rotations=0
+apartB,9939,A closeLink prior=members=3 peers=2 sockets=2 rotations=0
+apartB,9945,C closeLink prior=members=3 peers=2 sockets=1 rotations=0
+apartB,10008,B closeLink prior=members=3 peers=2 sockets=1 rotations=0
+apartB,10013,B discoverPeers
+apartB,10014,founderStopped=1 separated=2
+apartB,12026,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+apartB,12047,B createOwnerGroup
+apartB,12984,C discoverPeers
+apartB,52047,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+apartB,53018,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+apartB,56064,B discoverPeers
+apartB,59067,C createOwnerGroup
+apartB,72069,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+apartB,84122,B discoverPeers
+apartB,91090,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+apartB,100122,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+apartB,101140,C discoverPeers
+apartB,116208,B createOwnerGroup
+apartB,117138,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+apartB,121026,outsideMs=111012 survivors=2
+apartB,140154,C discoverPeers
+apartB,140158,C connectPeer
+apartB,140382,backMs=19356 survivors=2 roles=011 rotations=0 sas=false scans=1 calls=1
+apartB,185835,steadyMs=40095 changes=8
+apartT,14210,A closeLink prior=members=3 peers=2 sockets=2 rotations=0
+apartT,14214,B closeLink prior=members=3 peers=2 sockets=1 rotations=0
+apartT,14277,C closeLink prior=members=3 peers=2 sockets=1 rotations=0
+apartT,14283,C discoverPeers
+apartT,14298,founderStopped=1 separated=2
+apartT,16239,B discoverPeers
+apartT,17284,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+apartT,17290,C createOwnerGroup
+apartT,56250,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+apartT,57293,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+apartT,60283,B discoverPeers
+apartT,63306,C createOwnerGroup
+apartT,76289,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+apartT,88323,B discoverPeers
+apartT,95317,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+apartT,104318,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+apartT,105343,C discoverPeers
+apartT,120336,B createOwnerGroup
+apartT,121341,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+apartT,125301,outsideMs=111003 survivors=2
+apartT,136331,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+apartT,136337,B discoverPeers
+apartT,144382,C discoverPeers
+apartT,152338,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+apartT,160357,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+apartT,170312,backMs=45010 survivors=2 roles=000 rotations=0 sas=false scans=2 calls=0
+apartT,170317,BLOCK stage=apart present=000 rotations=0
+endU,57061,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+endU,61139,B discoverPeers
+endU,77099,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+endU,89109,B discoverPeers
+endU,105110,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+endU,105118,releasedAfterThird=1 ageMs=89946
+endU,105125,outsideMs=89953 private=1 muted=false backRole=B creates=0 priorScans=4
+endU,113122,B discoverPeers
+endU,113126,B connectPeer
+endU,114241,backMs=9120 kept=true fresh=true roles=222 rotations=0 sas=false scans=1 calls=1 mutedCallbacks=0
+endU,158870,steadyMs=39839 changes=8
+apartU,14729,A closeLink prior=members=3 peers=2 sockets=2 rotations=0
+apartU,14742,B closeLink prior=members=3 peers=2 sockets=1 rotations=0
+apartU,14748,C closeLink prior=members=3 peers=2 sockets=1 rotations=0
+apartU,14795,C discoverPeers
+apartU,14796,founderStopped=1 separated=2
+apartU,16812,B discoverPeers
+apartU,17790,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+apartU,17805,C createOwnerGroup
+apartU,56804,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+apartU,57806,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+apartU,60815,B discoverPeers
+apartU,63847,C createOwnerGroup
+apartU,76823,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+apartU,88852,B discoverPeers
+apartU,95824,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+apartU,104878,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+apartU,105844,C discoverPeers
+apartU,112928,B discoverPeers
+apartU,120928,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+apartU,120954,B createOwnerGroup
+apartU,121844,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+apartU,125800,outsideMs=111004 survivors=2
+apartU,144857,C discoverPeers
+apartU,144871,C connectPeer
+apartU,145158,backMs=19357 survivors=2 roles=011 rotations=0 sas=false scans=1 calls=1
+apartU,185578,steadyMs=35099 changes=7
+gapU,56161,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+gapU,60170,B discoverPeers
+gapU,76171,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+gapU,88184,B discoverPeers
+gapU,104185,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+gapU,112192,B discoverPeers
+gapU,120208,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+gapU,120230,B createOwnerGroup
+gapU,121349,outsideMs=107029 private=1 muted=false backRole=B creates=1 priorScans=5
+gapU,160242,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+gapU,160268,B discoverPeers
+gapU,160273,B connectPeer
+gapU,161368,backMs=40038 kept=true fresh=true roles=222 rotations=0 sas=false scans=1 calls=1 mutedCallbacks=0
+gapU,205995,steadyMs=39608 changes=8
+earlyB,56448,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+earlyB,56692,releasedAfterFirst=1 ageMs=43115
+earlyB,56714,outsideMs=43138 private=1 muted=false backRole=C creates=0 priorScans=2
+earlyB,62719,C createOwnerGroup
+earlyB,94724,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+earlyB,101720,backMs=45016 kept=true fresh=true roles=110 rotations=0 sas=false scans=0 calls=0 mutedCallbacks=0
+earlyB,101723,BLOCK stage=back present=110 rotations=0
+earlyU,61387,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+earlyU,61405,releasedAfterFirst=1 ageMs=42928
+earlyU,61415,outsideMs=42938 private=1 muted=false backRole=C creates=0 priorScans=2
+earlyU,67404,C createOwnerGroup
+earlyU,99409,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+earlyU,106412,backMs=45003 kept=true fresh=true roles=110 rotations=0 sas=false scans=0 calls=0 mutedCallbacks=0
+earlyU,106417,BLOCK stage=back present=110 rotations=0
+earlyW,57004,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+earlyW,57021,releasedAfterFirst=1 ageMs=42947
+earlyW,57026,outsideMs=42953 private=1 muted=false backRole=C creates=0 priorScans=2
+earlyW,63025,C createOwnerGroup
+earlyW,95019,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+earlyW,95027,C discoverPeers
+earlyW,95039,C connectPeer
+earlyW,96466,backMs=39443 kept=true fresh=true roles=222 rotations=0 sas=false scans=1 calls=1 mutedCallbacks=0
+earlyW,136141,steadyMs=35261 changes=7
+apartW,10065,A closeLink prior=members=3 peers=2 sockets=2 rotations=0
+apartW,10071,C closeLink prior=members=3 peers=2 sockets=1 rotations=0
+apartW,10074,B closeLink prior=members=3 peers=2 sockets=1 rotations=0
+apartW,10106,founderStopped=1 separated=2
+apartW,10107,C discoverPeers
+apartW,12094,B discoverPeers
+apartW,13095,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+apartW,13103,C createOwnerGroup
+apartW,52100,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+apartW,53170,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+apartW,56118,B discoverPeers
+apartW,59390,C createOwnerGroup
+apartW,72118,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+apartW,84147,B discoverPeers
+apartW,91338,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+apartW,91399,C discoverPeers
+apartW,100255,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+apartW,107411,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+apartW,108335,B discoverPeers
+apartW,116358,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+apartW,116388,B createOwnerGroup
+apartW,121517,outsideMs=111410 survivors=2
+apartW,123429,C discoverPeers
+apartW,123432,C connectPeer
+apartW,124132,backMs=2615 survivors=2 roles=011 rotations=0 sas=false scans=1 calls=1
+apartW,170324,steadyMs=39983 changes=8
+endW,12836,C discoverPeers
+endW,52864,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+endW,56897,C discoverPeers
+endW,72893,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+endW,84908,C discoverPeers
+endW,100915,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+endW,100924,releasedAfterThird=1 ageMs=89811
+endW,100983,outsideMs=89870 private=1 muted=false backRole=C creates=0 priorScans=4
+endW,108987,C discoverPeers
+endW,108994,C connectPeer
+endW,110476,backMs=9549 kept=true fresh=true roles=222 rotations=0 sas=false scans=1 calls=1 mutedCallbacks=0
+endW,150839,steadyMs=35301 changes=7
+gapW,13725,C discoverPeers
+gapW,53795,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+gapW,58208,C discoverPeers
+gapW,74193,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+gapW,86239,C discoverPeers
+gapW,102235,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+gapW,110269,C discoverPeers
+gapW,118376,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+gapW,118782,C createOwnerGroup
+gapW,118843,outsideMs=107017 private=1 muted=false backRole=C creates=1 priorScans=5
+gapW,158815,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+gapW,158834,C discoverPeers
+gapW,158840,C connectPeer
+gapW,160673,backMs=41840 kept=true fresh=true roles=222 rotations=0 sas=false scans=1 calls=1 mutedCallbacks=0
+gapW,205270,steadyMs=39548 changes=8
+mirrorB,13850,C closeLink prior=members=3 peers=2 sockets=1 rotations=0
+mirrorB,13921,C discoverPeers
+mirrorB,16908,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+mirrorB,16925,C createOwnerGroup
+mirrorB,22048,twoOwners=1 ageMs=8011
+mirrorB,22053,outsideMs=8015 private=1 muted=false
+mirrorB,56944,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+mirrorB,63003,C createOwnerGroup
+mirrorB,67076,backMs=45029 kept=true fresh=true roles=110 rotations=0 sas=false scans=0 calls=0 mutedCallbacks=0
+mirrorB,67084,BLOCK stage=back present=110 rotations=0
+mirrorW,15669,C closeLink prior=members=3 peers=2 sockets=1 rotations=0
+mirrorW,15752,C discoverPeers
+mirrorW,19595,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+mirrorW,19648,C createOwnerGroup
+mirrorW,24089,twoOwners=1 ageMs=8032
+mirrorW,24089,outsideMs=8032 private=1 muted=false
+mirrorW,59649,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+mirrorW,65667,C createOwnerGroup
+mirrorW,69080,backMs=45015 kept=true fresh=true roles=110 rotations=0 sas=false scans=0 calls=0 mutedCallbacks=0
+mirrorW,69085,BLOCK stage=back present=110 rotations=0
+mirrorX,14625,C closeLink prior=members=3 peers=2 sockets=1 rotations=0
+mirrorX,14669,C discoverPeers
+mirrorX,17664,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+mirrorX,17680,C createOwnerGroup
+mirrorX,22882,twoOwners=1 ageMs=8011
+mirrorX,22887,outsideMs=8016 private=1 muted=false
+mirrorX,57677,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+mirrorX,57685,C discoverPeers
+mirrorX,57689,C connectPeer
+mirrorX,58996,backMs=36110 kept=true fresh=true roles=222 rotations=0 sas=false scans=1 calls=1 mutedCallbacks=0
+mirrorX,103551,steadyMs=39669 changes=8
+apartX,16598,A closeLink prior=members=3 peers=2 sockets=2 rotations=0
+apartX,16636,C closeLink prior=members=3 peers=2 sockets=1 rotations=0
+apartX,16719,B closeLink prior=members=3 peers=2 sockets=1 rotations=0
+apartX,16783,founderStopped=1 separated=2
+apartX,16810,C discoverPeers
+apartX,18798,B discoverPeers
+apartX,19804,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+apartX,19825,C createOwnerGroup
+apartX,58798,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+apartX,59897,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+apartX,59936,C discoverPeers
+apartX,62810,B discoverPeers
+apartX,75931,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+apartX,78809,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+apartX,84942,C discoverPeers
+apartX,90831,B discoverPeers
+apartX,101454,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+apartX,107137,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+apartX,115188,B discoverPeers
+apartX,117654,C discoverPeers
+apartX,123185,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+apartX,123213,B createOwnerGroup
+apartX,125651,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+apartX,125658,C createOwnerGroup
+apartX,127794,outsideMs=111011 survivors=2
+apartX,163216,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+apartX,163235,B discoverPeers
+apartX,163240,B connectPeer
+apartX,163590,backMs=35795 survivors=2 roles=011 rotations=0 sas=false scans=1 calls=1
+apartX,209465,steadyMs=40295 changes=8
+islandsB,12928,A closeLink prior=members=3 peers=2 sockets=2 rotations=0
+islandsB,12932,B closeLink prior=members=3 peers=2 sockets=1 rotations=0
+islandsB,12935,C closeLink prior=members=3 peers=2 sockets=1 rotations=0
+islandsB,12945,isolated=3
+islandsB,12964,B discoverPeers
+islandsB,14965,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+islandsB,14966,A discoverPeers
+islandsB,14978,B createOwnerGroup
+islandsB,15972,C discoverPeers
+islandsB,30970,A closeLink prior=members=3 peers=0 sockets=0 rotations=0
+islandsB,35008,A createOwnerGroup
+islandsB,54977,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+islandsB,55970,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+islandsB,59018,B discoverPeers
+islandsB,61996,C createOwnerGroup
+islandsB,67009,A closeLink prior=members=3 peers=0 sockets=0 rotations=0
+islandsB,75024,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+islandsB,76042,A discoverPeers
+islandsB,87053,B discoverPeers
+islandsB,87949,outsideMs=75004 survivors=3
+islandsB,87967,A connectPeer
+islandsB,87970,B connectPeer
+islandsB,90023,backMs=2074 survivors=3 roles=222 rotations=0 sas=false scans=0 calls=2
+islandsB,135611,steadyMs=39408 changes=8
+islandsX,11195,A closeLink prior=members=3 peers=2 sockets=2 rotations=0
+islandsX,11211,B closeLink prior=members=3 peers=2 sockets=1 rotations=0
+islandsX,11219,C closeLink prior=members=3 peers=2 sockets=1 rotations=0
+islandsX,11271,isolated=3
+islandsX,11295,B discoverPeers
+islandsX,13283,A discoverPeers
+islandsX,13298,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+islandsX,13306,B createOwnerGroup
+islandsX,14303,C discoverPeers
+islandsX,29294,A closeLink prior=members=3 peers=0 sockets=0 rotations=0
+islandsX,33313,A createOwnerGroup
+islandsX,53368,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+islandsX,53571,B discoverPeers
+islandsX,54301,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+islandsX,60436,C createOwnerGroup
+islandsX,65314,A closeLink prior=members=3 peers=0 sockets=0 rotations=0
+islandsX,65332,A discoverPeers
+islandsX,69634,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+islandsX,77980,B discoverPeers
+islandsX,81401,A closeLink prior=members=3 peers=0 sockets=0 rotations=0
+islandsX,86277,outsideMs=75006 survivors=3
+islandsX,86289,B connectPeer
+islandsX,104423,A discoverPeers
+islandsX,104426,A connectPeer
+islandsX,105602,backMs=19325 survivors=3 roles=222 rotations=0 sas=false scans=1 calls=2
+islandsX,150106,steadyMs=39604 changes=8
+endX,57627,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+endX,61638,B discoverPeers
+endX,77791,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+endX,90103,B discoverPeers
+endX,106120,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+endX,106133,releasedAfterThird=1 ageMs=90367
+endX,106153,outsideMs=90388 private=1 muted=false backRole=B creates=0 priorScans=4
+endX,114590,B discoverPeers
+endX,114612,B connectPeer
+endX,115644,backMs=9510 kept=true fresh=true roles=222 rotations=0 sas=false scans=1 calls=1 mutedCallbacks=0
+endX,161042,steadyMs=40449 changes=8
+earlyX,56877,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+earlyX,56900,releasedAfterFirst=1 ageMs=42920
+earlyX,56903,outsideMs=42923 private=1 muted=false backRole=B creates=0 priorScans=2
+earlyX,62888,B createOwnerGroup
+earlyX,94899,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+earlyX,94998,B discoverPeers
+earlyX,95043,B connectPeer
+earlyX,96308,backMs=39407 kept=true fresh=true roles=222 rotations=0 sas=false scans=1 calls=1 mutedCallbacks=0
+earlyX,137664,steadyMs=35847 changes=7
+gapX,53218,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+gapX,57277,B discoverPeers
+gapX,73236,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+gapX,85247,B discoverPeers
+gapX,101246,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+gapX,109254,B discoverPeers
+gapX,117253,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+gapX,117256,B createOwnerGroup
+gapX,118325,outsideMs=107005 private=1 muted=false backRole=B creates=1 priorScans=5
+gapX,157462,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+gapX,157943,B discoverPeers
+gapX,158734,B connectPeer
+gapX,160209,backMs=41885 kept=true fresh=true roles=222 rotations=0 sas=false scans=1 calls=1 mutedCallbacks=0
+gapX,207070,steadyMs=39949 changes=8
+apartZ,16028,A closeLink prior=members=3 peers=2 sockets=2 rotations=0
+apartZ,16043,C closeLink prior=members=3 peers=2 sockets=1 rotations=0
+apartZ,16052,B closeLink prior=members=3 peers=2 sockets=1 rotations=0
+apartZ,16159,C discoverPeers
+apartZ,16171,founderStopped=1 separated=2
+apartZ,18168,B discoverPeers
+apartZ,19137,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+apartZ,19156,C createOwnerGroup
+apartZ,58168,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+apartZ,59157,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+apartZ,59199,C discoverPeers
+apartZ,62176,B discoverPeers
+apartZ,65235,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+apartZ,65640,C createOwnerGroup
+apartZ,78174,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+apartZ,90206,B discoverPeers
+apartZ,97948,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+apartZ,98000,C discoverPeers
+apartZ,106224,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+apartZ,114292,B discoverPeers
+apartZ,122265,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+apartZ,122280,B createOwnerGroup
+apartZ,123983,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+apartZ,127173,outsideMs=111002 survivors=2
+apartZ,147722,C discoverPeers
+apartZ,147758,C connectPeer
+apartZ,148045,backMs=20871 survivors=2 roles=011 rotations=0 sas=false scans=1 calls=1
+apartZ,193736,steadyMs=40379 changes=8
+islandsZ,17039,A closeLink prior=members=3 peers=2 sockets=2 rotations=0
+islandsZ,17058,B closeLink prior=members=3 peers=2 sockets=1 rotations=0
+islandsZ,17059,C closeLink prior=members=3 peers=2 sockets=1 rotations=0
+islandsZ,17084,isolated=3
+islandsZ,17104,C discoverPeers
+islandsZ,19399,A discoverPeers
+islandsZ,19410,B discoverPeers
+islandsZ,20105,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+islandsZ,20127,C createOwnerGroup
+islandsZ,35354,A closeLink prior=members=3 peers=0 sockets=0 rotations=0
+islandsZ,39405,A createOwnerGroup
+islandsZ,59390,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+islandsZ,60122,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+islandsZ,60134,C discoverPeers
+islandsZ,63409,B discoverPeers
+islandsZ,66134,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+islandsZ,66148,C createOwnerGroup
+islandsZ,72014,A closeLink prior=members=3 peers=0 sockets=0 rotations=0
+islandsZ,72193,A discoverPeers
+islandsZ,79409,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+islandsZ,91481,B discoverPeers
+islandsZ,92120,outsideMs=75036 survivors=3
+islandsZ,92133,A connectPeer
+islandsZ,92133,B connectPeer
+islandsZ,94403,backMs=2283 survivors=3 roles=222 rotations=0 sas=false scans=0 calls=2
+islandsZ,138615,steadyMs=39428 changes=8
+endZ,56796,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+endZ,60811,C discoverPeers
+endZ,76811,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+endZ,88858,C discoverPeers
+endZ,104958,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+endZ,104966,releasedAfterThird=1 ageMs=90071
+endZ,104992,outsideMs=90096 private=1 muted=false backRole=C creates=0 priorScans=4
+endZ,112997,C discoverPeers
+endZ,113002,C connectPeer
+endZ,114098,backMs=9127 kept=true fresh=true roles=222 rotations=0 sas=false scans=1 calls=1 mutedCallbacks=0
+endZ,154034,steadyMs=35345 changes=7
+earlyZ,57275,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+earlyZ,57278,releasedAfterFirst=1 ageMs=42763
+earlyZ,57296,outsideMs=42781 private=1 muted=false backRole=B creates=0 priorScans=2
+earlyZ,63304,B createOwnerGroup
+earlyZ,95309,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+earlyZ,95322,B discoverPeers
+earlyZ,95331,B connectPeer
+earlyZ,96434,backMs=39154 kept=true fresh=true roles=222 rotations=0 sas=false scans=1 calls=1 mutedCallbacks=0
+earlyZ,141412,steadyMs=40016 changes=8
+mirrorZ,14555,B closeLink prior=members=3 peers=2 sockets=1 rotations=0
+mirrorZ,14571,B discoverPeers
+mirrorZ,17599,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+mirrorZ,17627,B createOwnerGroup
+mirrorZ,23453,twoOwners=1 ageMs=8687
+mirrorZ,23457,outsideMs=8691 private=1 muted=false
+mirrorZ,57634,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+mirrorZ,57655,B discoverPeers
+mirrorZ,57660,B connectPeer
+mirrorZ,58773,backMs=35762 kept=true fresh=true roles=222 rotations=0 sas=false scans=1 calls=1 mutedCallbacks=0
+mirrorZ,99943,steadyMs=36264 changes=7
+gapB,56455,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+gapB,60517,C discoverPeers
+gapB,77030,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+gapB,89626,C discoverPeers
+gapB,105682,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+gapB,121415,outsideMs=107006 private=1 muted=false backRole=C creates=0 priorScans=4
+gapB,122040,C createOwnerGroup
+gapB,154045,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+gapB,166426,backMs=45013 kept=true fresh=true roles=110 rotations=0 sas=false scans=0 calls=0 mutedCallbacks=0
+gapB,166429,BLOCK stage=back present=110 rotations=0
+gapZ,57208,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+gapZ,61221,B discoverPeers
+gapZ,77217,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+gapZ,89224,B discoverPeers
+gapZ,105230,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+gapZ,113247,B discoverPeers
+gapZ,121250,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+gapZ,121257,B createOwnerGroup
+gapZ,122628,outsideMs=107078 private=1 muted=false backRole=B creates=1 priorScans=5
+gapZ,153265,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+gapZ,161289,B discoverPeers
+gapZ,161297,B connectPeer
+gapZ,162582,backMs=40016 kept=true fresh=true roles=222 rotations=0 sas=false scans=1 calls=1 mutedCallbacks=0
+gapZ,202570,steadyMs=35275 changes=7
+gapY,57003,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+gapY,61035,B discoverPeers
+gapY,77035,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+gapY,89047,B discoverPeers
+gapY,105044,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+gapY,113051,B discoverPeers
+gapY,121078,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+gapY,121409,B createOwnerGroup
+gapY,122192,outsideMs=107006 private=1 muted=false backRole=B creates=1 priorScans=5
+gapY,153321,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+gapY,153351,B discoverPeers
+gapY,153359,B connectPeer
+gapY,154473,backMs=32283 kept=true fresh=true roles=222 rotations=0 sas=false scans=1 calls=1 mutedCallbacks=0
+gapY,196019,steadyMs=36818 changes=7
+delayZ,13142,C discoverPeers
+delayZ,53144,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+delayZ,57155,C discoverPeers
+delayZ,73156,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+delayZ,85206,C discoverPeers
+delayZ,101178,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+delayZ,109255,C discoverPeers
+delayZ,117211,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+delayZ,117219,C createOwnerGroup
+delayZ,118263,outsideMs=107007 private=1 muted=false backRole=C creates=1 priorScans=5
+delayZ,149222,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+delayZ,157229,C discoverPeers
+delayZ,163239,C connectPeer
+delayZ,163275,postponed=1 delivered=1
+delayZ,163276,backMs=45016 kept=true fresh=true roles=110 rotations=0 sas=false scans=1 calls=1 mutedCallbacks=0
+delayZ,163277,BLOCK stage=back present=110 rotations=0
+delayZ,,listDelayMs=6001
+delayY,12105,C discoverPeers
+delayY,52108,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+delayY,56145,C discoverPeers
+delayY,72139,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+delayY,84163,C discoverPeers
+delayY,100183,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+delayY,108233,C discoverPeers
+delayY,116232,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+delayY,116237,C createOwnerGroup
+delayY,117141,outsideMs=107022 private=1 muted=false backRole=C creates=1 priorScans=5
+delayY,148267,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+delayY,148296,C discoverPeers
+delayY,154307,C connectPeer
+delayY,155398,postponed=1 delivered=1
+delayY,155399,backMs=38273 kept=true fresh=true roles=222 rotations=0 sas=false scans=1 calls=1 mutedCallbacks=0
+delayY,200097,steadyMs=39583 changes=8
+delayY,,listDelayMs=6003
+apartY,16171,A closeLink prior=members=3 peers=2 sockets=2 rotations=0
+apartY,16192,B closeLink prior=members=3 peers=2 sockets=1 rotations=0
+apartY,16207,C closeLink prior=members=3 peers=2 sockets=1 rotations=0
+apartY,16397,founderStopped=1 separated=2
+apartY,16403,B discoverPeers
+apartY,18403,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+apartY,18419,B createOwnerGroup
+apartY,19403,C discoverPeers
+apartY,58419,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+apartY,58425,B discoverPeers
+apartY,59398,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+apartY,65413,C createOwnerGroup
+apartY,78427,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+apartY,90443,B discoverPeers
+apartY,97426,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+apartY,97488,C discoverPeers
+apartY,106448,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+apartY,114495,B discoverPeers
+apartY,122538,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+apartY,122849,B createOwnerGroup
+apartY,123492,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+apartY,127406,outsideMs=111009 survivors=2
+apartY,146527,C discoverPeers
+apartY,146538,C connectPeer
+apartY,146785,backMs=19379 survivors=2 roles=011 rotations=0 sas=false scans=1 calls=1
+apartY,192211,steadyMs=39627 changes=8
+islandsY,17270,A closeLink prior=members=3 peers=2 sockets=2 rotations=0
+islandsY,17279,B closeLink prior=members=3 peers=2 sockets=1 rotations=0
+islandsY,17281,C closeLink prior=members=3 peers=2 sockets=1 rotations=0
+islandsY,17294,isolated=3
+islandsY,17411,C discoverPeers
+islandsY,19407,A discoverPeers
+islandsY,19411,B discoverPeers
+islandsY,20402,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+islandsY,20413,C createOwnerGroup
+islandsY,35402,A closeLink prior=members=3 peers=0 sockets=0 rotations=0
+islandsY,39412,A createOwnerGroup
+islandsY,59408,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+islandsY,60410,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+islandsY,60428,C discoverPeers
+islandsY,63452,B discoverPeers
+islandsY,66422,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+islandsY,66433,C createOwnerGroup
+islandsY,71414,A closeLink prior=members=3 peers=0 sockets=0 rotations=0
+islandsY,71419,A discoverPeers
+islandsY,79433,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+islandsY,91525,B discoverPeers
+islandsY,92307,outsideMs=75013 survivors=3
+islandsY,92325,A connectPeer
+islandsY,92327,B connectPeer
+islandsY,94229,backMs=1920 survivors=3 roles=222 rotations=0 sas=false scans=0 calls=2
+islandsY,134303,steadyMs=35582 changes=7
+delayEarlyY,59873,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+delayEarlyY,59900,releasedAfterFirst=1 ageMs=38783
+delayEarlyY,59903,outsideMs=38786 private=1 muted=false backRole=C creates=0 priorScans=2
+delayEarlyY,65886,C createOwnerGroup
+delayEarlyY,97890,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+delayEarlyY,97905,C discoverPeers
+delayEarlyY,103912,C connectPeer
+delayEarlyY,104920,postponed=1 delivered=1
+delayEarlyY,104924,backMs=45015 kept=true fresh=true roles=211 rotations=0 sas=false scans=1 calls=1 mutedCallbacks=0
+delayEarlyY,104927,BLOCK stage=back present=211 rotations=0
+delayEarlyY,,listDelayMs=6001
+earlyY,53216,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+earlyY,53231,releasedAfterFirst=1 ageMs=42866
+earlyY,53276,outsideMs=42911 private=1 muted=false backRole=B creates=0 priorScans=2
+earlyY,59287,B createOwnerGroup
+earlyY,91483,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+earlyY,92371,B discoverPeers
+earlyY,92413,B connectPeer
+earlyY,93652,backMs=40417 kept=true fresh=true roles=222 rotations=0 sas=false scans=1 calls=1 mutedCallbacks=0
+earlyY,133902,steadyMs=35327 changes=7
+mirrorY,10100,C closeLink prior=members=3 peers=2 sockets=1 rotations=0
+mirrorY,10142,C discoverPeers
+mirrorY,13143,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+mirrorY,13167,C createOwnerGroup
+mirrorY,18254,twoOwners=1 ageMs=8033
+mirrorY,18254,outsideMs=8033 private=1 muted=false
+mirrorY,53227,C closeLink prior=members=3 peers=0 sockets=0 rotations=0
+mirrorY,53489,C discoverPeers
+mirrorY,53521,C connectPeer
+mirrorY,55023,backMs=36796 kept=true fresh=true roles=222 rotations=0 sas=false scans=1 calls=1 mutedCallbacks=0
+mirrorY,99764,steadyMs=38681 changes=8
+endY,52951,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+endY,57182,B discoverPeers
+endY,73180,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+endY,85266,B discoverPeers
+endY,101254,B closeLink prior=members=3 peers=0 sockets=0 rotations=0
+endY,101267,releasedAfterThird=1 ageMs=90029
+endY,101271,outsideMs=90033 private=1 muted=false backRole=B creates=0 priorScans=4
+endY,109278,B discoverPeers
+endY,109288,B connectPeer
+endY,110389,backMs=9119 kept=true fresh=true roles=222 rotations=0 sas=false scans=1 calls=1 mutedCallbacks=0
+endY,150987,steadyMs=35240 changes=7

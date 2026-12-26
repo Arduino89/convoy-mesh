@@ -1,0 +1,53 @@
+diff --git a/experiments/wifi_direct_offline_lab/field50/TcpRig.java b/experiments/wifi_direct_offline_lab/field50/TcpRig.java
+index abe8f0b..dd64a50 100644
+--- a/experiments/wifi_direct_offline_lab/field50/TcpRig.java
++++ b/experiments/wifi_direct_offline_lab/field50/TcpRig.java
+@@ -87,6 +87,7 @@ class TcpRig implements EventChannel.EventSink {
+    if(call.method.equals("throwAd"))m.throwPublic=true;
+    send(id,codec.encodeSuccessEnvelope(true));return;
+   }
++  if(call.method.equals("studyRefresh") && "1".equals(System.getenv("REJECT_RENEW"))) m.rejectRenew=true;
+   a.onMethodCall(call,new MethodChannel.Result(){
+    public void success(Object value){send(id,codec.encodeSuccessEnvelope(value));}
+    public void error(String error,String msg,Object details){send(id,codec.encodeErrorEnvelope(error,null,details));}
+diff --git a/experiments/wifi_direct_offline_lab/field50/fake/android/net/wifi/p2p/WifiP2pManager.java b/experiments/wifi_direct_offline_lab/field50/fake/android/net/wifi/p2p/WifiP2pManager.java
+index 23303fa..07abcf4 100644
+--- a/experiments/wifi_direct_offline_lab/field50/fake/android/net/wifi/p2p/WifiP2pManager.java
++++ b/experiments/wifi_direct_offline_lab/field50/fake/android/net/wifi/p2p/WifiP2pManager.java
+@@ -20,7 +20,7 @@ public WifiP2pInfo state=new WifiP2pInfo();
+ public WifiP2pConfig last;
+ public ConnectionInfoListener pending;
+ public boolean missingCount=false,holdInfo=false,blockRemoval=false,holdAd=false;
+-public boolean rejectPublic, rejectRetire, throwPublic;
++public boolean rejectPublic, rejectRetire, throwPublic, rejectRenew;
+ public int failures;
+ public boolean published(){return ad!=null && ad.txt.getOrDefault("room","").startsWith("inv-");}
+ public int snapshots=0,queries=0;
+@@ -43,6 +43,7 @@ public void addLocalService(Channel c,WifiP2pServiceInfo i,ActionListener a){
+ }
+ public void removeLocalService(Channel c,WifiP2pServiceInfo i,ActionListener a){
+  trace.add("unad");
++ if(rejectRenew){rejectRenew=false;failures++;a.onFailure(0);return;}
+  if(rejectRetire && published()){rejectRetire=false;failures++;a.onFailure(0);return;}
+  ad=null;a.onSuccess();
+ }
+diff --git a/experiments/wifi_direct_offline_lab/field50/reentry.dart b/experiments/wifi_direct_offline_lab/field50/reentry.dart
+index 7e90cd8..0e9281b 100644
+--- a/experiments/wifi_direct_offline_lab/field50/reentry.dart
++++ b/experiments/wifi_direct_offline_lab/field50/reentry.dart
+@@ -454,6 +454,7 @@ if (scenario == 'b5Back' || scenario == 'b5Mute') {
+           if (muted) await j.command(a.i, 'muteCurrentAd');
+         });
+         await exchange(pair, 'outsidePair');
++        trace = true;
+         await at(280);
+         stage = 'back';
+         final start = ms(), calls = j.dialed(c.i), scans = c.o.scans;
+@@ -467,6 +468,7 @@ if (scenario == 'b5Back' || scenario == 'b5Mute') {
+         try {
+           await real(tester, () async {
+             final ad = await j.advertising(a);
++            log('atReturn kept=${guard.kept} failures=${ad["failures"]} private=${ad["private"]}');
+             expect(ad['private'] == true && ad['public'] == false, true);
+             expect(guard.kept && (guard as FreshPair).fresh, true);
+             log('outsideMs=${ms() - left} private=1 muted=$muted');

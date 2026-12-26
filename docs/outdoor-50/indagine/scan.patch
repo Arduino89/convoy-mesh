@@ -1,0 +1,30 @@
+diff --git a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+index 12d8d28..1e66e26 100644
+--- a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
++++ b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+@@ -1346,6 +1346,12 @@ class SharedOutingController extends ChangeNotifier {
+         connected &&
+         _members >= 3 &&
+         linkLost;
++    // Isolated discriminator. A full, empty private owner window ended.
++    // Do not change invitations, connected pairs or verified successor roles.
++    final emptyOwner = _knownGroup && _members == 3 && _match == _hint &&
++        _host && !_admission && !connected && _clients.isEmpty &&
++        _verified.isEmpty && !checked && recoveryHost == null &&
++        cause == P9Metric.timeout && _elapsed >= _windowEnds;
+     final wasAdmission = _admission;
+     final retryWindow = retryBusy && (wasAdmission || _privateRecovery);
+     final wasRendezvous = _relayRendezvous;
+@@ -1396,7 +1402,11 @@ class SharedOutingController extends ChangeNotifier {
+     _notify();
+     diagnostics?.count(P9Metric.retry);
+     final delay = _retry.nextDelay();
+-    if (checkRelay) {
++    if (emptyOwner && radioReleased && delay >= const Duration(seconds: 16)) {
++      // Use one standard 16-second private scan in the existing idle gap.
++      // No new clock, no change to the backoff counter or the next draw.
++      _resumeKnown(Duration.zero, host: false);
++    } else if (checkRelay) {
+       diagnostics?.count(P9Metric.relayCheck);
+       _beginLater(
+         Duration.zero,

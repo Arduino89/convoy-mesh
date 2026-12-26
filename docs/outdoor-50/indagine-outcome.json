@@ -1,0 +1,217 @@
+{
+  "schemaVersion": 4,
+  "gateResults": {
+    "decision": "HOLD_INDEPENDENT_REVIEW",
+    "scope": "P9_INVESTIGATION_AFTER_B5",
+    "field": "FIELD_FAIL",
+    "hardware": "RF_UNVERIFIED",
+    "delivery": "HOLD_APK",
+    "B1": "APPROVE_SCOPED / BENCH_PASS_REVIEWED",
+    "B2": "APPROVE_SCOPED / BENCH_PASS_REVIEWED",
+    "B3_map": "APPROVE_SCOPED / BENCH_PASS_REVIEWED",
+    "B4_reentry": "APPROVE_SCOPED / BENCH_PASS_REVIEWED",
+    "B5_reentry_after_revocation": "BENCH_PASS_PENDING_REVIEW",
+    "B5_before_consent": "TWO_BLOCKS_OPEN",
+    "B5_proposal": "DEFER_NOT_INTEGRATED",
+    "B5_field_recovery": "UNRESOLVED",
+    "T": "BLOCK_TWO_SURVIVORS",
+    "X": "LOST_RADIO_WINDOWS_IN_MODEL",
+    "Z": "BLOCK_DELAYED_PEER_LIST",
+    "Y": "ISOLATED_PROBE_ONLY",
+    "Y_early_delayed_list": "BLOCK_INCOMPLETE_TRIANGLE",
+    "structuralChanges": "REQUIRES_CAMA_DECISION"
+  },
+  "enterpriseMain": "672a2f14523c21ddf3c39ffa9fa5016e1bfc1fc0",
+  "mandate": "https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8090402652",
+  "sourceBase": "067da528eb19fe2573b96caf14731cbe1f169609",
+  "examinedB5": "76ecaf5cc7ed58c3612811914e38c251345975d8",
+  "technicalParent": "e7309866af1aab87a4e9237ecf829f9542e22877",
+  "operationalParent": "79ab1b95d5c32291dd8af79d8429530c62842c86",
+  "appChanged": false,
+  "contextReceipts": {
+    "RESEARCH": {
+      "contextFingerprint": "406eef6ad4a2d8c8f89cfd536cc97153aa6cddfb81f6a03eda8b8f64fbdf2dfc",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-002-evidence-state-and-absence-gate",
+        "EP-006-diminishing-returns-stop-gate"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-001",
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    },
+    "PLANNING": {
+      "contextFingerprint": "b15aa57f624f390f59bd956d58b1672d32eb1b5b836f5c24e97f3aa2ec4c9261",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-001-canonical-source-and-artifact-roles",
+        "EP-003-human-sentinel-and-regression",
+        "EP-004-end-to-end-reality-check",
+        "EP-005-bounded-recovery-and-reversibility",
+        "EP-006-diminishing-returns-stop-gate",
+        "EP-007-minimal-context-and-reuse-first",
+        "EP-009-executable-proof-escalation",
+        "EP-010-exact-authority-and-fresh-permit"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-001",
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    },
+    "EXECUTION": {
+      "contextFingerprint": "6dbbb144c13fd355ce06b47127ac57863999f9d5132e1bec6472e93dc11add41",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-005-bounded-recovery-and-reversibility",
+        "EP-006-diminishing-returns-stop-gate",
+        "EP-007-minimal-context-and-reuse-first",
+        "EP-009-executable-proof-escalation",
+        "EP-010-exact-authority-and-fresh-permit"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-001",
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    },
+    "VALIDATION": {
+      "contextFingerprint": "d4c3913ccd8972daea347c77246dd76ef42088168b31ea3269fc6c2f28fc8631",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-001-canonical-source-and-artifact-roles",
+        "EP-002-evidence-state-and-absence-gate",
+        "EP-003-human-sentinel-and-regression",
+        "EP-004-end-to-end-reality-check",
+        "EP-009-executable-proof-escalation"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-001",
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    }
+  },
+  "learningSweep": {
+    "reason": "Ricerca locale e prove isolate sul progetto. Riutilizzati banco e componenti P9. Esiti e limiti destinati alla review di Jarvis. Nessuna regola Enterprise introdotta.",
+    "dispositions": [
+      "LOCAL_FIX"
+    ],
+    "triggerDecisions": [
+      {
+        "trigger": "QA_CRITICAL_ESCAPE",
+        "disposition": "LOCAL_FIX",
+        "reason": "La mappa finale poteva nascondere la perdita di una coppia alla prima rotazione di quattro titoli su tre telefoni. Prolungata la prova fino a 310 s con guardie, identità e movimento in sei direzioni. Mantenuto il BLOCK al cambio 35.",
+        "evidence": [
+          {
+            "path": "docs/outdoor-50/indagine/long.patch",
+            "sha256": "30d5e6350e16d83ea008ce6d8118d0aa84be6701d67cb9c33c24c26869b2eef9"
+          },
+          {
+            "path": "docs/outdoor-50/indagine/leave.patch",
+            "sha256": "0232239b5ea3c2536349ed99171851fba8db69eb8cdea9bf1774ebc318cbc202"
+          },
+          {
+            "path": "docs/outdoor-50/indagine/measures.csv",
+            "sha256": "59260ffa4c35548f75143ca0dc6217cc43540e35d4cd395c297cbe4200d5b92e"
+          },
+          {
+            "path": "docs/outdoor-50/indagine/times.csv",
+            "sha256": "f16340278f912806a9f7ec14f2f06d416647c20e504f18b8b79bf2fd92219143"
+          },
+          {
+            "path": "docs/outdoor-50/indagine/audit.py",
+            "sha256": "279c054bafc62977b634798a78908563c5dde695c1cf7cfdece5b18ed0a55901"
+          }
+        ]
+      },
+      {
+        "trigger": "DISCOVERED_CAPABILITY_GAP",
+        "disposition": "LOCAL_FIX",
+        "reason": "Tempi uguali dal distacco non identificano la stessa fase della radio. Confrontati i controlli al rilascio effettivo della terza scansione. Nessun dato del banco sostituisce le prove Android o dimostra la causa completa sul campo.",
+        "evidence": [
+          {
+            "path": "docs/outdoor-50/indagine/end.patch",
+            "sha256": "67ffc0f6e470e15ea6d8142470549875a98f62df0000d7bb548e5958c56f57ce"
+          },
+          {
+            "path": "docs/outdoor-50/indagine/times.csv",
+            "sha256": "f16340278f912806a9f7ec14f2f06d416647c20e504f18b8b79bf2fd92219143"
+          },
+          {
+            "path": "docs/outdoor-50/indagine/runs.csv",
+            "sha256": "386f40046b9e7a2f51c2b942650108a97820b1af8c2763b87d3a7d3ec4b3449a"
+          },
+          {
+            "path": "docs/outdoor-50/indagine/prove.md",
+            "sha256": "6d490efc996e106ac49a01a75426d45f775c9d0675b8c650d1d7a4cd0b5219ad"
+          },
+          {
+            "path": "docs/outdoor-50/b5/aggregates.txt",
+            "sha256": "460b41ed469668dbcd8196d06641e54b0ee3da65e106d1160e7c24fad7989799"
+          }
+        ]
+      },
+      {
+        "trigger": "REJECTED_OUTPUT",
+        "disposition": "LOCAL_FIX",
+        "reason": "Esclusi come soluzione generale il semplice arresto della rotazione, il solo cambio del secondo sorteggio e il rinnovo preventivo. T fallisce con due superstiti, X perde occasioni di incontro e Z arriva tardi con la lista dei peer ritardata. Rinviato P. Anche Y fallisce al rientro anticipato con ritardo di 6 s e resta una sonda locale. Nessun cambiamento dei diritti o autorizzazione al rilascio.",
+        "evidence": [
+          {
+            "path": "docs/outdoor-50/indagine.md",
+            "sha256": "37bc714cc6edcb3e650370d655b62ba7f4a43b1a0589de050fb19913d1063bd2"
+          },
+          {
+            "path": "docs/outdoor-50/indagine/clock.txt",
+            "sha256": "ee8a338d7c1307d974fa4b3f425b8703fc672017f2eb4ff4fe31c09b7557c11a"
+          },
+          {
+            "path": "docs/outdoor-50/indagine/native.txt",
+            "sha256": "6af1b6523f41bc4e93de53454dba3586524147a6ced644904639cb58abb4fed3"
+          },
+          {
+            "path": "docs/outdoor-50/indagine/coverage.csv",
+            "sha256": "602d252b4c7c02975c918cea00bc03f7811925261e7810596202f7d1c6425fe3"
+          },
+          {
+            "path": "docs/outdoor-50/indagine/SHA256SUMS",
+            "sha256": "8472e1264aca1795c44c293f38088a45abe30c66645ed44a03a5ed304b479a53"
+          }
+        ]
+      }
+    ]
+  },
+  "operationalLessons": [],
+  "learningSignals": [],
+  "qaCriticalEscapes": [
+    "La mappa finale poteva nascondere la perdita di una coppia alla prima rotazione di quattro titoli su tre telefoni. Prolungata la prova fino a 310 s con guardie, identità e movimento in sei direzioni. Mantenuto il BLOCK al cambio 35."
+  ],
+  "discoveredCapabilityGaps": [
+    "Tempi uguali dal distacco non identificano la stessa fase della radio. Confrontati i controlli al rilascio effettivo della terza scansione. Nessun dato del banco sostituisce le prove Android o dimostra la causa completa sul campo."
+  ],
+  "rejectedOutputs": [
+    "Esclusi come soluzione generale il semplice arresto della rotazione, il solo cambio del secondo sorteggio e il rinnovo preventivo. T fallisce con due superstiti, X perde occasioni di incontro e Z arriva tardi con la lista dei peer ritardata. Rinviato P. Anche Y fallisce al rientro anticipato con ritardo di 6 s e resta una sonda locale. Nessun cambiamento dei diritti o autorizzazione al rilascio."
+  ]
+}

@@ -1,0 +1,126 @@
+// Append to the existing test doubles. Exercise the isolated recovery branches.
+class _Schedule extends SharedOutingRetry {
+  int delayIndex = 0, choice = 0;
+  @override
+  Duration nextDelay() => Duration(seconds: [2, 4, 12, 16, 21, 22][delayIndex++]);
+  @override
+  bool hostNext() => choice++ >= 3;
+}
+
+void main() {
+  const variant = String.fromEnvironment('STUDY');
+  if (!{'U', 'W', 'X', 'Y', 'Z'}.contains(variant)) throw ArgumentError('STUDY');
+  for (final event in ['stop', 'releaseFails', 'empty', 'known']) {
+    testWidgets('probe $variant $event', (tester) async {
+      final hint = '0'.padLeft(16, '0');
+      final radio = _PendingRadio();
+      final channel = MethodChannel('study-$event');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      var ms = 0;
+      final c = SharedOutingController(
+        channel: channel,
+        platform: radio,
+        socket: _Socket(),
+        retry: _Schedule(),
+        elapsedMillis: () => ms,
+        runtimePulse: () async {},
+      );
+      messenger.setMockMethodCallHandler(channel, (call) async => {
+        'scope': 'local', 'member': true, 'members': 3, 'hint': hint,
+        if (call.method == 'open' || call.method == 'pulse') ...{
+          'connected': true, 'verifiedSlots': [0], 'relayOwnerNext': false,
+          'peer': 'owner', 'peers': ['owner', 'other'], 'idle': true,
+        },
+      });
+      Future<void> advance(int delta) async {
+        ms += delta;
+        await tester.pump(Duration(milliseconds: delta));
+        await tester.pump(Duration.zero);
+      }
+      Future<void> match() async {
+        radio.callbacks.add({
+          'type': 'peers_updated', 'session_id': radio.acquired.last,
+          'peers': [{'peer_id': 'synthetic', 'group_hint': hint}],
+        });
+        await tester.pump();
+        radio.group('client');
+        await tester.pump();
+        expect(c.present, 2);
+        expect(c.sas, isNull);
+      }
+      try {
+        await c.start(SharedOutingStart.resume, 0);
+        await advance(0);
+        await match();
+        radio.callbacks.add({
+          'type': 'p2p_disconnected', 'session_id': radio.acquired.single,
+        });
+        await advance(0);
+        for (final delta in [2000, 40000, 4000, 16000, 12000, 16000]) {
+          await advance(delta);
+        }
+        expect(ms, 90000);
+        expect(radio.scans, 4);
+        expect(radio.released, radio.acquired);
+        await advance(7999);
+        expect(radio.scans, 4);
+        await advance(1);
+        expect(radio.scans, 5);
+        expect(radio.advertised, isEmpty);
+        expect(c.connected || c.inviting, false);
+        expect(c.directs, isEmpty);
+        final id = radio.acquired.last;
+        await advance(7999);
+        expect(radio.advertised, isEmpty);
+        if (event == 'stop') {
+          await c.stop();
+          await advance(60000);
+          expect(c.active, false);
+          expect(radio.released, radio.acquired);
+          expect(radio.acquired, hasLength(5));
+          expect(radio.advertised, isEmpty);
+        } else if (event == 'known') {
+          await match();
+          await advance(5000);
+          expect(c.present, 2);
+          expect(radio.dialed, hasLength(2));
+          expect(radio.advertised, isEmpty);
+        } else if (event == 'releaseFails') {
+          radio.blockCleanup = true;
+          await advance(1);
+          await advance(21000);
+          expect(radio.stopRequests.where((s) => s == id), hasLength(2));
+          expect(c.canRetryRelease, true);
+          expect(c.radioReleased, false);
+          expect(radio.advertised, isEmpty);
+          expect(radio.acquired, hasLength(5));
+        } else {
+          await advance(1);
+          expect(radio.released.last, id);
+          expect(radio.advertised, [hint]);
+          final ordinary = variant == 'Y' || variant == 'Z';
+          await advance(ordinary ? 31999 : 39999);
+          expect(c.radioReleased, false);
+          expect(radio.scans, 5);
+          await advance(1);
+          if (variant == 'Z') {
+            expect(c.radioReleased, true);
+            await advance(7999);
+            expect(radio.scans, 5);
+            await advance(1);
+          }
+          expect(radio.scans, 6);
+          expect(radio.released, radio.acquired.take(6));
+        }
+        print('TIMING $event ads=${radio.advertised.length} scans=${radio.scans} '
+            'newDials=${radio.dialed.length - 1} canRetry=${c.canRetryRelease}');
+      } finally {
+        radio.blockCleanup = false;
+        await c.stop();
+        c.dispose();
+        await radio.callbacks.close();
+        messenger.setMockMethodCallHandler(channel, null);
+      }
+    });
+  }
+}

@@ -1,0 +1,65 @@
+diff --git a/experiments/wifi_direct_offline_lab/field50/reentry.dart b/experiments/wifi_direct_offline_lab/field50/reentry.dart
+index f1cb167..731cc17 100644
+--- a/experiments/wifi_direct_offline_lab/field50/reentry.dart
++++ b/experiments/wifi_direct_offline_lab/field50/reentry.dart
+@@ -71,8 +71,10 @@ Future<void> reentry(WidgetTester tester, JVM j, List<Phone> phones) async {
+   final crossing = scenario.startsWith('b5Edge');
+   final ownerInvites = scenario == 'b5Owner' || scenario == 'b5EdgeOwner';
+   final extended = crossing && Platform.environment['WATCH_310'] == '1';
+-  final omitRevoke = (crossing && !(extended && Platform.environment['DROP_OLD'] == '1')) ||
+-      scenario == 'b5Keep';
++  final leave = extended && Platform.environment['SELF_WITHDRAW'] == '1';
++  final omitRevoke = !leave &&
++      ((crossing && !(extended && Platform.environment['DROP_OLD'] == '1')) ||
++          scenario == 'b5Keep');
+   final lead = int.parse(Platform.environment['B5_LEAD_MS'] ?? '820');
+   final transit = int.parse(Platform.environment['B5_RX_MS'] ?? '60');
+   final clock = Stopwatch()..start();
+@@ -372,8 +374,20 @@ Future<void> reentry(WidgetTester tester, JVM j, List<Phone> phones) async {
+         });
+       }
+       await real(tester, () async {
+-        stage = 'stop';
+-        await c.o.stop();
++        stage = leave ? 'withdraw' : 'stop';
++        if (leave) {
++          await c.o.withdraw();
++          await until(
++            () => pair.every((p) => p.state['members'] == 2 &&
++                !p.o.participantNames.containsKey(old) &&
++                !p.o.directs.containsKey(old) &&
++                p.o.trails[old]?.isNotEmpty != true),
++            'withdraw received',
++          );
++          expect(c.o.canDeliverWithdrawal, false);
++        } else {
++          await c.o.stop();
++        }
+         await until(
+           () => pair.every(
+             (p) => p.o.present == 1 && !p.o.presentPeers.contains(old),
+@@ -387,11 +401,11 @@ Future<void> reentry(WidgetTester tester, JVM j, List<Phone> phones) async {
+               c.o.radioReleased &&
+               sponsor.o.revocable.containsValue(old) &&
+               pair.every(
+-                (p) => p.state['members'] == 3 && !p.o.directs.containsKey(old),
++                (p) => p.state['members'] == (leave ? 2 : 3) && !p.o.directs.containsKey(old),
+               ),
+           true,
+         );
+-        log('stopped=1 resumable=0 revocable=1 sponsor=${sponsor.label}');
++        log('stopped=1 resumable=0 revocable=1 sponsor=${sponsor.label} withdrawn=$leave');
+       });
+       await exchange(pair, 'remaining');
+       if (field || scenario == 'b5Expiry') {
+@@ -413,7 +427,9 @@ Future<void> reentry(WidgetTester tester, JVM j, List<Phone> phones) async {
+         }
+         await at(220);
+       }
+-      if (!omitRevoke) {
++      if (leave) {
++        await exchange(pair, 'afterWithdrawal');
++      } else if (!omitRevoke) {
+         await real(tester, () async {
+           stage = 'revoke';
+           final ticket = sponsor.o.revocable.entries

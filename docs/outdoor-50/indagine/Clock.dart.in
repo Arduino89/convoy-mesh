@@ -1,0 +1,79 @@
+// Append to the stock _Socket and _Radio fixture. This is post-decode only.
+// The membership, clock, peer frame arrival and signalled event are inputs.
+void main() {
+  final hint = '0'.padLeft(16, '0');
+  for (final (label, members, peers, notice, silence) in [
+    ('before', 3, 1, true, false),
+    ('absentAtDecision', 3, 1, false, false),
+    ('silent', 3, 1, true, true),
+    ('oldTicket', 4, 1, true, false),
+    ('extraTicketFull', 4, 2, false, false),
+    ('complete', 3, 2, false, false),
+  ]) {
+    testWidgets('clock $label', (tester) async {
+      final channel = MethodChannel('study-$label');
+      final radio = _Radio();
+      final socket = _Socket();
+      var elapsed = 0;
+      String? signal;
+      final controller = SharedOutingController(
+        channel: channel,
+        platform: radio,
+        socket: socket,
+        retry: _ListenFirst(),
+        elapsedMillis: () => elapsed,
+        runtimePulse: () async {},
+      );
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async {
+        return {
+          'scope': 'synthetic', 'member': true, 'members': members,
+          'hint': hint, 'invite': true,
+          if (['open', 'pulse', 'receive'].contains(call.method)) ...{
+            'connected': true, 'peer': 'peer-B',
+            'peers': ['peer-B', if (peers == 2) 'peer-C'],
+            'verifiedSlots': [0], 'idle': true,
+          },
+          if (call.method == 'receive' && signal != null) 'inviteSignal': signal,
+        };
+      });
+      await controller.start(SharedOutingStart.resume, 0);
+      await tester.pump(const Duration(milliseconds: 1));
+      final original = radio.acquired.single;
+      radio.callbacks.add({
+        'type': 'peers_updated', 'session_id': original,
+        'peers': [{'peer_id': 'peer-02', 'group_hint': hint}],
+      });
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(controller.present, peers);
+      final due = members == 4 ? 180000 : 300000;
+      elapsed = due - (silence ? 30000 : 1);
+      signal = notice ? 'advertising' : null;
+      await socket.peerLine!('AQ==');
+      expect(controller.room, isNull);
+      expect(controller.sas, isNull);
+      expect(controller.inviting, false);
+      expect(radio.released, isEmpty);
+      elapsed = due;
+      await tester.pump(const Duration(seconds: 5));
+      final freed = radio.released.isNotEmpty;
+      final voluntary = controller.rotations;
+      expect(voluntary, freed && !silence ? 1 : 0);
+      if (silence) {
+        expect(freed, true);
+        expect(controller.rotations, 0);
+        expect(radio.released, [original]);
+      } else if (notice && !freed) {
+        elapsed += 5000;
+        signal = 'closed';
+        await socket.peerLine!('AQ==');
+        await tester.pump(const Duration(seconds: 5));
+      }
+      if (peers == members - 1) expect(freed, false);
+      print('CLOCK $label dueMs=$due releasedAtDue=$freed '
+          'finalReleased=${radio.released.isNotEmpty} voluntary=${controller.rotations}');
+      await controller.stop();
+      controller.dispose();
+      await radio.callbacks.close();
+    });
+  }
+}

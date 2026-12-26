@@ -1,0 +1,25 @@
+FLOW rights=1 signer=A roomFrames=81 roomBytes=31595 introFrames=0 introBytes=0 roomRounds=32 rejoinFrames=48 noFounderFrames=10 approvals=2 hiddenBeforeBoth=1 pairIntact=1 beats6=22 beats4=7 restored6=1 lostThirdBeats2=7 rejoin6=1 newGO2=1 newAdmission=1
+FLOW rights=1 signer=B roomFrames=72 roomBytes=20497 introFrames=18 introBytes=10339 roomRounds=32 rejoinFrames=48 noFounderFrames=10 approvals=2 hiddenBeforeBoth=1 pairIntact=1 beats6=22 beats4=7 restored6=1 lostThirdBeats2=7 rejoin6=1 newGO2=1 newAdmission=1
+FLOW rights=5 signer=A roomFrames=74 roomBytes=12291 introFrames=0 introBytes=0 roomRounds=32 rejoinFrames=48 noFounderFrames=10 approvals=2 hiddenBeforeBoth=1 pairIntact=1 beats6=22 beats4=7 restored6=1 lostThirdBeats2=7 rejoin6=1 newGO2=1 newAdmission=1
+FLOW rights=5 signer=B roomFrames=68 roomBytes=8760 introFrames=16 introBytes=4472 roomRounds=30 rejoinFrames=48 noFounderFrames=10 approvals=2 hiddenBeforeBoth=1 pairIntact=1 beats6=22 beats4=7 restored6=1 lostThirdBeats2=7 rejoin6=1 newGO2=1 newAdmission=1
+RIGHTS privateDenied=1 sameHintBeforeDelivery=1 isolatedAcceptedRows=1 afterDeliveryData=0 removedAfterBoot=1 stopReopened=0 stopTicketElsewhere=1
+CHAIN signer=A action=revokeB Cresumes=1
+CHAIN signer=A action=withdrawB Cresumes=1
+CHAIN signer=B action=revokeB Cresumes=0
+CHAIN signer=B action=withdrawB Cresumes=1
+FLOOR sameHint=1 before=1/0 after=2/1 receivedArchive=0
+CAP issued=32 pairLive=1 requesterEligible=1 requestRelayed=0 BDirectAdmission=1
+CAP distinct=20 activeMembers=1 canAdmit=0
+AGE days=7 stillActive=1 explicitContact=1 sas=0
+MIX hostP=false clientP=false heard=false oldRequestWorks=1 sameLink=1 unchangedAuthority=1
+MIX hostP=false clientP=true heard=false oldRequestWorks=1 sameLink=1 unchangedAuthority=1
+MIX hostP=true clientP=false heard=false oldRequestWorks=1 sameLink=1 unchangedAuthority=1
+MIX hostP=true clientP=true heard=true oldRequestWorks=1 sameLink=1 unchangedAuthority=1
+STOCK pass=knownContactRejectsOldFramesAndOtherOutingsAndValidatesPointOrigin
+STOCK pass=targetedRevocationDoesNotAllowTheRecipientsOwnKeyToBypassRestore
+STOCK pass=interruptedOffersReuseTicketAcrossRebootAndRequireApproval
+STOCK pass=isolatedWithdrawalAfterRebootSendsOnlyItsSignedEventAndSurvivesLostReceipt
+STOCK pass=pendingInnerDeadlineDoesNotMeanTheOuterMemberWasRevoked
+STOCK pass=historicalLiveCannotBeRelabelledBeforeFirstPulse
+STOCK pass=cachedLiveCannotCrossRaisedFloorEvenAfterHistoryAdvances
+STOCK pass=onlyFirstPartyLiveDataSetsTheMarkerAndArchiveRequiresBothChoices

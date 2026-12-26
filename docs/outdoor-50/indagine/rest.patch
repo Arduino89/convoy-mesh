@@ -1,0 +1,26 @@
+diff --git a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+index 640daf4..8ae6c51 100644
+--- a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
++++ b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+@@ -1407,14 +1407,18 @@ class SharedOutingController extends ChangeNotifier {
+       // Draw once, at the same point as the ordinary schedule. Never
+       // shorten or replace a normal host slot. Use the existing timer.
+       final host = _retry.hostNext();
++      // Leave 8 s of rest in the long backoff after an empty owner window.
++      // No new state or deadline. Earlier attempts keep the full preflight.
++      final rest = delay >= const Duration(seconds: 16)
++          ? const Duration(seconds: 8) : Duration.zero;
+       if (host) {
+-        final listen = wasOwner ? delay : const Duration(seconds: 8);
++        final listen = wasOwner ? delay - rest : const Duration(seconds: 8);
+         _beginLater(delay - listen, host: false, code: hint,
+             admission: false, checkRelayFor: (span: listen, guided: false));
+       } else if (wasOwner) {
+         // Start the upcoming scan early. Retain its original end time.
+-        _beginLater(Duration.zero, host: false, code: hint,
+-            admission: false, earlyScan: delay);
++        _beginLater(rest, host: false, code: hint,
++            admission: false, earlyScan: delay - rest);
+       } else {
+         _resumeKnown(delay, host: false);
+       }

@@ -1,0 +1,67 @@
+diff --git a/experiments/wifi_direct_offline_lab/field50/bank.dart b/experiments/wifi_direct_offline_lab/field50/bank.dart
+index b71d872..f99435e 100644
+--- a/experiments/wifi_direct_offline_lab/field50/bank.dart
++++ b/experiments/wifi_direct_offline_lab/field50/bank.dart
+@@ -58,6 +58,8 @@ class JVM {
+   late Process p;
+   void Function(int, String)? phase;
+   int deliveryMs = 0;
++  int? holdListFor;
++  int postponed = 0, delivered = 0;
+   final radioAcks = <(int, String), int>{};
+   int? holdCloseOf;
+   String Function(int, String)? clientAddress;
+@@ -245,7 +247,24 @@ class JVM {
+                   evt['group_owner_host'] as String,
+                 );
+               }
+-              events[r.first]!.add(evt);
++              final receiver = events[r.first]!;
++              if (holdListFor == int.parse(r.first.substring(1)) &&
++                  evt['type'] == 'peers_updated' &&
++                  (evt['peer_count'] as int) > 0) {
++                postponed++;
++                // Only delay the observed peer list. Never stop the JVM,
++                // alter session IDs or stall other events, radio or P9.
++                final timer = Stopwatch()..start();
++                Zone.root.createTimer(const Duration(seconds: 6), () {
++                  if (!receiver.isClosed) {
++                    delivered++;
++                    note('listDelayMs=${timer.elapsedMilliseconds}');
++                    receiver.add(evt);
++                  }
++                });
++              } else {
++                receiver.add(evt);
++              }
+             } else {
+               pending.remove(r.first)!.complete(env);
+             }
+diff --git a/experiments/wifi_direct_offline_lab/field50/reentry.dart b/experiments/wifi_direct_offline_lab/field50/reentry.dart
+index b841608..bdec7a3 100644
+--- a/experiments/wifi_direct_offline_lab/field50/reentry.dart
++++ b/experiments/wifi_direct_offline_lab/field50/reentry.dart
+@@ -476,6 +476,7 @@ if (scenario == 'b5Back' || scenario == 'b5Mute') {
+             log('outsideMs=${ms() - left} private=1 muted=$muted '
+                 'backRole=${c.label} creates=${j.created(c.i)} priorScans=${c.o.scans}');
+             trace = true;
++            j.holdListFor = c.i;
+             await j.command(c.i, 'away', 0);
+             try {
+               await until(
+@@ -487,11 +488,15 @@ if (scenario == 'b5Back' || scenario == 'b5Mute') {
+             } finally {
+               final elapsed = ms() - start;
+               final info = await j.advertising(a);
++              log('postponed=${j.postponed} delivered=${j.delivered}');
++              j.holdListFor = null;
+               log('backMs=$elapsed kept=${guard.kept} fresh=${(guard as FreshPair).fresh} '
+                   'roles=${counts()} rotations=${rotations()} sas=$seenSas '
+                   'scans=${c.o.scans - scans} calls=${j.dialed(c.i) - calls} '
+                   'mutedCallbacks=${info["mutedCallbacks"]}');
+             }
++            expect(j.postponed, greaterThan(0));
++            expect(j.delivered, j.postponed);
+             expect(phones.every((p) => p.state['own'] == original[p] &&
+                 p.state['members'] == 3 && !p.o.inviting), true);
+             expect(seenSas, false);

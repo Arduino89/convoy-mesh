@@ -1,0 +1,39 @@
+diff --git a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+index 12d8d28..e48496b 100644
+--- a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
++++ b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+@@ -1346,6 +1346,12 @@ class SharedOutingController extends ChangeNotifier {
+         connected &&
+         _members >= 3 &&
+         linkLost;
++    // Investigation only. No known live counterpart after a private timeout.
++    final emptySearch = _lostAt != null && _knownGroup && _members == 3 &&
++        _match == _hint && !_admission && !connected && _clients.isEmpty &&
++        _verified.isEmpty && !_dialing && !checked && recoveryHost == null &&
++        cause == P9Metric.timeout && _elapsed >= _windowEnds;
++    final wasOwner = _host;
+     final wasAdmission = _admission;
+     final retryWindow = retryBusy && (wasAdmission || _privateRecovery);
+     final wasRendezvous = _relayRendezvous;
+@@ -1396,7 +1402,20 @@ class SharedOutingController extends ChangeNotifier {
+     _notify();
+     diagnostics?.count(P9Metric.retry);
+     final delay = _retry.nextDelay();
+-    if (checkRelay) {
++    if (emptySearch && delay >= const Duration(seconds: 16)) {
++      if (wasOwner) {
++        // Finish an empty owner attempt by listening once, as in probe S.
++        _resumeKnown(Duration.zero, host: false);
++      } else if (_retry.hostNext()) {
++        // Use the last half of the minimum late delay to check first.
++        // This reuses the existing check and its 40 s owner fallback.
++        const checkFor = Duration(seconds: 8);
++        _beginLater(delay - checkFor, host: false, code: hint,
++            admission: false, checkRelayFor: checkFor);
++      } else {
++        _resumeKnown(delay, host: false);
++      }
++    } else if (checkRelay) {
+       diagnostics?.count(P9Metric.relayCheck);
+       _beginLater(
+         Duration.zero,

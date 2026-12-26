@@ -1,0 +1,41 @@
+diff --git a/experiments/wifi_direct_offline_lab/field50/reentry.dart b/experiments/wifi_direct_offline_lab/field50/reentry.dart
+index b841608..79eaace 100644
+--- a/experiments/wifi_direct_offline_lab/field50/reentry.dart
++++ b/experiments/wifi_direct_offline_lab/field50/reentry.dart
+@@ -433,6 +433,7 @@ Future<void> reentry(WidgetTester tester, JVM j, List<Phone> phones) async {
+ if (scenario == 'b5Back' || scenario == 'b5Mute') {
+         stage = 'away';
+         final muted = scenario == 'b5Mute';
++        late int targetScan;
+         final original = {for (final p in phones) p: p.state['own']};
+         await real(tester, () async {
+           // Choose the client assigned to scan first, without changing P9.
+@@ -442,6 +443,7 @@ if (scenario == 'b5Back' || scenario == 'b5Mute') {
+           b = phones.singleWhere((p) => p != c && p != a);
+           pair.setAll(0, [a, b]);
+           protect();
++          targetScan = c.o.scans + 3;
+           await j.command(c.i, 'away', 1);
+           await j.command(c.i, 'loss');
+           await until(
+@@ -458,7 +460,19 @@ if (scenario == 'b5Back' || scenario == 'b5Mute') {
+         expect(back, inInclusiveRange(60, 280));
+         log('outsideStart=1 retryCap=${Platform.environment["ONE_OWNER"] == "1"}');
+         trace = true;
+-        await at(back);
++        if (Platform.environment['AFTER_SCAN'] == '1') {
++          await at(66);
++          await real(tester, () async {
++            await until(
++              () => c.o.scans == targetScan && c.o.radioReleased,
++              'third scan ended',
++              limit: 40000,
++            );
++            log('releasedAfterThird=1 ageMs=${ms() - left}');
++          });
++        } else {
++          await at(back);
++        }
+         stage = 'back';
+         final start = ms(), calls = j.dialed(c.i), scans = c.o.scans;
+         var seenSas = false;

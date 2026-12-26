@@ -1,0 +1,92 @@
+diff --git a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+index 12d8d28..640daf4 100644
+--- a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
++++ b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+@@ -227,7 +227,7 @@ class SharedOutingController extends ChangeNotifier {
+   String? _verifiedReleaseId;
+   bool? _relayOwnerNext;
+   int? _relayGapUntil;
+-  Duration? _relayCheck;
++  ({Duration span, bool guided})? _relayCheck;
+   // Only for the private attempt selected by a verified relay loss.
+   // Never infer that a larger roster is a trio on resume or rotation.
+   bool _relayRendezvous = false;
+@@ -737,7 +737,8 @@ class SharedOutingController extends ChangeNotifier {
+     required String code,
+     required bool admission,
+     int? retryUntil,
+-    Duration? checkRelayFor,
++    ({Duration span, bool guided})? checkRelayFor,
++    Duration earlyScan = Duration.zero,
+     bool afterRelay = false,
+   }) {
+     _radioTimer?.cancel();
+@@ -786,12 +787,12 @@ class SharedOutingController extends ChangeNotifier {
+           diagnostics?.count(P9Metric.radioStart);
+           if (admission) diagnostics?.count(P9Metric.admissionAttempt);
+           _mayRetryBusy = retryUntil == null && (admission || _privateRecovery);
+-          final windowMs = checkRelayFor?.inMilliseconds ??
++          final windowMs = checkRelayFor?.span.inMilliseconds ??
+               switch ((admission, afterRelay, host)) {
+                 (true, _, _) => 60000,
+                 (_, true, _) => _rendezvousMs,
+                 (_, _, true) => 32000,
+-                _ => 16000,
++                _ => 16000 + earlyScan.inMilliseconds,
+               };
+           _windowEnds = retryUntil ?? _radioStart + windowMs;
+           status = admission
+@@ -1334,7 +1335,7 @@ class SharedOutingController extends ChangeNotifier {
+     final role = returningRelay ? false : _recentRelayRole;
+     final recoveryHost = checked ? true : _recoveryRole(cause, role);
+     final afterRelay = _members >= 3 &&
+-        recoveryHost != null && (checked || role != null);
++        recoveryHost != null && (check?.guided == true || role != null);
+     if (role != null && recoveryHost != null) {
+       diagnostics?.count(P9Metric.relayRecovery);
+     }
+@@ -1346,6 +1347,12 @@ class SharedOutingController extends ChangeNotifier {
+         connected &&
+         _members >= 3 &&
+         linkLost;
++    // Lab only. Use idle time only after an empty, private recovery window.
++    final emptySearch = _lostAt != null && _knownGroup && _members == 3 &&
++        _match == _hint && !_admission && !connected && _clients.isEmpty &&
++        _verified.isEmpty && !_dialing && !checked && recoveryHost == null &&
++        cause == P9Metric.timeout && _elapsed >= _windowEnds;
++    final wasOwner = _host;
+     final wasAdmission = _admission;
+     final retryWindow = retryBusy && (wasAdmission || _privateRecovery);
+     final wasRendezvous = _relayRendezvous;
+@@ -1396,14 +1403,29 @@ class SharedOutingController extends ChangeNotifier {
+     _notify();
+     diagnostics?.count(P9Metric.retry);
+     final delay = _retry.nextDelay();
+-    if (checkRelay) {
++    if (emptySearch && (wasOwner || delay >= const Duration(seconds: 8))) {
++      // Draw once, at the same point as the ordinary schedule. Never
++      // shorten or replace a normal host slot. Use the existing timer.
++      final host = _retry.hostNext();
++      if (host) {
++        final listen = wasOwner ? delay : const Duration(seconds: 8);
++        _beginLater(delay - listen, host: false, code: hint,
++            admission: false, checkRelayFor: (span: listen, guided: false));
++      } else if (wasOwner) {
++        // Start the upcoming scan early. Retain its original end time.
++        _beginLater(Duration.zero, host: false, code: hint,
++            admission: false, earlyScan: delay);
++      } else {
++        _resumeKnown(delay, host: false);
++      }
++    } else if (checkRelay) {
+       diagnostics?.count(P9Metric.relayCheck);
+       _beginLater(
+         Duration.zero,
+         host: false,
+         code: hint,
+         admission: false,
+-        checkRelayFor: delay,
++        checkRelayFor: (span: delay, guided: true),
+       );
+     } else {
+       _resumeKnown(delay, host: recoveryHost, afterRelay: afterRelay);

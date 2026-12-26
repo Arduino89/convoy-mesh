@@ -1,0 +1,159 @@
+diff --git a/experiments/wifi_direct_offline_lab/field50/TcpRig.java b/experiments/wifi_direct_offline_lab/field50/TcpRig.java
+index e85c273..abe8f0b 100644
+--- a/experiments/wifi_direct_offline_lab/field50/TcpRig.java
++++ b/experiments/wifi_direct_offline_lab/field50/TcpRig.java
+@@ -18,6 +18,8 @@ class TcpRig implements EventChannel.EventSink {
+  }
+  int mode;
+  boolean busy, away;
++ Object muted;
++ int mutedCallbacks;
+  final Context c=new Context();
+  final WifiP2pManager m=c.radio;
+  final ConvoyWifiDirectLabAdapter a=new ConvoyWifiDirectLabAdapter(c,()->false);
+@@ -40,6 +42,7 @@ class TcpRig implements EventChannel.EventSink {
+  void deliver(TcpRig owner){
+   if(away || owner.away || owner==this||owner.m.ad==null || !owner.m.state.groupFormed || m.txt==null || c.receiver==null || m.state.groupFormed)return;
+   if((mode&256)!=0 && owner.slot==0) return;
++  if(owner.muted==owner.m.ad){owner.mutedCallbacks++;return;}
+   var ad=owner.m.ad; m.state.groupOwnerAddress=address(owner.slot);
+   if("1".equals(System.getenv("FIELD_SQL")))
+    send("m"+owner.slot,codec.encodeSuccessEnvelope(true));
+@@ -69,12 +72,13 @@ class TcpRig implements EventChannel.EventSink {
+    if(call.method.equals("peersReady"))
+     c.receiver.onReceive(c,new android.content.Intent("android.net.wifi.p2p.PEERS_CHANGED"));
+    if(call.method.equals("loss")){m.state.groupFormed=false;c.info();}
++   if(call.method.equals("muteCurrentAd")) muted=Objects.requireNonNull(m.ad);
+    if(call.method.equals("advertising")){
+     // Compare in the harness, never print the discovery value.
+     String hint=call.argument("hint");
+     boolean scoped=m.ad!=null && hint!=null && hint.equals(m.ad.txt.get("room"));
+     send(id,codec.encodeSuccessEnvelope(Map.of("private",scoped,"public",m.published(),
+-      "formed",m.state.groupFormed,"failures",m.failures,"cleanup",Collections.frequency(m.trace,"clearLocal"))));
++      "formed",m.state.groupFormed,"mutedCallbacks",mutedCallbacks,"failures",m.failures,"cleanup",Collections.frequency(m.trace,"clearLocal"))));
+     return;
+    }
+    if(call.method.equals("rejectAdd"))m.rejectPublic=true;
+diff --git a/experiments/wifi_direct_offline_lab/field50/bank.dart b/experiments/wifi_direct_offline_lab/field50/bank.dart
+index 6d4f796..d1473a0 100644
+--- a/experiments/wifi_direct_offline_lab/field50/bank.dart
++++ b/experiments/wifi_direct_offline_lab/field50/bank.dart
+@@ -314,7 +314,7 @@ class Phone {
+           ? SharedOutingRetry(Random([3, 5, 9][i]))
+           : scenario == 'b4Restart'
+           ? SharedOutingRetry(Random(i + 1))
+-          : scenario.startsWith('b2')
++          : scenario.startsWith('b2') || scenario == 'b5Back' || scenario == 'b5Mute'
+           ? retry
+           : null,
+       platform: Radio(MethodChannel('radio$i'), rx),
+diff --git a/experiments/wifi_direct_offline_lab/field50/gate.sh b/experiments/wifi_direct_offline_lab/field50/gate.sh
+index 29df120..b21b4e4 100644
+--- a/experiments/wifi_direct_offline_lab/field50/gate.sh
++++ b/experiments/wifi_direct_offline_lab/field50/gate.sh
+@@ -116,7 +116,7 @@ for spec in "$@"; do
+     b4New|b4NewClean|b4Lag|b4LagClean|b4Done) [[ $FIELD_SQL == 1 && $ORDER =~ ^(012|102)$ && $FLAGS == 11 ]] ;;
+     b4Rejoin|b4Refuse|b4Left|b4Interrupted|b4Resume|b4Restart|b4Again|b4LimitGuest) [[ $FIELD_SQL == 1 && $ORDER == 012 && $FLAGS == 11 ]] ;;
+     b4LimitOwner) [[ $FIELD_SQL == 1 && $ORDER == 102 && $FLAGS == 11 ]] ;;
+-    b5Field|b5Fast|b5Short|b5Keep|b5Owner|b5Flip|b5Gap|b5First|b5Fin|b5Expiry|b5Repeat|b5Cleanup|b5Edge|b5EdgeOwner|b5Read|b5ReadOwner|b5ReadStall|b5ReadLimit)
++    b5Back|b5Mute|b5Field|b5Fast|b5Short|b5Keep|b5Owner|b5Flip|b5Gap|b5First|b5Fin|b5Expiry|b5Repeat|b5Cleanup|b5Edge|b5EdgeOwner|b5Read|b5ReadOwner|b5ReadStall|b5ReadLimit)
+       [[ ${FIELD_SQL:-0} == 1 ]]
+       export B5_LEAD_MS=${B5_LEAD_MS:-820} B5_RX_MS=${B5_RX_MS:-60}
+       [[ $B5_LEAD_MS =~ ^[1-9][0-9]{1,3}$ && $B5_LEAD_MS -lt 5000 && $B5_RX_MS =~ ^([1-9][0-9]?|0)$ ]]
+diff --git a/experiments/wifi_direct_offline_lab/field50/reentry.dart b/experiments/wifi_direct_offline_lab/field50/reentry.dart
+index d4e4e6a..7e90cd8 100644
+--- a/experiments/wifi_direct_offline_lab/field50/reentry.dart
++++ b/experiments/wifi_direct_offline_lab/field50/reentry.dart
+@@ -430,6 +430,92 @@ Future<void> reentry(WidgetTester tester, JVM j, List<Phone> phones) async {
+     String? old;
+     if (!first) {
+       await exchange(phones, 'initial');
++if (scenario == 'b5Back' || scenario == 'b5Mute') {
++        stage = 'away';
++        final muted = scenario == 'b5Mute';
++        final original = {for (final p in phones) p: p.state['own']};
++        await real(tester, () async {
++          // Choose the client assigned to scan first, without changing P9.
++          guard.finish('prior');
++          guards.clear();
++          c = phones.singleWhere((p) => p.state['relayOwnerNext'] == false);
++          b = phones.singleWhere((p) => p != c && p != a);
++          pair.setAll(0, [a, b]);
++          protect();
++          await j.command(c.i, 'away', 1);
++          await j.command(c.i, 'loss');
++          await until(
++            () => !c.o.connected && pair.every((p) => p.o.present == 1),
++            'outside',
++          );
++          left = ms();
++          expect(c.o.directs, isEmpty);
++          expect(c.o.active, true);
++          if (muted) await j.command(a.i, 'muteCurrentAd');
++        });
++        await exchange(pair, 'outsidePair');
++        await at(280);
++        stage = 'back';
++        final start = ms(), calls = j.dialed(c.i), scans = c.o.scans;
++        var seenSas = false;
++        void watchSas() {
++          if (phones.any((p) => p.o.sas != null)) seenSas = true;
++        }
++        for (final p in phones) {
++          p.o.addListener(watchSas);
++        }
++        try {
++          await real(tester, () async {
++            final ad = await j.advertising(a);
++            expect(ad['private'] == true && ad['public'] == false, true);
++            expect(guard.kept && (guard as FreshPair).fresh, true);
++            log('outsideMs=${ms() - left} private=1 muted=$muted');
++            trace = true;
++            await j.command(c.i, 'away', 0);
++            try {
++              await until(
++                () => phones.every((p) => p.o.present == 2),
++                'back',
++                limit: 45000 - (ms() - start),
++              );
++              expect(ms() - start, lessThanOrEqualTo(45000));
++            } finally {
++              final elapsed = ms() - start;
++              final info = await j.advertising(a);
++              log('backMs=$elapsed kept=${guard.kept} fresh=${(guard as FreshPair).fresh} '
++                  'roles=${counts()} rotations=${rotations()} sas=$seenSas '
++                  'scans=${c.o.scans - scans} calls=${j.dialed(c.i) - calls} '
++                  'mutedCallbacks=${info["mutedCallbacks"]}');
++            }
++            expect(phones.every((p) => p.state['own'] == original[p] &&
++                p.state['members'] == 3 && !p.o.inviting), true);
++            expect(seenSas, false);
++            stage = 'matrixBack';
++          });
++          await exchange(phones, 'matrixBack');
++          await real(tester, () async {
++            watch(a, c);
++            watch(b, c);
++          });
++          final began = ms();
++          var changes = 0;
++          do {
++            await exchange(phones, 'again${++changes}');
++          } while (ms() - began < 35000);
++          await real(tester, () async {
++            log('steadyMs=${ms() - began} changes=$changes');
++            for (final g in guards) {
++              g.finish('steady');
++            }
++            expect(seenSas, false);
++          });
++        } finally {
++          for (final p in phones) {
++            p.o.removeListener(watchSas);
++          }
++        }
++        return;
++      }
+       if (field) await exchange(phones, 'initialChanged');
+       if (flip) {
+         await real(tester, () async {

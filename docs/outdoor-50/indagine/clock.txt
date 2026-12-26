@@ -1,0 +1,110 @@
+[clockB]
+CLOCK before dueMs=300000 releasedAtDue=true finalReleased=true voluntary=1
+CLOCK absentAtDecision dueMs=300000 releasedAtDue=true finalReleased=true voluntary=1
+CLOCK silent dueMs=300000 releasedAtDue=true finalReleased=true voluntary=0
+CLOCK oldTicket dueMs=180000 releasedAtDue=true finalReleased=true voluntary=1
+CLOCK extraTicketFull dueMs=180000 releasedAtDue=true finalReleased=true voluntary=1
+CLOCK complete dueMs=300000 releasedAtDue=false finalReleased=false voluntary=0
++6: All tests passed!
++6: All tests passed!
+originalExit=0
+[clockV]
+CLOCK before dueMs=300000 releasedAtDue=false finalReleased=false voluntary=0
+CLOCK absentAtDecision dueMs=300000 releasedAtDue=false finalReleased=false voluntary=0
+CLOCK silent dueMs=300000 releasedAtDue=true finalReleased=true voluntary=0
+CLOCK oldTicket dueMs=180000 releasedAtDue=true finalReleased=true voluntary=1
+CLOCK extraTicketFull dueMs=180000 releasedAtDue=true finalReleased=true voluntary=1
+CLOCK complete dueMs=300000 releasedAtDue=false finalReleased=false voluntary=0
++6: All tests passed!
++0 -1: roster growth from 2 starts one bounded search lease [E]
++1 -2: a healthy pair in a trio skips early rotation but still searches [E]
++2 -3: trio lease expires on just one side (owner=false) [E]
++2 -4: trio lease expires on just one side (owner=true) [E]
++2 -4: Some tests failed.
+originalExit=1
+[clockP]
+CLOCK before dueMs=300000 releasedAtDue=false finalReleased=true voluntary=1
+CLOCK absentAtDecision dueMs=300000 releasedAtDue=true finalReleased=true voluntary=1
+CLOCK silent dueMs=300000 releasedAtDue=true finalReleased=true voluntary=0
+CLOCK oldTicket dueMs=180000 releasedAtDue=false finalReleased=true voluntary=1
+CLOCK extraTicketFull dueMs=180000 releasedAtDue=true finalReleased=true voluntary=1
+CLOCK complete dueMs=300000 releasedAtDue=false finalReleased=false voluntary=0
++6: All tests passed!
++6: All tests passed!
+originalExit=0
+[S, T, F, U, W, X, Y, Z] originalExit=0 each
+P9 pairing isolated successor checks for the intact group during backoff
+P9 pairing Stop cancels the private check without promoting a new owner
+P9 pairing a verified relay loss covers a silent peer once (false)
+P9 pairing a verified relay loss covers a silent peer once (true)
+P9 pairing one BUSY retry keeps the known role, hint and private admission
+P9 pairing B2 4 tickets without a live role keep ordinary backoff
+P9 pairing B2 4 tickets, verified successor gets just one BUSY retry
+P9 pairing B2 20 tickets without a live role keep ordinary backoff
+P9 pairing B2 20 tickets, verified successor gets just one BUSY retry
+roster growth from 2 starts one bounded search lease
+roster growth from 3 starts one bounded search lease
+a healthy pair in a trio skips early rotation but still searches
+two members keep the link and repeated meetings lengthen rotation
+trio lease expires on just one side (owner=false)
+trio lease expires on just one side (owner=true)
+[U]
+TIMING stop ads=0 scans=5 newDials=0 canRetry=false
+TIMING releaseFails ads=0 scans=5 newDials=0 canRetry=true
+TIMING empty ads=1 scans=6 newDials=0 canRetry=false
+TIMING known ads=0 scans=5 newDials=1 canRetry=false
+[W]
+TIMING stop ads=0 scans=5 newDials=0 canRetry=false
+TIMING releaseFails ads=0 scans=5 newDials=0 canRetry=true
+TIMING empty ads=1 scans=6 newDials=0 canRetry=false
+TIMING known ads=0 scans=5 newDials=1 canRetry=false
+[X]
+TIMING stop ads=0 scans=5 newDials=0 canRetry=false
+TIMING releaseFails ads=0 scans=5 newDials=0 canRetry=true
+TIMING empty ads=1 scans=6 newDials=0 canRetry=false
+TIMING known ads=0 scans=5 newDials=1 canRetry=false
+[Y]
+TIMING stop ads=0 scans=5 newDials=0 canRetry=false
+TIMING releaseFails ads=0 scans=5 newDials=0 canRetry=true
+TIMING empty ads=1 scans=6 newDials=0 canRetry=false
+TIMING known ads=0 scans=5 newDials=1 canRetry=false
+[Z]
+TIMING stop ads=0 scans=5 newDials=0 canRetry=false
+TIMING releaseFails ads=0 scans=5 newDials=0 canRetry=true
+TIMING empty ads=1 scans=6 newDials=0 canRetry=false
+TIMING known ads=0 scans=5 newDials=1 canRetry=false
+[B5]
+DUTY successor=false seed=1 scan=88 host=96 active=184 starts=7 longestNoScan=175 timeline=2S 42- 46S 62- 74S 90- 106G 138- 159G 191- 212G 244- 265S 281-
+DUTY successor=false seed=3 scan=72 host=128 active=200 starts=7 longestNoScan=154 timeline=3S 43- 49G 81- 91S 107- 130S 146- 162G 194- 211G 243- 267G 299-
+DUTY successor=true seed=1 scan=50 host=136 active=186 starts=8 longestNoScan=175 timeline=0S 2G 42- 46S 62- 74S 90- 106G 138- 159G 191- 212G 244- 265S 281-
+DUTY successor=true seed=3 scan=35 host=168 active=203 starts=8 longestNoScan=154 timeline=0S 3G 43- 49G 81- 91S 107- 130S 146- 162G 194- 211G 243- 267G 299-
+[T]
+DUTY successor=false seed=1 scan=151 host=32 active=183 starts=10 longestNoScan=37 timeline=2S 42- 46S 62- 74S 90- 106G 122S 138- 160S 176- 195S 211- 232G 248S 264- 285S
+DUTY successor=false seed=3 scan=121 host=64 active=185 starts=10 longestNoScan=48 timeline=3S 43- 49G 81- 91S 107- 130S 146- 162G 178S 194- 211S 227- 247G 263S 279- 299S
+DUTY successor=true seed=1 scan=113 host=72 active=185 starts=11 longestNoScan=44 timeline=0S 2G 42- 46S 62- 74S 90- 106G 122S 138- 160S 176- 195S 211- 232G 248S 264- 285S
+DUTY successor=true seed=3 scan=84 host=104 active=188 starts=11 longestNoScan=88 timeline=0S 3G 43- 49G 81- 91S 107- 130S 146- 162G 178S 194- 211S 227- 247G 263S 279- 299S
+[U]
+DUTY successor=false seed=1 scan=140 host=80 active=220 starts=11 longestNoScan=40 timeline=2S 42- 46S 62- 74S 90- 98S 106G 146S 162- 184S 200- 219S 235- 248S 256G 296S
+DUTY successor=false seed=3 scan=120 host=101 active=221 starts=10 longestNoScan=48 timeline=3S 43- 49G 81- 91S 107- 130S 146- 154S 162G 202S 218- 235S 251- 263S 271G
+DUTY successor=true seed=1 scan=102 host=120 active=222 starts=12 longestNoScan=44 timeline=0S 2G 42- 46S 62- 74S 90- 98S 106G 146S 162- 184S 200- 219S 235- 248S 256G 296S
+DUTY successor=true seed=3 scan=83 host=141 active=224 starts=11 longestNoScan=88 timeline=0S 3G 43- 49G 81- 91S 107- 130S 146- 154S 162G 202S 218- 235S 251- 263S 271G
+[W]
+DUTY successor=false seed=1 scan=140 host=80 active=220 starts=11 longestNoScan=40 timeline=2S 42- 46S 62- 74S 90- 98S 106G 146S 162- 184S 200- 219S 235- 248S 256G 296S
+DUTY successor=false seed=3 scan=126 host=112 active=238 starts=11 longestNoScan=40 timeline=3S 43- 49G 81S 97- 113S 121G 161S 177- 185S 193G 233S 249- 266S 282- 294S
+DUTY successor=true seed=1 scan=102 host=120 active=222 starts=12 longestNoScan=44 timeline=0S 2G 42- 46S 62- 74S 90- 98S 106G 146S 162- 184S 200- 219S 235- 248S 256G 296S
+DUTY successor=true seed=3 scan=89 host=152 active=241 starts=12 longestNoScan=78 timeline=0S 3G 43- 49G 81S 97- 113S 121G 161S 177- 185S 193G 233S 249- 266S 282- 294S
+[X]
+DUTY successor=false seed=1 scan=140 host=80 active=220 starts=11 longestNoScan=40 timeline=2S 42- 46S 62- 74S 90- 98S 106G 146S 162- 184S 200- 219S 235- 248S 256G 296S
+DUTY successor=false seed=3 scan=126 host=112 active=238 starts=11 longestNoScan=40 timeline=3S 43- 49G 81S 97- 113S 121G 161S 177- 185S 193G 233S 249- 266S 282- 294S
+DUTY successor=true seed=1 scan=111 host=80 active=191 starts=11 longestNoScan=40 timeline=0S 2G 42S 58- 66S 82- 105S 121- 145S 161- 183S 199- 218S 234- 247S 255G 295S
+DUTY successor=true seed=3 scan=107 host=131 active=238 starts=13 longestNoScan=40 timeline=0S 3G 43S 59- 68S 84- 100S 108G 148S 164- 172S 180G 220S 236- 253S 269- 281S 289G
+[Y]
+DUTY successor=false seed=1 scan=159 host=96 active=255 starts=10 longestNoScan=32 timeline=2S 42- 46S 62- 74S 90- 98S 106G 138S 159G 191S 212G 244S 281-
+DUTY successor=false seed=3 scan=132 host=128 active=260 starts=11 longestNoScan=38 timeline=3S 43- 49G 81S 107- 130S 146- 154S 162G 194S 211G 243S 267G 299S
+DUTY successor=true seed=1 scan=125 host=136 active=261 starts=11 longestNoScan=40 timeline=0S 2G 42S 62- 74S 90- 98S 106G 138S 159G 191S 212G 244S 281-
+DUTY successor=true seed=3 scan=101 host=168 active=269 starts=13 longestNoScan=40 timeline=0S 3G 43S 49G 81S 107- 130S 146- 154S 162G 194S 211G 243S 267G 299S
+[Z]
+DUTY successor=false seed=1 scan=135 host=96 active=231 starts=10 longestNoScan=40 timeline=2S 42- 46S 62- 74S 90- 98S 106G 138- 146S 159G 191- 199S 212G 244- 252S 281-
+DUTY successor=false seed=3 scan=115 host=128 active=243 starts=10 longestNoScan=40 timeline=3S 43- 49G 81S 107- 130S 146- 154S 162G 194- 202S 211G 243- 251S 267G 299-
+DUTY successor=true seed=1 scan=101 host=136 active=237 starts=11 longestNoScan=40 timeline=0S 2G 42S 62- 74S 90- 98S 106G 138- 146S 159G 191- 199S 212G 244- 252S 281-
+DUTY successor=true seed=3 scan=84 host=168 active=252 starts=12 longestNoScan=40 timeline=0S 3G 43S 49G 81S 107- 130S 146- 154S 162G 194- 202S 211G 243- 251S 267G 299-

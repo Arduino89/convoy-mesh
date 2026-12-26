@@ -1,0 +1,46 @@
+diff --git a/experiments/wifi_direct_offline_lab/field50/bank.dart b/experiments/wifi_direct_offline_lab/field50/bank.dart
+index d1473a0..b71d872 100644
+--- a/experiments/wifi_direct_offline_lab/field50/bank.dart
++++ b/experiments/wifi_direct_offline_lab/field50/bank.dart
+@@ -44,7 +44,13 @@ class ObservedRetry extends SharedOutingRetry {
+   @override
+   bool hostNext() {
+     draws++;
+-    return lastDraw = super.hostNext();
++    final roll = super.hostNext();
++    if (scenario == 'b5Back' && Platform.environment['ONE_OWNER'] == '1' &&
++        roll && lastDraw == true) {
++      note('fallback attempt=$draws chooseScan=1');
++      return lastDraw = false;
++    }
++    return lastDraw = roll;
+   }
+ }
+
+diff --git a/experiments/wifi_direct_offline_lab/field50/reentry.dart b/experiments/wifi_direct_offline_lab/field50/reentry.dart
+index 7e90cd8..b841608 100644
+--- a/experiments/wifi_direct_offline_lab/field50/reentry.dart
++++ b/experiments/wifi_direct_offline_lab/field50/reentry.dart
+@@ -454,7 +454,11 @@ if (scenario == 'b5Back' || scenario == 'b5Mute') {
+           if (muted) await j.command(a.i, 'muteCurrentAd');
+         });
+         await exchange(pair, 'outsidePair');
+-        await at(280);
++        final back = int.parse(Platform.environment['BACK_S'] ?? '280');
++        expect(back, inInclusiveRange(60, 280));
++        log('outsideStart=1 retryCap=${Platform.environment["ONE_OWNER"] == "1"}');
++        trace = true;
++        await at(back);
+         stage = 'back';
+         final start = ms(), calls = j.dialed(c.i), scans = c.o.scans;
+         var seenSas = false;
+@@ -469,7 +473,8 @@ if (scenario == 'b5Back' || scenario == 'b5Mute') {
+             final ad = await j.advertising(a);
+             expect(ad['private'] == true && ad['public'] == false, true);
+             expect(guard.kept && (guard as FreshPair).fresh, true);
+-            log('outsideMs=${ms() - left} private=1 muted=$muted');
++            log('outsideMs=${ms() - left} private=1 muted=$muted '
++                'backRole=${c.label} creates=${j.created(c.i)} priorScans=${c.o.scans}');
+             trace = true;
+             await j.command(c.i, 'away', 0);
+             try {

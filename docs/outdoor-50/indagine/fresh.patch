@@ -1,0 +1,109 @@
+diff --git a/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/ConvoyWifiDirectLabAdapter.kt b/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/ConvoyWifiDirectLabAdapter.kt
+index 4ed32a4..93c1bc2 100644
+--- a/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/ConvoyWifiDirectLabAdapter.kt
++++ b/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/ConvoyWifiDirectLabAdapter.kt
+@@ -228,8 +228,27 @@ class ConvoyWifiDirectLabAdapter(
+                             result.success(it && session.advertisedCode == code)
+                         }
+                     } else result.success(false)
+                 }
++                // Isolated discriminator. Only the already registered private TXT.
++                "studyRefresh" -> {
++                    val session = p2pSession
++                    val manager = p2pManager
++                    val channel = p2pChannel
++                    val hint = WifiDirectSession.cleanSharedCode(call.argument<String>("hint"))
++                        ?.takeUnless { it.startsWith("inv-") }
++                    if (session?.shared == true && session.id == sharedSessionId &&
++                        session.id == call.argument<String>("sessionId") && session.wasGroupFormed &&
++                        session.acceptsGroup(owner = true) && p2pBroadcastEnabled != false &&
++                        manager != null && channel != null && advertisedService != null &&
++                        pendingNameResult == null && pendingConnectResult == null && pendingDiscoverResult == null &&
++                        hint != null && session.hostCode == hint && session.advertisedCode == hint
++                    ) {
++                        updateNameAdvertisement(manager, channel, session, null, repeatPrivate = true) {
++                            result.success(it && session.advertisedCode == hint)
++                        }
++                    } else result.success(false)
++                }
+                 "closeSharedInvite" -> {
+                     val session = p2pSession
+                     val manager = p2pManager
+                     val channel = p2pChannel
+@@ -863,13 +882,14 @@ class ConvoyWifiDirectLabAdapter(
+         manager: WifiP2pManager,
+         channel: WifiP2pManager.Channel,
+         session: WifiDirectSession,
+         name: String?,
++        repeatPrivate: Boolean = false,
+         complete: (Boolean) -> Unit,
+     ) {
+         val room = session.hostCode
+         if ((name == null && room == null && advertisedService == null) ||
+-            (advertisedService != null && session.requestedName == name && session.advertisedCode == room)
++            (!repeatPrivate && advertisedService != null && session.requestedName == name && session.advertisedCode == room)
+         ) {
+             complete(true)
+             return
+         }
+diff --git a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+index 12d8d28..c1b3a90 100644
+--- a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
++++ b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+@@ -183,8 +183,9 @@ class SharedOutingController extends ChangeNotifier {
+   int _inviteAttempt = 0;
+   bool _inviteFailed = false;
+   bool _discoveryReady = false, _socketArmed = false;
+   int _leaseStartedAt = 0, _windowEnds = 0;
++  int? _refreshedLease;
+   bool _mayRetryBusy = false;
+   int _serial = 0, _members = 0, _lastRx = 0, _connectedAt = 0;
+   int _scanningSince = -1;
+   bool _disposed = false, _member = false, _mayInvite = false;
+@@ -1219,8 +1220,30 @@ class SharedOutingController extends ChangeNotifier {
+         idle: _syncIdle, present: present)) {
+       rotations++;
+       await _retryAfter('Ricerca degli altri membri');
+     } else {
++      // Isolated experiment. No new repeating clock, no lease reset.
++      if (_host && _members == 3 && present == 1 && _hint != null &&
++          !inviting && !_extraInvite && _clients.length == 1 &&
++          _verified.length == 1 && _verified.contains(_clients.keys.single) &&
++          _refreshedLease != _leaseStartedAt &&
++          _rotation.shouldYield(_members, now - _leaseStartedAt + _rendezvousMs,
++              idle: _syncIdle, present: present)) {
++        final id = _radio!;
++        _refreshedLease = _leaseStartedAt;
++        var ok = false;
++        try {
++          ok = await _platform.studyRefresh(id, _hint!).timeout(_advertisementLimit);
++        } catch (_) {
++          diagnostics?.count(P9Metric.radioError);
++        }
++        print('GATE privateRefresh=$ok');
++        if (!_current(id)) return;
++        if (!ok) {
++          _lost('Annuncio privato da confermare', id: id);
++          return;
++        }
++      }
+       await _onContactCommand('pulse', _radio!);
+       if (connected && _fixes.isNotEmpty) _notify();
+     }
+   }
+diff --git a/ConvoyMeshApp/lib/wifi_direct_lab/wifi_direct_lab_transport.dart b/ConvoyMeshApp/lib/wifi_direct_lab/wifi_direct_lab_transport.dart
+index d7bad12..17ea7a2 100644
+--- a/ConvoyMeshApp/lib/wifi_direct_lab/wifi_direct_lab_transport.dart
++++ b/ConvoyMeshApp/lib/wifi_direct_lab/wifi_direct_lab_transport.dart
+@@ -191,8 +191,11 @@ class MethodChannelWifiDirectPlatformBridge implements WifiDirectPlatformBridge,
+         'hint': hint,
+         'room': room,
+       }) ?? false;
+
++  Future<bool> studyRefresh(String sessionId, String hint) async =>
++      await _method.invokeMethod<bool>('studyRefresh', {'sessionId': sessionId, 'hint': hint}) ?? false;
++
+   Future<bool> closeSharedInvite(String sessionId, {String? hint}) async =>
+       await _method.invokeMethod<bool>('closeSharedInvite', {'sessionId': sessionId, 'hint': hint}) ?? false;
+
+   @override

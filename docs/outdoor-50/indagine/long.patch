@@ -1,0 +1,59 @@
+diff --git a/experiments/wifi_direct_offline_lab/field50/reentry.dart b/experiments/wifi_direct_offline_lab/field50/reentry.dart
+index 3ca908d..f1cb167 100644
+--- a/experiments/wifi_direct_offline_lab/field50/reentry.dart
++++ b/experiments/wifi_direct_offline_lab/field50/reentry.dart
+@@ -70,7 +70,9 @@ Future<void> reentry(WidgetTester tester, JVM j, List<Phone> phones) async {
+   final first = scenario == 'b5First';
+   final crossing = scenario.startsWith('b5Edge');
+   final ownerInvites = scenario == 'b5Owner' || scenario == 'b5EdgeOwner';
+-  final omitRevoke = crossing || scenario == 'b5Keep';
++  final extended = crossing && Platform.environment['WATCH_310'] == '1';
++  final omitRevoke = (crossing && !(extended && Platform.environment['DROP_OLD'] == '1')) ||
++      scenario == 'b5Keep';
+   final lead = int.parse(Platform.environment['B5_LEAD_MS'] ?? '820');
+   final transit = int.parse(Platform.environment['B5_RX_MS'] ?? '60');
+   final clock = Stopwatch()..start();
+@@ -532,7 +534,7 @@ Future<void> reentry(WidgetTester tester, JVM j, List<Phone> phones) async {
+         );
+         throw StateError('lost the existing pair');
+       }
+-      trace = false;
++      trace = extended;
+       expect(
+         phones.every(
+           (p) =>
+@@ -544,12 +546,16 @@ Future<void> reentry(WidgetTester tester, JVM j, List<Phone> phones) async {
+         true,
+       );
+       stage = 'trio';
++      if (extended) {
++        log('watchMs=310000 oldTicket=$omitRevoke afterApprovalMs=${ms() - tap}');
++      }
+     });
+     await markers(tester, phones);
+     final stable = ms();
+     var n = 0;
+     do {
+       await exchange(phones, 'changed${++n}');
++      if (extended && n % 6 == 0) log('updates=$n sinceApprovalMs=${ms() - tap}');
+       expect(rotations(), 0);
+       if (old != null) {
+         for (final p in phones) {
+@@ -566,7 +572,8 @@ Future<void> reentry(WidgetTester tester, JVM j, List<Phone> phones) async {
+           }
+         }
+       }
+-    } while (ms() - stable < (field || scenario == 'b5Fin' ? 105000 : 35000));
++    } while (ms() - stable <
++        (extended ? 310000 : field || scenario == 'b5Fin' ? 105000 : 35000));
+     await real(tester, () async {
+       for (final g in guards) {
+         g.finish('${g.a.label}-${g.b.label}');
+@@ -575,6 +582,7 @@ Future<void> reentry(WidgetTester tester, JVM j, List<Phone> phones) async {
+       expect(visible, expiries, reason: 'expiry not visible');
+     });
+   } catch (_) {
++    if (extended) log('sinceApprovalMs=${ms() - tap} kept=${guard.kept}');
+     log('BLOCK stage=$stage present=${counts()} rotations=${rotations()}');
+     rethrow;
+   } finally {

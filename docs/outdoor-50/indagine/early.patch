@@ -1,0 +1,46 @@
+diff --git a/experiments/wifi_direct_offline_lab/field50/bank.dart b/experiments/wifi_direct_offline_lab/field50/bank.dart
+index b71d872..c234afd 100644
+--- a/experiments/wifi_direct_offline_lab/field50/bank.dart
++++ b/experiments/wifi_direct_offline_lab/field50/bank.dart
+@@ -31,7 +31,9 @@ class ObservedRetry extends SharedOutingRetry {
+   ObservedRetry(int i)
+     : super(
+         Random(
+-          scenario == 'b2Return' && i == int.parse(order[0])
++          scenario == 'b5Back'
++              ? 3
++              : scenario == 'b2Return' && i == int.parse(order[0])
+               ? 8
+               : scenario == 'b2BusyDial' && i != int.parse(order[0])
+               ? 5
+diff --git a/experiments/wifi_direct_offline_lab/field50/reentry.dart b/experiments/wifi_direct_offline_lab/field50/reentry.dart
+index 79eaace..1956e49 100644
+--- a/experiments/wifi_direct_offline_lab/field50/reentry.dart
++++ b/experiments/wifi_direct_offline_lab/field50/reentry.dart
+@@ -443,7 +443,7 @@ if (scenario == 'b5Back' || scenario == 'b5Mute') {
+           b = phones.singleWhere((p) => p != c && p != a);
+           pair.setAll(0, [a, b]);
+           protect();
+-          targetScan = c.o.scans + 3;
++          targetScan = c.o.scans + 1;
+           await j.command(c.i, 'away', 1);
+           await j.command(c.i, 'loss');
+           await until(
+@@ -461,14 +461,14 @@ if (scenario == 'b5Back' || scenario == 'b5Mute') {
+         log('outsideStart=1 retryCap=${Platform.environment["ONE_OWNER"] == "1"}');
+         trace = true;
+         if (Platform.environment['AFTER_SCAN'] == '1') {
+-          await at(66);
++          await at(20);
+           await real(tester, () async {
+             await until(
+               () => c.o.scans == targetScan && c.o.radioReleased,
+-              'third scan ended',
++              'first scan ended',
+               limit: 40000,
+             );
+-            log('releasedAfterThird=1 ageMs=${ms() - left}');
++            log('releasedAfterFirst=1 ageMs=${ms() - left}');
+           });
+         } else {
+           await at(back);
