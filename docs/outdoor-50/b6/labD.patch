@@ -1,0 +1,372 @@
+diff --git a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+index 58b92c4..3d989bd 100644
+--- a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
++++ b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+@@ -31,7 +31,7 @@ class SharedOutingRetry {
+   }
+
+   // Budget a pause on both sides of each empty private offer.
+-  Duration trioRest() => Duration(seconds: 4 + _random.nextInt(3));
++  Duration _trioRest() => Duration(seconds: 4 + _random.nextInt(3));
+
+   void linked() => _misses = 0;
+ }
+@@ -167,6 +167,8 @@ class SharedOutingController extends ChangeNotifier {
+   final _rotation = SharedOutingRotation();
+   static const _port = 41072;
+   static const _pulseMs = 5000;
++  static const _scanMs = 16000;
++  static const _windowExpired = 'Finestra Wi-Fi Direct terminata';
+   static const _silentLinkMs = 30000;
+   // The other client can first notice a silent relay on the next heartbeat.
+   // Cover that skew plus one tick for jitter, once, on verified trio loss.
+@@ -236,7 +238,6 @@ class SharedOutingController extends ChangeNotifier {
+   int? _relayGapUntil;
+   Duration? _relayCheck;
+   _TrioTurn? _trioTurn;
+-  static const _scanMs = 16000;
+   // Only for the private attempt selected by a verified relay loss.
+   // Never infer that a larger roster is a trio on resume or rotation.
+   bool _relayRendezvous = false;
+@@ -403,7 +404,8 @@ class SharedOutingController extends ChangeNotifier {
+     final id = _verifiedReleaseId;
+     return _queue(() async {
+       if (!canRetryRelease || id != _verifiedReleaseId) return;
+-      _resumeKnown(Duration.zero, host: _host, afterRelay: _relayRendezvous);
++      _resumeKnown(Duration.zero, host: _host, afterRelay: _relayRendezvous,
++          turn: _trioTurn);
+       _notify();
+     });
+   }
+@@ -722,7 +724,12 @@ class SharedOutingController extends ChangeNotifier {
+     }
+   }
+
+-  void _resumeKnown(Duration delay, {bool? host, bool afterRelay = false}) {
++  void _resumeKnown(
++    Duration delay, {
++    bool? host,
++    bool afterRelay = false,
++    _TrioTurn? turn,
++  }) {
+     final code = _hint;
+     if (!active || code == null || _members < (deliveringWithdrawal ? 1 : 2)) {
+       status = active && _scope == null
+@@ -737,6 +744,7 @@ class SharedOutingController extends ChangeNotifier {
+       code: code,
+       admission: false,
+       afterRelay: afterRelay,
++      turn: turn,
+     );
+   }
+
+@@ -754,6 +762,7 @@ class SharedOutingController extends ChangeNotifier {
+     _host = host;
+     _admission = admission;
+     _relayCheck = checkRelayFor;
++    _trioTurn = turn;
+     _relayRendezvous = afterRelay && _members > 3;
+     _match = code;
+     _dialing = _discoveryReady = _socketArmed = false;
+@@ -802,9 +811,9 @@ class SharedOutingController extends ChangeNotifier {
+           // transition to a failed release or restart the budget on BUSY.
+           final guided = afterRelay && _members == 3 && _knownGroup &&
+               _lostAt != null && releaseId == null && retryUntil == null;
+-          _trioTurn = guided
+-              ? (offer: host, until: _radioStart + _rendezvousMs)
+-              : turn;
++          if (guided) {
++            _trioTurn = (offer: host, until: _radioStart + _rendezvousMs);
++          }
+           final windowMs = checkRelayFor?.inMilliseconds ??
+               switch ((admission, afterRelay, host)) {
+                 (true, _, _) => 60000,
+@@ -826,7 +835,7 @@ class SharedOutingController extends ChangeNotifier {
+             _contactDeadline(
+               id,
+               Duration(milliseconds: _windowEnds - _elapsed),
+-              reason: 'Finestra Wi-Fi Direct terminata',
++              reason: _windowExpired,
+             );
+             if (host) {
+               attempts++;
+@@ -1328,7 +1337,7 @@ class SharedOutingController extends ChangeNotifier {
+           'Collegamento interrotto' => P9Metric.disconnected,
+           'Wi-Fi Direct disattivato' => P9Metric.disabled,
+           'Ricerca degli altri membri' => P9Metric.rotation,
+-          'Finestra Wi-Fi Direct terminata' ||
++          _windowExpired ||
+           'Collegamento in attesa' ||
+           'Collegamento scaduto' => P9Metric.timeout,
+           'Collegamento rifiutato' ||
+@@ -1357,11 +1366,9 @@ class SharedOutingController extends ChangeNotifier {
+     if (role != null && recoveryHost != null) {
+       diagnostics?.count(P9Metric.relayRecovery);
+     }
+-    // A disconnected client cannot tell whether the relay disappeared or
+-    // the other two are still together. Look for their private announcement
+-    // during the successor's existing delay, before forming a separate group.
+-    // After an observed gap the other client may already be scanning.
+-    // Probe during our jitter first. Only offer if that probe is empty.
++    // If the successor disappeared first it may be listening again.
++    // After a full scan's worth of observed absence, use the same private
++    // probe during backoff as the successor. Only offer on an empty probe.
+     final gap = _relayGapUntil;
+     final lateScanner = role == false && _members == 3 && gap != null &&
+         _elapsed >= gap - _detectionMs + _scanMs;
+@@ -1371,7 +1378,7 @@ class SharedOutingController extends ChangeNotifier {
+     final emptyTurn = turn != null && _knownGroup && _members == 3 &&
+         !_admission && _match == _hint && !connected && _clients.isEmpty &&
+         _waitingClient == null && _verified.isEmpty && !_dialing &&
+-        socketMs == null && cause == P9Metric.timeout && _elapsed >= _windowEnds;
++        socketMs == null && reason == _windowExpired;
+     final wasAdmission = _admission;
+     final retryWindow = retryBusy && (wasAdmission || _privateRecovery);
+     final wasRendezvous = _relayRendezvous;
+@@ -1384,10 +1391,14 @@ class SharedOutingController extends ChangeNotifier {
+     if (!radioReleased) {
+       // Reuse the normal reconnect delay for one stopAll on the same ID.
+       // A second failure leaves only the explicit release action.
+-      if (recoveryHost != null &&
++      if (emptyTurn || recoveryHost != null &&
+           (_knownGroup || afterRelay && _canContactMembers)) {
+         _verifiedReleaseId = _cleanupId;
+-        _resumeKnown(_retry.nextDelay(), host: recoveryHost, afterRelay: afterRelay);
++        // A failed handoff abandons the old deadline. Only a confirmed
++        // release can start a fresh private scan, also on explicit retry.
++        _resumeKnown(_retry.nextDelay(), host: recoveryHost ?? false,
++            afterRelay: afterRelay,
++            turn: emptyTurn ? (offer: false, until: null) : null);
+       }
+       _notify();
+       return;
+@@ -1429,8 +1440,8 @@ class SharedOutingController extends ChangeNotifier {
+             turn: turn);
+       } else {
+         // Rest 4–6 s, offer for 12 s, rest 4–6 s. At most 24 s of
+-        // scheduled inactivity between searches, excluding Android I/O.
+-        _beginLater(_retry.trioRest(), host: !turn.offer, code: hint,
++        // scheduled time between searches, excluding Android I/O.
++        _beginLater(_retry._trioRest(), host: !turn.offer, code: hint,
+             admission: false, turn: (offer: !turn.offer, until: null));
+       }
+       return;
+diff --git a/ConvoyMeshApp/test/shared_outing_controller_test.dart b/ConvoyMeshApp/test/shared_outing_controller_test.dart
+index 6349a31..5f4307b 100644
+--- a/ConvoyMeshApp/test/shared_outing_controller_test.dart
++++ b/ConvoyMeshApp/test/shared_outing_controller_test.dart
+@@ -778,8 +778,8 @@ void main() {
+       });
+     }
+
+-    Future<void> joinedTrio(WidgetTester tester) async {
+-      onApprove = trio(true);
++    Future<void> joinedTrio(WidgetTester tester, {bool successor = true}) async {
++      onApprove = trio(successor);
+       await outing.start(SharedOutingStart.join, 0, room: '31');
+       await tester.pump(Duration.zero);
+       radio.match();
+@@ -945,6 +945,203 @@ void main() {
+       });
+     }
+
++    Future<void> tick(WidgetTester tester, int millis) async {
++      now += millis;
++      await tester.pump(Duration(milliseconds: millis));
++      await tester.pump(Duration.zero);
++    }
++
++    Future<void> lostTrio(WidgetTester tester, bool successor) async {
++      await joinedTrio(tester, successor: successor);
++      await loseOuter(tester);
++      await tick(tester, 2000);
++      if (successor ? radio.advertised.isEmpty : radio.scans == 1) {
++        await tick(tester, 1000);
++      }
++      expect(radio.scans, 2);
++      expect(radio.advertised, successor ? ['aaaaaaaaaaaaaaaa'] : isEmpty);
++      expect(outing.radioReleased, false);
++    }
++
++    void privateList(String session, String peer, {String hint = 'aaaaaaaaaaaaaaaa'}) {
++      radio.callbacks.add({
++        'type': 'peers_updated', 'session_id': session,
++        'peers': [{'peer_id': peer, 'group_hint': hint}],
++      });
++    }
++
++    for (final successor in [false, true]) {
++      pairing('B6 stale list cannot dial in a fresh search (offer=$successor)', (tester) async {
++        await lostTrio(tester, successor);
++        final oldScan = radio.acquired[1];
++        final first = radio.acquired.last;
++        await tick(tester, 23999);
++        expect(radio.released, isNot(contains(first)));
++        await tick(tester, 1);
++        expect(radio.released.last, first);
++        expect(radio.scans, 3);
++        final fresh = radio.acquired.last;
++        expect(fresh, isNot(oldScan));
++        await tick(tester, 7000);
++        privateList(oldScan, 'retired');
++        privateList(fresh, 'foreign', hint: 'bbbbbbbbbbbbbbbb');
++        radio.group('client', session: oldScan);
++        await tester.pump();
++        expect(radio.dialed, ['first']);
++        expect(outing.sas, isNull);
++        privateList(fresh, 'current');
++        privateList(fresh, 'again');
++        await tester.pump();
++        expect(radio.dialed, ['first', 'current']);
++        // The private negotiation now owns its original 22 s deadline.
++        await tick(tester, 9000);
++        expect(radio.released, isNot(contains(fresh)));
++      });
++
++      pairing('B6 keeps the 40 s budget and rests between turns (offer=$successor)', (tester) async {
++        await lostTrio(tester, successor);
++        await tick(tester, 24000);
++        final last = radio.acquired.last;
++        await tick(tester, 15999);
++        expect(outing.radioReleased, false);
++        await tick(tester, 1);
++        expect(radio.released.last, last);
++        expect(outing.radioReleased, true);
++        final offers = radio.advertised.length;
++        await tick(tester, 3999);
++        expect(outing.radioReleased, true);
++        for (final ms in [1, 1000, 1000]) {
++          await tick(tester, ms);
++          if (!outing.radioReleased) break;
++        }
++        expect(outing.radioReleased, false);
++        expect(radio.advertised.length - offers, successor ? 0 : 1);
++        expect(radio.scans, successor ? 4 : 3);
++        await tick(tester, successor ? 16000 : 12000);
++        expect(outing.radioReleased, true);
++        await outing.stop();
++        await tick(tester, 90000);
++        expect(radio.released, radio.acquired);
++        expect(radio.scans, successor ? 4 : 3);
++        expect(radio.advertised.length - offers, successor ? 0 : 1);
++      });
++
++      pairing('B6 unconfirmed release cannot open another session (offer=$successor)', (tester) async {
++        await lostTrio(tester, successor);
++        final attempts = radio.acquired.length;
++        final id = radio.acquired.last;
++        radio.blockCleanup = true;
++        await tick(tester, 24000);
++        await tick(tester, 7000);
++        await tick(tester, 60000);
++        expect(radio.acquired, hasLength(attempts));
++        expect(radio.stopRequests.where((s) => s == id), hasLength(2));
++        expect(outing.canRetryRelease, true);
++        privateList(id, 'closed');
++        await tester.pump();
++        expect(radio.dialed, ['first']);
++        radio.blockCleanup = false;
++        await outing.retryRelease();
++        await tester.pump(Duration.zero);
++        expect(radio.released.last, id);
++        expect(radio.acquired, hasLength(attempts + 1));
++        expect(radio.scans, 3);
++        expect(outing.sas, isNull);
++      });
++    }
++
++    pairing('B6 delayed release consumes time from the original turn', (tester) async {
++      await lostTrio(tester, true);
++      final count = radio.acquired.length;
++      radio.stopReply = Completer<void>();
++      await tick(tester, 24000);
++      await tick(tester, 3000);
++      expect(radio.acquired, hasLength(count));
++      radio.stopReply!.complete();
++      await tester.pump();
++      await tester.pump(Duration.zero);
++      expect(radio.scans, 3);
++      await tick(tester, 12999);
++      expect(outing.radioReleased, false);
++      await tick(tester, 1);
++      expect(outing.radioReleased, true);
++    });
++
++    pairing('B6 checks for a separated successor before offering', (tester) async {
++      await joinedTrio(tester, successor: false);
++      onReceive = {
++        'scope': 'test', 'member': true, 'members': 3,
++        'hint': 'aaaaaaaaaaaaaaaa', 'peers': ['owner'],
++        'connected': true, 'verifiedSlots': [0],
++      };
++      await socket.peerLine!(base64Encode([1]));
++      await tester.pump();
++      expect(outing.present, 1);
++      now = 31000;
++      await loseOuter(tester);
++      expect(radio.scans, 2);
++      await tick(tester, 3000);
++      expect(radio.advertised, ['aaaaaaaaaaaaaaaa']);
++      await outing.stop();
++      await tick(tester, 90000);
++      expect(radio.released, radio.acquired);
++      expect(radio.scans, 2);
++    });
++
++    pairing('B6 one transient cleanup error rechecks the old id before discovery', (tester) async {
++      await lostTrio(tester, true);
++      final count = radio.acquired.length;
++      final id = radio.acquired.last;
++      radio.blockCleanup = true;
++      await tick(tester, 24000);
++      expect(radio.acquired, hasLength(count));
++      expect(radio.stopRequests.last, id);
++      radio.blockCleanup = false;
++      await tick(tester, 7000);
++      expect(radio.stopRequests.where((s) => s == id), hasLength(2));
++      expect(radio.released.last, id);
++      expect(radio.acquired, hasLength(count + 1));
++      expect(radio.scans, 3);
++      expect(outing.canRetryRelease, false);
++      privateList(id, 'closed');
++      privateList(radio.acquired.last, 'current');
++      await tester.pump();
++      expect(radio.dialed, ['first', 'current']);
++    });
++
++    pairing('B6 Stop during release cancels the rest of the turn', (tester) async {
++      await lostTrio(tester, false);
++      final count = radio.acquired.length;
++      radio.stopReply = Completer<void>();
++      await tick(tester, 24000);
++      final stopped = outing.stop();
++      privateList(radio.acquired.last, 'closed');
++      radio.stopReply!.complete();
++      await tester.pump();
++      await stopped;
++      await tick(tester, 90000);
++      expect(radio.acquired, hasLength(count));
++      expect(radio.released, radio.acquired);
++      expect(radio.dialed, ['first']);
++      expect(outing.active, false);
++    });
++
++    pairing('B6 BUSY retries the same offer once without adding time', (tester) async {
++      await joinedTrio(tester);
++      radio.busyCreates = 1;
++      await loseOuter(tester);
++      await tick(tester, 2000);
++      if (radio.advertised.isEmpty) await tick(tester, 1000);
++      expect(radio.advertised, List.filled(2, 'aaaaaaaaaaaaaaaa'));
++      expect(radio.released, radio.acquired.take(3));
++      await tick(tester, 24000);
++      expect(radio.scans, 3);
++      final tail = radio.acquired.last;
++      await tick(tester, 16000);
++      expect(radio.released.last, tail);
++      expect(radio.advertised, hasLength(2));
++    });
++
+     pairing('a changed private hint cancels the previous successor role', (tester) async {
+       await joinedTrio(tester);
+       onReceive = {

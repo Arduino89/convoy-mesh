@@ -1,0 +1,133 @@
+diff --git a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+index 6ed47fb..d884e5e 100644
+--- a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
++++ b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+@@ -31,8 +31,8 @@ class SharedOutingRetry {
+   }
+
+   // Count cleanup against the pause. Never schedule before it succeeds.
+-  Duration _trioRest(int spentMs) {
+-    final budget = 4000 + 1000 * _random.nextInt(3);
++  Duration _trioRest(_PrivateStep next, int spentMs) {
++    final budget = (next.pause + _random.nextInt(3)) * 1000;
+     return Duration(milliseconds: budget - spentMs.clamp(0, budget));
+   }
+
+@@ -60,9 +60,28 @@ class SharedOutingRotation {
+           idle && !(members == 3 && present == 1) && contactMs >= 180000 * _leaseScale);
+ }
+
+-// Only the first, guided turn has a shared deadline. Keep its assigned
+-// role across the final scan so two isolated clients leave it out of phase.
+-typedef _TrioTurn = ({bool offer, int? until});
++// Two different rhythms keep a staggered loss from putting both clients
++// into the same empty offer/scan loop. Both still take turns as owner.
++// Each gap between searches is at most 24 s of scheduled time, including
++// 0–2 s of independent jitter on each pause. Times here are in seconds.
++enum _PrivateStep {
++  search(16, 4), searchAgain(16, 12), offer(12, 4),
++  longOffer(16, 2), shortSearch(12, 2);
++
++  const _PrivateStep(this.seconds, this.pause);
++  final int seconds, pause;
++  bool get host => this == offer || this == longOffer;
++  _PrivateStep get next => switch (this) {
++    offer => search,
++    search => searchAgain,
++    searchAgain => offer,
++    shortSearch => longOffer,
++    longOffer => shortSearch,
++  };
++}
++
++// Only the first, guided turn shares one deadline across two sessions.
++typedef _TrioTurn = ({_PrivateStep step, int? until});
+
+ /// Owns the contact and projection of the native shared replica. The shell
+ /// owns GPS and the existing foreground runtime. No shared callback starts
+@@ -824,13 +843,16 @@ class SharedOutingController extends ChangeNotifier {
+                   .clamp(_offerMs + _scanMs, _rendezvousMs)
+               : _rendezvousMs;
+           if (guided) {
+-            _trioTurn = (offer: host, until: _radioStart + guidedMs);
++            final step = turn?.step ??
++                (host ? _PrivateStep.offer : _PrivateStep.shortSearch);
++            _trioTurn = (step: step, until: _radioStart + guidedMs);
+           }
+           final windowMs = checkRelayFor?.inMilliseconds ??
+               switch ((admission, afterRelay, host)) {
+                 (true, _, _) => 60000,
+                 (_, true, _) => guided ? guidedMs - _scanMs : _rendezvousMs,
+-                (_, _, true) => turn == null ? 32000 : _offerMs,
++                _ when turn != null => turn.step.seconds * 1000,
++                (_, _, true) => 32000,
+                 _ => _scanMs,
+               };
+           _windowEnds = deadline ?? _radioStart + windowMs;
+@@ -1409,7 +1431,7 @@ class SharedOutingController extends ChangeNotifier {
+         // release can start a fresh private scan, also on explicit retry.
+         _resumeKnown(_retry.nextDelay(), host: recoveryHost ?? false,
+             afterRelay: afterRelay,
+-            turn: emptyTurn ? (offer: false, until: null) : null);
++            turn: emptyTurn ? (step: _PrivateStep.search, until: null) : null);
+       }
+       _notify();
+       return;
+@@ -1450,14 +1472,13 @@ class SharedOutingController extends ChangeNotifier {
+         _beginLater(Duration.zero, host: false, code: hint, admission: false,
+             turn: turn);
+       } else {
+-        // Rest 4–6 s, offer for 12 s, rest 4–6 s. At most 24 s of
+-        // scheduled time between searches. Slow I/O can still overrun.
++        final next = turn.step.next;
+         _beginLater(
+-          _retry._trioRest(_elapsed - _windowEnds),
+-          host: !turn.offer,
++          _retry._trioRest(next, _elapsed - _windowEnds),
++          host: next.host,
+           code: hint,
+           admission: false,
+-          turn: (offer: !turn.offer, until: null),
++          turn: (step: next, until: null),
+         );
+       }
+       return;
+@@ -1474,10 +1495,12 @@ class SharedOutingController extends ChangeNotifier {
+         // The first scanner is already partway through its guided turn.
+         // Count the observed gap against our offer instead of shifting
+         // both clients into the same phase. No shared clock is required.
+-        turn: separated && role
+-            ? (offer: true, until: min(gap + _pulseMs,
+-                  _elapsed + _rendezvousMs - _scanMs) + delay.inMilliseconds)
+-            : null,
++        turn: !separated
++            ? null
++            : role
++                ? (step: _PrivateStep.offer, until: min(gap + _pulseMs,
++                      _elapsed + _rendezvousMs - _scanMs) + delay.inMilliseconds)
++                : (step: _PrivateStep.shortSearch, until: null),
+       );
+     } else {
+       _resumeKnown(delay, host: recoveryHost, afterRelay: afterRelay);
+diff --git a/ConvoyMeshApp/test/shared_outing_controller_test.dart b/ConvoyMeshApp/test/shared_outing_controller_test.dart
+index f389ded..5f25b60 100644
+--- a/ConvoyMeshApp/test/shared_outing_controller_test.dart
++++ b/ConvoyMeshApp/test/shared_outing_controller_test.dart
+@@ -1008,7 +1008,7 @@ void main() {
+         expect(radio.released.last, last);
+         expect(outing.radioReleased, true);
+         final offers = radio.advertised.length;
+-        await tick(tester, 3999);
++        await tick(tester, successor ? 3999 : 1999);
+         expect(outing.radioReleased, true);
+         for (final ms in [1, 1000, 1000]) {
+           await tick(tester, ms);
+@@ -1017,7 +1017,7 @@ void main() {
+         expect(outing.radioReleased, false);
+         expect(radio.advertised.length - offers, successor ? 0 : 1);
+         expect(radio.scans, successor ? 4 : 3);
+-        await tick(tester, successor ? 16000 : 12000);
++        await tick(tester, 16000);
+         expect(outing.radioReleased, true);
+         await outing.stop();
+         await tick(tester, 90000);

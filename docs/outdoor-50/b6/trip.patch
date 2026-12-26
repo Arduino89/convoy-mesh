@@ -1,0 +1,50 @@
+diff --git a/experiments/wifi_direct_offline_lab/field50/bank.dart b/experiments/wifi_direct_offline_lab/field50/bank.dart
+index 9408110..2c53353 100644
+--- a/experiments/wifi_direct_offline_lab/field50/bank.dart
++++ b/experiments/wifi_direct_offline_lab/field50/bank.dart
+@@ -54,6 +54,9 @@ class JVM {
+   late Process p;
+   void Function(int, String)? phase;
+   int deliveryMs = 0;
++  int? stalledPhone;
++  int afterPulse = -1;
++  bool stalled = false;
+   void Function(int, MethodCall)? radioCall;
+   void Function(int, Map<String, Object?>, void Function())? listDelivery;
+   final radioAcks = <(int, String), int>{};
+@@ -130,6 +133,16 @@ class JVM {
+       note('closeLinkDelayMs=250');
+       await Future<void>.delayed(const Duration(milliseconds: 250));
+     }
++    if (stalledPhone == n && !stalled) {
++      if (call.method == 'pulse') afterPulse = 0;
++      if (call.method == 'receive' && afterPulse >= 0 && ++afterPulse == 2) {
++        stalled = true;
++        final hold = int.parse(Platform.environment['B6_STALL_MS']!);
++        final measured = Stopwatch()..start();
++        await Future<void>.delayed(Duration(milliseconds: hold));
++        note('stallMs=${measured.elapsedMilliseconds} afterPulse=$afterPulse');
++      }
++    }
+     if (call.method == 'receive' && deliveryMs > 0) {
+       await Future<void>.delayed(Duration(milliseconds: deliveryMs));
+     }
+diff --git a/experiments/wifi_direct_offline_lab/field50/recovery.dart b/experiments/wifi_direct_offline_lab/field50/recovery.dart
+index 0a21ed7..0461448 100644
+--- a/experiments/wifi_direct_offline_lab/field50/recovery.dart
++++ b/experiments/wifi_direct_offline_lab/field50/recovery.dart
+@@ -168,12 +168,14 @@ Future<void> _recoverClient(
+     await real(tester, () async {
+       guards.addAll([FreshPair(a, c), FreshPair(b, c)]);
+     });
++    j.stalledPhone = c.i;
+     final begin = ms();
+     var changes = 0;
+     do {
+       await exchange(phones, 'again${++changes}');
+     } while (ms() - begin < 35000);
+     await real(tester, () async {
++      expect(j.stalled, true);
+       for (final g in guards) {
+         g.finish('steady');
+       }

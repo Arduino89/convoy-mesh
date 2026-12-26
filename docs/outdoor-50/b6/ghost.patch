@@ -1,0 +1,44 @@
+diff --git a/experiments/wifi_direct_offline_lab/field50/recovery.dart b/experiments/wifi_direct_offline_lab/field50/recovery.dart
+index 0a21ed7..5116dca 100644
+--- a/experiments/wifi_direct_offline_lab/field50/recovery.dart
++++ b/experiments/wifi_direct_offline_lab/field50/recovery.dart
+@@ -77,6 +77,7 @@ Future<void> _recoverClient(
+             !retired.contains(id) &&
+             usable.contains((id, call.arguments['peerId']));
+         invalid |= !valid;
++        log('initialSlots=${a.o.present} atDial=${dials + 1}');
+         log('dial=${++dials} valid=$valid');
+     }
+   };
+@@ -139,6 +140,9 @@ Future<void> _recoverClient(
+         true,
+       );
+       expect(guard.kept && guard.fresh && !c.o.connected, true);
++      log('atReturnSlots=${a.o.present} continuation=${b.o.present}');
++      expect(a.o.present, 2);
++      expect(b.o.present, 2);
+       back = ms();
+       log(
+         'returnMs=$back private=1 twoOwners=${second["private"] == true && second["formed"] == true}',
+diff --git a/experiments/wifi_direct_offline_lab/field50/reentry.dart b/experiments/wifi_direct_offline_lab/field50/reentry.dart
+index d6f3749..6d30549 100644
+--- a/experiments/wifi_direct_offline_lab/field50/reentry.dart
++++ b/experiments/wifi_direct_offline_lab/field50/reentry.dart
+@@ -15,7 +15,7 @@ class _TimingProbe {
+     final real = '127.0.$net.${11 + a.i}';
+     final alias = '127.0.$net.${85 + a.i}';
+     server = await ServerSocket.bind(alias, 41072);
+-    j.clientAddress = (i, dst) => i == b.i && dst == real ? alias : dst;
++    j.clientAddress = (i, dst) => i != a.i && dst == real ? alias : dst;
+     server.listen((client) async {
+       final owner = await Socket.connect(real, 41072);
+       streams.addAll([owner, client]);
+@@ -395,7 +395,7 @@ Future<void> reentry(WidgetTester tester, JVM j, List<Phone> phones) async {
+   try {
+     await real(tester, () async {
+       log('mode=$scenario rxDelayMs=$transit wall=${!fast} founder=${a.label}');
+-      if (scenario == 'b5Fin') {
++      if (scenario == 'b5Fin' || scenario == 'b6Back') {
+         proxy = _TimingProbe();
+         await proxy!.start(j, a, b, log);
+       }

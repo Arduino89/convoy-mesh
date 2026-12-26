@@ -1,0 +1,30 @@
+diff --git a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+index 4332f45..e857eeb 100644
+--- a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
++++ b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+@@ -1367,12 +1367,11 @@ class SharedOutingController extends ChangeNotifier {
+     if (role != null && recoveryHost != null) {
+       diagnostics?.count(P9Metric.relayRecovery);
+     }
+-    // If the successor disappeared first it may be listening again.
+-    // After a full scan's worth of observed absence, use the same private
+-    // probe during backoff as the successor. Only offer on an empty probe.
++    // The other client may already be listening. Allow for one heartbeat
++    // between its loss and our observation. Probe before offering.
+     final gap = _relayGapUntil;
+     final separated = role != null && _members == 3 && gap != null &&
+-        _elapsed >= gap - _detectionMs + _scanMs;
++        _elapsed >= gap - _detectionMs + _scanMs - _pulseMs;
+     final checkRelay = (role == true && recoveryHost == true || separated) &&
+         connected && _members >= 3 && linkLost;
+     final turn = _trioTurn;
+@@ -1460,7 +1459,8 @@ class SharedOutingController extends ChangeNotifier {
+         // Count the observed gap against our offer instead of shifting
+         // both clients into the same phase. No shared clock is required.
+         turn: separated && role
+-            ? (offer: true, until: gap + _pulseMs + delay.inMilliseconds)
++            ? (offer: true, until: min(gap + _pulseMs,
++                  _elapsed + _rendezvousMs - _scanMs) + delay.inMilliseconds)
+             : null,
+       );
+     } else {

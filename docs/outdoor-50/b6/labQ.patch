@@ -1,0 +1,207 @@
+diff --git a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+index 79ac1b0..1cd4174 100644
+--- a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
++++ b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+@@ -1429,13 +1429,29 @@ class SharedOutingController extends ChangeNotifier {
+         (gap != null && _elapsed - (gap - _detectionMs) >= lead ||
+             inner != null && _elapsed - inner < _detectionMs &&
+                 _lastRx - inner >= lead);
+-    final checkRelay = (role == true && recoveryHost == true || lateScanner) &&
++    // The entire relay can vanish before Android reports the loss. By
++    // then a prompt successor may have finished its first 16 s offer.
++    // Start as the ordinary scanner. If nobody responds by the first
++    // heartbeat, offer to the peer that may already be listening.
++    final silentRelay = !lateScanner && role == false &&
++        recoveryHost == false && _members == 3 && present == 2 &&
++        _elapsed - _lastRx >= _scanMs;
++    final checkRelay =
++        (role == true && recoveryHost == true || lateScanner || silentRelay) &&
+         connected && _members >= 3 && linkLost;
+     final turn = _trioTurn;
+     final emptyTurn = turn != null && !checked && _knownGroup && _members == 3 &&
+         !_admission && _match == _hint && !connected && _clients.isEmpty &&
+         _waitingClient == null && _verified.isEmpty && !_dialing &&
+         socketMs == null && reason == _windowExpired;
++    // A fast private rejoin may find both sockets occupied while the
++    // owner is still detecting the lost one. Never evict a live guest.
++    // Wait out that single detection cycle, then require a fresh TXT.
++    final lost = _lostAt;
++    final earlyClose = (turn != null || checked) &&
++        reason == 'remote_socket_closed' && _dialing && socketMs != null &&
++        !connected && _verified.isEmpty && !_admission && _privateRecovery &&
++        _members == 3 && lost != null && _elapsed - lost < _detectionMs;
+     final wasAdmission = _admission;
+     final retryWindow = retryBusy && (wasAdmission || _privateRecovery);
+     final wasRendezvous = _relayRendezvous;
+@@ -1494,6 +1510,14 @@ class SharedOutingController extends ChangeNotifier {
+     status = 'Registro locale · riconnessione in attesa';
+     _notify();
+     diagnostics?.count(P9Metric.retry);
++    if (earlyClose) {
++      _resumeKnown(
++        Duration(milliseconds: max(0, lost + _detectionMs - _elapsed)),
++        host: false,
++        turn: (step: _PrivateStep.searchAgain, until: null),
++      );
++      return;
++    }
+     if (emptyTurn) {
+       final end = turn.until;
+       if (end != null && _windowEnds < end && _elapsed < end) {
+@@ -1512,13 +1536,17 @@ class SharedOutingController extends ChangeNotifier {
+     if (checkRelay) {
+       diagnostics?.count(P9Metric.relayCheck);
+       _beginLater(
+-        Duration.zero,
++        silentRelay ? delay : Duration.zero,
+         host: false,
+         code: hint,
+         admission: false,
+-        checkRelayFor: delay,
++        checkRelayFor: silentRelay
++            ? Duration(milliseconds: max(1, _pulseMs - delay.inMilliseconds))
++            : delay,
+         // A temporary offer does not change the original scanner's cycle.
+-        turn: lateScanner ? (step: _PrivateStep.shortSearch, until: null) : null,
++        turn: lateScanner || silentRelay
++            ? (step: _PrivateStep.shortSearch, until: null)
++            : null,
+       );
+     } else {
+       // A returning relay starts with the same 16 s scan as before.
+diff --git a/ConvoyMeshApp/test/shared_outing_controller_test.dart b/ConvoyMeshApp/test/shared_outing_controller_test.dart
+index 5092d1f..979ce55 100644
+--- a/ConvoyMeshApp/test/shared_outing_controller_test.dart
++++ b/ConvoyMeshApp/test/shared_outing_controller_test.dart
+@@ -98,6 +98,7 @@ class _Radio extends MethodChannelWifiDirectPlatformBridge {
+ }
+
+ class _Socket extends TcpWifiDirectSocketTransport {
++  void Function(String)? disconnected;
+   final sent = <String>[];
+   Completer<void>? writeReply;
+   FutureOr<void> Function(String)? peerLine;
+@@ -123,6 +124,7 @@ class _Socket extends TcpWifiDirectSocketTransport {
+     required void Function(String) onSocketDisconnected,
+     required void Function(String, String) onSocketError,
+   }) async {
++    disconnected = onSocketDisconnected;
+     peerLine = onLineReceived;
+     onSocketOpen(port);
+   }
+@@ -237,6 +239,7 @@ void main() {
+     late SharedOutingController outing;
+     late List<String> calls;
+     late bool owner;
++    var fullSocket = false;
+     Map<String, Object?>? onApprove, onReceive, onStart, onWithdraw, onFinish;
+     Map<String, Object?>? onControl;
+     late int now;
+@@ -244,6 +247,7 @@ void main() {
+       testWidgets(name, (tester) async {
+         now = 0;
+         owner = false;
++        fullSocket = false;
+         onApprove = onReceive = onStart = onWithdraw = onFinish = null;
+         onControl = null;
+         calls = [];
+@@ -261,6 +265,13 @@ void main() {
+           channel,
+           (call) async {
+             calls.add(call.method);
++            if (call.method == 'open' && call.arguments['admission'] == false &&
++                fullSocket) {
++              return {
++                'scope': 'test', 'member': true, 'members': 3,
++                'hint': 'aaaaaaaaaaaaaaaa',
++              };
++            }
+             return {
+               if (owner || call.method == 'approve') ...{
+                 'scope': 'test',
+@@ -1083,6 +1094,85 @@ void main() {
+       expect(outing.radioReleased, true);
+     });
+
++    for (final silent in [15999, 16000, 24000, 31000, 34999]) {
++      pairing('B6 stagger after complete relay silence ($silent ms)', (tester) async {
++        await joinedTrio(tester, successor: false);
++        now = silent;
++        await loseOuter(tester);
++        expect(radio.scans, 1);
++        for (var i = 0; i < 5; i++) {
++          expect(radio.advertised, isEmpty);
++          await tick(tester, 1000);
++        }
++        // Ordinary scanner first. Give a concurrent successor time to
++        // form its group. If it has already finished offering, take over.
++        expect(radio.scans, 2);
++        expect(radio.advertised, silent < 16000 ? isEmpty : ['aaaaaaaaaaaaaaaa']);
++        expect(outing.sas, isNull);
++      });
++    }
++
++    pairing('B6 listening after silence yields to a visible relay', (tester) async {
++      await joinedTrio(tester, successor: false);
++      now = 31000;
++      await loseOuter(tester);
++      for (var i = 0; i < 3; i++) {
++        await tick(tester, 1000);
++      }
++      final scan = radio.acquired.last;
++      privateList(scan, 'ready');
++      await tester.pump();
++      expect(radio.dialed, ['first', 'ready']);
++      await tick(tester, 5000);
++      expect(radio.released, isNot(contains(scan)));
++      expect(radio.advertised, isEmpty);
++    });
++
++    for (final (successor, probe, stop) in [
++      (true, false, false), (true, true, false),
++      (false, false, false), (false, false, true),
++    ]) {
++      pairing('B6 full socket retry owner=$successor probe=$probe stop=$stop', (tester) async {
++        await joinedTrio(tester, successor: successor);
++        await loseOuter(tester);
++        if (!probe) {
++          for (var i = 0; i < (successor ? 20 : 4); i++) {
++            await tick(tester, 1000);
++          }
++        }
++        final full = radio.acquired.last;
++        fullSocket = true;
++        final hosts = radio.advertised.length;
++        final count = radio.scans;
++        privateList(full, 'full');
++        await tester.pump();
++        expect(radio.dialed, ['first', 'full']);
++        radio.group('client');
++        await tester.pump();
++        expect(outing.connected, false);
++        expect(outing.sas, isNull);
++        expect(outing.socketMs, isNotNull);
++        socket.disconnected!('remote_socket_closed');
++        await tester.pump();
++        expect(radio.released.last, full);
++        if (stop) await outing.stop();
++        await tick(tester, 34999 - now);
++        expect(radio.scans, count);
++        expect(radio.advertised, hasLength(hosts));
++        await tick(tester, 1);
++        expect(radio.advertised, hasLength(hosts));
++        expect(radio.scans, count + (stop ? 0 : 1));
++        privateList(full, 'stale');
++        await tester.pump();
++        expect(radio.dialed, ['first', 'full']);
++        if (!stop) {
++          privateList(radio.acquired.last, 'vacant');
++          await tester.pump();
++          expect(radio.dialed, ['first', 'full', 'vacant']);
++        }
++      });
++    }
++
+     for (final gapMs in [10999, 11000, 15700, 20000, 31200, 34999, 35000]) {
+       pairing('B6 probe only during a verified scanner gap ($gapMs ms)', (tester) async {
+         await joinedTrio(tester, successor: false);

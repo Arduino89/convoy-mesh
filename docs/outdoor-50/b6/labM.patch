@@ -1,0 +1,64 @@
+diff --git a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+index edb1152..bacc5ae 100644
+--- a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
++++ b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+@@ -1410,7 +1410,7 @@ class SharedOutingController extends ChangeNotifier {
+         cause == P9Metric.timeout;
+     final returningRelay = linkLost && _members >= 3 && connected &&
+         _host && present == 2 && _verified.length == 2;
+-    final role = returningRelay ? false : _recentRelayRole;
++    final role = returningRelay && _members > 3 ? false : _recentRelayRole;
+     final recoveryHost = checked ? true : _recoveryRole(cause, role);
+     final afterRelay = _members >= 3 &&
+         recoveryHost != null && (checked || role != null);
+@@ -1521,7 +1521,16 @@ class SharedOutingController extends ChangeNotifier {
+         turn: lateScanner ? (step: _PrivateStep.shortSearch, until: null) : null,
+       );
+     } else {
+-      _resumeKnown(delay, host: recoveryHost, afterRelay: afterRelay);
++      // The old relay already starts with a private scan. Keep its
++      // 16 s limit, then look again before offering another group.
++      _resumeKnown(
++        delay,
++        host: recoveryHost,
++        afterRelay: afterRelay,
++        turn: returningRelay && _members == 3 && _knownGroup
++            ? (step: _PrivateStep.search, until: null)
++            : null,
++      );
+     }
+   }
+
+diff --git a/ConvoyMeshApp/test/shared_outing_controller_test.dart b/ConvoyMeshApp/test/shared_outing_controller_test.dart
+index 81123d9..9ef9a68 100644
+--- a/ConvoyMeshApp/test/shared_outing_controller_test.dart
++++ b/ConvoyMeshApp/test/shared_outing_controller_test.dart
+@@ -1173,15 +1173,21 @@ void main() {
+         await tick(tester, 3000);
+         expect(radio.scans, 1);
+         await tick(tester, 16000);
+-        if (slots < 2) {
++        if (slots < 2 || members == 3) {
+           expect(outing.radioReleased, true);
+-          return;
++          if (slots < 2) return;
++          await tick(tester, 11999);
++          expect(outing.radioReleased, true);
++          await tick(tester, 2001);
++          expect(radio.scans, 2);
++          expect(radio.advertised, hasLength(1));
++          await tick(tester, 16000);
++        } else {
++          expect(outing.radioReleased, false);
++          await tick(tester, 24000);
++          expect(radio.scans, 1);
++          expect(radio.advertised, hasLength(1));
+         }
+-        expect(outing.radioReleased, false);
+-        await tick(tester, 8000);
+-        expect(radio.scans, members == 3 ? 2 : 1);
+-        expect(radio.advertised, hasLength(1));
+-        await tick(tester, 16000);
+         expect(outing.radioReleased, true);
+         expect(outing.sas, isNull);
+       });

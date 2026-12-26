@@ -1,0 +1,77 @@
+diff --git a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+index 3d989bd..4332f45 100644
+--- a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
++++ b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+@@ -768,6 +768,7 @@ class SharedOutingController extends ChangeNotifier {
+     _dialing = _discoveryReady = _socketArmed = false;
+     final run = _generation;
+     final releaseId = _verifiedReleaseId;
++    final deadline = retryUntil ?? (checkRelayFor == null ? turn?.until : null);
+     late final Timer scheduled;
+     bool current() => active && run == _generation && _radioTimer == scheduled;
+     _radioTimer = scheduled = Timer(
+@@ -786,7 +787,7 @@ class SharedOutingController extends ChangeNotifier {
+             return;
+           }
+           if (_cleanupId != null ||
+-              retryUntil != null && _elapsed >= retryUntil) {
++              deadline != null && _elapsed >= deadline) {
+             _radioTimer = null;
+             _admission = false;
+             if (_cleanupId == null) status = 'Finestra Wi-Fi Direct terminata';
+@@ -810,7 +811,7 @@ class SharedOutingController extends ChangeNotifier {
+           // first discovery never delivered an announcement. Do not add a
+           // transition to a failed release or restart the budget on BUSY.
+           final guided = afterRelay && _members == 3 && _knownGroup &&
+-              _lostAt != null && releaseId == null && retryUntil == null;
++              _lostAt != null && releaseId == null && deadline == null;
+           if (guided) {
+             _trioTurn = (offer: host, until: _radioStart + _rendezvousMs);
+           }
+@@ -821,7 +822,7 @@ class SharedOutingController extends ChangeNotifier {
+                 (_, _, true) => turn == null ? 32000 : 12000,
+                 _ => _scanMs,
+               };
+-          _windowEnds = retryUntil ?? turn?.until ?? _radioStart + windowMs;
++          _windowEnds = deadline ?? _radioStart + windowMs;
+           status = admission
+               ? (host ? 'Preparazione dell’invito' : 'Ricerca dell’invito')
+               : 'Ricerca dei membri ammessi';
+@@ -1370,12 +1371,12 @@ class SharedOutingController extends ChangeNotifier {
+     // After a full scan's worth of observed absence, use the same private
+     // probe during backoff as the successor. Only offer on an empty probe.
+     final gap = _relayGapUntil;
+-    final lateScanner = role == false && _members == 3 && gap != null &&
++    final separated = role != null && _members == 3 && gap != null &&
+         _elapsed >= gap - _detectionMs + _scanMs;
+-    final checkRelay = (role == true && recoveryHost == true || lateScanner) &&
++    final checkRelay = (role == true && recoveryHost == true || separated) &&
+         connected && _members >= 3 && linkLost;
+     final turn = _trioTurn;
+-    final emptyTurn = turn != null && _knownGroup && _members == 3 &&
++    final emptyTurn = turn != null && !checked && _knownGroup && _members == 3 &&
+         !_admission && _match == _hint && !connected && _clients.isEmpty &&
+         _waitingClient == null && _verified.isEmpty && !_dialing &&
+         socketMs == null && reason == _windowExpired;
+@@ -1419,7 +1420,7 @@ class SharedOutingController extends ChangeNotifier {
+       return;
+     }
+     if (emptyCheck) {
+-      _resumeKnown(Duration.zero, host: true, afterRelay: afterRelay);
++      _resumeKnown(Duration.zero, host: true, afterRelay: afterRelay, turn: turn);
+       return;
+     }
+     final hint = _hint;
+@@ -1455,6 +1456,12 @@ class SharedOutingController extends ChangeNotifier {
+         code: hint,
+         admission: false,
+         checkRelayFor: delay,
++        // The first scanner is already partway through its guided turn.
++        // Count the observed gap against our offer instead of shifting
++        // both clients into the same phase. No shared clock is required.
++        turn: separated && role
++            ? (offer: true, until: gap + _pulseMs + delay.inMilliseconds)
++            : null,
+       );
+     } else {
+       _resumeKnown(delay, host: recoveryHost, afterRelay: afterRelay);

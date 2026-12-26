@@ -1,0 +1,49 @@
+diff --git a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+index 1cd4174..ea39e6e 100644
+--- a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
++++ b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+@@ -1423,19 +1423,19 @@ class SharedOutingController extends ChangeNotifier {
+     const lead = _scanMs - _pulseMs;
+     // A missing FIN can leave both peers "present". Only traffic from
+     // the outer link *after* the inner went quiet suggests a head start.
+-    // Equal silence on both links must keep the original pair of roles.
++    // With equal silence the scanner must still listen first.
+     final lateScanner = role == false && recoveryHost == false &&
+         _members == 3 &&
+         (gap != null && _elapsed - (gap - _detectionMs) >= lead ||
+             inner != null && _elapsed - inner < _detectionMs &&
+                 _lastRx - inner >= lead);
+     // The entire relay can vanish before Android reports the loss. By
+-    // then a prompt successor may have finished its first 16 s offer.
++    // our next heartbeat the first 16 s offer may have finished.
+     // Start as the ordinary scanner. If nobody responds by the first
+     // heartbeat, offer to the peer that may already be listening.
+     final silentRelay = !lateScanner && role == false &&
+         recoveryHost == false && _members == 3 && present == 2 &&
+-        _elapsed - _lastRx >= _scanMs;
++        _elapsed - _lastRx >= lead;
+     final checkRelay =
+         (role == true && recoveryHost == true || lateScanner || silentRelay) &&
+         connected && _members >= 3 && linkLost;
+diff --git a/ConvoyMeshApp/test/shared_outing_controller_test.dart b/ConvoyMeshApp/test/shared_outing_controller_test.dart
+index 979ce55..1e78713 100644
+--- a/ConvoyMeshApp/test/shared_outing_controller_test.dart
++++ b/ConvoyMeshApp/test/shared_outing_controller_test.dart
+@@ -1094,7 +1094,7 @@ void main() {
+       expect(outing.radioReleased, true);
+     });
+
+-    for (final silent in [15999, 16000, 24000, 31000, 34999]) {
++    for (final silent in [10999, 11000, 15000, 15400, 15999, 16000, 24000, 31000, 34999]) {
+       pairing('B6 stagger after complete relay silence ($silent ms)', (tester) async {
+         await joinedTrio(tester, successor: false);
+         now = silent;
+@@ -1107,7 +1107,7 @@ void main() {
+         // Ordinary scanner first. Give a concurrent successor time to
+         // form its group. If it has already finished offering, take over.
+         expect(radio.scans, 2);
+-        expect(radio.advertised, silent < 16000 ? isEmpty : ['aaaaaaaaaaaaaaaa']);
++        expect(radio.advertised, silent < 11000 ? isEmpty : ['aaaaaaaaaaaaaaaa']);
+         expect(outing.sas, isNull);
+       });
+     }

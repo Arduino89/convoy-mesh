@@ -1,0 +1,63 @@
+diff --git a/experiments/wifi_direct_offline_lab/field50/reentry.dart b/experiments/wifi_direct_offline_lab/field50/reentry.dart
+index 67fd8fe..2b524e4 100644
+--- a/experiments/wifi_direct_offline_lab/field50/reentry.dart
++++ b/experiments/wifi_direct_offline_lab/field50/reentry.dart
+@@ -98,7 +98,9 @@ Future<void> reentry(WidgetTester tester, JVM j, List<Phone> phones) async {
+   var leftSas = false;
+   var trace = false, gap = false;
+   j.deliveryMs = transit;
++  final discovered = <int,int>{};
+   j.phase = (i, op) {
++    if (trace && op == 'discoverPeers') discovered.putIfAbsent(i, ms);
+     if (op == 'pulse') pulses[i] = ms();
+     if (reading && trace && i == a.i && op == 'drop') {
+       pendingDrops++;
+@@ -450,6 +452,9 @@ Future<void> reentry(WidgetTester tester, JVM j, List<Phone> phones) async {
+         for (final p in survivors) {
+           p.o.addListener(notice);
+         }
++        final delays = <Timer>[];
++        final lag = int.parse(Platform.environment['B6_LAG_MS']!);
++        var delivered = 0;
+         try {
+           await real(tester, () async {
+             // Like the Outdoor +50 stagger test. Only the original relay
+@@ -469,7 +474,24 @@ Future<void> reentry(WidgetTester tester, JVM j, List<Phone> phones) async {
+             );
+             final lost = ms();
+             log('skewFirstOwner=$leader first=${firstLoss.label} lag=$wait');
+-            await Future<void>.delayed(Duration(milliseconds: wait));
++            // Reference the first *actual* private search. The earlier
++            // client's ordinary lag before starting it can vary.
++            await until(() => discovered[firstLoss.i] != null, 'first search');
++            final start = discovered[firstLoss.i]!;
++            final remaining = start + wait - ms();
++            expect(remaining, greaterThan(0));
++            await Future<void>.delayed(Duration(milliseconds: remaining));
++            log('afterDiscoveryMs=${ms() - start}');
++            // Delay the actual positive TXT event on both survivors.
++            // Keep the original payload, even when the session has ended.
++            j.listDelivery = (i, event, send) {
++              final arrived = ms();
++              log('queued=${byId[i]!.label} lag=$lag');
++              delays.add(Zone.root.createTimer(Duration(milliseconds: lag), () {
++                log('dispatched=${++delivered} lagMs=${ms() - arrived}');
++                send();
++              }));
++            };
+             stable.finish('beforeStop');
+             guards.clear();
+             final split = ms();
+@@ -505,7 +527,12 @@ Future<void> reentry(WidgetTester tester, JVM j, List<Phone> phones) async {
+           }
+           expect(sas, false);
+           log('steadyMs=${ms() - began} sas=$sas changes=$changes');
++          expect(delivered, greaterThan(0));
+         } finally {
++          j.listDelivery = null;
++          for (final timer in delays) {
++            timer.cancel();
++          }
+           for (final p in survivors) {
+             p.o.removeListener(notice);
+           }

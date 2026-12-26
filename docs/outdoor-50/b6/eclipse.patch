@@ -1,0 +1,82 @@
+diff --git a/experiments/wifi_direct_offline_lab/field50/bank.dart b/experiments/wifi_direct_offline_lab/field50/bank.dart
+index 1f8de9e..8775167 100644
+--- a/experiments/wifi_direct_offline_lab/field50/bank.dart
++++ b/experiments/wifi_direct_offline_lab/field50/bank.dart
+@@ -32,7 +32,9 @@ class ObservedRetry extends SharedOutingRetry {
+     : super(
+         Random(
+           scenario == 'b6Back'
+-              ? int.parse(Platform.environment['B6_SEED']!)
++              ? (i == 1 && Platform.environment['B6_MIX'] == '1'
++                  ? 1
++                  : int.parse(Platform.environment['B6_SEED']!))
+               : scenario == 'b2Return' && i == int.parse(order[0])
+               ? 8
+               : scenario == 'b2BusyDial' && i != int.parse(order[0])
+diff --git a/experiments/wifi_direct_offline_lab/field50/reentry.dart b/experiments/wifi_direct_offline_lab/field50/reentry.dart
+index 263bf28..85f30a3 100644
+--- a/experiments/wifi_direct_offline_lab/field50/reentry.dart
++++ b/experiments/wifi_direct_offline_lab/field50/reentry.dart
+@@ -116,7 +116,9 @@ Future<void> reentry(WidgetTester tester, JVM j, List<Phone> phones) async {
+   var leftSas = false;
+   var trace = false, gap = false;
+   j.deliveryMs = transit;
++  final losses = <int,int>{}, replies = <int,int>{};
+   j.phase = (i, op) {
++    if (trace && op == 'closeLink') losses.putIfAbsent(i, ms);
+     if (op == 'pulse') pulses[i] = ms();
+     if (reading && trace && i == a.i && op == 'drop') {
+       pendingDrops++;
+@@ -144,6 +146,7 @@ Future<void> reentry(WidgetTester tester, JVM j, List<Phone> phones) async {
+     }
+   };
+   j.observed = (i, op, r) {
++    if (op == 'receive') replies[i] = ms();
+     if (reading &&
+         trace &&
+         i == a.i &&
+@@ -473,6 +476,13 @@ Future<void> reentry(WidgetTester tester, JVM j, List<Phone> phones) async {
+             // The original relay disappears for both clients at once.
+             // Delay only TCP closure, not any application frame.
+             expect(a.i, 0);
++            if (Platform.environment['B6_MIX'] == '1') {
++              // Align the blackout to a received frame, never to a stored fix.
++              await until(
++                () => ms() - (replies[lastLoss.i] ?? -1000) < 70,
++                'recent outer receive',
++              );
++            }
+             final stable = FreshPair(a, lastLoss);
+             guards.add(stable);
+             trace = true;
+@@ -485,25 +495,18 @@ Future<void> reentry(WidgetTester tester, JVM j, List<Phone> phones) async {
+             guards.clear();
+             log('skewFirstOwner=$leader first=${firstLoss.label} lag=$wait');
+             final lost = ms();
+-            var detected = -1;
+-            void detect() {
+-              if (detected < 0 && survivors.every((p) => !p.o.connected)) {
+-                detected = ms();
+-              }
+-            }
+-            for (final p in survivors) {
+-              p.o.addListener(detect);
+-            }
+             await a.o.stop();
++            // The serial queue clears connected before its next notification.
++            // Start the clock at the second close command, including cleanup.
+             await until(
+-              () => survivors.every((p) => !p.o.connected),
++              () => survivors.every((p) => losses.containsKey(p.i)),
+               'silent relay',
+               limit: 40000,
+             );
+-            final split = detected;
++            final split = survivors.map((p) => losses[p.i]!).reduce((x,y) => x > y ? x : y);
+             for (final p in survivors) {
+-              p.o.removeListener(detect);
+               expect(bridge.visited, contains(p.i));
++              log('silent=${p.label} rxAge=${losses[p.i]! - replies[p.i]!}');
+             }
+             expect(split, greaterThan(lost));
+             log('stopAfterMs=${split - lost} both=$both');

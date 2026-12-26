@@ -1,0 +1,133 @@
+diff --git a/experiments/wifi_direct_offline_lab/field50/reentry.dart b/experiments/wifi_direct_offline_lab/field50/reentry.dart
+index 67fd8fe..263bf28 100644
+--- a/experiments/wifi_direct_offline_lab/field50/reentry.dart
++++ b/experiments/wifi_direct_offline_lab/field50/reentry.dart
+@@ -5,6 +5,9 @@ part of 'field_test.dart';
+ // own close. Only the two negative deadline controls withhold the offer.
+ // Never inject a frame, choose a role or disconnect a live client.
+ class _TimingProbe {
++  final intercept = <int>[];
++  final heldRemote = <int, int>{};
++  final visited = <int>{};
+   bool holdOffer = false;
+   bool held = false;
+   final streams = <Socket>[];
+@@ -15,8 +18,13 @@ class _TimingProbe {
+     final real = '127.0.$net.${11 + a.i}';
+     final alias = '127.0.$net.${85 + a.i}';
+     server = await ServerSocket.bind(alias, 41072);
+-    j.clientAddress = (i, dst) => i == b.i && dst == real ? alias : dst;
++    j.clientAddress = (i, dst) {
++      if (i == a.i || dst != real) return dst;
++      intercept.add(i);
++      return alias;
++    };
+     server.listen((client) async {
++      final i = intercept.removeAt(0);
+       final owner = await Socket.connect(real, 41072);
+       streams.addAll([owner, client]);
+       var closed = false;
+@@ -28,15 +36,25 @@ class _TimingProbe {
+       }
+
+       void remoteClose() {
++        if (closed) return;
+         closed = true;
+-        client.destroy();
+         owner.destroy();
++        final hold = heldRemote[i] ?? 0;
++        visited.add(i);
++        if (hold == 0) {
++          client.destroy();
++        } else {
++          log('noFramesOnClosedLink=1 remoteHoldMs=$hold');
++          releases.add(Timer(Duration(milliseconds: hold), client.destroy));
++        }
+       }
+
+       client.done.catchError((_) => localClose());
+       owner.done.catchError((_) => remoteClose());
+       client.listen(
+-        owner.add,
++        (bytes) {
++          if (!closed) owner.add(bytes);
++        },
+         onError: (_) => localClose(),
+         onDone: localClose,
+       );
+@@ -395,7 +413,7 @@ Future<void> reentry(WidgetTester tester, JVM j, List<Phone> phones) async {
+   try {
+     await real(tester, () async {
+       log('mode=$scenario rxDelayMs=$transit wall=${!fast} founder=${a.label}');
+-      if (scenario == 'b5Fin') {
++      if (scenario == 'b5Fin' || scenario == 'b6Back') {
+         proxy = _TimingProbe();
+         await proxy!.start(j, a, b, log);
+       }
+@@ -452,38 +470,48 @@ Future<void> reentry(WidgetTester tester, JVM j, List<Phone> phones) async {
+         }
+         try {
+           await real(tester, () async {
+-            // Like the Outdoor +50 stagger test. Only the original relay
+-            // (slot 0) stays invisible to the first disconnected client.
++            // The original relay disappears for both clients at once.
++            // Delay only TCP closure, not any application frame.
+             expect(a.i, 0);
+             final stable = FreshPair(a, lastLoss);
+             guards.add(stable);
+             trace = true;
+-            await j.command(firstLoss.i, 'mode', 7 | 256);
+-            await j.command(firstLoss.i, 'loss');
+-            await until(
+-              () =>
+-                  !firstLoss.o.connected &&
+-                  a.o.present == 1 &&
+-                  lastLoss.o.present == 1,
+-              'client separated',
+-            );
+-            final lost = ms();
+-            log('skewFirstOwner=$leader first=${firstLoss.label} lag=$wait');
+-            await Future<void>.delayed(Duration(milliseconds: wait));
++            final both = Platform.environment['B6_BOTH'] == '1';
++            final bridge = proxy!;
++            bridge.heldRemote[lastLoss.i] = wait;
++            if (both) bridge.heldRemote[firstLoss.i] = wait;
++            expect(bridge.visited, isEmpty);
+             stable.finish('beforeStop');
+             guards.clear();
+-            final split = ms();
+-            log('stopAfterMs=${split - lost}');
++            log('skewFirstOwner=$leader first=${firstLoss.label} lag=$wait');
++            final lost = ms();
++            var detected = -1;
++            void detect() {
++              if (detected < 0 && survivors.every((p) => !p.o.connected)) {
++                detected = ms();
++              }
++            }
++            for (final p in survivors) {
++              p.o.addListener(detect);
++            }
+             await a.o.stop();
+             await until(
+               () => survivors.every((p) => !p.o.connected),
+-              'relay ends',
++              'silent relay',
++              limit: 40000,
+             );
++            final split = detected;
++            for (final p in survivors) {
++              p.o.removeListener(detect);
++              expect(bridge.visited, contains(p.i));
++            }
++            expect(split, greaterThan(lost));
++            log('stopAfterMs=${split - lost} both=$both');
+             try {
+               await until(
+                 () => survivors.every((p) => p.o.connected && p.o.present == 1),
+                 'two survivors',
+-                limit: 7100,
++                limit: 7100 - (ms() - split),
+               );
+               expect(ms() - split, lessThanOrEqualTo(7100));
+             } finally {

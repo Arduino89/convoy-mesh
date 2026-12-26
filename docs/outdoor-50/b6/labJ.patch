@@ -1,0 +1,57 @@
+diff --git a/ConvoyMeshApp/android/app/src/test/kotlin/com/example/convoy_mesh/SharedOutingIntegrationTest.kt b/ConvoyMeshApp/android/app/src/test/kotlin/com/example/convoy_mesh/SharedOutingIntegrationTest.kt
+index 6110b41..fd3623f 100644
+--- a/ConvoyMeshApp/android/app/src/test/kotlin/com/example/convoy_mesh/SharedOutingIntegrationTest.kt
++++ b/ConvoyMeshApp/android/app/src/test/kotlin/com/example/convoy_mesh/SharedOutingIntegrationTest.kt
+@@ -8,6 +8,7 @@ import java.util.ArrayDeque
+
+ class SharedOutingIntegrationTest {
+     @Test fun threeIndependentLinksDuringBacklogAndAfterOwnerLoss() = triangle(false)
++    @Test fun outerFramesCannotRefreshASilentInnerPeerWithoutGps() = triangle(false, quiet = true)
+     @Test fun previouslyUnknownPeersLearnOneAnotherAndEnforceRevocation() = triangle(true)
+
+     @Test fun thirdMemberNeedsBothApprovalsWhilePairStaysAuthenticated() = triangle(true, true)
+@@ -86,7 +87,10 @@ class SharedOutingIntegrationTest {
+         assertNull(b.replica.pairOwner())
+     }
+
+-    private fun triangle(history: Boolean, thirdAdmission: Boolean = false, pendingInner: Boolean = false) {
++    private fun triangle(
++        history: Boolean, thirdAdmission: Boolean = false,
++        pendingInner: Boolean = false, quiet: Boolean = false,
++    ) {
+         val rights = if (history) SharedOutingAuthority.allRights else SharedOutingAuthority.relay
+         val a = Phone(rights).apply { replica.create(flags) }
+         val b = Phone(rights)
+@@ -197,16 +201,22 @@ class SharedOutingIntegrationTest {
+         tick(); drain()
+         checkNames()
+         assertTrue(rooms.all { it.connected.all { link -> link.direct() == null } })
+-        val scanner = (1..2).single { rooms[it].relayOwnerNext == false }
+-        val onlyScanner = rooms[scanner]
+-        val peerClock = phones[scanner]
+-        assertTrue(rooms.filter { it !== onlyScanner }.all { it.innerAgeMs(peerClock.elapsed) == null })
+-        assertEquals(0L, onlyScanner.innerAgeMs(peerClock.elapsed))
+-        peerClock.elapsed += 11000
+-        enqueue(0, rooms[0].pulse()); drain()
+-        assertEquals(11000L, onlyScanner.innerAgeMs(peerClock.elapsed))
+-        tick(); drain()
+-        assertEquals(0L, onlyScanner.innerAgeMs(peerClock.elapsed))
++        if (quiet) {
++            val scanner = (1..2).single { rooms[it].relayOwnerNext == false }
++            val client = rooms[scanner]
++            val clock = phones[scanner]
++            assertTrue(rooms.filter { it !== client }.all { it.innerAgeMs(clock.elapsed) == null })
++            assertEquals(0L, client.innerAgeMs(clock.elapsed))
++            phones.forEach { it.wall += 11000; it.elapsed += 11000 }
++            enqueue(0, rooms[0].pulse()); drain()
++            assertEquals(11000L, client.innerAgeMs(clock.elapsed))
++            tick(); drain()
++            assertEquals(0L, client.innerAgeMs(clock.elapsed))
++            assertTrue(client.connected.size == 2 && client.connected.all { it.direct() == null })
++            rooms.forEach { it.close() }
++            assertNull(client.innerAgeMs(clock.elapsed))
++            return
++        }
+         gps = true
+         tick(); drain()
+         assertTrue(rooms.all { it.connected.all { link -> link.direct() != null } })

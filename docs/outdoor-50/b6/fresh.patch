@@ -1,0 +1,55 @@
+diff --git a/experiments/wifi_direct_offline_lab/field50/bank.dart b/experiments/wifi_direct_offline_lab/field50/bank.dart
+index 1f8de9e..9408110 100644
+--- a/experiments/wifi_direct_offline_lab/field50/bank.dart
++++ b/experiments/wifi_direct_offline_lab/field50/bank.dart
+@@ -206,6 +206,7 @@ class JVM {
+     p.stderr.transform(utf8.decoder).transform(const LineSplitter()).listen((
+       s,
+     ) {
++      if (s.startsWith('B6timing ')) note(s);
+       if (s.startsWith('Exception in thread') ||
+           s.startsWith('\tat com.example.convoy_mesh')) {
+         stdout.writeln(s);
+diff --git a/experiments/wifi_direct_offline_lab/field50/field_test.dart b/experiments/wifi_direct_offline_lab/field50/field_test.dart
+index c18631d..feedc56 100644
+--- a/experiments/wifi_direct_offline_lab/field50/field_test.dart
++++ b/experiments/wifi_direct_offline_lab/field50/field_test.dart
+@@ -257,6 +257,18 @@ class FreshPair extends PairGuard {
+           age ~/ 1000 > 15 ||
+           !target.o.presentPeers.contains(author) ||
+           target.o.participantNames[author] != aliases[source.i]) {
++        if (fresh) {
++          final shown = target.o.presentPeers.contains(author);
++          final named = target.o.participantNames[author] == aliases[source.i];
++          final native = (target.state['directs'] as List?)?.any(
++            (v) => v['author'] == author,
++          );
++          note(
++            'firstGap from=${source.label} to=${target.label} '
++            'atMs=${target.age.elapsedMilliseconds} ageMs=$age '
++            'present=$shown named=$named native=$native',
++          );
++        }
+         fresh = false;
+       } else if (age > worst) {
+         worst = age;
+diff --git a/experiments/wifi_direct_offline_lab/field50/prepare.sh b/experiments/wifi_direct_offline_lab/field50/prepare.sh
+index d3dd617..c49c88b 100644
+--- a/experiments/wifi_direct_offline_lab/field50/prepare.sh
++++ b/experiments/wifi_direct_offline_lab/field50/prepare.sh
+@@ -23,10 +23,14 @@ sed -n '/^    private fun encodeState/,$p' "$src/SharedOutingArchive.kt" >>"$wor
+ fi
+ # Compile the actual adapter against the Android SDK, not the runtime stand-ins.
+ sed -i 's/context.bankSlot/context.javaClass.getField("bankSlot").getInt(context)/' "$work/Archive.kt"
++# Separate diagnostic binary. Observe durations only, after the decision.
++sed '/^                if (point == null || !liveAvailable) return emptyList()/i\                if (!liveAvailable || transit >= 4_000L) System.err.println("B6timing live=$liveAvailable ageMs=$sourceAge tripMs=$transit")
++' "$src/SharedOutingLink.kt" >"$work/SharedOutingLink.kt"
++grep -q 'B6timing live=' "$work/SharedOutingLink.kt"
+ "$kit/kotlinc/bin/kotlinc" -jvm-target 17 -cp "$droid:$engine:$kit/androidx-core.jar" -d "$work/compiled" \
+   "$work/Archive.kt" "$here/Owners.kt" \
+   "$src"/{ConvoyWifiDirectLabAdapter,WifiDirectSession,WifiDirectCleanup,WifiDirectGroupKey,WifiDirectLabAead,PeerOutingAuthority}.kt \
+-  "$src"/SharedOuting{Bridge,Authority,Link,Room,Wire,Replica}.kt
++  "$work/SharedOutingLink.kt" "$src"/SharedOuting{Bridge,Authority,Room,Wire,Replica}.kt
+ cp="$work/compiled:$kit/kotlinc/lib/kotlin-stdlib.jar:$cpbase"
+ javac -cp "$cp" -d "$work/stack" "$here/TcpRig.java"
+ printf "%s\n" "$cp" >"$work/cp"

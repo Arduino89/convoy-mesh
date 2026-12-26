@@ -1,0 +1,123 @@
+diff --git a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+index 12d8d28..a6086f0 100644
+--- a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
++++ b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+@@ -30,6 +30,7 @@ class SharedOutingRetry {
+     return Duration(seconds: base + _random.nextInt(base ~/ 2 + 1));
+   }
+
++  Duration trioRest() => Duration(seconds: 4 + _random.nextInt(3));
+   void linked() => _misses = 0;
+ }
+
+@@ -228,6 +229,9 @@ class SharedOutingController extends ChangeNotifier {
+   bool? _relayOwnerNext;
+   int? _relayGapUntil;
+   Duration? _relayCheck;
++  // Absolute end of the original guided offer. Only its first two legs
++  // need the anchor. A successful contact replaces the discovery timer.
++  int? _offerUntil;
+   // Only for the private attempt selected by a verified relay loss.
+   // Never infer that a larger roster is a trio on resume or rotation.
+   bool _relayRendezvous = false;
+@@ -738,12 +742,15 @@ class SharedOutingController extends ChangeNotifier {
+     required bool admission,
+     int? retryUntil,
+     Duration? checkRelayFor,
++    int? offerUntil,
++    int? privateWindowMs,
+     bool afterRelay = false,
+   }) {
+     _radioTimer?.cancel();
+     _host = host;
+     _admission = admission;
+     _relayCheck = checkRelayFor;
++    _offerUntil = offerUntil;
+     _relayRendezvous = afterRelay && _members > 3;
+     _match = code;
+     _dialing = _discoveryReady = _socketArmed = false;
+@@ -786,14 +793,15 @@ class SharedOutingController extends ChangeNotifier {
+           diagnostics?.count(P9Metric.radioStart);
+           if (admission) diagnostics?.count(P9Metric.admissionAttempt);
+           _mayRetryBusy = retryUntil == null && (admission || _privateRecovery);
+-          final windowMs = checkRelayFor?.inMilliseconds ??
++          final windowMs = privateWindowMs ?? checkRelayFor?.inMilliseconds ??
+               switch ((admission, afterRelay, host)) {
+                 (true, _, _) => 60000,
+                 (_, true, _) => _rendezvousMs,
+                 (_, _, true) => 32000,
+                 _ => 16000,
+               };
+-          _windowEnds = retryUntil ?? _radioStart + windowMs;
++          final deadline = retryUntil ?? _radioStart + windowMs;
++          _windowEnds = offerUntil == null ? deadline : min(offerUntil, deadline);
+           status = admission
+               ? (host ? 'Preparazione dell’invito' : 'Ricerca dell’invito')
+               : 'Ricerca dei membri ammessi';
+@@ -1346,6 +1354,13 @@ class SharedOutingController extends ChangeNotifier {
+         connected &&
+         _members >= 3 &&
+         linkLost;
++    final until = _offerUntil;
++    final wasOwner = _host;
++    final emptyTrio = _lostAt != null && _knownGroup && _members == 3 &&
++        !_admission && _match == _hint && !connected && _clients.isEmpty &&
++        _waitingClient == null && _verified.isEmpty && !_dialing &&
++        socketMs == null && recoveryHost == null &&
++        cause == P9Metric.timeout && _elapsed >= _windowEnds;
+     final wasAdmission = _admission;
+     final retryWindow = retryBusy && (wasAdmission || _privateRecovery);
+     final wasRendezvous = _relayRendezvous;
+@@ -1376,11 +1391,17 @@ class SharedOutingController extends ChangeNotifier {
+         admission: wasAdmission,
+         retryUntil: _windowEnds,
+         checkRelayFor: check,
++        offerUntil: until,
+         afterRelay: wasRendezvous,
+       );
+       return;
+     }
+     if (emptyCheck) {
++      if (_knownGroup && _members == 3 && _lostAt != null) {
++        _beginLater(Duration.zero, host: true, code: _hint!, admission: false,
++            offerUntil: _elapsed + _rendezvousMs, privateWindowMs: 16000);
++        return;
++      }
+       _resumeKnown(Duration.zero, host: true, afterRelay: afterRelay);
+       return;
+     }
+@@ -1395,6 +1416,18 @@ class SharedOutingController extends ChangeNotifier {
+     status = 'Registro locale · riconnessione in attesa';
+     _notify();
+     diagnostics?.count(P9Metric.retry);
++    if (emptyTrio) {
++      if (until != null && _elapsed < until) {
++        _beginLater(Duration.zero, host: !wasOwner, code: hint, admission: false,
++            offerUntil: wasOwner ? until : null,
++            retryUntil: wasOwner ? null : until,
++            privateWindowMs: 12000);
++      } else {
++        _beginLater(_retry.trioRest(), host: !wasOwner, code: hint, admission: false,
++            privateWindowMs: wasOwner ? 16000 : 12000);
++      }
++      return;
++    }
+     final delay = _retry.nextDelay();
+     if (checkRelay) {
+       diagnostics?.count(P9Metric.relayCheck);
+@@ -1421,6 +1454,7 @@ class SharedOutingController extends ChangeNotifier {
+     _relayOwnerNext = null;
+     _relayGapUntil = null;
+     _relayCheck = null;
++    _offerUntil = null;
+     _relayRendezvous = false;
+     _verifiedReleaseId = null;
+     _radio = null;
+@@ -1624,6 +1658,7 @@ class SharedOutingController extends ChangeNotifier {
+       }
+       if (connected && !wasConnected) {
+         _relayCheck = null;
++    _offerUntil = null;
+         linkMs = now - _radioStart;
+         firstFixMs = -1;
+         maxIntervalMs = 0;

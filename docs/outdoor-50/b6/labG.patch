@@ -1,0 +1,153 @@
+diff --git a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+index e857eeb..6ed47fb 100644
+--- a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
++++ b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+@@ -30,8 +30,11 @@ class SharedOutingRetry {
+     return Duration(seconds: base + _random.nextInt(base ~/ 2 + 1));
+   }
+
+-  // Budget a pause on both sides of each empty private offer.
+-  Duration _trioRest() => Duration(seconds: 4 + _random.nextInt(3));
++  // Count cleanup against the pause. Never schedule before it succeeds.
++  Duration _trioRest(int spentMs) {
++    final budget = 4000 + 1000 * _random.nextInt(3);
++    return Duration(milliseconds: budget - spentMs.clamp(0, budget));
++  }
+
+   void linked() => _misses = 0;
+ }
+@@ -168,6 +171,7 @@ class SharedOutingController extends ChangeNotifier {
+   static const _port = 41072;
+   static const _pulseMs = 5000;
+   static const _scanMs = 16000;
++  static const _offerMs = 12000;
+   static const _windowExpired = 'Finestra Wi-Fi Direct terminata';
+   static const _silentLinkMs = 30000;
+   // The other client can first notice a silent relay on the next heartbeat.
+@@ -810,16 +814,23 @@ class SharedOutingController extends ChangeNotifier {
+           // Reuse the last 16 s to look for an intact pair, even if the
+           // first discovery never delivered an announcement. Do not add a
+           // transition to a failed release or restart the budget on BUSY.
++          final lost = _lostAt;
+           final guided = afterRelay && _members == 3 && _knownGroup &&
+-              _lostAt != null && releaseId == null && deadline == null;
++              lost != null && releaseId == null && deadline == null;
++          // Allow one heartbeat for probe and cleanup. Further delay comes
++          // off the first leg, down to one ordinary private offer.
++          final guidedMs = guided
++              ? (lost + _pulseMs + _rendezvousMs - _radioStart)
++                  .clamp(_offerMs + _scanMs, _rendezvousMs)
++              : _rendezvousMs;
+           if (guided) {
+-            _trioTurn = (offer: host, until: _radioStart + _rendezvousMs);
++            _trioTurn = (offer: host, until: _radioStart + guidedMs);
+           }
+           final windowMs = checkRelayFor?.inMilliseconds ??
+               switch ((admission, afterRelay, host)) {
+                 (true, _, _) => 60000,
+-                (_, true, _) => guided ? _rendezvousMs - _scanMs : _rendezvousMs,
+-                (_, _, true) => turn == null ? 32000 : 12000,
++                (_, true, _) => guided ? guidedMs - _scanMs : _rendezvousMs,
++                (_, _, true) => turn == null ? 32000 : _offerMs,
+                 _ => _scanMs,
+               };
+           _windowEnds = deadline ?? _radioStart + windowMs;
+@@ -1440,9 +1451,14 @@ class SharedOutingController extends ChangeNotifier {
+             turn: turn);
+       } else {
+         // Rest 4–6 s, offer for 12 s, rest 4–6 s. At most 24 s of
+-        // scheduled time between searches, excluding Android I/O.
+-        _beginLater(_retry._trioRest(), host: !turn.offer, code: hint,
+-            admission: false, turn: (offer: !turn.offer, until: null));
++        // scheduled time between searches. Slow I/O can still overrun.
++        _beginLater(
++          _retry._trioRest(_elapsed - _windowEnds),
++          host: !turn.offer,
++          code: hint,
++          admission: false,
++          turn: (offer: !turn.offer, until: null),
++        );
+       }
+       return;
+     }
+diff --git a/ConvoyMeshApp/test/shared_outing_controller_test.dart b/ConvoyMeshApp/test/shared_outing_controller_test.dart
+index 5f4307b..f389ded 100644
+--- a/ConvoyMeshApp/test/shared_outing_controller_test.dart
++++ b/ConvoyMeshApp/test/shared_outing_controller_test.dart
+@@ -1142,6 +1142,76 @@ void main() {
+       expect(radio.advertised, hasLength(2));
+     });
+
++    for (final gapMs in [15700, 20000, 31200]) {
++      pairing('B6 a later successor accounts for the observed gap ($gapMs ms)', (tester) async {
++        await joinedTrio(tester);
++        onReceive = {
++          'scope': 'test', 'member': true, 'members': 3,
++          'hint': 'aaaaaaaaaaaaaaaa', 'peers': ['owner'],
++          'connected': true, 'verifiedSlots': [0],
++        };
++        await socket.peerLine!(base64Encode([1]));
++        await tester.pump();
++        expect(outing.present, 1);
++        now = gapMs;
++        await loseOuter(tester);
++        await tick(tester, 2000);
++        if (radio.advertised.isEmpty) await tick(tester, 1000);
++        expect(radio.advertised, ['aaaaaaaaaaaaaaaa']);
++        final offer = radio.acquired.last;
++        await tick(tester, min(24000, 40000 - gapMs) - 1);
++        expect(radio.released, isNot(contains(offer)));
++        await tick(tester, 1);
++        expect(radio.released.last, offer);
++        expect(outing.radioReleased, true);
++        await tick(tester, 6000);
++        expect(radio.scans, 3);
++        expect(radio.advertised, hasLength(1));
++      });
++    }
++
++    pairing('B6 release consumes backoff before the next offer', (tester) async {
++      await lostTrio(tester, false);
++      await tick(tester, 24000);
++      radio.stopReply = Completer<void>();
++      await tick(tester, 16000);
++      final old = radio.acquired.last;
++      await tick(tester, 4500);
++      expect(radio.acquired.last, old);
++      expect(radio.advertised, isEmpty);
++      radio.stopReply!.complete();
++      await tester.pump();
++      await tick(tester, 1500);
++      expect(radio.released.last, old);
++      expect(radio.advertised, ['aaaaaaaaaaaaaaaa']);
++      expect(radio.acquired.last, isNot(old));
++    });
++
++    pairing('B6 two slow releases do not add two full delays to the probe', (tester) async {
++      await joinedTrio(tester);
++      radio.stopReply = Completer<void>();
++      await loseOuter(tester);
++      await tick(tester, 4500);
++      expect(radio.scans, 1);
++      radio.stopReply!.complete();
++      await tester.pump();
++      await tester.pump(Duration.zero);
++      expect(radio.scans, 2);
++      final probe = radio.acquired.last;
++      radio.stopReply = Completer<void>();
++      await tick(tester, 3000);
++      await tick(tester, 4500);
++      expect(radio.advertised, isEmpty);
++      radio.stopReply!.complete();
++      await tester.pump();
++      await tester.pump(Duration.zero);
++      expect(radio.released.last, probe);
++      expect(radio.advertised, ['aaaaaaaaaaaaaaaa']);
++      await tick(tester, 17000);
++      expect(radio.scans, 3);
++      expect(outing.sas, isNull);
++    });
++
+     pairing('a changed private hint cancels the previous successor role', (tester) async {
+       await joinedTrio(tester);
+       onReceive = {

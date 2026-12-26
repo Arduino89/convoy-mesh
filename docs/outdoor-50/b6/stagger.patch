@@ -1,0 +1,89 @@
+diff --git a/experiments/wifi_direct_offline_lab/field50/reentry.dart b/experiments/wifi_direct_offline_lab/field50/reentry.dart
+index d6f3749..67fd8fe 100644
+--- a/experiments/wifi_direct_offline_lab/field50/reentry.dart
++++ b/experiments/wifi_direct_offline_lab/field50/reentry.dart
+@@ -433,7 +433,83 @@ Future<void> reentry(WidgetTester tester, JVM j, List<Phone> phones) async {
+       if (scenario == 'b6Back') {
+         guard.finish('beforeLoss');
+         guards.clear();
+-        await _recoverClient(tester, j, phones, exchange, guards);
++        if (Platform.environment['B6_SKEW'] != '1') {
++          await _recoverClient(tester, j, phones, exchange, guards);
++          return;
++        }
++        stage = 'skew';
++        final leader = Platform.environment['B6_ROLE'] == 'successor';
++        final wait = int.parse(Platform.environment['B6_BACK_MS']!);
++        final firstLoss = phones.singleWhere(
++          (p) => p.state['relayOwnerNext'] == leader,
++        );
++        final lastLoss = phones.singleWhere((p) => p != firstLoss && p != a);
++        final survivors = [firstLoss, lastLoss];
++        var sas = false;
++        void notice() => sas |= survivors.any((p) => p.o.sas != null);
++        for (final p in survivors) {
++          p.o.addListener(notice);
++        }
++        try {
++          await real(tester, () async {
++            // Like the Outdoor +50 stagger test. Only the original relay
++            // (slot 0) stays invisible to the first disconnected client.
++            expect(a.i, 0);
++            final stable = FreshPair(a, lastLoss);
++            guards.add(stable);
++            trace = true;
++            await j.command(firstLoss.i, 'mode', 7 | 256);
++            await j.command(firstLoss.i, 'loss');
++            await until(
++              () =>
++                  !firstLoss.o.connected &&
++                  a.o.present == 1 &&
++                  lastLoss.o.present == 1,
++              'client separated',
++            );
++            final lost = ms();
++            log('skewFirstOwner=$leader first=${firstLoss.label} lag=$wait');
++            await Future<void>.delayed(Duration(milliseconds: wait));
++            stable.finish('beforeStop');
++            guards.clear();
++            final split = ms();
++            log('stopAfterMs=${split - lost}');
++            await a.o.stop();
++            await until(
++              () => survivors.every((p) => !p.o.connected),
++              'relay ends',
++            );
++            try {
++              await until(
++                () => survivors.every((p) => p.o.connected && p.o.present == 1),
++                'two survivors',
++                limit: 7100,
++              );
++              expect(ms() - split, lessThanOrEqualTo(7100));
++            } finally {
++              log('pairMs=${ms() - split} sas=$sas counts=${counts()}');
++            }
++            expect(sas || a.o.active, false);
++          });
++          await exchange(survivors, 'pairAgain');
++          await real(tester, () async {
++            watch(firstLoss, lastLoss);
++          });
++          final began = ms();
++          var changes = 0;
++          do {
++            await exchange(survivors, 'moveAgain${++changes}');
++          } while (ms() - began < 35000);
++          for (final g in guards) {
++            g.finish('steady');
++          }
++          expect(sas, false);
++          log('steadyMs=${ms() - began} sas=$sas changes=$changes');
++        } finally {
++          for (final p in survivors) {
++            p.o.removeListener(notice);
++          }
++        }
+         return;
+       }
+       if (field) await exchange(phones, 'initialChanged');

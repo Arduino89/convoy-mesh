@@ -1,0 +1,47 @@
+diff --git a/experiments/wifi_direct_offline_lab/field50/recovery.dart b/experiments/wifi_direct_offline_lab/field50/recovery.dart
+index 5116dca..3bc235b 100644
+--- a/experiments/wifi_direct_offline_lab/field50/recovery.dart
++++ b/experiments/wifi_direct_offline_lab/field50/recovery.dart
+@@ -47,6 +47,8 @@ Future<void> _recoverClient(
+   var lists = 0, delivered = 0, late = 0, releases = 0;
+   Object? active;
+   var back = -1;
++  final slotsAtDial = <int>[];
++  final tried = <Object>{};
+   j.radioCall = (n, call) {
+     if (n != c.i) return;
+     final id = call.arguments['sessionId'];
+@@ -76,7 +78,8 @@ Future<void> _recoverClient(
+             id == active &&
+             !retired.contains(id) &&
+             usable.contains((id, call.arguments['peerId']));
+-        invalid |= !valid;
++        invalid |= !valid || !tried.add(id as Object);
++        slotsAtDial.add(a.o.present);
+         log('initialSlots=${a.o.present} atDial=${dials + 1}');
+         log('dial=${++dials} valid=$valid');
+     }
+@@ -161,7 +164,10 @@ Future<void> _recoverClient(
+       }
+       expect((await j.advertising(c))['missed'], miss);
+       expect(phones.every((p) => p.state['members'] == 3), true);
+-      expect(dials, 1);
++      // Separate full-slot control. The first TCP arrival must find the
++      // owner full, the only retry must start in a fresh, vacant window.
++      expect(slotsAtDial, [2, 1]);
++      expect(dials, 2);
+       expect(invalid || sas || restarted, false);
+       expect(releases, acks() - before);
+       // Start guarding presence immediately, even before the first fix.
+@@ -184,7 +190,10 @@ Future<void> _recoverClient(
+       check();
+       expect(invalid || sas || restarted || !complete(), false);
+       expect(delivered, lists);
+-      expect(dials, 1);
++      // Separate full-slot control. The first TCP arrival must find the
++      // owner full, the only retry must start in a fresh, vacant window.
++      expect(slotsAtDial, [2, 1]);
++      expect(dials, 2);
+       expect(phones.every((p) => p.o.rotations == 0), true);
+       log(
+         'steadyMs=${ms() - begin} changes=$changes fullMs=${ms() - since} '

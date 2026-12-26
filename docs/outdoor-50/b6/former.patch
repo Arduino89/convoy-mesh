@@ -1,0 +1,70 @@
+diff --git a/experiments/wifi_direct_offline_lab/field50/gate.sh b/experiments/wifi_direct_offline_lab/field50/gate.sh
+index e05b0a7..dd8e2ba 100644
+--- a/experiments/wifi_direct_offline_lab/field50/gate.sh
++++ b/experiments/wifi_direct_offline_lab/field50/gate.sh
+@@ -121,7 +121,7 @@ for spec in "$@"; do
+       export B6_ROLE=${B6_ROLE:-successor} B6_SEED=${B6_SEED:-3}
+       export B6_BACK_MS=${B6_BACK_MS:-10000} B6_LAG_MS=${B6_LAG_MS:-7000}
+       export B6_AFTER_SCAN=${B6_AFTER_SCAN:-0} B6_MISS=${B6_MISS:-0}
+-      [[ $B6_ROLE =~ ^(successor|scanner)$ && $B6_SEED =~ ^[1-9][0-9]{0,5}$ ]]
++      [[ $B6_ROLE =~ ^(relay)$ && $B6_SEED =~ ^[1-9][0-9]{0,5}$ ]]
+       [[ $B6_BACK_MS =~ ^(0|[1-9][0-9]{0,5})$ && $B6_BACK_MS -le 350000 ]]
+       [[ $B6_LAG_MS =~ ^(0|[1-9][0-9]{0,4})$ && $B6_LAG_MS -le 30000 ]]
+       [[ $B6_AFTER_SCAN =~ ^[0-5]$ && $B6_MISS =~ ^[01]$ ]]
+diff --git a/experiments/wifi_direct_offline_lab/field50/recovery.dart b/experiments/wifi_direct_offline_lab/field50/recovery.dart
+index 0a21ed7..37ad833 100644
+--- a/experiments/wifi_direct_offline_lab/field50/recovery.dart
++++ b/experiments/wifi_direct_offline_lab/field50/recovery.dart
+@@ -1,6 +1,6 @@
+ part of 'field_test.dart';
+
+-// B6. Interrupt one client's simulated coverage, without Stop. Neither
++// Additional regression. Isolate the original relay without Stop. Neither
+ // a role nor a peer is injected. Only positive lists on that channel may
+ // be delayed. Observe the unmodified session and peer ids, never print them.
+ Future<void> _recoverClient(
+@@ -15,10 +15,10 @@ Future<void> _recoverClient(
+   final successor = env['B6_ROLE'] == 'successor';
+   final target = option('BACK_MS'), after = option('AFTER_SCAN');
+   final lag = option('LAG_MS'), miss = option('MISS');
+-  final a = phones.first;
+-  final c = phones.singleWhere((p) => p.state['relayOwnerNext'] == successor);
+-  final b = phones.singleWhere((p) => p != a && p != c);
+-  expect(b.state['relayOwnerNext'], !successor);
++  final c = phones.first;
++  expect((c.state['verifiedSlots'] as List).length, 2);
++  final a = phones.singleWhere((p) => p.state['relayOwnerNext'] == true);
++  final b = phones.singleWhere((p) => p.state['relayOwnerNext'] == false);
+   final original = {for (final p in phones) p: p.state['own']};
+   final watch = Stopwatch();
+   int ms() => watch.elapsedMilliseconds;
+@@ -107,8 +107,6 @@ Future<void> _recoverClient(
+   };
+   try {
+     await real(tester, () async {
+-      final guard = FreshPair(a, b);
+-      guards.add(guard);
+       for (final p in phones) {
+         p.o.addListener(check);
+       }
+@@ -120,6 +118,20 @@ Future<void> _recoverClient(
+       await j.command(c.i, 'loss');
+       await until(() => !c.o.connected, 'client loss');
+       expect(c.o.directs, isEmpty);
++      await until(
++        () => a.o.present == 1 && b.o.present == 1 &&
++            a.o.presentPeers.contains(original[b]) &&
++            b.o.presentPeers.contains(original[a]),
++        'relay replacement',
++        limit: 7100 - ms(),
++      );
++      expect(ms(), lessThanOrEqualTo(7100));
++      log('newBridgeMs=${ms()}');
++      final forming = PairGuard(a, b);
++      await matrix([a, b], 'newBridge');
++      forming.finish('newBridge');
++      final guard = FreshPair(a, b);
++      guards.add(guard);
+       if (miss == 1) await j.command(c.i, 'missAd');
+       if (after > 0) {
+         await until(

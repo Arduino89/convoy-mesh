@@ -1,0 +1,33 @@
+diff --git a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+index ee48281..05b31ad 100644
+--- a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
++++ b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+@@ -66,6 +66,8 @@ class SharedOutingRotation {
+ // Each gap between searches is at most 24 s of scheduled time, including
+ // 0–2 s of independent jitter on each pause. Times here are in seconds.
+ enum _PrivateStep {
++  firstSearch(16, 0),
++  deferredSearch(16, 16),
+   search(16, 4),
+   searchAgain(16, 12),
+   offer(12, 4),
+@@ -76,6 +78,8 @@ enum _PrivateStep {
+   final int seconds, pause;
+   bool get host => this == offer || this == longOffer;
+   _PrivateStep get next => switch (this) {
++    firstSearch => deferredSearch,
++    deferredSearch => offer,
+     offer => search,
+     search => searchAgain,
+     searchAgain => offer,
+@@ -1481,7 +1485,9 @@ class SharedOutingController extends ChangeNotifier {
+       if (end != null && _windowEnds < end && _elapsed < end) {
+         _resumeKnown(Duration.zero, host: false, turn: turn);
+       } else {
+-        final next = turn.step.next;
++        final next = end != null && turn.step == _PrivateStep.offer
++            ? _PrivateStep.firstSearch
++            : turn.step.next;
+         _resumeKnown(
+           _retry._trioRest(next, _elapsed - _windowEnds),
+           host: next.host,

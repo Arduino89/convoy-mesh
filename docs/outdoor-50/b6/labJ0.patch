@@ -1,0 +1,182 @@
+diff --git a/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/SharedOutingBridge.kt b/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/SharedOutingBridge.kt
+index 3610782..f78792d 100644
+--- a/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/SharedOutingBridge.kt
++++ b/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/SharedOutingBridge.kt
+@@ -173,6 +173,7 @@ internal class SharedOutingBridge(context: Context, private val ownerRunning: ()
+             "peers" to active.mapNotNull { it.connectedPeer },
+             "verifiedSlots" to room?.verifiedSlots.orEmpty(),
+             "relayOwnerNext" to room?.relayOwnerNext,
++            "innerAgeMs" to room?.innerAgeMs(now),
+             "directs" to active.mapNotNull { it.direct(now) }.map { fix ->
+                 val point = fix.point
+                 mapOf("author" to point.author, "id" to point.id,
+diff --git a/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/SharedOutingRoom.kt b/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/SharedOutingRoom.kt
+index 7bc22c1..888350f 100644
+--- a/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/SharedOutingRoom.kt
++++ b/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/SharedOutingRoom.kt
+@@ -66,6 +66,11 @@ internal class SharedOutingRoom(
+         ?.takeIf { replica.isMember() && replica.isMember(it) }
+         ?.let { replica.member.id < it }
+
++    // Local scheduling hint only. innerRx advances on an authenticated
++    // inner receive, even without GPS. Outer traffic cannot renew it.
++    fun innerAgeMs(now: Long): Long? =
++        if (relayOwnerNext == false) (now - innerRx).coerceAtLeast(0) else null
++
+     data class Write(val slot: Int, val frame: ByteArray, val receipt: Boolean = false)
+     private fun send(slot: Int, frames: List<ByteArray>) = frames.map { Write(slot, it) }
+     private fun toInner(frames: List<ByteArray>): List<Write> {
+diff --git a/ConvoyMeshApp/android/app/src/test/kotlin/com/example/convoy_mesh/SharedOutingIntegrationTest.kt b/ConvoyMeshApp/android/app/src/test/kotlin/com/example/convoy_mesh/SharedOutingIntegrationTest.kt
+index 97b85fb..6110b41 100644
+--- a/ConvoyMeshApp/android/app/src/test/kotlin/com/example/convoy_mesh/SharedOutingIntegrationTest.kt
++++ b/ConvoyMeshApp/android/app/src/test/kotlin/com/example/convoy_mesh/SharedOutingIntegrationTest.kt
+@@ -173,7 +173,7 @@ class SharedOutingIntegrationTest {
+             return
+         }
+         open(2)
+-        assertTrue(rooms.all { it.relayOwnerNext == null })
++        assertTrue(rooms.all { it.relayOwnerNext == null && it.innerAgeMs(a.elapsed) == null })
+         while (rooms.any { it.connected.size < 2 }) step()
+         assertNull(rooms[0].relayOwnerNext)
+         assertEquals(b.key.id < c.key.id, rooms[1].relayOwnerNext)
+@@ -197,6 +197,16 @@ class SharedOutingIntegrationTest {
+         tick(); drain()
+         checkNames()
+         assertTrue(rooms.all { it.connected.all { link -> link.direct() == null } })
++        val scanner = (1..2).single { rooms[it].relayOwnerNext == false }
++        val onlyScanner = rooms[scanner]
++        val peerClock = phones[scanner]
++        assertTrue(rooms.filter { it !== onlyScanner }.all { it.innerAgeMs(peerClock.elapsed) == null })
++        assertEquals(0L, onlyScanner.innerAgeMs(peerClock.elapsed))
++        peerClock.elapsed += 11000
++        enqueue(0, rooms[0].pulse()); drain()
++        assertEquals(11000L, onlyScanner.innerAgeMs(peerClock.elapsed))
++        tick(); drain()
++        assertEquals(0L, onlyScanner.innerAgeMs(peerClock.elapsed))
+         gps = true
+         tick(); drain()
+         assertTrue(rooms.all { it.connected.all { link -> link.direct() != null } })
+@@ -217,7 +227,7 @@ class SharedOutingIntegrationTest {
+         val stale = rooms[2].pulse().last()
+         rooms[2].close()
+         enqueue(0, rooms[0].drop(1)); drain()
+-        assertTrue(rooms.all { it.relayOwnerNext == null })
++        assertTrue(rooms.all { it.relayOwnerNext == null && it.innerAgeMs(b.elapsed) == null })
+         assertEquals(1, rooms[1].connected.size)
+         open(2); drain()
+         tick(); drain()
+diff --git a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+index ee48281..9a2e8ef 100644
+--- a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
++++ b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+@@ -262,7 +262,7 @@ class SharedOutingController extends ChangeNotifier {
+   // Only a lost, verified contact can recheck a failed release automatically.
+   String? _verifiedReleaseId;
+   bool? _relayOwnerNext;
+-  int? _relayGapUntil;
++  int? _relayGapUntil, _innerRxAt;
+   Duration? _relayCheck;
+   _TrioTurn? _trioTurn;
+   // Only for the private attempt selected by a verified relay loss.
+@@ -1407,10 +1407,16 @@ class SharedOutingController extends ChangeNotifier {
+     }
+     // The other client may already be listening. Allow for one heartbeat
+     // between its loss and our observation. Probe before offering.
+-    final gap = _relayGapUntil;
++    final gap = _relayGapUntil, inner = _innerRxAt;
++    const lead = _scanMs - _pulseMs;
++    // A missing FIN can leave both peers "present". Only traffic from
++    // the outer link *after* the inner went quiet suggests a head start.
++    // Equal silence on both links must keep the original pair of roles.
+     final lateScanner = role == false && recoveryHost == false &&
+-        _members == 3 && gap != null &&
+-        _elapsed - (gap - _detectionMs) >= _scanMs - _pulseMs;
++        _members == 3 &&
++        (gap != null && _elapsed - (gap - _detectionMs) >= lead ||
++            inner != null && _elapsed - inner < _detectionMs &&
++                _lastRx - inner >= lead);
+     final checkRelay = (role == true && recoveryHost == true || lateScanner) &&
+         connected && _members >= 3 && linkLost;
+     final turn = _trioTurn;
+@@ -1516,7 +1522,7 @@ class SharedOutingController extends ChangeNotifier {
+   Future<void> _releaseContact() async {
+     final id = _radio;
+     _relayOwnerNext = null;
+-    _relayGapUntil = null;
++    _relayGapUntil = _innerRxAt = null;
+     _relayCheck = null;
+     _trioTurn = null;
+     _relayRendezvous = false;
+@@ -1597,7 +1603,7 @@ class SharedOutingController extends ChangeNotifier {
+     final scope = result['scope'] as String?;
+     if (scope != _scope || result['hint'] != _hint) {
+       _relayOwnerNext = null;
+-      _relayGapUntil = null;
++      _relayGapUntil = _innerRxAt = null;
+       _trioTurn = null;
+       _relayRendezvous = false;
+     }
+@@ -1704,10 +1710,15 @@ class SharedOutingController extends ChangeNotifier {
+         final client = !_host && _members >= 3 && _verified.contains(0);
+         if (client && present == 2) {
+           _relayOwnerNext = result['relayOwnerNext'] as bool?;
++          final age = result['innerAgeMs'];
++          _innerRxAt = _relayOwnerNext == false && _members == 3 &&
++                  age is int && age >= 0
++              ? now - age
++              : null;
+           _relayGapUntil = null;
+         } else if (!client || present != 1 || _relayGapUntil == null) {
+           _relayOwnerNext = null;
+-          _relayGapUntil = null;
++          _relayGapUntil = _innerRxAt = null;
+         }
+       }
+       for (final slot in _verified.difference(priorSlots)) {
+diff --git a/ConvoyMeshApp/test/shared_outing_controller_test.dart b/ConvoyMeshApp/test/shared_outing_controller_test.dart
+index 271aa5c..11b2ea3 100644
+--- a/ConvoyMeshApp/test/shared_outing_controller_test.dart
++++ b/ConvoyMeshApp/test/shared_outing_controller_test.dart
+@@ -1109,6 +1109,42 @@ void main() {
+       });
+     }
+
++    for (final (age, wait, refresh, probe) in [
++      (10999, 0, false, false),
++      (11000, 0, false, true),
++      (24000, 2000, false, true),
++      (25000, 10000, false, false),
++      (24000, 0, true, false),
++      (0, 26000, false, false),
++    ]) {
++      pairing('B6 quiet inner link, age=$age wait=$wait refresh=$refresh', (tester) async {
++        await joinedTrio(tester, successor: false);
++        Future<void> receive(int innerAge) async {
++          onReceive = {
++            ...trio(false),
++            'scope': 'test', 'member': true, 'connected': true,
++            'hint': 'aaaaaaaaaaaaaaaa', 'innerAgeMs': innerAge,
++          };
++          await socket.peerLine!(base64Encode([1]));
++          await tester.pump();
++          expect(outing.present, 2);
++          expect(outing.directs, isEmpty);
++        }
++
++        now = 26000;
++        await receive(age);
++        if (refresh) await receive(0);
++        now += wait;
++        await loseOuter(tester);
++        // Only a responsive outer link with a silent inner peer can
++        // suggest an earlier loss. Simultaneous silence is not a gap.
++        expect(radio.scans, probe ? 2 : 1);
++        await tick(tester, 3000);
++        expect(radio.advertised, probe ? ['aaaaaaaaaaaaaaaa'] : isEmpty);
++        expect(outing.sas, isNull);
++      });
++    }
++
+     pairing('B6 one transient cleanup error rechecks the old id before discovery', (tester) async {
+       await lostTrio(tester, true);
+       final count = radio.acquired.length;

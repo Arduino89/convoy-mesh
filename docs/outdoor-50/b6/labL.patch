@@ -1,0 +1,94 @@
+diff --git a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+index e587c4d..edb1152 100644
+--- a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
++++ b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+@@ -84,7 +84,7 @@ enum _PrivateStep {
+   };
+ }
+
+-// Only the first, guided turn shares one deadline across two sessions.
++// Only the first, guided turn shares one deadline across its sessions.
+ typedef _TrioTurn = ({_PrivateStep step, int? until});
+
+ /// Owns the contact and projection of the native shared replica. The shell
+@@ -849,7 +849,13 @@ class SharedOutingController extends ChangeNotifier {
+             final step = turn?.step ??
+                 (host ? _PrivateStep.offer : _PrivateStep.shortSearch);
+             _trioTurn = (step: step, until: _radioStart + budget);
+-            _windowEnds = _radioStart + budget - _scanMs;
++            // When startup is prompt, reserve two distinct chances for
++            // the successor to hear a private TXT. A lost first chance
++            // must not cost an entire second backoff.
++            final reserve = step == _PrivateStep.offer && budget == _rendezvousMs
++                ? 2 * _offerMs
++                : _scanMs;
++            _windowEnds = _radioStart + budget - reserve;
+           } else {
+             final windowMs = checkRelayFor?.inMilliseconds ??
+                 switch ((admission, afterRelay, host)) {
+@@ -860,6 +866,12 @@ class SharedOutingController extends ChangeNotifier {
+                   _ => _scanMs,
+                 };
+             _windowEnds = deadline ?? _radioStart + windowMs;
++            // Keep the original deadline. Divide the remainder once,
++            // only if each new scan has at least two heartbeat periods.
++            if (retryUntil == null && turn?.until != null && !host &&
++                _windowEnds - _radioStart >= 4 * _pulseMs) {
++              _windowEnds = _radioStart + (_windowEnds - _radioStart) ~/ 2;
++            }
+           }
+           status = admission
+               ? (host ? 'Preparazione dell’invito' : 'Ricerca dell’invito')
+diff --git a/ConvoyMeshApp/test/shared_outing_controller_test.dart b/ConvoyMeshApp/test/shared_outing_controller_test.dart
+index 41e710d..81123d9 100644
+--- a/ConvoyMeshApp/test/shared_outing_controller_test.dart
++++ b/ConvoyMeshApp/test/shared_outing_controller_test.dart
+@@ -975,7 +975,7 @@ void main() {
+         await lostTrio(tester, successor);
+         final oldScan = radio.acquired[1];
+         final first = radio.acquired.last;
+-        await tick(tester, 23999);
++        await tick(tester, successor ? 15999 : 23999);
+         expect(radio.released, isNot(contains(first)));
+         await tick(tester, 1);
+         expect(radio.released.last, first);
+@@ -1000,9 +1000,17 @@ void main() {
+
+       pairing('B6 keeps the 40 s budget and rests between turns (offer=$successor)', (tester) async {
+         await lostTrio(tester, successor);
+-        await tick(tester, 24000);
++        await tick(tester, successor ? 16000 : 24000);
++        if (successor) {
++          final firstSearch = radio.acquired.last;
++          await tick(tester, 11999);
++          expect(outing.radioReleased, false);
++          await tick(tester, 1);
++          expect(radio.released.last, firstSearch);
++          expect(radio.scans, 4);
++        }
+         final last = radio.acquired.last;
+-        await tick(tester, 15999);
++        await tick(tester, successor ? 11999 : 15999);
+         expect(outing.radioReleased, false);
+         await tick(tester, 1);
+         expect(radio.released.last, last);
+@@ -1039,7 +1047,7 @@ void main() {
+         final attempts = radio.acquired.length;
+         final id = radio.acquired.last;
+         radio.blockCleanup = true;
+-        await tick(tester, 24000);
++        await tick(tester, successor ? 16000 : 24000);
+         await tick(tester, 7000);
+         await tick(tester, 60000);
+         expect(radio.acquired, hasLength(attempts));
+@@ -1184,8 +1192,9 @@ void main() {
+       final count = radio.acquired.length;
+       final id = radio.acquired.last;
+       radio.blockCleanup = true;
+-      await tick(tester, 24000);
++      await tick(tester, 16000);
+       expect(radio.acquired, hasLength(count));
++      expect(radio.stopRequests.where((s) => s == id), hasLength(1));
+       expect(radio.stopRequests.last, id);
+       radio.blockCleanup = false;
+       await tick(tester, 7000);

@@ -1,0 +1,181 @@
+diff --git a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+index 08d4ed8..58b92c4 100644
+--- a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
++++ b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+@@ -30,8 +30,9 @@ class SharedOutingRetry {
+     return Duration(seconds: base + _random.nextInt(base ~/ 2 + 1));
+   }
+
+-  // Jitter both sides of an empty private offer, independently of admission.
++  // Budget a pause on both sides of each empty private offer.
+   Duration trioRest() => Duration(seconds: 4 + _random.nextInt(3));
++
+   void linked() => _misses = 0;
+ }
+
+@@ -56,6 +57,10 @@ class SharedOutingRotation {
+           idle && !(members == 3 && present == 1) && contactMs >= 180000 * _leaseScale);
+ }
+
++// Only the first, guided turn has a shared deadline. Keep its assigned
++// role across the final scan so two isolated clients leave it out of phase.
++typedef _TrioTurn = ({bool offer, int? until});
++
+ /// Owns the contact and projection of the native shared replica. The shell
+ /// owns GPS and the existing foreground runtime. No shared callback starts
+ /// either service or starts a permission prompt in the background.
+@@ -230,9 +235,7 @@ class SharedOutingController extends ChangeNotifier {
+   bool? _relayOwnerNext;
+   int? _relayGapUntil;
+   Duration? _relayCheck;
+-  // A guided, unoccupied trio offer can spend its final private window
+-  // listening for the original group. Never restart its 40 s budget.
+-  int? _offerUntil;
++  _TrioTurn? _trioTurn;
+   static const _scanMs = 16000;
+   // Only for the private attempt selected by a verified relay loss.
+   // Never infer that a larger roster is a trio on resume or rotation.
+@@ -744,15 +747,13 @@ class SharedOutingController extends ChangeNotifier {
+     required bool admission,
+     int? retryUntil,
+     Duration? checkRelayFor,
+-    int? offerUntil,
+-    bool alternating = false,
++    _TrioTurn? turn,
+     bool afterRelay = false,
+   }) {
+     _radioTimer?.cancel();
+     _host = host;
+     _admission = admission;
+     _relayCheck = checkRelayFor;
+-    _offerUntil = offerUntil;
+     _relayRendezvous = afterRelay && _members > 3;
+     _match = code;
+     _dialing = _discoveryReady = _socketArmed = false;
+@@ -795,16 +796,23 @@ class SharedOutingController extends ChangeNotifier {
+           diagnostics?.count(P9Metric.radioStart);
+           if (admission) diagnostics?.count(P9Metric.admissionAttempt);
+           _mayRetryBusy = retryUntil == null && (admission || _privateRecovery);
++          // A fresh start after verified relay loss has a 40 s budget.
++          // Reuse the last 16 s to look for an intact pair, even if the
++          // first discovery never delivered an announcement. Do not add a
++          // transition to a failed release or restart the budget on BUSY.
++          final guided = afterRelay && _members == 3 && _knownGroup &&
++              _lostAt != null && releaseId == null && retryUntil == null;
++          _trioTurn = guided
++              ? (offer: host, until: _radioStart + _rendezvousMs)
++              : turn;
+           final windowMs = checkRelayFor?.inMilliseconds ??
+               switch ((admission, afterRelay, host)) {
+                 (true, _, _) => 60000,
+-                (_, true, _) => _rendezvousMs,
+-                (_, _, true) => alternating ? 12000 : 32000,
++                (_, true, _) => guided ? _rendezvousMs - _scanMs : _rendezvousMs,
++                (_, _, true) => turn == null ? 32000 : 12000,
+                 _ => _scanMs,
+               };
+-          _windowEnds = retryUntil ?? (offerUntil == null
+-              ? _radioStart + windowMs
+-              : offerUntil - (host ? _scanMs : 0));
++          _windowEnds = retryUntil ?? turn?.until ?? _radioStart + windowMs;
+           status = admission
+               ? (host ? 'Preparazione dell’invito' : 'Ricerca dell’invito')
+               : 'Ricerca dei membri ammessi';
+@@ -1352,20 +1360,18 @@ class SharedOutingController extends ChangeNotifier {
+     // A disconnected client cannot tell whether the relay disappeared or
+     // the other two are still together. Look for their private announcement
+     // during the successor's existing delay, before forming a separate group.
+-    // If the other client disappeared first it may be listening again by
+-    // now. Check for its offer during our existing jitter before offering.
++    // After an observed gap the other client may already be scanning.
++    // Probe during our jitter first. Only offer if that probe is empty.
+     final gap = _relayGapUntil;
+     final lateScanner = role == false && _members == 3 && gap != null &&
+         _elapsed >= gap - _detectionMs + _scanMs;
+     final checkRelay = (role == true && recoveryHost == true || lateScanner) &&
+         connected && _members >= 3 && linkLost;
+-    final until = _offerUntil;
+-    final wasOwner = _host;
+-    final emptyTrio = _lostAt != null && _knownGroup && _members == 3 &&
++    final turn = _trioTurn;
++    final emptyTurn = turn != null && _knownGroup && _members == 3 &&
+         !_admission && _match == _hint && !connected && _clients.isEmpty &&
+         _waitingClient == null && _verified.isEmpty && !_dialing &&
+-        socketMs == null && recoveryHost == null &&
+-        cause == P9Metric.timeout && _elapsed >= _windowEnds;
++        socketMs == null && cause == P9Metric.timeout && _elapsed >= _windowEnds;
+     final wasAdmission = _admission;
+     final retryWindow = retryBusy && (wasAdmission || _privateRecovery);
+     final wasRendezvous = _relayRendezvous;
+@@ -1396,18 +1402,13 @@ class SharedOutingController extends ChangeNotifier {
+         admission: wasAdmission,
+         retryUntil: _windowEnds,
+         checkRelayFor: check,
+-        offerUntil: until,
++        turn: turn,
+         afterRelay: wasRendezvous,
+       );
+       return;
+     }
+     if (emptyCheck) {
+-      if (_knownGroup && _members == 3 && _lostAt != null) {
+-        _beginLater(Duration.zero, host: true, code: _hint!, admission: false,
+-            offerUntil: _elapsed + _rendezvousMs);
+-      } else {
+-        _resumeKnown(Duration.zero, host: true, afterRelay: afterRelay);
+-      }
++      _resumeKnown(Duration.zero, host: true, afterRelay: afterRelay);
+       return;
+     }
+     final hint = _hint;
+@@ -1421,15 +1422,16 @@ class SharedOutingController extends ChangeNotifier {
+     status = 'Registro locale · riconnessione in attesa';
+     _notify();
+     diagnostics?.count(P9Metric.retry);
+-    if (emptyTrio) {
+-      if (until != null && wasOwner && _elapsed < until) {
++    if (emptyTurn) {
++      final end = turn.until;
++      if (end != null && _windowEnds < end && _elapsed < end) {
+         _beginLater(Duration.zero, host: false, code: hint, admission: false,
+-            offerUntil: until);
++            turn: turn);
+       } else {
+-        // Treat both legs of a guided offer as one turn. After an empty
+-        // search take the opposite role, with a rest on either side.
+-        _beginLater(_retry.trioRest(), host: !wasOwner && until == null,
+-            code: hint, admission: false, alternating: true);
++        // Rest 4–6 s, offer for 12 s, rest 4–6 s. At most 24 s of
++        // scheduled inactivity between searches, excluding Android I/O.
++        _beginLater(_retry.trioRest(), host: !turn.offer, code: hint,
++            admission: false, turn: (offer: !turn.offer, until: null));
+       }
+       return;
+     }
+@@ -1459,7 +1461,7 @@ class SharedOutingController extends ChangeNotifier {
+     _relayOwnerNext = null;
+     _relayGapUntil = null;
+     _relayCheck = null;
+-    _offerUntil = null;
++    _trioTurn = null;
+     _relayRendezvous = false;
+     _verifiedReleaseId = null;
+     _radio = null;
+@@ -1539,7 +1541,7 @@ class SharedOutingController extends ChangeNotifier {
+     if (scope != _scope || result['hint'] != _hint) {
+       _relayOwnerNext = null;
+       _relayGapUntil = null;
+-      _offerUntil = null;
++      _trioTurn = null;
+       _relayRendezvous = false;
+     }
+     var transitioned =
+@@ -1664,7 +1666,7 @@ class SharedOutingController extends ChangeNotifier {
+       }
+       if (connected && !wasConnected) {
+         _relayCheck = null;
+-        _offerUntil = null;
++        _trioTurn = null;
+         linkMs = now - _radioStart;
+         firstFixMs = -1;
+         maxIntervalMs = 0;

@@ -1,0 +1,45 @@
+diff --git a/experiments/wifi_direct_offline_lab/field50/reentry.dart b/experiments/wifi_direct_offline_lab/field50/reentry.dart
+index 1b90f89..d0c1906 100644
+--- a/experiments/wifi_direct_offline_lab/field50/reentry.dart
++++ b/experiments/wifi_direct_offline_lab/field50/reentry.dart
+@@ -15,7 +15,7 @@ class _TimingProbe {
+     final real = '127.0.$net.${11 + a.i}';
+     final alias = '127.0.$net.${85 + a.i}';
+     server = await ServerSocket.bind(alias, 41072);
+-    j.clientAddress = (i, dst) => i == b.i && dst == real ? alias : dst;
++    j.clientAddress = (i, dst) => i != a.i && dst == real ? alias : dst;
+     server.listen((client) async {
+       final owner = await Socket.connect(real, 41072);
+       streams.addAll([owner, client]);
+@@ -395,7 +395,7 @@ Future<void> reentry(WidgetTester tester, JVM j, List<Phone> phones) async {
+   try {
+     await real(tester, () async {
+       log('mode=$scenario rxDelayMs=$transit wall=${!fast} founder=${a.label}');
+-      if (scenario == 'b5Fin') {
++      if (scenario == 'b5Fin' || scenario == 'b6Back') {
+         proxy = _TimingProbe();
+         await proxy!.start(j, a, b, log);
+       }
+@@ -462,10 +462,7 @@ Future<void> reentry(WidgetTester tester, JVM j, List<Phone> phones) async {
+             final outside = ms();
+             await j.command(firstLoss.i, 'loss');
+             await until(
+-              () =>
+-                  !firstLoss.o.connected &&
+-                  a.o.present == 1 &&
+-                  lastLoss.o.present == 1,
++              () => !firstLoss.o.connected,
+               'client separated',
+             );
+             final lost = ms();
+@@ -473,6 +470,10 @@ Future<void> reentry(WidgetTester tester, JVM j, List<Phone> phones) async {
+             await Future<void>.delayed(
+               Duration(milliseconds: outside + stagger - ms()),
+             );
++            // The outgoing FIN is still in flight. No loss notification.
++            expect(a.o.present, 2);
++            expect(lastLoss.o.present, 2);
++            log('noPriorNotice=1');
+             stable.finish('beforeStop');
+             guards.clear();
+             final split = ms();

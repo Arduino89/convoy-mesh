@@ -1,0 +1,265 @@
+diff --git a/ConvoyMeshApp/android/app/src/test/kotlin/com/example/convoy_mesh/SharedOutingIntegrationTest.kt b/ConvoyMeshApp/android/app/src/test/kotlin/com/example/convoy_mesh/SharedOutingIntegrationTest.kt
+index 9cf56bb..663c168 100644
+--- a/ConvoyMeshApp/android/app/src/test/kotlin/com/example/convoy_mesh/SharedOutingIntegrationTest.kt
++++ b/ConvoyMeshApp/android/app/src/test/kotlin/com/example/convoy_mesh/SharedOutingIntegrationTest.kt
+@@ -8,9 +8,10 @@ import java.util.ArrayDeque
+
+ class SharedOutingIntegrationTest {
+     @Test fun threeIndependentLinksDuringBacklogAndAfterOwnerLoss() = triangle(false)
+-    @Test fun outerFramesCannotRefreshASilentInnerPeerWithoutGps() = triangle(false, quiet = true)
+-    @Test fun expiredInnerDoesNotTakeDownFreshRelay() = triangle(false, expired = true)
+-    @Test fun anUnconfirmedRouteClosureDoesNotWaitForever() = triangle(false, expired = false)
++    @Test fun outerFramesCannotRefreshASilentInnerPeerWithoutGps() = triangle(false, route = Route.AGE)
++    @Test fun expiredInnerDoesNotTakeDownFreshRelay() = triangle(false, route = Route.DROP)
++    @Test fun anUnconfirmedRouteClosureDoesNotWaitForever() = triangle(false, route = Route.NO_DROP)
++    @Test fun simultaneousSilenceDoesNotRetainTheOwner() = triangle(false, route = Route.BOTH)
+     @Test fun previouslyUnknownPeersLearnOneAnotherAndEnforceRevocation() = triangle(true)
+
+     @Test fun thirdMemberNeedsBothApprovalsWhilePairStaysAuthenticated() = triangle(true, true)
+@@ -89,9 +90,11 @@ class SharedOutingIntegrationTest {
+         assertNull(b.replica.pairOwner())
+     }
+
++    private enum class Route { AGE, DROP, NO_DROP, BOTH }
++
+     private fun triangle(
+         history: Boolean, thirdAdmission: Boolean = false,
+-        pendingInner: Boolean = false, quiet: Boolean = false, expired: Boolean? = null,
++        pendingInner: Boolean = false, route: Route? = null,
+     ) {
+         val rights = if (history) SharedOutingAuthority.allRights else SharedOutingAuthority.relay
+         val a = Phone(rights).apply { replica.create(flags) }
+@@ -203,7 +206,21 @@ class SharedOutingIntegrationTest {
+         tick(); drain()
+         checkNames()
+         assertTrue(rooms.all { it.connected.all { link -> link.direct() == null } })
+-        if (expired != null) {
++        if (route == Route.BOTH) {
++            // The very last frame from A reached B just after C's.
++            // Expiry of the inner path can precede Dart's outer timer.
++            phones.forEach { it.wall += 92; it.elapsed += 92 }
++            enqueue(0, rooms[0].pulse().filter { it.slot == 0 }); drain()
++            phones.forEach { it.wall += 29907; it.elapsed += 29907 }
++            val client = rooms[1]
++            client.pulse()
++            phones.forEach { it.wall++; it.elapsed++ }
++            assertThrows(IllegalStateException::class.java) { client.pulse() }
++            rooms.forEach { it.close() }
++            assertTrue(client.connected.isEmpty())
++            return
++        }
++        if (route == Route.DROP || route == Route.NO_DROP) {
+             // C is silent. The owner is still sending authenticated traffic.
+             // Neither GPS data nor the owner's own heartbeat may renew C.
+             val client = rooms[1]
+@@ -226,7 +243,7 @@ class SharedOutingIntegrationTest {
+             }
+             drain()
+             assertSame(direct, client.connected.single())
+-            if (expired) {
++            if (route == Route.DROP) {
+                 rooms[2].close()
+                 enqueue(0, rooms[0].drop(1)); drain()
+                 enqueue(1, client.pulse()); drain()
+@@ -240,7 +257,7 @@ class SharedOutingIntegrationTest {
+             rooms.forEach { it.close() }
+             return
+         }
+-        if (quiet) {
++        if (route == Route.AGE) {
+             val scanner = (1..2).single { rooms[it].relayOwnerNext == false }
+             val client = rooms[scanner]
+             val clock = phones[scanner]
+diff --git a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+index 1514635..cf5ce3d 100644
+--- a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
++++ b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+@@ -851,17 +851,16 @@ class SharedOutingController extends ChangeNotifier {
+             final step = turn?.step ??
+                 (host ? _PrivateStep.offer : _PrivateStep.shortSearch);
+             _trioTurn = (step: step, until: _radioStart + budget);
+-            // When startup is prompt, reserve two distinct chances for
+-            // the successor to hear a private TXT. A lost first chance
+-            // must not cost an entire second backoff.
+-            final reserve = step == _PrivateStep.offer && budget == _rendezvousMs
+-                ? 2 * _offerMs
+-                : _scanMs;
+-            // An explicit first offer follows complete silence. Mirror
+-            // the other client's 1 + 3 s probe within the same budget.
+-            final first = turn?.step == _PrivateStep.offer
+-                ? (_formationWait + _silentScan).inMilliseconds
+-                : budget - reserve;
++            // Keep a temporary offer up for one extra list interval.
++            // Otherwise a late peer can switch to listening just as we
++            // retire. Charge that time to this turn's last search.
++            final first = switch (turn?.step) {
++              _PrivateStep.shortSearch => budget - _scanMs + _silentScan.inMilliseconds,
++              _PrivateStep.offer => (_formationWait + _silentScan).inMilliseconds,
++              // Reserve two independent searches after a prompt offer.
++              _ when host && budget == _rendezvousMs => budget - 2 * _offerMs,
++              _ => budget - _scanMs,
++            };
+             _windowEnds = _radioStart + first;
+           } else {
+             final windowMs = checkRelayFor?.inMilliseconds ??
+@@ -1274,12 +1273,19 @@ class SharedOutingController extends ChangeNotifier {
+       // requests must not trigger more writes or reopen an admission.
+       if (_leaving != null && result['withdrawalPending'] != false) return;
+       if (_current(id)) await _apply(result, radio: id);
+-    } catch (_) {
++    } catch (error) {
+       if (!_current(id)) return;
+       if (method == 'receive' && _clients.length == 2) {
+         await _drop(id, args['slot'] as int, 'Collegamento rifiutato');
+       } else {
+-        await _retryAfter('Collegamento rifiutato');
++        // The inner deadline can fire one heartbeat before Dart's
++        // outer timeout. Still close the entire failed contact.
++        await _retryAfter(
++          'Collegamento rifiutato',
++          lastPulse: method == 'pulse' && error is PlatformException &&
++              error.code == 'SHARED_OUTING_PULSE_FAILED' &&
++              _elapsed - _lastRx >= _silentLinkMs - _pulseMs,
++        );
+       }
+     }
+   }
+@@ -1384,6 +1390,7 @@ class SharedOutingController extends ChangeNotifier {
+     String reason, {
+     P9Metric? failure,
+     bool retryBusy = false,
++    bool lastPulse = false,
+   }) async {
+     if (_leaving != null) {
+       _interruptContact();
+@@ -1447,7 +1454,7 @@ class SharedOutingController extends ChangeNotifier {
+         _elapsed >= gap && _elapsed - gap < _pulseMs;
+     final checkRelay =
+         (role == true && recoveryHost == true || lateScanner || silent || tail) &&
+-        connected && _members >= 3 && linkLost;
++        connected && _members >= 3 && (linkLost || silent && lastPulse);
+     final turn = _trioTurn;
+     final emptyTurn = turn != null && !checked && _knownGroup && _members == 3 &&
+         !_admission && _match == _hint && !connected && _clients.isEmpty &&
+diff --git a/ConvoyMeshApp/test/shared_outing_controller_test.dart b/ConvoyMeshApp/test/shared_outing_controller_test.dart
+index 94879d0..7241bc9 100644
+--- a/ConvoyMeshApp/test/shared_outing_controller_test.dart
++++ b/ConvoyMeshApp/test/shared_outing_controller_test.dart
+@@ -240,6 +240,7 @@ void main() {
+     late List<String> calls;
+     late bool owner;
+     var fullSocket = false;
++    var failPulse = false;
+     Map<String, Object?>? onApprove, onReceive, onStart, onWithdraw, onFinish;
+     Map<String, Object?>? onControl;
+     late int now;
+@@ -247,7 +248,7 @@ void main() {
+       testWidgets(name, (tester) async {
+         now = 0;
+         owner = false;
+-        fullSocket = false;
++        fullSocket = failPulse = false;
+         onApprove = onReceive = onStart = onWithdraw = onFinish = null;
+         onControl = null;
+         calls = [];
+@@ -265,6 +266,9 @@ void main() {
+           channel,
+           (call) async {
+             calls.add(call.method);
++            if (failPulse && call.method == 'pulse') {
++              throw PlatformException(code: 'SHARED_OUTING_PULSE_FAILED');
++            }
+             if (call.method == 'open' && call.arguments['admission'] == false &&
+                 fullSocket) {
+               return {
+@@ -1122,6 +1126,39 @@ void main() {
+       }
+     }
+
++    for (final successor in [false, true]) {
++      for (final age in [24999, 25000, 29908, 29999]) {
++        pairing('B6 failed pulse on a silent trio ($successor, $age ms)', (tester) async {
++          await joinedTrio(tester, successor: successor);
++          failPulse = true;
++          now = age;
++          await tester.pump(const Duration(seconds: 5));
++          await tester.pump(Duration.zero);
++          expect(calls, contains('pulse'));
++          expect(outing.connected, false);
++          expect(outing.present, 0);
++          expect(outing.directs, isEmpty);
++          expect(outing.sas, isNull);
++          expect(radio.released, contains(radio.acquired.first));
++          if (age < 25000) {
++            await tick(tester, 1000);
++            expect(radio.acquired, hasLength(1));
++            return;
++          }
++          if (successor) {
++            expect(radio.advertised, ['aaaaaaaaaaaaaaaa']);
++          } else {
++            await tick(tester, 1000);
++            expect(radio.scans, 2);
++            expect(radio.advertised, isEmpty);
++            await tick(tester, 3000);
++            expect(radio.advertised, ['aaaaaaaaaaaaaaaa']);
++          }
++          expect(radio.dialed, ['first']);
++        });
++      }
++    }
++
+     for (final silent in [10999, 11000, 15400, 30000]) {
+       pairing('B6 complementary start after silent loss ($silent ms)', (tester) async {
+         await joinedTrio(tester);
+@@ -1168,6 +1205,27 @@ void main() {
+       });
+     }
+
++    pairing('B6 late announcement spans a staggered silent swap', (tester) async {
++      await joinedTrio(tester, successor: false);
++      now = 11000;
++      await loseOuter(tester);
++      await tick(tester, 1000);
++      expect(radio.scans, 2);
++      await tick(tester, 3000);
++      expect(radio.advertised, ['aaaaaaaaaaaaaaaa']);
++      // A peer that learned of the same loss 24 s later can spend 4 s
++      // offering before it listens. Its list can take a further 2 s.
++      await tick(tester, 26000);
++      expect(outing.radioReleased, false);
++      expect(radio.scans, 2);
++      await tick(tester, 1000);
++      expect(radio.scans, 3);
++      await tick(tester, 12999);
++      expect(outing.radioReleased, false);
++      await tick(tester, 1);
++      expect(outing.radioReleased, true);
++    });
++
+     pairing('B6 listening after silence yields to a visible relay', (tester) async {
+       await joinedTrio(tester, successor: false);
+       now = 31000;
+@@ -1255,8 +1313,10 @@ void main() {
+         expect(radio.advertised, ['aaaaaaaaaaaaaaaa']);
+         // This temporary offer does not turn us into the successor.
+         await tick(tester, 24000);
++        expect(radio.scans, 2);
++        await tick(tester, 3000);
+         expect(radio.scans, 3);
+-        await tick(tester, 16000);
++        await tick(tester, 13000);
+         expect(outing.radioReleased, true);
+         await tick(tester, 4000);
+         expect(radio.advertised, List.filled(2, 'aaaaaaaaaaaaaaaa'));
+@@ -1316,7 +1376,9 @@ void main() {
+         await outing.approve();
+         expect(outing.present, 2);
+         await loseOuter(tester);
+-        await tick(tester, 3000);
++        // Start measuring at the actual scan, including a 2 s draw.
++        await tick(tester, 2000);
++        if (radio.scans == 0) await tick(tester, 1000);
+         expect(radio.scans, 1);
+         await tick(tester, 16000);
+         if (slots < 2 || members == 3) {

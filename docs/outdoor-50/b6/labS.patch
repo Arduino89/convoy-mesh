@@ -1,0 +1,86 @@
+diff --git a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+index ea39e6e..1426b00 100644
+--- a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
++++ b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+@@ -1429,15 +1429,15 @@ class SharedOutingController extends ChangeNotifier {
+         (gap != null && _elapsed - (gap - _detectionMs) >= lead ||
+             inner != null && _elapsed - inner < _detectionMs &&
+                 _lastRx - inner >= lead);
+-    // The entire relay can vanish before Android reports the loss. By
+-    // our next heartbeat the first 16 s offer may have finished.
+-    // Start as the ordinary scanner. If nobody responds by the first
+-    // heartbeat, offer to the peer that may already be listening.
+-    final silentRelay = !lateScanner && role == false &&
+-        recoveryHost == false && _members == 3 && present == 2 &&
+-        _elapsed - _lastRx >= lead;
++    // No reliable head start when *both* routes went quiet. Once a
++    // gap has expired, also ignore the old role completely. The peer
++    // can still be listening during the final heartbeat of its turn.
++    // In both cases listen at the ordinary time before offering.
++    final listenFirst = !lateScanner && recoveryHost == false && _members == 3 &&
++        (role == false && present == 2 && _elapsed - _lastRx >= lead ||
++            gap != null && _elapsed >= gap && _elapsed - gap < _pulseMs);
+     final checkRelay =
+-        (role == true && recoveryHost == true || lateScanner || silentRelay) &&
++        (role == true && recoveryHost == true || lateScanner || listenFirst) &&
+         connected && _members >= 3 && linkLost;
+     final turn = _trioTurn;
+     final emptyTurn = turn != null && !checked && _knownGroup && _members == 3 &&
+@@ -1536,15 +1536,15 @@ class SharedOutingController extends ChangeNotifier {
+     if (checkRelay) {
+       diagnostics?.count(P9Metric.relayCheck);
+       _beginLater(
+-        silentRelay ? delay : Duration.zero,
++        listenFirst ? delay : Duration.zero,
+         host: false,
+         code: hint,
+         admission: false,
+-        checkRelayFor: silentRelay
++        checkRelayFor: listenFirst
+             ? Duration(milliseconds: max(1, _pulseMs - delay.inMilliseconds))
+             : delay,
+         // A temporary offer does not change the original scanner's cycle.
+-        turn: lateScanner || silentRelay
++        turn: lateScanner || listenFirst
+             ? (step: _PrivateStep.shortSearch, until: null)
+             : null,
+       );
+diff --git a/ConvoyMeshApp/test/shared_outing_controller_test.dart b/ConvoyMeshApp/test/shared_outing_controller_test.dart
+index 1e78713..18b899a 100644
+--- a/ConvoyMeshApp/test/shared_outing_controller_test.dart
++++ b/ConvoyMeshApp/test/shared_outing_controller_test.dart
+@@ -1094,6 +1094,34 @@ void main() {
+       expect(outing.radioReleased, true);
+     });
+
++    for (final previous in [true, false]) {
++      for (final gap in [35000, 35500, 39999, 40000, 300000]) {
++        pairing('B6 expired roles use the same search ($previous, $gap ms)', (tester) async {
++          await joinedTrio(tester, successor: previous);
++          onReceive = {
++            'scope': 'test', 'member': true, 'members': 3,
++            'hint': 'aaaaaaaaaaaaaaaa', 'peers': ['owner'],
++            'connected': true, 'verifiedSlots': [0],
++          };
++          await socket.peerLine!('AQ==');
++          await tester.pump();
++          expect(outing.present, 1);
++          now = gap;
++          await socket.peerLine!('AQ==');
++          await tester.pump();
++          await loseOuter(tester);
++          expect(radio.scans, 1);
++          for (var i = 0; i < 5; i++) {
++            expect(radio.advertised, isEmpty);
++            await tick(tester, 1000);
++          }
++          expect(radio.scans, 2);
++          expect(radio.advertised, gap < 40000 ? ['aaaaaaaaaaaaaaaa'] : isEmpty);
++          expect(outing.sas, isNull);
++        });
++      }
++    }
++
+     for (final silent in [10999, 11000, 15000, 15400, 15999, 16000, 24000, 31000, 34999]) {
+       pairing('B6 stagger after complete relay silence ($silent ms)', (tester) async {
+         await joinedTrio(tester, successor: false);

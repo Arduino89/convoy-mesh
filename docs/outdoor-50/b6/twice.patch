@@ -1,0 +1,13 @@
+diff --git a/experiments/wifi_direct_offline_lab/field50/reentry.dart b/experiments/wifi_direct_offline_lab/field50/reentry.dart
+index d6f3749..4fdd0a2 100644
+--- a/experiments/wifi_direct_offline_lab/field50/reentry.dart
++++ b/experiments/wifi_direct_offline_lab/field50/reentry.dart
+@@ -434,6 +434,8 @@ Future<void> reentry(WidgetTester tester, JVM j, List<Phone> phones) async {
+         guard.finish('beforeLoss');
+         guards.clear();
+         await _recoverClient(tester, j, phones, exchange, guards);
++        guards.clear(); // All preceding guards have finished.
++        await _recoverClient(tester, j, phones, exchange, guards);
+         return;
+       }
+       if (field) await exchange(phones, 'initialChanged');

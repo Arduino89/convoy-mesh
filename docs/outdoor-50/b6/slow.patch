@@ -1,0 +1,17 @@
+diff --git a/experiments/wifi_direct_offline_lab/field50/bank.dart b/experiments/wifi_direct_offline_lab/field50/bank.dart
+index 1f8de9e..41d6a9c 100644
+--- a/experiments/wifi_direct_offline_lab/field50/bank.dart
++++ b/experiments/wifi_direct_offline_lab/field50/bank.dart
+@@ -118,6 +118,12 @@ class JVM {
+         final method = codec.decodeMethodCall(b).method;
+         if (const {'stopAll', 'closeSharedInvite'}.contains(method) &&
+             codec.decodeEnvelope(result) == true) {
++          if (method == 'stopAll' && radioCall != null) {
++            final wait = int.parse(Platform.environment['B6_ACK_MS']!);
++            if (wait <= 0 || wait >= 5000) throw StateError('outside test range');
++            await Future<void>.delayed(Duration(milliseconds: wait));
++            note('ackHoldMs=$wait');
++          }
+           final key = (n, method);
+           radioAcks[key] = (radioAcks[key] ?? 0) + 1;
+         }

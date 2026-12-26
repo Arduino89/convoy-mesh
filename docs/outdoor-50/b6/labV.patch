@@ -1,0 +1,192 @@
+diff --git a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+index cf5ce3d..a95467c 100644
+--- a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
++++ b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+@@ -63,7 +63,7 @@ class SharedOutingRotation {
+ // Even when neither client learned about the other's loss, they have
+ // complementary roles from their last authenticated link. Use different
+ // periods to limit repeated collisions after a skew. Both can host.
+-// Each gap between searches is at most 24 s of scheduled time, including
++// In these repeating steps, gaps are at most 24 s of scheduled time including
+ // 0–2 s of independent jitter on each pause. Times here are in seconds.
+ enum _PrivateStep {
+   search(16, 4),
+@@ -195,8 +195,10 @@ class SharedOutingController extends ChangeNotifier {
+   static const _pulseMs = 5000;
+   static const _scanMs = 16000;
+   static const _offerMs = 12000;
+-  static const _formationWait = Duration(seconds: 1);
+-  static const _silentScan = Duration(seconds: 3);
++  // A 2 s list can straddle two searches. Leave more than twice that
++  // on offer, yet time for a second list before the pair's deadline.
++  static const _swapMs = 4250;
++  static const _probe = Duration(milliseconds: _pulseMs ~/ 2);
+   static const _windowExpired = 'Finestra Wi-Fi Direct terminata';
+   static const _silentLinkMs = 30000;
+   // The other client can first notice a silent relay on the next heartbeat.
+@@ -851,12 +853,12 @@ class SharedOutingController extends ChangeNotifier {
+             final step = turn?.step ??
+                 (host ? _PrivateStep.offer : _PrivateStep.shortSearch);
+             _trioTurn = (step: step, until: _radioStart + budget);
+-            // Keep a temporary offer up for one extra list interval.
+-            // Otherwise a late peer can switch to listening just as we
+-            // retire. Charge that time to this turn's last search.
++            // When the scanner takes over, cover a late peer's swap
++            // and keep one ordinary 12 s search in the same budget.
++            // A silent successor instead offers first, then listens.
+             final first = switch (turn?.step) {
+-              _PrivateStep.shortSearch => budget - _scanMs + _silentScan.inMilliseconds,
+-              _PrivateStep.offer => (_formationWait + _silentScan).inMilliseconds,
++              _PrivateStep.shortSearch => budget - _offerMs,
++              _PrivateStep.offer => _swapMs,
+               // Reserve two independent searches after a prompt offer.
+               _ when host && budget == _rendezvousMs => budget - 2 * _offerMs,
+               _ => budget - _scanMs,
+@@ -1558,21 +1560,19 @@ class SharedOutingController extends ChangeNotifier {
+       );
+     } else if (checkRelay) {
+       diagnostics?.count(P9Metric.relayCheck);
+-      // In silence allow one second to form the group, then three for
+-      // discovery. Only switch after confirmed release of an empty scan.
+-      final wait = tail ? delay : Duration.zero;
++      // Both a verified head start and joint silence call for the
++      // same scanner probe. When the role expired, first wait normally.
++      final temporary = lateScanner || silent || tail;
+       final listen = tail
+-          ? Duration(milliseconds: max(1, _pulseMs - delay.inMilliseconds))
+-          : delay;
++          ? Duration(milliseconds: max(1, _swapMs - delay.inMilliseconds))
++          : temporary ? _probe : delay;
+       _beginLater(
+-        silent ? _formationWait : wait,
++        tail ? delay : Duration.zero,
+         host: false,
+         code: hint,
+         admission: false,
+-        checkRelayFor: silent ? _silentScan : listen,
+-        turn: lateScanner || silent || tail
+-            ? (step: _PrivateStep.shortSearch, until: null)
+-            : null,
++        checkRelayFor: listen,
++        turn: temporary ? (step: _PrivateStep.shortSearch, until: null) : null,
+       );
+     } else {
+       // A returning relay starts with the same 16 s scan as before.
+diff --git a/ConvoyMeshApp/test/shared_outing_controller_test.dart b/ConvoyMeshApp/test/shared_outing_controller_test.dart
+index 7241bc9..1dcec85 100644
+--- a/ConvoyMeshApp/test/shared_outing_controller_test.dart
++++ b/ConvoyMeshApp/test/shared_outing_controller_test.dart
+@@ -1171,14 +1171,14 @@ void main() {
+         }
+         expect(radio.advertised, ['aaaaaaaaaaaaaaaa']);
+         expect(radio.scans, 1);
+-        await tick(tester, 3999);
++        await tick(tester, 4249);
+         expect(radio.scans, 1);
+         await tick(tester, 1);
+         expect(radio.scans, 2);
+         expect(radio.released, radio.acquired.take(2));
+-        await tick(tester, 18000);
++        await tick(tester, 17875);
+         expect(radio.scans, 3);
+-        await tick(tester, 17999);
++        await tick(tester, 17874);
+         expect(outing.radioReleased, false);
+         await tick(tester, 1);
+         expect(outing.radioReleased, true);
+@@ -1191,14 +1191,12 @@ void main() {
+         await joinedTrio(tester, successor: false);
+         now = silent;
+         await loseOuter(tester);
+-        expect(radio.scans, 1);
+-        for (var i = 0; i < 4; i++) {
+-          expect(radio.advertised, isEmpty);
+-          await tick(tester, 1000);
+-          if (silent >= 11000) expect(radio.scans, 2);
+-        }
+-        // Listen first. Give a concurrent successor time to
+-        // form its group. If it has already finished offering, take over.
++        expect(radio.scans, silent < 11000 ? 1 : 2);
++        await tick(tester, 2499);
++        expect(radio.advertised, isEmpty);
++        await tick(tester, 1);
++        expect(radio.advertised, silent < 11000 ? isEmpty : ['aaaaaaaaaaaaaaaa']);
++        await tick(tester, 1500);
+         expect(radio.scans, 2);
+         expect(radio.advertised, silent < 11000 ? isEmpty : ['aaaaaaaaaaaaaaaa']);
+         expect(outing.sas, isNull);
+@@ -1209,18 +1207,17 @@ void main() {
+       await joinedTrio(tester, successor: false);
+       now = 11000;
+       await loseOuter(tester);
+-      await tick(tester, 1000);
+       expect(radio.scans, 2);
+-      await tick(tester, 3000);
++      await tick(tester, 2500);
+       expect(radio.advertised, ['aaaaaaaaaaaaaaaa']);
+-      // A peer that learned of the same loss 24 s later can spend 4 s
++      // A peer that learned of the same loss 24 s later can spend 4.25 s
+       // offering before it listens. Its list can take a further 2 s.
+-      await tick(tester, 26000);
++      await tick(tester, 27999);
+       expect(outing.radioReleased, false);
+       expect(radio.scans, 2);
+-      await tick(tester, 1000);
++      await tick(tester, 1);
+       expect(radio.scans, 3);
+-      await tick(tester, 12999);
++      await tick(tester, 11999);
+       expect(outing.radioReleased, false);
+       await tick(tester, 1);
+       expect(outing.radioReleased, true);
+@@ -1230,9 +1227,7 @@ void main() {
+       await joinedTrio(tester, successor: false);
+       now = 31000;
+       await loseOuter(tester);
+-      for (var i = 0; i < 3; i++) {
+-        await tick(tester, 1000);
+-      }
++      await tick(tester, 2499);
+       final scan = radio.acquired.last;
+       privateList(scan, 'ready');
+       await tester.pump();
+@@ -1309,14 +1304,15 @@ void main() {
+         }
+         expect(radio.scans, 2);
+         await tick(tester, 2000);
+-        if (radio.advertised.isEmpty) await tick(tester, 1000);
++        expect(radio.advertised, isEmpty);
++        await tick(tester, 500);
+         expect(radio.advertised, ['aaaaaaaaaaaaaaaa']);
+         // This temporary offer does not turn us into the successor.
+         await tick(tester, 24000);
+         expect(radio.scans, 2);
+-        await tick(tester, 3000);
++        await tick(tester, 4000);
+         expect(radio.scans, 3);
+-        await tick(tester, 13000);
++        await tick(tester, 12000);
+         expect(outing.radioReleased, true);
+         await tick(tester, 4000);
+         expect(radio.advertised, List.filled(2, 'aaaaaaaaaaaaaaaa'));
+@@ -1329,7 +1325,8 @@ void main() {
+       (24000, 2000, false, true),
+       (25000, 10000, false, false),
+       (24000, 0, true, false),
+-      (0, 26000, false, false),
++      (0, 10999, false, false),
++      (0, 26000, false, true),
+     ]) {
+       pairing('B6 quiet inner link, age=$age wait=$wait refresh=$refresh', (tester) async {
+         await joinedTrio(tester, successor: false);
+@@ -1350,8 +1347,8 @@ void main() {
+         if (refresh) await receive(0);
+         now += wait;
+         await loseOuter(tester);
+-        // Only a responsive outer link with a silent inner peer can
+-        // suggest an earlier loss. Simultaneous silence is not a gap.
++        // The scanner listens first both when the outer link outlived
++        // its peer and when notification of both losses was delayed.
+         expect(radio.scans, probe ? 2 : 1);
+         await tick(tester, 3000);
+         expect(radio.advertised, probe ? ['aaaaaaaaaaaaaaaa'] : isEmpty);

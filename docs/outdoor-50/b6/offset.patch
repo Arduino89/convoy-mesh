@@ -1,0 +1,13 @@
+diff --git a/experiments/wifi_direct_offline_lab/field50/reentry.dart b/experiments/wifi_direct_offline_lab/field50/reentry.dart
+index 4e78502..0cfca60 100644
+--- a/experiments/wifi_direct_offline_lab/field50/reentry.dart
++++ b/experiments/wifi_direct_offline_lab/field50/reentry.dart
+@@ -492,7 +492,7 @@ Future<void> reentry(WidgetTester tester, JVM j, List<Phone> phones) async {
+             final both = Platform.environment['B6_BOTH'] == '1';
+             final bridge = proxy!;
+             bridge.heldRemote[lastLoss.i] = wait;
+-            if (both) bridge.heldRemote[firstLoss.i] = wait;
++            if (both) bridge.heldRemote[firstLoss.i] = 11000;
+             expect(bridge.visited, isEmpty);
+             stable.finish('beforeStop');
+             guards.clear();

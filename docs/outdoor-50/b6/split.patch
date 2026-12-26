@@ -1,0 +1,67 @@
+diff --git a/experiments/wifi_direct_offline_lab/field50/reentry.dart b/experiments/wifi_direct_offline_lab/field50/reentry.dart
+index 67fd8fe..1b90f89 100644
+--- a/experiments/wifi_direct_offline_lab/field50/reentry.dart
++++ b/experiments/wifi_direct_offline_lab/field50/reentry.dart
+@@ -452,13 +452,14 @@ Future<void> reentry(WidgetTester tester, JVM j, List<Phone> phones) async {
+         }
+         try {
+           await real(tester, () async {
+-            // Like the Outdoor +50 stagger test. Only the original relay
+-            // (slot 0) stays invisible to the first disconnected client.
++            // The clients cannot reach each other after the relay stops.
++            final stagger = int.parse(Platform.environment['B6_SPLIT_MS']!);
+             expect(a.i, 0);
+             final stable = FreshPair(a, lastLoss);
+             guards.add(stable);
+             trace = true;
+-            await j.command(firstLoss.i, 'mode', 7 | 256);
++            await j.command(firstLoss.i, 'away', 1);
++            final outside = ms();
+             await j.command(firstLoss.i, 'loss');
+             await until(
+               () =>
+@@ -469,25 +470,39 @@ Future<void> reentry(WidgetTester tester, JVM j, List<Phone> phones) async {
+             );
+             final lost = ms();
+             log('skewFirstOwner=$leader first=${firstLoss.label} lag=$wait');
+-            await Future<void>.delayed(Duration(milliseconds: wait));
++            await Future<void>.delayed(
++              Duration(milliseconds: outside + stagger - ms()),
++            );
+             stable.finish('beforeStop');
+             guards.clear();
+             final split = ms();
+-            log('stopAfterMs=${split - lost}');
++            log('stopAfterMs=${split - lost} stagger=${split - outside}');
+             await a.o.stop();
+             await until(
+               () => survivors.every((p) => !p.o.connected),
+               'relay ends',
+             );
++            await Future<void>.delayed(
++              Duration(milliseconds: outside + wait - ms()),
++            );
++            expect(
++              survivors.every(
++                (p) => p.o.active && p.o.present == 0 && p.o.directs.isEmpty,
++              ),
++              true,
++            );
++            final start = ms();
++            log('outsideMs=${start - outside} separated=2');
++            await j.command(firstLoss.i, 'away', 0);
+             try {
+               await until(
+                 () => survivors.every((p) => p.o.connected && p.o.present == 1),
+                 'two survivors',
+-                limit: 7100,
++                limit: 45000 - (ms() - start),
+               );
+-              expect(ms() - split, lessThanOrEqualTo(7100));
++              expect(ms() - start, lessThanOrEqualTo(45000));
+             } finally {
+-              log('pairMs=${ms() - split} sas=$sas counts=${counts()}');
++              log('pairMs=${ms() - start} sas=$sas counts=${counts()}');
+             }
+             expect(sas || a.o.active, false);
+           });

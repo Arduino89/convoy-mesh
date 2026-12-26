@@ -1,0 +1,141 @@
+diff --git a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+index 1426b00..1514635 100644
+--- a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
++++ b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+@@ -195,6 +195,8 @@ class SharedOutingController extends ChangeNotifier {
+   static const _pulseMs = 5000;
+   static const _scanMs = 16000;
+   static const _offerMs = 12000;
++  static const _formationWait = Duration(seconds: 1);
++  static const _silentScan = Duration(seconds: 3);
+   static const _windowExpired = 'Finestra Wi-Fi Direct terminata';
+   static const _silentLinkMs = 30000;
+   // The other client can first notice a silent relay on the next heartbeat.
+@@ -855,7 +857,12 @@ class SharedOutingController extends ChangeNotifier {
+             final reserve = step == _PrivateStep.offer && budget == _rendezvousMs
+                 ? 2 * _offerMs
+                 : _scanMs;
+-            _windowEnds = _radioStart + budget - reserve;
++            // An explicit first offer follows complete silence. Mirror
++            // the other client's 1 + 3 s probe within the same budget.
++            final first = turn?.step == _PrivateStep.offer
++                ? (_formationWait + _silentScan).inMilliseconds
++                : budget - reserve;
++            _windowEnds = _radioStart + first;
+           } else {
+             final windowMs = checkRelayFor?.inMilliseconds ??
+                 switch ((admission, afterRelay, host)) {
+@@ -1429,15 +1436,17 @@ class SharedOutingController extends ChangeNotifier {
+         (gap != null && _elapsed - (gap - _detectionMs) >= lead ||
+             inner != null && _elapsed - inner < _detectionMs &&
+                 _lastRx - inner >= lead);
+-    // No reliable head start when *both* routes went quiet. Once a
+-    // gap has expired, also ignore the old role completely. The peer
+-    // can still be listening during the final heartbeat of its turn.
+-    // In both cases listen at the ordinary time before offering.
+-    final listenFirst = !lateScanner && recoveryHost == false && _members == 3 &&
+-        (role == false && present == 2 && _elapsed - _lastRx >= lead ||
+-            gap != null && _elapsed >= gap && _elapsed - gap < _pulseMs);
++    // If both links went quiet, either client may be first to notice.
++    // Use complementary roles, then swap early enough to meet even
++    // when the other client has already changed sides.
++    final silent = !lateScanner && role != null && recoveryHost == role &&
++        _members == 3 && present == 2 && _elapsed - _lastRx >= lead;
++    // Once the role expires, listen first regardless of the previous
++    // role. The peer may still be in the last heartbeat of its turn.
++    final tail = recoveryHost == false && _members == 3 && gap != null &&
++        _elapsed >= gap && _elapsed - gap < _pulseMs;
+     final checkRelay =
+-        (role == true && recoveryHost == true || lateScanner || listenFirst) &&
++        (role == true && recoveryHost == true || lateScanner || silent || tail) &&
+         connected && _members >= 3 && linkLost;
+     final turn = _trioTurn;
+     final emptyTurn = turn != null && !checked && _knownGroup && _members == 3 &&
+@@ -1533,18 +1542,28 @@ class SharedOutingController extends ChangeNotifier {
+       return;
+     }
+     final delay = _retry.nextDelay();
+-    if (checkRelay) {
++    if (checkRelay && silent && recoveryHost == true) {
++      _resumeKnown(
++        Duration.zero,
++        host: true,
++        afterRelay: true,
++        turn: (step: _PrivateStep.offer, until: null),
++      );
++    } else if (checkRelay) {
+       diagnostics?.count(P9Metric.relayCheck);
++      // In silence allow one second to form the group, then three for
++      // discovery. Only switch after confirmed release of an empty scan.
++      final wait = tail ? delay : Duration.zero;
++      final listen = tail
++          ? Duration(milliseconds: max(1, _pulseMs - delay.inMilliseconds))
++          : delay;
+       _beginLater(
+-        listenFirst ? delay : Duration.zero,
++        silent ? _formationWait : wait,
+         host: false,
+         code: hint,
+         admission: false,
+-        checkRelayFor: listenFirst
+-            ? Duration(milliseconds: max(1, _pulseMs - delay.inMilliseconds))
+-            : delay,
+-        // A temporary offer does not change the original scanner's cycle.
+-        turn: lateScanner || listenFirst
++        checkRelayFor: silent ? _silentScan : listen,
++        turn: lateScanner || silent || tail
+             ? (step: _PrivateStep.shortSearch, until: null)
+             : null,
+       );
+diff --git a/ConvoyMeshApp/test/shared_outing_controller_test.dart b/ConvoyMeshApp/test/shared_outing_controller_test.dart
+index 18b899a..94879d0 100644
+--- a/ConvoyMeshApp/test/shared_outing_controller_test.dart
++++ b/ConvoyMeshApp/test/shared_outing_controller_test.dart
+@@ -1122,17 +1122,45 @@ void main() {
+       }
+     }
+
++    for (final silent in [10999, 11000, 15400, 30000]) {
++      pairing('B6 complementary start after silent loss ($silent ms)', (tester) async {
++        await joinedTrio(tester);
++        now = silent;
++        await loseOuter(tester);
++        if (silent < 11000) {
++          expect(radio.scans, 2);
++          expect(radio.advertised, isEmpty);
++          return;
++        }
++        expect(radio.advertised, ['aaaaaaaaaaaaaaaa']);
++        expect(radio.scans, 1);
++        await tick(tester, 3999);
++        expect(radio.scans, 1);
++        await tick(tester, 1);
++        expect(radio.scans, 2);
++        expect(radio.released, radio.acquired.take(2));
++        await tick(tester, 18000);
++        expect(radio.scans, 3);
++        await tick(tester, 17999);
++        expect(outing.radioReleased, false);
++        await tick(tester, 1);
++        expect(outing.radioReleased, true);
++        expect(outing.sas, isNull);
++      });
++    }
++
+     for (final silent in [10999, 11000, 15000, 15400, 15999, 16000, 24000, 31000, 34999]) {
+       pairing('B6 stagger after complete relay silence ($silent ms)', (tester) async {
+         await joinedTrio(tester, successor: false);
+         now = silent;
+         await loseOuter(tester);
+         expect(radio.scans, 1);
+-        for (var i = 0; i < 5; i++) {
++        for (var i = 0; i < 4; i++) {
+           expect(radio.advertised, isEmpty);
+           await tick(tester, 1000);
++          if (silent >= 11000) expect(radio.scans, 2);
+         }
+-        // Ordinary scanner first. Give a concurrent successor time to
++        // Listen first. Give a concurrent successor time to
+         // form its group. If it has already finished offering, take over.
+         expect(radio.scans, 2);
+         expect(radio.advertised, silent < 11000 ? isEmpty : ['aaaaaaaaaaaaaaaa']);
