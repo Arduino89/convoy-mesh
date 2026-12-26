@@ -238,12 +238,14 @@ void main() {
     late List<String> calls;
     late bool owner;
     Map<String, Object?>? onApprove, onReceive, onStart, onWithdraw, onFinish;
+    Map<String, Object?>? onControl;
     late int now;
     void pairing(String name, Future<void> Function(WidgetTester) run) {
       testWidgets(name, (tester) async {
         now = 0;
         owner = false;
         onApprove = onReceive = onStart = onWithdraw = onFinish = null;
+        onControl = null;
         calls = [];
         radio = _PendingRadio();
         socket = _Socket();
@@ -272,6 +274,7 @@ void main() {
               if (call.method == 'approve') 'connected': true,
               if (call.method == 'approve') ...?onApprove,
               if (call.method == 'receive') ...?onReceive,
+              if (call.method == 'inviteControl' || call.method == 'pulse') ...?onControl,
               if (call.method == 'start') ...?onStart,
               if (call.method == 'withdraw') ...?onWithdraw,
               if (call.method == 'finish') ...?onFinish,
@@ -331,6 +334,44 @@ void main() {
       expect(outing.displayName, isNull);
       await outing.start(SharedOutingStart.create, 0);
       expect(outing.participantNames, isEmpty);
+    });
+
+    pairing('a requester gets an outcome even if the close notice is missing', (tester) async {
+      await outing.start(SharedOutingStart.join, 0, room: '31');
+      await tester.pump(Duration.zero);
+      radio.match();
+      await tester.pump();
+      radio.group('client');
+      await tester.pump();
+      final pair = <String, Object?>{
+        'scope': 'test', 'member': true, 'members': 2, 'invite': true,
+        'hint': 'aaaaaaaaaaaaaaaa', 'connected': true, 'verifiedSlots': [0],
+        'peers': ['owner'],
+      };
+      onApprove = onControl = pair;
+      await outing.approve();
+      await outing.invite();
+      onReceive = {...pair, 'inviteSignal': '31'};
+      await socket.peerLine!('AQ==');
+      await tester.pump();
+      expect(outing.room, isNotNull);
+      await tester.pump(const Duration(milliseconds: 59999));
+      expect(outing.inviting, isTrue);
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(outing.room, isNull);
+      expect(outing.canInvite, isTrue);
+      expect(outing.status, startsWith('Invito non confermato'));
+      // The bridge may open and complete a later invitation itself.
+      onReceive = {...pair, 'members': 3, 'peers': ['owner', 'other']};
+      await socket.peerLine!('AQ==');
+      await tester.pump();
+      expect(outing.present, 2);
+      onReceive = {...pair, 'members': 3};
+      await socket.peerLine!('AQ==');
+      await tester.pump();
+      expect(outing.present, 1);
+      expect(outing.status, isNot(contains('Invito non')));
+      expect(radio.released, isEmpty);
     });
 
     pairing('invite is visible only after owner is ready and survives double taps', (tester) async {
