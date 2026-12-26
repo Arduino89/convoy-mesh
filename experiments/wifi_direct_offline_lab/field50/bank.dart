@@ -52,6 +52,8 @@ class JVM {
   late Process p;
   void Function(int, String)? phase;
   int deliveryMs = 0;
+  final radioAcks = <(int, String), int>{};
+  int? holdCloseOf;
   String Function(int, String)? clientAddress;
   void Function(int, String, Map)? observed;
   int seq = 0;
@@ -108,10 +110,22 @@ class JVM {
     }
     if (kind != 'p9') {
       final result = await send(n, kind, b);
+      if (reentryCase) {
+        final method = codec.decodeMethodCall(b).method;
+        if (const {'stopAll', 'closeSharedInvite'}.contains(method) &&
+            codec.decodeEnvelope(result) == true) {
+          final key = (n, method);
+          radioAcks[key] = (radioAcks[key] ?? 0) + 1;
+        }
+      }
       probe?.after(n, codec.decodeMethodCall(b), result);
       return result;
     }
     final call = codec.decodeMethodCall(b);
+    if (holdCloseOf == n && call.method == 'closeLink') {
+      note('closeLinkDelayMs=250');
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+    }
     if (call.method == 'receive' && deliveryMs > 0) {
       await Future<void>.delayed(Duration(milliseconds: deliveryMs));
     }

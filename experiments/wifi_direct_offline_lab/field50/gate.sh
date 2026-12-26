@@ -116,7 +116,7 @@ for spec in "$@"; do
     b4New|b4NewClean|b4Lag|b4LagClean|b4Done) [[ $FIELD_SQL == 1 && $ORDER =~ ^(012|102)$ && $FLAGS == 11 ]] ;;
     b4Rejoin|b4Refuse|b4Left|b4Interrupted|b4Resume|b4Restart|b4Again|b4LimitGuest) [[ $FIELD_SQL == 1 && $ORDER == 012 && $FLAGS == 11 ]] ;;
     b4LimitOwner) [[ $FIELD_SQL == 1 && $ORDER == 102 && $FLAGS == 11 ]] ;;
-    b5Field|b5Fast|b5Short|b5Keep|b5Owner|b5Flip|b5Gap|b5First|b5Fin|b5Expiry|b5Repeat|b5Edge|b5EdgeOwner)
+    b5Field|b5Fast|b5Short|b5Keep|b5Owner|b5Flip|b5Gap|b5First|b5Fin|b5Expiry|b5Repeat|b5Cleanup|b5Edge|b5EdgeOwner)
       [[ ${FIELD_SQL:-0} == 1 ]]
       export B5_LEAD_MS=${B5_LEAD_MS:-820} B5_RX_MS=${B5_RX_MS:-60}
       [[ $B5_LEAD_MS =~ ^[1-9][0-9]{1,3}$ && $B5_LEAD_MS -lt 5000 && $B5_RX_MS =~ ^([1-9][0-9]?|0)$ ]]

@@ -138,6 +138,11 @@ Future<void> reentry(WidgetTester tester, JVM j, List<Phone> phones) async {
     stage = label;
     final start = ms();
     final dials = j.dialed(p.i);
+    final scans = p.o.scans;
+    int releases() => j.radioAcks[(p.i, 'stopAll')] ?? 0;
+    int retirements() => j.radioAcks[(a.i, 'closeSharedInvite')] ?? 0;
+    final priorStop = releases(), priorClose = retirements();
+    if (scenario == 'b5Cleanup') j.holdCloseOf = p.i;
     await j.command(p.i, 'away', 1);
     await a.o.invite();
     await until(() => a.o.room != null, 'offer $label');
@@ -152,15 +157,27 @@ Future<void> reentry(WidgetTester tester, JVM j, List<Phone> phones) async {
         await Future<void>.delayed(const Duration(seconds: 3));
       }
     }
+    // Clearing the Dart session id precedes closeLink and stopAll. Measure
+    // that intermediate state, but require *both* native acknowledgements
+    // inside the original cleanup bound before asserting the final UI.
+    bool idle() =>
+        !a.o.inviting && p.o.radioReleased && p.o.canRetryJoin && a.o.canInvite;
+    await until(idle, 'expire $label', limit: 62000 - (ms() - opened));
+    final early = releases() == priorStop;
+    log(
+      '$label idle afterMs=${ms() - start} stopAck=${!early} retry=${p.o.status.contains('riprova')}',
+    );
     await until(
       () =>
-          !a.o.inviting &&
-          p.o.radioReleased &&
-          p.o.canRetryJoin &&
-          a.o.canInvite,
-      'expire $label',
-      limit: 62000 - (ms() - opened),
+          idle() &&
+          releases() > priorStop &&
+          (p == b || retirements() > priorClose),
+      'native cleanup $label',
+      limit: 62000 - (ms() - start),
     );
+    j.holdCloseOf = null;
+    if (scenario == 'b5Cleanup') expect(early, true);
+    expect(p.o.scans, greaterThan(scans));
     final delta = j.dialed(p.i) - dials;
     final retry = p.o.status.contains('riprova');
     final clear =
@@ -402,7 +419,10 @@ Future<void> reentry(WidgetTester tester, JVM j, List<Phone> phones) async {
       });
       await exchange(pair, 'remaining');
       final repeat = scenario == 'b5Repeat';
-      if (field || repeat || scenario == 'b5Expiry') {
+      if (field ||
+          repeat ||
+          scenario == 'b5Expiry' ||
+          scenario == 'b5Cleanup') {
         if (field) await at(48);
         final attempts = field
             ? 2
