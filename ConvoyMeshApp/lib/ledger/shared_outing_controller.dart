@@ -31,10 +31,15 @@ class SharedOutingRetry {
   }
 
   // Count cleanup against the pause. Never schedule before it succeeds.
-  Duration _trioRest(int spentMs, {required bool backOff}) {
-    // Only the gap between two searches can grow. With no startup cost,
-    // a 12 s offer + 16 s search + 3 + 3 + 10 s of rest is still < 45 s.
-    final budget = ((backOff ? 8 : 1) + _random.nextInt(3)) * 1000;
+  Duration _trioRest(_TrioTurn next, int spentMs) {
+    // Jitter by at most 1 s per cycle. A wider range can align the
+    // two offers after only a few cycles of independent retries.
+    // In the repeating cycle, even after losing one TXT the next scan
+    // starts within 35 nominal seconds including one scan (16), offer plus
+    // variable rest (16 to 17), and two 1 s pauses. Excludes radio lag.
+    final budget = next.step == _PrivateStep.searchAgain
+        ? _TrioTurn.scanMs - next.offerMs + _random.nextInt(2) * 1000
+        : 1000;
     return Duration(milliseconds: budget - spentMs.clamp(0, budget));
   }
 
@@ -80,7 +85,20 @@ enum _PrivateStep {
 }
 
 // Only the first, guided turn shares one deadline across its sessions.
-typedef _TrioTurn = ({_PrivateStep step, int? until});
+class _TrioTurn {
+  const _TrioTurn(this.step, {this.until, this.shortOffer = false});
+
+  final _PrivateStep step;
+  final int? until;
+  final bool shortOffer;
+  static const scanMs = 16000;
+
+  // With identical durations, a staggered loss can leave both clients
+  // offering and listening together. Keep the two 16 s searches, but
+  // let the successor listen later and make a shorter offer.
+  int get offerMs => shortOffer ? 8000 : 12000;
+  _TrioTurn get next => _TrioTurn(step.next, shortOffer: shortOffer);
+}
 
 /// Owns the contact and projection of the native shared replica. The shell
 /// owns GPS and the existing foreground runtime. No shared callback starts
@@ -188,8 +206,8 @@ class SharedOutingController extends ChangeNotifier {
   final _rotation = SharedOutingRotation();
   static const _port = 41072;
   static const _pulseMs = 5000;
-  static const _scanMs = 16000;
-  static const _offerMs = 12000;
+  static const _scanMs = _TrioTurn.scanMs;
+  static const _minimumLegMs = 12000;
   // A 2 s list can straddle two searches. Leave more than twice that
   // on offer, yet time for a second list before the pair's deadline.
   static const _swapMs = 4250;
@@ -842,20 +860,24 @@ class SharedOutingController extends ChangeNotifier {
               lost != null && releaseId == null && deadline == null) {
             // Reserve the last scan even if the first search never saw
             // an announcement. Charge startup beyond one heartbeat to
-            // the first leg, down to one ordinary private offer.
+            // the first leg, reserving at least 12 s for the next one.
             final budget = (lost + _pulseMs + _rendezvousMs - _radioStart)
-                .clamp(_offerMs + _scanMs, _rendezvousMs);
+                .clamp(_minimumLegMs + _scanMs, _rendezvousMs);
             final step = turn?.step ??
                 (host ? _PrivateStep.offer : _PrivateStep.searchAgain);
-            _trioTurn = (step: step, until: _radioStart + budget);
+            _trioTurn = _TrioTurn(
+              step,
+              until: _radioStart + budget,
+              shortOffer: step == _PrivateStep.offer,
+            );
             // When the scanner takes over, cover a late peer's swap
             // and keep a final 12 s search in the same budget.
             // A silent successor instead offers first, then listens.
             final first = switch (turn?.step) {
-              _PrivateStep.searchAgain => budget - _offerMs,
+              _PrivateStep.searchAgain => budget - _minimumLegMs,
               _PrivateStep.offer => _swapMs,
               // Reserve two independent searches after a prompt offer.
-              _ when host && budget == _rendezvousMs => budget - 2 * _offerMs,
+              _ when host && budget == _rendezvousMs => budget - 2 * _minimumLegMs,
               _ => budget - _scanMs,
             };
             _windowEnds = _radioStart + first;
@@ -866,7 +888,7 @@ class SharedOutingController extends ChangeNotifier {
                   (_, true, _) => _rendezvousMs,
                   // Preserve a full 16 s discovery on every repeat.
                   // A 12 s search could miss every slow list indefinitely.
-                  (_, _, true) when turn != null => _offerMs,
+                  (_, _, true) when turn != null => turn.offerMs,
                   (_, _, true) => 32000,
                   _ => _scanMs,
                 };
@@ -1491,7 +1513,7 @@ class SharedOutingController extends ChangeNotifier {
           _retry.nextDelay(),
           host: recoveryHost ?? false,
           afterRelay: afterRelay,
-          turn: emptyTurn ? (step: _PrivateStep.search, until: null) : null,
+          turn: emptyTurn ? const _TrioTurn(_PrivateStep.search) : null,
         );
       }
       _notify();
@@ -1531,7 +1553,7 @@ class SharedOutingController extends ChangeNotifier {
       _resumeKnown(
         Duration(milliseconds: max(0, lost + _detectionMs - _elapsed)),
         host: false,
-        turn: (step: _PrivateStep.searchAgain, until: null),
+        turn: const _TrioTurn(_PrivateStep.searchAgain),
       );
       return;
     }
@@ -1540,17 +1562,11 @@ class SharedOutingController extends ChangeNotifier {
       if (end != null && _windowEnds < end && _elapsed < end) {
         _resumeKnown(Duration.zero, host: false, turn: turn);
       } else {
-        final next = turn.step.next;
-        // Keep the first two ordinary searches close together. A lost
-        // TXT just after the guided turn must leave room for a new list
-        // and authentication. Rest longer on prolonged isolation, without
-        // adding a timer, extending the turn or changing the release rule.
-        final backOff = next == _PrivateStep.searchAgain && lost != null &&
-            _windowEnds - lost >= 2 * _rendezvousMs;
+        final next = turn.next;
         _resumeKnown(
-          _retry._trioRest(_elapsed - _windowEnds, backOff: backOff),
-          host: next.host,
-          turn: (step: next, until: null),
+          _retry._trioRest(next, _elapsed - _windowEnds),
+          host: next.step.host,
+          turn: next,
         );
       }
       return;
@@ -1561,7 +1577,7 @@ class SharedOutingController extends ChangeNotifier {
         Duration.zero,
         host: true,
         afterRelay: true,
-        turn: (step: _PrivateStep.offer, until: null),
+        turn: const _TrioTurn(_PrivateStep.offer),
       );
     } else if (checkRelay) {
       diagnostics?.count(P9Metric.relayCheck);
@@ -1577,7 +1593,7 @@ class SharedOutingController extends ChangeNotifier {
         code: hint,
         admission: false,
         checkRelayFor: listen,
-        turn: temporary ? (step: _PrivateStep.searchAgain, until: null) : null,
+        turn: temporary ? const _TrioTurn(_PrivateStep.searchAgain) : null,
       );
     } else {
       // A returning relay starts with the same 16 s scan as before.
@@ -1587,7 +1603,7 @@ class SharedOutingController extends ChangeNotifier {
         host: recoveryHost,
         afterRelay: afterRelay,
         turn: returningRelay && _members == 3 && _knownGroup
-            ? (step: _PrivateStep.searchAgain, until: null)
+            ? const _TrioTurn(_PrivateStep.searchAgain)
             : null,
       );
     }

@@ -985,34 +985,88 @@ void main() {
       });
     }
 
-    for (final back in [42000, 44500]) {
-      pairing('B6 one missed announcement after the guided turn ($back)', (tester) async {
+    for (final (seed, back) in [
+      (1, 42000), (1, 44500), (42, 92500), (99991, 95000),
+    ]) {
+      pairing('B6 one missed announcement after the guided turn ($seed, $back)', (tester) async {
         await lostTrio(tester, false);
         await tick(tester, 24000);
         await tick(tester, 16000);
-        // Return at or just after release, then lose the first TXT.
-        const lag = 7000;
-        while (now < back) {
-          await tick(tester, 500);
-        }
         expect(radio.scans, 3);
-        expect(radio.advertised, back == 42000 ? isEmpty : ['aaaaaaaaaaaaaaaa']);
-        final listening = <String>[];
-        while (now + lag < back + 45000 && listening.length < 2) {
+        expect(outing.radioReleased, true);
+        // A return can occur within a search as well as right after it.
+        // Lose the first available TXT, then delay the next list by 7 s.
+        const lag = 7000;
+        String? active;
+        Future<void> advance() async {
           final previous = radio.scans;
           await tick(tester, 500);
-          if (radio.scans != previous) listening.add(radio.acquired.last);
+          if (radio.scans != previous) active = radio.acquired.last;
+          if (radio.released.contains(active)) active = null;
+        }
+        while (now < back) {
+          await advance();
+        }
+        expect(now, back);
+        if (seed == 1) {
+          expect(radio.advertised, back == 42000 ? isEmpty : ['aaaaaaaaaaaaaaaa']);
+        }
+        final listening = <String>{if (active != null) active!};
+        while (now + lag < back + 45000 && listening.length < 2) {
+          await advance();
+          if (active != null) listening.add(active!);
         }
         expect(listening, hasLength(2));
         expect(radio.released, contains(listening.first));
         await tick(tester, lag);
         expect(now - back, lessThan(45000));
+        expect(radio.released, isNot(contains(listening.last)));
         privateList(listening.first, 'stale');
         privateList(listening.last, 'retry');
         await tester.pump();
         expect(radio.dialed, ['first', 'retry']);
         expect(outing.sas, isNull);
-      }, seed: 1);
+      }, seed: seed);
+    }
+
+    // Reproduce two independent recovery timelines. Both devices must
+    // keep the same session through an actual 2.5 s list delay.
+    for (final successor in [false, true]) {
+      for (final delayedLoss in [true, false]) {
+        final shift = delayedLoss && successor ? 13000 : 0;
+        final seed = delayedLoss ? 3 : (successor ? 10016 : 10029);
+        final title = delayedLoss ? '13 s split' : '206.5 s apart';
+        pairing('B6 complementary roles after $title (successor=$successor)', (tester) async {
+          // A staggered loss with the same draws, then simultaneous
+          // loss with different draws. Neither sees the other leave.
+          await lostTrio(tester, successor);
+          var lastSearch = radio.acquired.last;
+          final offerAt = delayedLoss ? 95000 : 237000;
+          while (now + shift < offerAt) {
+            final previous = radio.scans;
+            await tick(tester, 500);
+            if (previous != radio.scans) lastSearch = radio.acquired.last;
+          }
+          expect(now + shift, offerAt);
+          final session = radio.acquired.last;
+          expect(outing.radioReleased, false);
+          await tick(tester, 2500);
+          expect(outing.radioReleased, false);
+          expect(radio.acquired.last, session);
+          expect(outing.sas, isNull);
+          if (successor == delayedLoss) {
+            expect(session, lastSearch);
+            privateList(session, 'survivor');
+            await tester.pump();
+            expect(radio.dialed, ['first', 'survivor']);
+          } else {
+            expect(session, isNot(lastSearch));
+            expect(radio.advertised.last, 'aaaaaaaaaaaaaaaa');
+            expect(radio.released, contains(lastSearch));
+            expect(radio.dialed, ['first']);
+          }
+        }, seed: seed);
+      }
     }
 
     pairing('B6 keeps a slow list usable on a later search', (tester) async {
@@ -1079,21 +1133,16 @@ void main() {
         await tick(tester, 1);
         expect(radio.released.last, last);
         expect(outing.radioReleased, true);
-        // A first missed announcement needs a second chance before
-        // backing off. Check both starting points and every duration.
-        final cycle = [
-          for (final secondRest in [1, 8, 8])
-            if (successor) ...[
-              (1, false, 16), (secondRest, false, 16), (1, true, 12),
-            ] else ...[
-              (1, true, 12), (1, false, 16), (secondRest, false, 16),
-            ],
-        ];
-        for (final (pause, host, length) in cycle) {
+        // A whole missed search must leave time for another one,
+        // even on the third round. Only the longer pause has jitter.
+        final cycle = successor
+            ? [(1, false, 16), (8, false, 16), (1, true, 8)]
+            : [(1, true, 12), (1, false, 16), (4, false, 16)];
+        for (final (pause, host, length) in [...cycle, ...cycle, ...cycle]) {
           final offers = radio.advertised.length, scans = radio.scans;
           await tick(tester, pause * 1000 - 1);
           expect(outing.radioReleased, true);
-          for (final ms in [1, 1000, 1000]) {
+          for (final ms in [1, if (pause != 1) 1000]) {
             await tick(tester, ms);
             if (!outing.radioReleased) break;
           }
@@ -1459,17 +1508,21 @@ void main() {
           if (slots < 2) return;
           await tick(tester, 999);
           expect(outing.radioReleased, true);
-          await tick(tester, 2001);
+          await tick(tester, 1);
           expect(radio.scans, 1);
           expect(radio.advertised.last, 'aaaaaaaaaaaaaaaa');
           expect(radio.advertised, hasLength(2));
-          await tick(tester, 12000);
+          await tick(tester, 11999);
+          expect(outing.radioReleased, false);
+          await tick(tester, 1);
           expect(outing.radioReleased, true);
           await tick(tester, 999);
           expect(outing.radioReleased, true);
-          await tick(tester, 2001);
+          await tick(tester, 1);
           expect(radio.scans, 2);
-          await tick(tester, 16000);
+          await tick(tester, 15999);
+          expect(outing.radioReleased, false);
+          await tick(tester, 1);
         } else {
           expect(outing.radioReleased, false);
           await tick(tester, 24000);
