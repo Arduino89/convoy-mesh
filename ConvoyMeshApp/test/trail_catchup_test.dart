@@ -1,6 +1,9 @@
 import 'package:convoy_mesh/ble/convoy_ble_codec.dart';
+import 'package:convoy_mesh/pages/map_page.dart';
 import 'package:convoy_mesh/services/convoy_mesh_service.dart';
 import 'package:convoy_mesh/services/location_fusion_service.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -45,6 +48,40 @@ void main() {
   });
 
   group('recovered peer trail', () {
+    testWidgets('the ordinary map dashes recovered edges without crossing a segment',
+        (tester) async {
+      final service = ConvoyMeshService.instance;
+      const peerId = 7834;
+      service.ingestForTest(ConvoyBleCodec.buildHistoryManufacturerData(
+        userId: peerId, seq: 1, lat: 0, lon: 0, accuracyM: 6,
+        historyAgeSeconds: 30,
+      ));
+      final peer = service.peers[peerId]!;
+      final start = DateTime.now().toUtc().subtract(const Duration(seconds: 30));
+      peer.trail
+        ..clear()
+        ..addAll([
+          PeerPoint(lat: 0, lon: 0, ts: start, recovered: true),
+          PeerPoint(lat: 0, lon: 0.00005, ts: start.add(const Duration(seconds: 5)),
+            recovered: true),
+          PeerPoint(lat: 0, lon: 0.0001, ts: start.add(const Duration(seconds: 10)),
+            segment: 1),
+          PeerPoint(lat: 0, lon: 0.00015, ts: start.add(const Duration(seconds: 15)),
+            segment: 1),
+        ]);
+      await tester.pumpWidget(const MaterialApp(home: MapPage()));
+      final layer = tester.widget<PolylineLayer>(find.byType(PolylineLayer));
+      final dashes = layer.polylines.where((line) => line.points.first.longitude < 0.00005);
+      expect(dashes, hasLength(6));
+      expect(dashes.every((dash) =>
+        dash.points.last.longitude <= 0.00005), isTrue);
+      final solid = layer.polylines.where((line) =>
+        line.points.first.longitude >= 0.00005).single;
+      expect(solid.points.map((p) => p.longitude), [0.0001, 0.00015]);
+      expect(peer.hasFix, isFalse);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
     test('history is stored as dashed/recovered evidence and never becomes current fix', () {
       // HISTORY carries age relative to the receiver's current clock. Keep the
       // fixture close to real wall time so the production retention gate (90m)

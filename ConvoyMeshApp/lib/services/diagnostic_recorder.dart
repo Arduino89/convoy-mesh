@@ -1,3 +1,4 @@
+import 'package:package_info_plus/package_info_plus.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -18,7 +19,19 @@ class DiagnosticRecorder extends ChangeNotifier {
   static const maxDuration = Duration(minutes: 4);
   static const maxEvents = 20000;
   static const buildCommit = String.fromEnvironment('BUILD_COMMIT', defaultValue: 'local-unverified');
-  static const appVersion = String.fromEnvironment('CONVOY_APP_VERSION', defaultValue: '0.7.7-exp1+9');
+  static String appVersion = const String.fromEnvironment(
+      'CONVOY_APP_VERSION', defaultValue: 'versione non disponibile');
+
+  static Future<void> loadInstalledVersion() async {
+    try {
+      final installed = await PackageInfo.fromPlatform();
+      if (installed.version.isNotEmpty && installed.buildNumber.isNotEmpty) {
+        appVersion = '${installed.version}+${installed.buildNumber}';
+      }
+    } on Exception {
+      // Retain the build-provided value when platform metadata is unavailable.
+    }
+  }
   final List<String> _lines = [], _pending = [];
   Directory? _directory;
   File? _file;

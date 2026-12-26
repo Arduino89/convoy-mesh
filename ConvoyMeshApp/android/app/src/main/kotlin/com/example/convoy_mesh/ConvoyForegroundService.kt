@@ -31,6 +31,7 @@ class ConvoyForegroundService : Service() {
         @Volatile var lastError: String? = null
             private set
         private var instance: ConvoyForegroundService? = null
+        internal var onRuntimeStopped: (() -> Unit)? = null
         fun pulse(): Boolean {
             val service = instance ?: return false
             if (!isRunning) return false
@@ -132,6 +133,7 @@ class ConvoyForegroundService : Service() {
         wakeLock = null
         instance = null
         isRunning = false
+        onRuntimeStopped?.invoke()
         signal("runtimeStopped")
         super.onDestroy()
     }

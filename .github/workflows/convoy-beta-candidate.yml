@@ -1,0 +1,286 @@
+# Inert reusable Release candidate builder and API 35 smoke validator (+43+).
+# Activates only when .github/convoy-beta-candidate-request.json is pushed on the experiment branch.
+# Compiles the universal Release APK once, validates on isolated API 35 runners, and uploads
+# ONLY AES-256-GCM CMS ciphertext encrypted to docs/delivery/convoy-transport-recipient.pem.
+name: Convoy Beta Lean Candidate
+on:
+  push:
+    branches: [experiment/wifi-direct-offline-lab-20261121]
+    paths: ['.github/convoy-beta-candidate-request.json']
+permissions:
+  actions: read
+  contents: read
+concurrency:
+  group: convoy-beta-lean-candidate
+  cancel-in-progress: false
+
+jobs:
+  release-candidate:
+    environment: convoy-beta-signing
+    if: github.repository == 'Arduino89/convoy-mesh'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Preflight candidate contract
+        id: preflight
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CONVOY_VERIFY_REMOTE_CACHES: 'true'
+        run: bash tools/convoy_lean_delivery.sh preflight-candidate
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.preflight.outputs.source_sha }}
+          path: candidate-source
+          persist-credentials: false
+      - name: Verify candidate source checkout against contract
+        env:
+          CANDIDATE_SOURCE_DIR: candidate-source
+        run: bash tools/convoy_lean_delivery.sh preflight-candidate
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Restore reviewed Gradle dependencies
+        id: gradle-cache
+        if: steps.preflight.outputs.use_pinned_cache == 'true'
+        uses: actions/cache/restore@668228422ae6a00e4ad889ee87cd7109ec5666a7 # v5.0.4
+        with:
+          path: /home/runner/.gradle/caches
+          key: ${{ steps.preflight.outputs.gradle_cache_key }}
+          fail-on-cache-miss: true
+      - name: Restore reviewed Gradle wrapper
+        id: gradle-wrapper-cache
+        if: steps.preflight.outputs.use_pinned_cache == 'true'
+        uses: actions/cache/restore@668228422ae6a00e4ad889ee87cd7109ec5666a7 # v5.0.4
+        with:
+          path: /home/runner/.gradle/wrapper
+          key: ${{ steps.preflight.outputs.gradle_wrapper_cache_key }}
+          fail-on-cache-miss: true
+      - name: Require both exact Gradle cache hits
+        if: steps.preflight.outputs.use_pinned_cache == 'true'
+        env:
+          GRADLE_CACHE_HIT: ${{ steps.gradle-cache.outputs.cache-hit }}
+          GRADLE_WRAPPER_CACHE_HIT: ${{ steps.gradle-wrapper-cache.outputs.cache-hit }}
+        run: |
+          if [[ "$GRADLE_CACHE_HIT" != true || "$GRADLE_WRAPPER_CACHE_HIT" != true ]]; then
+            echo '::error::Both reviewed Gradle caches must restore with exact keys'
+            exit 1
+          fi
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.47.4'
+          cache: true
+      - name: Install Flutter dependencies
+        working-directory: candidate-source/ConvoyMeshApp
+        run: flutter pub get --enforce-lockfile
+      - name: Run Flutter unit tests
+        working-directory: candidate-source/ConvoyMeshApp
+        run: flutter test --no-pub --reporter compact
+      - name: Run Flutter analyzer
+        working-directory: candidate-source/ConvoyMeshApp
+        run: flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings
+      - name: Build universal Release candidate
+        working-directory: candidate-source/ConvoyMeshApp
+        env:
+          SOURCE_COMMIT: ${{ steps.preflight.outputs.source_sha }}
+          EXPECTED_VERSION_CODE: ${{ steps.preflight.outputs.version_code }}
+          PROFILE: ${{ steps.preflight.outputs.profile }}
+          CONVOY_EU_330212_TOKEN_SHA256: ${{ steps.preflight.outputs.profile == 'private-p9-eu-330212' && secrets.CONVOY_EU_330212_TOKEN_SHA256 || '' }}
+          CONVOY_LAB_POSTHOG_TOKEN: ${{ steps.preflight.outputs.profile == 'private-p9-eu-330212' && secrets.CONVOY_LAB_POSTHOG_TOKEN || '' }}
+        run: |
+          set -euo pipefail
+          bash ../../tools/wifi40_release_build.sh "$PROFILE"
+      - name: Run Kotlin native session tests
+        working-directory: candidate-source/ConvoyMeshApp/android
+        run: |
+          set -euo pipefail
+          bash gradlew :app:testDebugUnitTest
+          bash gradlew --stop
+      - name: Enable KVM and start SDK ADB server
+        run: |
+          set -euo pipefail
+          test -c /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          sdk=${ANDROID_HOME:-$ANDROID_SDK_ROOT}
+          if [[ ! -x "$sdk/platform-tools/adb" ]]; then
+            "$sdk/cmdline-tools/latest/bin/sdkmanager" --install platform-tools
+          fi
+          "$sdk/platform-tools/adb" start-server
+          echo "$sdk/platform-tools" >> "$GITHUB_PATH"
+          sha256sum candidate-source/ConvoyMeshApp/build/app/outputs/flutter-apk/app-release.apk > candidate-pre-smoke.sha256
+      - name: Exercise Outdoor Release on API 35
+        id: outdoor_smoke
+        continue-on-error: true
+        timeout-minutes: 18
+        uses: ReactiveCircus/android-emulator-runner@v2
+        with: &candidate_android35
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          emulator-boot-timeout: 360
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -memory 2304 -cores 2
+          disable-animations: true
+          script: bash tools/convoy_candidate_smoke.sh outdoor "${{ steps.preflight.outputs.shared_outing }}" "${{ steps.preflight.outputs.version_code }}" "${{ steps.preflight.outputs.source_sha }}"
+      - name: Classify Outdoor smoke failure
+        id: classify_outdoor
+        if: ${{ !cancelled() && (steps.outdoor_smoke.outcome == 'failure' || steps.outdoor_smoke.outcome == 'cancelled') }}
+        run: |
+          set -euo pipefail
+          probe="$RUNNER_TEMP/convoy-candidate-outdoor"
+          if [[ ! -f "$probe/started" || ! -f "$probe/adb-lost" ]]; then
+            echo 'Outdoor Release smoke failed without confirmed ADB loss. Failing closed.'
+            exit 1
+          fi
+          sha256sum --check candidate-pre-smoke.sha256
+          timeout 8 adb -s emulator-5554 emu kill || true
+          mv -f "$probe" "$probe-first" 2>/dev/null || true
+          if [[ -d emulator-artifacts ]]; then mv emulator-artifacts "$RUNNER_TEMP/convoy-first-emulator-artifacts"; fi
+      - name: Recover Outdoor Release smoke on a fresh Android 35 emulator
+        id: retry_outdoor_smoke
+        if: steps.classify_outdoor.outcome == 'success'
+        timeout-minutes: 18
+        uses: ReactiveCircus/android-emulator-runner@v2
+        with: *candidate_android35
+      - name: Require verified Outdoor Release smoke outcome
+        env:
+          FIRST_OUTCOME: ${{ steps.outdoor_smoke.outcome }}
+          RETRY_OUTCOME: ${{ steps.retry_outdoor_smoke.outcome }}
+          SHARED_OUTING: ${{ steps.preflight.outputs.shared_outing }}
+        run: |
+          set -euo pipefail
+          [[ "$FIRST_OUTCOME" == success || "$RETRY_OUTCOME" == success ]]
+          sha256sum --check candidate-pre-smoke.sha256
+          grep -q '^PASS:' emulator-artifacts/result.txt
+          if [[ "$SHARED_OUTING" == true ]]; then
+            grep -q '^PASS: P9 Release' emulator-artifacts/shared-outing.txt
+          fi
+      - name: Seal verified Release candidate
+        run: |
+          set -euo pipefail
+          bash tools/convoy_lean_delivery.sh seal-candidate \
+            .github/convoy-beta-candidate-request.json \
+            candidate-source/ConvoyMeshApp/build/app/outputs/flutter-apk/app-release.apk \
+            sealed-candidate
+      - name: Upload encrypted Release candidate
+        uses: actions/upload-artifact@v7
+        with:
+          name: convoy-beta${{ steps.preflight.outputs.version_code }}-candidate-encrypted
+          path: sealed-candidate/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 30
+      - name: Clear plaintext candidate build
+        if: always()
+        run: |
+          rm -rf -- candidate-source/ConvoyMeshApp/build
+          rm -f -- candidate-pre-smoke.sha256
+
+  invite-methodchannel-api35:
+    if: github.repository == 'Arduino89/convoy-mesh'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Preflight candidate contract
+        id: preflight
+        run: bash tools/convoy_lean_delivery.sh preflight-candidate
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.preflight.outputs.source_sha }}
+          path: candidate-source
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Restore reviewed Gradle dependencies
+        if: steps.preflight.outputs.use_pinned_cache == 'true'
+        uses: actions/cache/restore@668228422ae6a00e4ad889ee87cd7109ec5666a7 # v5.0.4
+        with:
+          path: /home/runner/.gradle/caches
+          key: ${{ steps.preflight.outputs.gradle_cache_key }}
+          fail-on-cache-miss: true
+      - name: Restore reviewed Gradle wrapper
+        if: steps.preflight.outputs.use_pinned_cache == 'true'
+        uses: actions/cache/restore@668228422ae6a00e4ad889ee87cd7109ec5666a7 # v5.0.4
+        with:
+          path: /home/runner/.gradle/wrapper
+          key: ${{ steps.preflight.outputs.gradle_wrapper_cache_key }}
+          fail-on-cache-miss: true
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.47.4'
+          cache: true
+      - name: Build isolated Android invite harness
+        working-directory: candidate-source
+        run: |
+          set -euo pipefail
+          scratch=$(mktemp -d "$RUNNER_TEMP/convoy-invite.XXXXXX")
+          trap 'rm -rf -- "$scratch"' EXIT
+          git archive HEAD | tar -x -C "$scratch"
+          python3 tools/wifi_direct_invite_smoke/prepare.py "$scratch"
+          cd "$scratch/ConvoyMeshApp"
+          flutter pub get --enforce-lockfile
+          ORG_GRADLE_PROJECT_convoyWifiDirectLab=true flutter build apk --no-pub --debug \
+            --target tool/wifi_direct_android_invite_smoke.dart
+          mv build/app/outputs/flutter-apk/app-debug.apk "$RUNNER_TEMP/convoy-invite-test.apk"
+          bash android/gradlew --project-dir android --stop
+      - name: Enable KVM and start SDK ADB server
+        run: |
+          set -euo pipefail
+          test -c /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          sdk=${ANDROID_HOME:-$ANDROID_SDK_ROOT}
+          if [[ ! -x "$sdk/platform-tools/adb" ]]; then
+            "$sdk/cmdline-tools/latest/bin/sdkmanager" --install platform-tools
+          fi
+          "$sdk/platform-tools/adb" start-server
+          echo "$sdk/platform-tools" >> "$GITHUB_PATH"
+      - name: Exercise Android MethodChannel invite on API 35
+        id: invite_smoke
+        continue-on-error: true
+        timeout-minutes: 15
+        uses: ReactiveCircus/android-emulator-runner@v2
+        with: &invite_android35
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          emulator-boot-timeout: 360
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -memory 2304 -cores 2
+          disable-animations: true
+          script: bash tools/convoy_candidate_smoke.sh invite
+      - name: Classify MethodChannel invite failure
+        id: classify_invite
+        if: ${{ !cancelled() && (steps.invite_smoke.outcome == 'failure' || steps.invite_smoke.outcome == 'cancelled') }}
+        run: |
+          set -euo pipefail
+          probe="$RUNNER_TEMP/convoy-candidate-invite"
+          if [[ ! -f "$probe/started" || ! -f "$probe/adb-lost" ]]; then
+            echo 'MethodChannel invite smoke failed without confirmed ADB loss. Failing closed.'
+            exit 1
+          fi
+          timeout 8 adb -s emulator-5554 emu kill || true
+          mv -f "$probe" "$probe-first" 2>/dev/null || true
+      - name: Recover MethodChannel invite on a fresh Android 35 emulator
+        id: retry_invite_smoke
+        if: steps.classify_invite.outcome == 'success'
+        timeout-minutes: 15
+        uses: ReactiveCircus/android-emulator-runner@v2
+        with: *invite_android35
+      - name: Require verified MethodChannel invite smoke outcome
+        env:
+          FIRST_OUTCOME: ${{ steps.invite_smoke.outcome }}
+          RETRY_OUTCOME: ${{ steps.retry_invite_smoke.outcome }}
+        run: |
+          set -euo pipefail
+          [[ "$FIRST_OUTCOME" == success || "$RETRY_OUTCOME" == success ]]
+      - name: Clear invite harness APK
+        if: always()
+        run: rm -f -- "$RUNNER_TEMP/convoy-invite-test.apk"
