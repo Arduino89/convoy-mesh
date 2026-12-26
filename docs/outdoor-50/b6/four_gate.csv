@@ -1,0 +1,7 @@
+id,excessMs,events,acks,draws,released,safe,fullMs,reuseMs,newSixMs,result
+bFourFinal,22,"connectPeer,open,opened,closeLink,closed,stopAll",1,1,true,true,5007,11193,4828,PASS
+bFourGate,24,"connectPeer,open,opened,closeLink,stopAll",1,1,true,true,4967,11569,4517,PASS
+bFourMissing,12015,"connectPeer,open,opened,closeLink,stopAll,connectPeer,open,opened,closeLink,stopAll",0,2,true,true,,,,BLOCK
+bNoAckFinal,12012,"connectPeer,open,opened,closeLink,closed,stopAll,connectPeer,open,opened,closeLink,closed,stopAll",0,2,true,true,,,,BLOCK
+m6B2R,59,"connectPeer,open,opened,closeLink,closed,stopAll",1,0,true,true,4904,25417,4878,PASS
+m6FourGate,54,"connectPeer,open,opened,closeLink,stopAll",1,0,true,true,5014,25422,4816,PASS

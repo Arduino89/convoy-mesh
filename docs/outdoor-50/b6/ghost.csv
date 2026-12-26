@@ -1,0 +1,9 @@
+id,app,returnMs,dialAtMs,peersAtDial,pulseErrors,closeErrors,kept,fresh,observedMs,peers,result
+bGhost,B5,10654,,,0,2,true,true,45096,110,BLOCK
+fFull,B6b,10004,26485,2,0,3,true,true,45014,110,BLOCK
+fGhost,B6b,10028,26302,2,1,2,false,false,45007,111,BLOCK
+m6Full,B6,10006,26121 42041,2 1,0,1,true,true,33074,222,PASS
+m6FullMirror,B6,10012,17031 42106,2 1,0,2,true,true,33345,222,PASS
+pFull,labO,10035,26263,2,0,3,true,true,45022,110,BLOCK
+vFull,labQ,10007,26450 42057,2 1,0,1,true,true,33247,222,PASS
+vFullMirror,labQ,10015,17052 42027,2 1,0,1,true,true,33394,222,PASS

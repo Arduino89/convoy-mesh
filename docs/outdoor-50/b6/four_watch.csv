@@ -1,0 +1,13 @@
+id,ms,stage,dial,draws,connected,sas,visible,released,peers,slots
+bWatch,4,return,0,0,false,false,0,false,0,2
+bWatch,26,connectPeer,0,0,false,false,0,false,0,2
+bWatch,38,open,1,0,false,false,0,false,0,2
+bWatch,58,closeLink,1,0,false,false,0,true,0,2
+bWatch,62,stopAll,1,0,false,false,0,false,0,2
+bWatch,69,passed,1,1,false,false,0,true,0,2
+m6Watch,0,return,0,0,false,false,0,false,0,2
+m6Watch,4,connectPeer,0,0,false,false,0,false,0,2
+m6Watch,7,open,1,0,false,false,0,false,0,2
+m6Watch,13,closeLink,1,0,false,false,0,true,0,2
+m6Watch,17,stopAll,1,0,false,false,0,false,0,2
+m6Watch,12185,timeout,1,0,false,false,0,true,0,2

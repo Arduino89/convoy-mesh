@@ -1,0 +1,16 @@
+diff --git a/experiments/wifi_direct_offline_lab/field50/bank.dart b/experiments/wifi_direct_offline_lab/field50/bank.dart
+index d911330..9a5ce19 100644
+--- a/experiments/wifi_direct_offline_lab/field50/bank.dart
++++ b/experiments/wifi_direct_offline_lab/field50/bank.dart
+@@ -119,7 +119,10 @@ class JVM {
+         if (const {'stopAll', 'closeSharedInvite'}.contains(method) &&
+             codec.decodeEnvelope(result) == true) {
+           final key = (n, method);
+-          radioAcks[key] = (radioAcks[key] ?? 0) + 1;
++          // Negative control. Withhold evidence only, not the actual reply.
++          if (scenario != 'b2Four') {
++            radioAcks[key] = (radioAcks[key] ?? 0) + 1;
++          }
+         }
+       }
+       probe?.after(n, codec.decodeMethodCall(b), result);

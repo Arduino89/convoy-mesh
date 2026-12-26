@@ -1,0 +1,48 @@
+diff --git a/experiments/wifi_direct_offline_lab/field50/field_test.dart b/experiments/wifi_direct_offline_lab/field50/field_test.dart
+index c18631d..ba5d271 100644
+--- a/experiments/wifi_direct_offline_lab/field50/field_test.dart
++++ b/experiments/wifi_direct_offline_lab/field50/field_test.dart
+@@ -773,9 +773,38 @@ Future<void> four(WidgetTester tester, JVM j, List<Phone> phones) async {
+     final draws = waiting.retry.draws;
+     final dial = j.dialed(waiting.i);
+-    await j.command(waiting.i, 'away', 0);
+-    await until(
+-      () => j.dialed(waiting.i) > dial && waiting.retry.draws > draws,
+-      'excess client rejected',
+-    );
++    final watch = Stopwatch()..start();
++    void observe(String phase) {
++      final w = waiting.o;
++      note(
++        'fourMs=${watch.elapsedMilliseconds} stage=$phase '
++        'dial=${j.dialed(waiting.i) - dial} draws=${waiting.retry.draws - draws} '
++        'connected=${w.connected} sas=${w.sas != null} visible=${w.directs.length} '
++        'released=${w.radioReleased} peers=${w.present} '
++        'slots=${(a.state['verifiedSlots'] as List).length}',
++      );
++    }
++    expect(j.phase, isNull);
++    j.phase = (i, event) {
++      if (i == waiting.i && const {
++        'stopAll', 'open', 'connectPeer', 'closeLink', 'discoverPeers',
++        'createOwnerGroup', 'finish',
++      }.contains(event)) {
++        observe(event);
++      }
++    };
++    observe('return');
++    try {
++      await j.command(waiting.i, 'away', 0);
++      await until(
++        () => j.dialed(waiting.i) > dial && waiting.retry.draws > draws,
++        'excess client rejected',
++      );
++      observe('passed');
++    } on StateError catch (error) {
++      if (error.message == 'timeout excess client rejected') observe('timeout');
++      rethrow;
++    } finally {
++      j.phase = null;
++    }
+     expect(
+       !waiting.o.connected &&

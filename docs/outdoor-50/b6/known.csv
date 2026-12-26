@@ -1,0 +1,5 @@
+id,stopAfterMs,fromSearchMs,queued,lagMs,pairMs,result
+bKnown,22295,19012,1,2002,5322,PASS
+m6Known,21784,19003,1,2002,4800,PASS
+proofKnown,21807,19001,1,2001,4767,PASS
+winKnown,21801,19001,2,2001 2001,7149,BLOCK

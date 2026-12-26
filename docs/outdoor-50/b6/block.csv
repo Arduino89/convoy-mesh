@@ -1,0 +1,37 @@
+id,case,sequence,observation
+bFourMissing,b2Four,11,fourAdmitted directed=6 ms=4981
+bFourMissing,b2Four,13,native error closeLink
+bFourMissing,b2Four,14,native error closeLink
+bNoAckFinal,b2Four,11,fourAdmitted directed=6 ms=4987
+bNoAckFinal,b2Four,13,native error closeLink
+bNoAckFinal,b2Four,14,native error closeLink
+m6B2,b2Four,11,fourAdmitted directed=6 ms=4952
+m6B2,b2Four,12,native error closeLink
+m6B2,b2Four,13,native error closeLink
+m6Watch,b2Four,11,fourAdmitted directed=6 ms=4128
+m6Watch,b2Four,18,native error closeLink
+m6Watch,b2Four,19,native error closeLink
+rRead,b5ReadLimit,5,t=1819 request=A approve=A+B unilateralAccess=0
+rRead,b5ReadLimit,6,t=2739 B receive members=2 peers=1 sockets=1
+rRead,b5ReadLimit,7,t=2909 A receive members=2 peers=1 sockets=1
+rRead,b5ReadLimit,11,t=7652 request=B approve=A+C unilateralAccess=0
+rRead,b5ReadLimit,12,t=8124 C receive members=3 peers=1 sockets=1
+rRead,b5ReadLimit,13,t=8270 A receive members=3 peers=2 sockets=2
+rRead,b5ReadLimit,14,t=8473 B receive members=3 peers=1 sockets=1
+rRead,b5ReadLimit,15,t=10535 C receive members=3 peers=2 sockets=1
+rRead,b5ReadLimit,16,t=10670 B receive members=3 peers=2 sockets=1
+rRead,b5ReadLimit,19,native error closeLink
+rRead,b5ReadLimit,21,t=21592 A drop members=3 peers=1 sockets=1
+rRead,b5ReadLimit,22,t=21704 B receive members=3 peers=1 sockets=1
+rRead,b5ReadLimit,26,t=23186 A revoke members=2 peers=1 sockets=1
+rRead,b5ReadLimit,27,native error receive
+rRead,b5ReadLimit,28,t=23313 A closeLink members=2 peers=0 sockets=0
+rRead,b5ReadLimit,29,t=23439 B receive members=2 peers=1 sockets=1
+rRead,b5ReadLimit,30,t=23527 oldRevoked=1 retainedPair=1
+rRead,b5ReadLimit,31,t=27517 B closeLink members=2 peers=0 sockets=0
+rRead,b5ReadLimit,32,t=29911 A receive members=2 peers=1 sockets=1
+rRead,b5ReadLimit,33,t=29925 B receive members=2 peers=1 sockets=1
+rRead,b5ReadLimit,34,afterRevocation directed=2 ms=11700
+rRead,b5ReadLimit,45,t=54975 request=A approve=A+C unilateralAccess=0
+rRead,b5ReadLimit,46,t=55021 BLOCK stage=pendingSAS present=110 rotations=0
+rRead,b5ReadLimit,47,native error closeLink
