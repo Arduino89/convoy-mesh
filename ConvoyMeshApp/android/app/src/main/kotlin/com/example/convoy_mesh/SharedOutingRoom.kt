@@ -12,6 +12,8 @@ internal class SharedOutingRoom(
     private val sockets = linkedMapOf<Int, SharedOutingLink>()
     private var inner: SharedOutingLink? = null
     private var innerRx = 0L
+    private var outerRx = 0L
+    private var awaitingDrop = false
     private var epoch = 0
     private var paired = false
     private var inbound: Pair<Int, ByteArray>? = null
@@ -103,6 +105,7 @@ internal class SharedOutingRoom(
         val revision = replica.authorityRevision
         inbound = null
         val reply = link.receive(frame) { sample(link) }
+        if (!host && link.authenticated) outerRx = replica.clock.elapsedMillis()
         val out = reply.mapTo(mutableListOf()) { Write(slot, it, link.acknowledgingWithdrawal) }
         val message = inbound
         inbound = null
@@ -120,7 +123,7 @@ internal class SharedOutingRoom(
                 // One-byte control is impossible for a regular link frame.
                 if (id == epoch && payload[0].toInt() == 0) closeInner()
             } else if (payload.size == 33 && payload[0].toInt() == 0) {
-                require(id > epoch && inner == null)
+                require(id > epoch && inner == null && !awaitingDrop)
                 epoch = id
                 val peer = SharedOutingWire.hex(payload.copyOfRange(1, 33))
                 require(peer != link.connectedPeer && replica.isMember(peer))
@@ -156,8 +159,22 @@ internal class SharedOutingRoom(
 
     fun pulse(): List<Write> {
         // A responsive owner does not prove that the other client is alive.
+        // The owner checks its own slots on a different heartbeat. If it
+        // has not confirmed the loss by our next pulse, recover normally.
+        check(!awaitingDrop)
         inner?.let {
-            check(replica.clock.elapsedMillis() - innerRx < if (it.authenticated) 30000 else 12000)
+            val now = replica.clock.elapsedMillis()
+            val timeout = if (it.authenticated) 30000 else 12000
+            if (now - innerRx >= timeout) {
+                // Expire the silent route immediately. Only an independently
+                // live outer session in a verified trio may survive it.
+                check(it.authenticated && relayOwnerNext != null &&
+                    replica.authority?.memberIds()?.size == 3 &&
+                    sockets[0]?.authenticated == true && outerRx - innerRx >= 5000 &&
+                    now - outerRx in 0L until 30000L)
+                closeInner()
+                awaitingDrop = true
+            }
         }
         return all { it.presence() }
     }
@@ -171,6 +188,7 @@ internal class SharedOutingRoom(
     }
 
     private fun closeInner() {
+        awaitingDrop = false
         inner?.close()
         inner = null
     }

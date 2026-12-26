@@ -8,7 +8,10 @@ import java.util.ArrayDeque
 
 class SharedOutingIntegrationTest {
     @Test fun threeIndependentLinksDuringBacklogAndAfterOwnerLoss() = triangle(false)
-    @Test fun outerFramesCannotRefreshASilentInnerPeerWithoutGps() = triangle(false, quiet = true)
+    @Test fun outerFramesCannotRefreshASilentInnerPeerWithoutGps() = triangle(false, route = Route.AGE)
+    @Test fun expiredInnerDoesNotTakeDownFreshRelay() = triangle(false, route = Route.DROP)
+    @Test fun anUnconfirmedRouteClosureDoesNotWaitForever() = triangle(false, route = Route.NO_DROP)
+    @Test fun simultaneousSilenceDoesNotRetainTheOwner() = triangle(false, route = Route.BOTH)
     @Test fun previouslyUnknownPeersLearnOneAnotherAndEnforceRevocation() = triangle(true)
 
     @Test fun thirdMemberNeedsBothApprovalsWhilePairStaysAuthenticated() = triangle(true, true)
@@ -87,9 +90,11 @@ class SharedOutingIntegrationTest {
         assertNull(b.replica.pairOwner())
     }
 
+    private enum class Route { AGE, DROP, NO_DROP, BOTH }
+
     private fun triangle(
         history: Boolean, thirdAdmission: Boolean = false,
-        pendingInner: Boolean = false, quiet: Boolean = false,
+        pendingInner: Boolean = false, route: Route? = null,
     ) {
         val rights = if (history) SharedOutingAuthority.allRights else SharedOutingAuthority.relay
         val a = Phone(rights).apply { replica.create(flags) }
@@ -201,7 +206,58 @@ class SharedOutingIntegrationTest {
         tick(); drain()
         checkNames()
         assertTrue(rooms.all { it.connected.all { link -> link.direct() == null } })
-        if (quiet) {
+        if (route == Route.BOTH) {
+            // The very last frame from A reached B just after C's.
+            // Expiry of the inner path can precede Dart's outer timer.
+            phones.forEach { it.wall += 92; it.elapsed += 92 }
+            enqueue(0, rooms[0].pulse().filter { it.slot == 0 }); drain()
+            phones.forEach { it.wall += 29907; it.elapsed += 29907 }
+            val client = rooms[1]
+            client.pulse()
+            phones.forEach { it.wall++; it.elapsed++ }
+            assertThrows(IllegalStateException::class.java) { client.pulse() }
+            rooms.forEach { it.close() }
+            assertTrue(client.connected.isEmpty())
+            return
+        }
+        if (route == Route.DROP || route == Route.NO_DROP) {
+            // C is silent. The owner is still sending authenticated traffic.
+            // Neither GPS data nor the owner's own heartbeat may renew C.
+            val client = rooms[1]
+            val direct = client.connected.single { it.connectedPeer == a.key.id }
+            val old = rooms[2].pulse()
+            phones.forEach { it.wall += 29999; it.elapsed += 29999 }
+            enqueue(0, rooms[0].pulse().filter { it.slot == 0 }); drain()
+            assertEquals(2, client.connected.size)
+            phones.forEach { it.wall++; it.elapsed++ }
+            enqueue(1, client.pulse()); drain()
+            assertSame(direct, client.connected.single())
+            assertNull(client.relayOwnerNext)
+            assertFalse(client.connected.any { it.connectedPeer == c.key.id })
+            assertTrue(b.replica.isMember(c.key.id))
+            // A frame of the retired inner session cannot revive it.
+            // C is out of range. Only deliver writes addressed to B.
+            for (write in old) {
+                val routed = rooms[0].receive(1, write.frame) { null }
+                enqueue(0, routed.filter { it.slot == 0 })
+            }
+            drain()
+            assertSame(direct, client.connected.single())
+            if (route == Route.DROP) {
+                rooms[2].close()
+                enqueue(0, rooms[0].drop(1)); drain()
+                enqueue(1, client.pulse()); drain()
+                open(2); drain()
+                assertTrue(rooms.all { it.connected.size == 2 })
+                assertTrue(direct in client.connected)
+            } else {
+                b.elapsed += 5000
+                assertThrows(IllegalStateException::class.java) { client.pulse() }
+            }
+            rooms.forEach { it.close() }
+            return
+        }
+        if (route == Route.AGE) {
             val scanner = (1..2).single { rooms[it].relayOwnerNext == false }
             val client = rooms[scanner]
             val clock = phones[scanner]

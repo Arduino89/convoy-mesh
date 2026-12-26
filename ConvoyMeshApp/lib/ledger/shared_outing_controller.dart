@@ -63,7 +63,7 @@ class SharedOutingRotation {
 // Even when neither client learned about the other's loss, they have
 // complementary roles from their last authenticated link. Use different
 // periods to limit repeated collisions after a skew. Both can host.
-// Each gap between searches is at most 24 s of scheduled time, including
+// In these repeating steps, gaps are at most 24 s of scheduled time including
 // 0–2 s of independent jitter on each pause. Times here are in seconds.
 enum _PrivateStep {
   search(16, 4),
@@ -195,6 +195,10 @@ class SharedOutingController extends ChangeNotifier {
   static const _pulseMs = 5000;
   static const _scanMs = 16000;
   static const _offerMs = 12000;
+  // A 2 s list can straddle two searches. Leave more than twice that
+  // on offer, yet time for a second list before the pair's deadline.
+  static const _swapMs = 4250;
+  static const _probe = Duration(milliseconds: _pulseMs ~/ 2);
   static const _windowExpired = 'Finestra Wi-Fi Direct terminata';
   static const _silentLinkMs = 30000;
   // The other client can first notice a silent relay on the next heartbeat.
@@ -849,13 +853,17 @@ class SharedOutingController extends ChangeNotifier {
             final step = turn?.step ??
                 (host ? _PrivateStep.offer : _PrivateStep.shortSearch);
             _trioTurn = (step: step, until: _radioStart + budget);
-            // When startup is prompt, reserve two distinct chances for
-            // the successor to hear a private TXT. A lost first chance
-            // must not cost an entire second backoff.
-            final reserve = step == _PrivateStep.offer && budget == _rendezvousMs
-                ? 2 * _offerMs
-                : _scanMs;
-            _windowEnds = _radioStart + budget - reserve;
+            // When the scanner takes over, cover a late peer's swap
+            // and keep one ordinary 12 s search in the same budget.
+            // A silent successor instead offers first, then listens.
+            final first = switch (turn?.step) {
+              _PrivateStep.shortSearch => budget - _offerMs,
+              _PrivateStep.offer => _swapMs,
+              // Reserve two independent searches after a prompt offer.
+              _ when host && budget == _rendezvousMs => budget - 2 * _offerMs,
+              _ => budget - _scanMs,
+            };
+            _windowEnds = _radioStart + first;
           } else {
             final windowMs = checkRelayFor?.inMilliseconds ??
                 switch ((admission, afterRelay, host)) {
@@ -1267,12 +1275,19 @@ class SharedOutingController extends ChangeNotifier {
       // requests must not trigger more writes or reopen an admission.
       if (_leaving != null && result['withdrawalPending'] != false) return;
       if (_current(id)) await _apply(result, radio: id);
-    } catch (_) {
+    } catch (error) {
       if (!_current(id)) return;
       if (method == 'receive' && _clients.length == 2) {
         await _drop(id, args['slot'] as int, 'Collegamento rifiutato');
       } else {
-        await _retryAfter('Collegamento rifiutato');
+        // The inner deadline can fire one heartbeat before Dart's
+        // outer timeout. Still close the entire failed contact.
+        await _retryAfter(
+          'Collegamento rifiutato',
+          lastPulse: method == 'pulse' && error is PlatformException &&
+              error.code == 'SHARED_OUTING_PULSE_FAILED' &&
+              _elapsed - _lastRx >= _silentLinkMs - _pulseMs,
+        );
       }
     }
   }
@@ -1377,6 +1392,7 @@ class SharedOutingController extends ChangeNotifier {
     String reason, {
     P9Metric? failure,
     bool retryBusy = false,
+    bool lastPulse = false,
   }) async {
     if (_leaving != null) {
       _interruptContact();
@@ -1423,19 +1439,39 @@ class SharedOutingController extends ChangeNotifier {
     const lead = _scanMs - _pulseMs;
     // A missing FIN can leave both peers "present". Only traffic from
     // the outer link *after* the inner went quiet suggests a head start.
-    // Equal silence on both links must keep the original pair of roles.
+    // With equal silence the scanner must still listen first.
+    final observedGap = _members == 3 && gap != null &&
+        _elapsed - (gap - _detectionMs) >= lead;
     final lateScanner = role == false && recoveryHost == false &&
         _members == 3 &&
-        (gap != null && _elapsed - (gap - _detectionMs) >= lead ||
+        (observedGap ||
             inner != null && _elapsed - inner < _detectionMs &&
                 _lastRx - inner >= lead);
-    final checkRelay = (role == true && recoveryHost == true || lateScanner) &&
-        connected && _members >= 3 && linkLost;
+    // If both links went quiet, either client may be first to notice.
+    // Use complementary roles, then swap early enough to meet even
+    // when the other client has already changed sides.
+    final silent = !lateScanner && role != null && recoveryHost == role &&
+        _members == 3 && present == 2 && _elapsed - _lastRx >= lead;
+    // Once the role expires, listen first regardless of the previous
+    // role. The peer may still be in the last heartbeat of its turn.
+    final tail = recoveryHost == false && _members == 3 && gap != null &&
+        _elapsed >= gap && _elapsed - gap < _pulseMs;
+    final checkRelay =
+        (role == true && recoveryHost == true || lateScanner || silent || tail) &&
+        connected && _members >= 3 && (linkLost || silent && lastPulse);
     final turn = _trioTurn;
     final emptyTurn = turn != null && !checked && _knownGroup && _members == 3 &&
         !_admission && _match == _hint && !connected && _clients.isEmpty &&
         _waitingClient == null && _verified.isEmpty && !_dialing &&
         socketMs == null && reason == _windowExpired;
+    // A fast private rejoin may find both sockets occupied while the
+    // owner is still detecting the lost one. Never evict a live guest.
+    // Wait out that single detection cycle, then require a fresh TXT.
+    final lost = _lostAt;
+    final earlyClose = (turn != null || checked) &&
+        reason == 'remote_socket_closed' && _dialing && socketMs != null &&
+        !connected && _verified.isEmpty && !_admission && _privateRecovery &&
+        _members == 3 && lost != null && _elapsed - lost < _detectionMs;
     final wasAdmission = _admission;
     final retryWindow = retryBusy && (wasAdmission || _privateRecovery);
     final wasRendezvous = _relayRendezvous;
@@ -1494,6 +1530,14 @@ class SharedOutingController extends ChangeNotifier {
     status = 'Registro locale · riconnessione in attesa';
     _notify();
     diagnostics?.count(P9Metric.retry);
+    if (earlyClose) {
+      _resumeKnown(
+        Duration(milliseconds: max(0, lost + _detectionMs - _elapsed)),
+        host: false,
+        turn: (step: _PrivateStep.searchAgain, until: null),
+      );
+      return;
+    }
     if (emptyTurn) {
       final end = turn.until;
       if (end != null && _windowEnds < end && _elapsed < end) {
@@ -1509,16 +1553,28 @@ class SharedOutingController extends ChangeNotifier {
       return;
     }
     final delay = _retry.nextDelay();
-    if (checkRelay) {
-      diagnostics?.count(P9Metric.relayCheck);
-      _beginLater(
+    if (checkRelay && silent && recoveryHost == true) {
+      _resumeKnown(
         Duration.zero,
+        host: true,
+        afterRelay: true,
+        turn: (step: _PrivateStep.offer, until: null),
+      );
+    } else if (checkRelay) {
+      diagnostics?.count(P9Metric.relayCheck);
+      // Both a verified head start and joint silence call for the
+      // same scanner probe. When the role expired, first wait normally.
+      final temporary = lateScanner || silent || tail;
+      final listen = tail
+          ? Duration(milliseconds: max(1, _swapMs - delay.inMilliseconds))
+          : temporary || observedGap ? _probe : delay;
+      _beginLater(
+        tail ? delay : Duration.zero,
         host: false,
         code: hint,
         admission: false,
-        checkRelayFor: delay,
-        // A temporary offer does not change the original scanner's cycle.
-        turn: lateScanner ? (step: _PrivateStep.shortSearch, until: null) : null,
+        checkRelayFor: listen,
+        turn: temporary ? (step: _PrivateStep.shortSearch, until: null) : null,
       );
     } else {
       // A returning relay starts with the same 16 s scan as before.

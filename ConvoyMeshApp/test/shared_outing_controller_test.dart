@@ -98,6 +98,7 @@ class _Radio extends MethodChannelWifiDirectPlatformBridge {
 }
 
 class _Socket extends TcpWifiDirectSocketTransport {
+  void Function(String)? disconnected;
   final sent = <String>[];
   Completer<void>? writeReply;
   FutureOr<void> Function(String)? peerLine;
@@ -123,6 +124,7 @@ class _Socket extends TcpWifiDirectSocketTransport {
     required void Function(String) onSocketDisconnected,
     required void Function(String, String) onSocketError,
   }) async {
+    disconnected = onSocketDisconnected;
     peerLine = onLineReceived;
     onSocketOpen(port);
   }
@@ -237,6 +239,8 @@ void main() {
     late SharedOutingController outing;
     late List<String> calls;
     late bool owner;
+    var fullSocket = false;
+    var failPulse = false;
     Map<String, Object?>? onApprove, onReceive, onStart, onWithdraw, onFinish;
     Map<String, Object?>? onControl;
     late int now;
@@ -244,6 +248,7 @@ void main() {
       testWidgets(name, (tester) async {
         now = 0;
         owner = false;
+        fullSocket = failPulse = false;
         onApprove = onReceive = onStart = onWithdraw = onFinish = null;
         onControl = null;
         calls = [];
@@ -261,6 +266,16 @@ void main() {
           channel,
           (call) async {
             calls.add(call.method);
+            if (failPulse && call.method == 'pulse') {
+              throw PlatformException(code: 'SHARED_OUTING_PULSE_FAILED');
+            }
+            if (call.method == 'open' && call.arguments['admission'] == false &&
+                fullSocket) {
+              return {
+                'scope': 'test', 'member': true, 'members': 3,
+                'hint': 'aaaaaaaaaaaaaaaa',
+              };
+            }
             return {
               if (owner || call.method == 'approve') ...{
                 'scope': 'test',
@@ -1083,6 +1098,211 @@ void main() {
       expect(outing.radioReleased, true);
     });
 
+    pairing('B6 successor bounds its probe after a confirmed gap', (tester) async {
+      await joinedTrio(tester, successor: true);
+      onReceive = {
+        'scope': 'test', 'member': true, 'members': 3,
+        'hint': 'aaaaaaaaaaaaaaaa', 'peers': ['owner'],
+        'connected': true, 'verifiedSlots': [0],
+      };
+      await socket.peerLine!('AQ==');
+      await tester.pump();
+      expect(outing.present, 1);
+      now = 21900;
+      await loseOuter(tester);
+      expect(radio.scans, 2);
+      await tick(tester, 2499);
+      expect(radio.advertised, isEmpty);
+      await tick(tester, 1);
+      expect(radio.advertised, ['aaaaaaaaaaaaaaaa']);
+      expect(radio.released, radio.acquired.take(2));
+      expect(outing.sas, isNull);
+    });
+
+    for (final previous in [true, false]) {
+      for (final gap in [35000, 35500, 39999, 40000, 300000]) {
+        pairing('B6 expired roles use the same search ($previous, $gap ms)', (tester) async {
+          await joinedTrio(tester, successor: previous);
+          onReceive = {
+            'scope': 'test', 'member': true, 'members': 3,
+            'hint': 'aaaaaaaaaaaaaaaa', 'peers': ['owner'],
+            'connected': true, 'verifiedSlots': [0],
+          };
+          await socket.peerLine!('AQ==');
+          await tester.pump();
+          expect(outing.present, 1);
+          now = gap;
+          await socket.peerLine!('AQ==');
+          await tester.pump();
+          await loseOuter(tester);
+          expect(radio.scans, 1);
+          for (var i = 0; i < 5; i++) {
+            expect(radio.advertised, isEmpty);
+            await tick(tester, 1000);
+          }
+          expect(radio.scans, 2);
+          expect(radio.advertised, gap < 40000 ? ['aaaaaaaaaaaaaaaa'] : isEmpty);
+          expect(outing.sas, isNull);
+        });
+      }
+    }
+
+    for (final successor in [false, true]) {
+      for (final age in [24999, 25000, 29908, 29999]) {
+        pairing('B6 failed pulse on a silent trio ($successor, $age ms)', (tester) async {
+          await joinedTrio(tester, successor: successor);
+          failPulse = true;
+          now = age;
+          await tester.pump(const Duration(seconds: 5));
+          await tester.pump(Duration.zero);
+          expect(calls, contains('pulse'));
+          expect(outing.connected, false);
+          expect(outing.present, 0);
+          expect(outing.directs, isEmpty);
+          expect(outing.sas, isNull);
+          expect(radio.released, contains(radio.acquired.first));
+          if (age < 25000) {
+            await tick(tester, 1000);
+            expect(radio.acquired, hasLength(1));
+            return;
+          }
+          if (successor) {
+            expect(radio.advertised, ['aaaaaaaaaaaaaaaa']);
+          } else {
+            await tick(tester, 1000);
+            expect(radio.scans, 2);
+            expect(radio.advertised, isEmpty);
+            await tick(tester, 3000);
+            expect(radio.advertised, ['aaaaaaaaaaaaaaaa']);
+          }
+          expect(radio.dialed, ['first']);
+        });
+      }
+    }
+
+    for (final silent in [10999, 11000, 15400, 30000]) {
+      pairing('B6 complementary start after silent loss ($silent ms)', (tester) async {
+        await joinedTrio(tester);
+        now = silent;
+        await loseOuter(tester);
+        if (silent < 11000) {
+          expect(radio.scans, 2);
+          expect(radio.advertised, isEmpty);
+          return;
+        }
+        expect(radio.advertised, ['aaaaaaaaaaaaaaaa']);
+        expect(radio.scans, 1);
+        await tick(tester, 4249);
+        expect(radio.scans, 1);
+        await tick(tester, 1);
+        expect(radio.scans, 2);
+        expect(radio.released, radio.acquired.take(2));
+        await tick(tester, 17875);
+        expect(radio.scans, 3);
+        await tick(tester, 17874);
+        expect(outing.radioReleased, false);
+        await tick(tester, 1);
+        expect(outing.radioReleased, true);
+        expect(outing.sas, isNull);
+      });
+    }
+
+    for (final silent in [10999, 11000, 15000, 15400, 15999, 16000, 24000, 31000, 34999]) {
+      pairing('B6 stagger after complete relay silence ($silent ms)', (tester) async {
+        await joinedTrio(tester, successor: false);
+        now = silent;
+        await loseOuter(tester);
+        expect(radio.scans, silent < 11000 ? 1 : 2);
+        await tick(tester, 2499);
+        expect(radio.advertised, isEmpty);
+        await tick(tester, 1);
+        expect(radio.advertised, silent < 11000 ? isEmpty : ['aaaaaaaaaaaaaaaa']);
+        await tick(tester, 1500);
+        expect(radio.scans, 2);
+        expect(radio.advertised, silent < 11000 ? isEmpty : ['aaaaaaaaaaaaaaaa']);
+        expect(outing.sas, isNull);
+      });
+    }
+
+    pairing('B6 late announcement spans a staggered silent swap', (tester) async {
+      await joinedTrio(tester, successor: false);
+      now = 11000;
+      await loseOuter(tester);
+      expect(radio.scans, 2);
+      await tick(tester, 2500);
+      expect(radio.advertised, ['aaaaaaaaaaaaaaaa']);
+      // A peer that learned of the same loss 24 s later can spend 4.25 s
+      // offering before it listens. Its list can take a further 2 s.
+      await tick(tester, 27999);
+      expect(outing.radioReleased, false);
+      expect(radio.scans, 2);
+      await tick(tester, 1);
+      expect(radio.scans, 3);
+      await tick(tester, 11999);
+      expect(outing.radioReleased, false);
+      await tick(tester, 1);
+      expect(outing.radioReleased, true);
+    });
+
+    pairing('B6 listening after silence yields to a visible relay', (tester) async {
+      await joinedTrio(tester, successor: false);
+      now = 31000;
+      await loseOuter(tester);
+      await tick(tester, 2499);
+      final scan = radio.acquired.last;
+      privateList(scan, 'ready');
+      await tester.pump();
+      expect(radio.dialed, ['first', 'ready']);
+      await tick(tester, 5000);
+      expect(radio.released, isNot(contains(scan)));
+      expect(radio.advertised, isEmpty);
+    });
+
+    for (final (successor, probe, stop) in [
+      (true, false, false), (true, true, false),
+      (false, false, false), (false, false, true),
+    ]) {
+      pairing('B6 full socket retry owner=$successor probe=$probe stop=$stop', (tester) async {
+        await joinedTrio(tester, successor: successor);
+        await loseOuter(tester);
+        if (!probe) {
+          for (var i = 0; i < (successor ? 20 : 4); i++) {
+            await tick(tester, 1000);
+          }
+        }
+        final full = radio.acquired.last;
+        fullSocket = true;
+        final hosts = radio.advertised.length;
+        final count = radio.scans;
+        privateList(full, 'full');
+        await tester.pump();
+        expect(radio.dialed, ['first', 'full']);
+        radio.group('client');
+        await tester.pump();
+        expect(outing.connected, false);
+        expect(outing.sas, isNull);
+        expect(outing.socketMs, isNotNull);
+        socket.disconnected!('remote_socket_closed');
+        await tester.pump();
+        expect(radio.released.last, full);
+        if (stop) await outing.stop();
+        await tick(tester, 34999 - now);
+        expect(radio.scans, count);
+        expect(radio.advertised, hasLength(hosts));
+        await tick(tester, 1);
+        expect(radio.advertised, hasLength(hosts));
+        expect(radio.scans, count + (stop ? 0 : 1));
+        privateList(full, 'stale');
+        await tester.pump();
+        expect(radio.dialed, ['first', 'full']);
+        if (!stop) {
+          privateList(radio.acquired.last, 'vacant');
+          await tester.pump();
+          expect(radio.dialed, ['first', 'full', 'vacant']);
+        }
+      });
+    }
+
     for (final gapMs in [10999, 11000, 15700, 20000, 31200, 34999, 35000]) {
       pairing('B6 probe only during a verified scanner gap ($gapMs ms)', (tester) async {
         await joinedTrio(tester, successor: false);
@@ -1105,12 +1325,15 @@ void main() {
         }
         expect(radio.scans, 2);
         await tick(tester, 2000);
-        if (radio.advertised.isEmpty) await tick(tester, 1000);
+        expect(radio.advertised, isEmpty);
+        await tick(tester, 500);
         expect(radio.advertised, ['aaaaaaaaaaaaaaaa']);
         // This temporary offer does not turn us into the successor.
         await tick(tester, 24000);
+        expect(radio.scans, 2);
+        await tick(tester, 4000);
         expect(radio.scans, 3);
-        await tick(tester, 16000);
+        await tick(tester, 12000);
         expect(outing.radioReleased, true);
         await tick(tester, 4000);
         expect(radio.advertised, List.filled(2, 'aaaaaaaaaaaaaaaa'));
@@ -1123,7 +1346,8 @@ void main() {
       (24000, 2000, false, true),
       (25000, 10000, false, false),
       (24000, 0, true, false),
-      (0, 26000, false, false),
+      (0, 10999, false, false),
+      (0, 26000, false, true),
     ]) {
       pairing('B6 quiet inner link, age=$age wait=$wait refresh=$refresh', (tester) async {
         await joinedTrio(tester, successor: false);
@@ -1144,8 +1368,8 @@ void main() {
         if (refresh) await receive(0);
         now += wait;
         await loseOuter(tester);
-        // Only a responsive outer link with a silent inner peer can
-        // suggest an earlier loss. Simultaneous silence is not a gap.
+        // The scanner listens first both when the outer link outlived
+        // its peer and when notification of both losses was delayed.
         expect(radio.scans, probe ? 2 : 1);
         await tick(tester, 3000);
         expect(radio.advertised, probe ? ['aaaaaaaaaaaaaaaa'] : isEmpty);
@@ -1170,7 +1394,9 @@ void main() {
         await outing.approve();
         expect(outing.present, 2);
         await loseOuter(tester);
-        await tick(tester, 3000);
+        // Start measuring at the actual scan, including a 2 s draw.
+        await tick(tester, 2000);
+        if (radio.scans == 0) await tick(tester, 1000);
         expect(radio.scans, 1);
         await tick(tester, 16000);
         if (slots < 2 || members == 3) {
