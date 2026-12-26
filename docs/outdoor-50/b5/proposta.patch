@@ -1,0 +1,271 @@
+diff --git a/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/SharedOutingBridge.kt b/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/SharedOutingBridge.kt
+index 3610782..ee8089c 100644
+--- a/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/SharedOutingBridge.kt
++++ b/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/SharedOutingBridge.kt
+@@ -114,7 +114,9 @@ internal class SharedOutingBridge(context: Context, private val ownerRunning: ()
+                         }
+                     }
+                     "approve" -> group.approve()
+-                    "inviteControl" -> group.inviteControl(call.argument<String>("code"))
++                    "inviteControl" -> group.inviteControl(
++                        call.argument<String>("code"), call.argument<Boolean>("advertising"),
++                    )
+                     "drop" -> group.drop(call.number("slot"))
+                     else -> group.pulse()
+                 }
+diff --git a/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/SharedOutingRoom.kt b/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/SharedOutingRoom.kt
+index 7bc22c1..d6e9938 100644
+--- a/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/SharedOutingRoom.kt
++++ b/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/SharedOutingRoom.kt
+@@ -22,16 +22,25 @@ internal class SharedOutingRoom(
+         const val inviteTag = Int.MAX_VALUE
+         const val request = -1
+         const val closed = -2
++        const val advertisingOnly = -3
+     }
+     private var inviteSignal: String? = null
+     private var requester: SharedOutingLink? = null
+     fun takeInviteSignal() = inviteSignal.also { inviteSignal = null }
+
+-    fun inviteControl(code: String?): List<Write> {
+-        val target = if (host) requester else sockets[0]
++    fun inviteControl(code: String?, advertising: Boolean? = null): List<Write> {
++        // A scheduling hint only. Never convey a code or set requester.
++        val target = when {
++            advertising != null -> sockets.values.singleOrNull()?.takeIf { host && code == null }
++            host -> requester
++            else -> sockets[0]
++        }
+         val slot = sockets.entries.singleOrNull { it.value === target } ?: return emptyList()
+         if (!slot.value.authenticated || !replica.isMember()) return emptyList()
+         val signal = when {
++            advertising == true && replica.mayInvite() -> advertisingOnly
++            advertising == true -> return emptyList()
++            advertising == false -> closed
+             !host && replica.mayInvite() && inner == null -> request
+             !host -> return emptyList()
+             code == null -> { requester = null; closed }
+@@ -49,6 +58,9 @@ internal class SharedOutingRoom(
+                 requester = link
+                 inviteSignal = "request"
+             }
++        } else if (signal == advertisingOnly && inner == null &&
++            replica.authority?.membership(peer)?.sponsor == true) {
++            inviteSignal = "advertising"
+         } else if (signal == closed) {
+             inviteSignal = "closed"
+         } else if (signal in 0..99 && inner == null) {
+diff --git a/ConvoyMeshApp/android/app/src/test/kotlin/com/example/convoy_mesh/SharedOutingIntegrationTest.kt b/ConvoyMeshApp/android/app/src/test/kotlin/com/example/convoy_mesh/SharedOutingIntegrationTest.kt
+index 97b85fb..7206b9f 100644
+--- a/ConvoyMeshApp/android/app/src/test/kotlin/com/example/convoy_mesh/SharedOutingIntegrationTest.kt
++++ b/ConvoyMeshApp/android/app/src/test/kotlin/com/example/convoy_mesh/SharedOutingIntegrationTest.kt
+@@ -135,6 +135,16 @@ class SharedOutingIntegrationTest {
+         if (thirdAdmission) {
+             drain()
+             val first = rooms[0].connected.single()
++            // A hint cannot appoint a requester, carry a code, or add C.
++            assertTrue(rooms[1].inviteControl(null, advertising = true).isEmpty())
++            assertTrue(rooms[0].inviteControl("00", advertising = true).isEmpty())
++            enqueue(0, rooms[0].inviteControl(null, advertising = true)); drain()
++            assertEquals("advertising", rooms[1].takeInviteSignal())
++            assertTrue(rooms[0].inviteControl("00").isEmpty())
++            assertFalse(b.replica.isMember(c.key.id))
++            enqueue(0, rooms[0].inviteControl(null, advertising = false)); drain()
++            assertEquals("closed", rooms[1].takeInviteSignal())
++            assertSame(first, rooms[0].connected.single())
+             open(2, true); drain()
+             assertNotNull(rooms[0].sas)
+             assertEquals(rooms[0].sas, rooms[2].sas)
+diff --git a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+index a8f63bb..d369285 100644
+--- a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
++++ b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+@@ -178,6 +178,9 @@ class SharedOutingController extends ChangeNotifier {
+   String? _generation, _radio, _hint, _scope, _own, _match, _room;
+   bool _host = false, _admission = false, _dialing = false;
+   bool _extraInvite = false;
++  bool _notifiedClient = false;
++  int _peerAdvertisingUntil = 0;
++  int? _searchCap;
+   Timer? _clientInvite;
+   bool _requestedByPeer = false;
+   int _inviteAttempt = 0;
+@@ -451,6 +454,11 @@ class SharedOutingController extends ChangeNotifier {
+
+   Future<void> _inviteSignal(String id, String signal) async {
+     if (!connected || !_current(id) || _leaving != null) return;
++    if (!_host && signal == 'advertising') {
++      if (present == 1) _peerAdvertisingUntil = _elapsed + 60000;
++      return;
++    }
++    if (!_host && signal == 'closed') _peerAdvertisingUntil = 0;
+     if (_host && signal == 'request') {
+       if (canInvite) {
+         _requestedByPeer = true;
+@@ -524,6 +532,10 @@ class SharedOutingController extends ChangeNotifier {
+       );
+     });
+     _notify();
++    if (!_requestedByPeer && _members > 2) {
++      _notifiedClient = true;
++      await _onContactCommand('inviteControl', id, args: {'advertising': true});
++    }
+   }
+
+   Future<void> _retireExtraInvite(String id) async {
+@@ -534,6 +546,8 @@ class SharedOutingController extends ChangeNotifier {
+       _reportInviteFailure();
+     }
+     final informPeer = _requestedByPeer;
++    final notified = _notifiedClient;
++    _notifiedClient = false;
+     _requestedByPeer = false;
+     _radioTimer?.cancel();
+     _radioTimer = null;
+@@ -545,7 +559,11 @@ class SharedOutingController extends ChangeNotifier {
+       if (await _platform
+           .closeSharedInvite(id, hint: _hint)
+           .timeout(_advertisementLimit)) {
+-        if (informPeer && connected) await _onContactCommand('inviteControl', id);
++        if (informPeer && connected) {
++          await _onContactCommand('inviteControl', id);
++        } else if (notified && connected && present == 1) {
++          await _onContactCommand('inviteControl', id, args: {'advertising': false});
++        }
+         return;
+       }
+     } catch (_) {
+@@ -1199,6 +1217,14 @@ class SharedOutingController extends ChangeNotifier {
+     }
+   }
+
++  // Finish an existing invitation before yielding voluntarily. Repeated
++  // notices cannot move this cap. Silence and consent deadlines always win.
++  bool _searchInProgress(int now) {
++    if (!inviting && now >= _peerAdvertisingUntil) return false;
++    _searchCap ??= now + 60000;
++    return now < _searchCap!;
++  }
++
+   Future<void> _heartbeat() async {
+     if (!active || !connected || _radio == null) return;
+     final now = _elapsed;
+@@ -1217,7 +1243,7 @@ class SharedOutingController extends ChangeNotifier {
+     if (now - _lastRx >= _silentLinkMs) {
+       await _retryAfter('Collegamento scaduto');
+     } else if (_rotation.shouldYield(_members, now - _leaseStartedAt,
+-        idle: _syncIdle, present: present)) {
++        idle: _syncIdle, present: present) && !_searchInProgress(now)) {
+       rotations++;
+       await _retryAfter('Ricerca degli altri membri');
+     } else {
+@@ -1430,6 +1456,9 @@ class SharedOutingController extends ChangeNotifier {
+     _radioTimer = null;
+     _stopScanClock();
+     if (connected) diagnostics?.count(P9Metric.linkDown);
++    _peerAdvertisingUntil = 0;
++    _searchCap = null;
++    _notifiedClient = false;
+     connected = approved = _admission = _extraInvite = false;
+     _inviteFailed = false;
+     _forgetClientInvite();
+@@ -1577,6 +1606,8 @@ class SharedOutingController extends ChangeNotifier {
+           (_members > previousMembers ||
+               _members == 3 && present == 2 && peers.length == 1)) {
+         _leaseStartedAt = now;
++        _searchCap = null;
++        _peerAdvertisingUntil = 0;
+       }
+       if (connected &&
+           _knownGroup &&
+diff --git a/ConvoyMeshApp/test/shared_outing_controller_test.dart b/ConvoyMeshApp/test/shared_outing_controller_test.dart
+index 11b809f..a68de10 100644
+--- a/ConvoyMeshApp/test/shared_outing_controller_test.dart
++++ b/ConvoyMeshApp/test/shared_outing_controller_test.dart
+@@ -1728,6 +1728,86 @@ void main() {
+     });
+   }
+
++  for (final end in ['closed', 'repeat', 'silent']) {
++    testWidgets('a bridge hint never licenses a join or a permanent hold ($end)', (
++      tester,
++    ) async {
++      const channel = MethodChannel('shared-outing-notice');
++      const hint = '0011223344556677';
++      final radio = _Radio();
++      final socket = _Socket();
++      var elapsed = 0;
++      var signal = 'advertising';
++      final controller = SharedOutingController(
++        channel: channel,
++        platform: radio,
++        socket: socket,
++        retry: _ListenFirst(),
++        elapsedMillis: () => elapsed,
++        runtimePulse: () async {},
++      );
++      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
++        call,
++      ) async {
++        return {
++          'scope': 'synthetic',
++          'member': true,
++          'members': 3,
++          'hint': hint,
++          if (['open', 'pulse', 'receive'].contains(call.method)) ...{
++            'connected': true,
++            'peer': 'peer-B',
++            'peers': ['peer-B'],
++            'verifiedSlots': [0],
++            'idle': true,
++          },
++          if (call.method == 'receive') 'inviteSignal': signal,
++        };
++      });
++      await controller.start(SharedOutingStart.resume, 0);
++      await tester.pump(const Duration(milliseconds: 1));
++      final original = radio.acquired.single;
++      radio.callbacks.add({
++        'type': 'peers_updated',
++        'session_id': original,
++        'peers': [
++          {'peer_id': 'peer-02', 'group_hint': hint},
++        ],
++      });
++      await tester.pump(const Duration(milliseconds: 1));
++      elapsed = 300000;
++      await socket.peerLine!('AQ==');
++      await tester.pump(const Duration(seconds: 5));
++      expect(controller.rotations, 0);
++      expect(controller.present, 1);
++      expect(controller.inviting, false);
++      expect(controller.room, isNull);
++      expect(controller.sas, isNull);
++      if (end == 'silent') {
++        elapsed += 30000;
++        await tester.pump(const Duration(seconds: 5));
++        expect(controller.rotations, 0);
++      } else {
++        if (end == 'repeat') {
++          elapsed = 359999;
++          await socket.peerLine!('AQ==');
++          await tester.pump(const Duration(seconds: 5));
++          expect(controller.rotations, 0);
++        } else {
++          signal = 'closed';
++        }
++        elapsed++;
++        await socket.peerLine!('AQ==');
++        await tester.pump(const Duration(seconds: 5));
++        expect(controller.rotations, 1);
++      }
++      expect(radio.released, [original]);
++      await controller.stop();
++      controller.dispose();
++      await radio.callbacks.close();
++    });
++  }
++
+   test('a healthy pair in a trio skips early rotation but still searches', () {
+     final rotation = SharedOutingRotation()..linked('peer-B');
+     bool yields(int members, int present, int ms) =>

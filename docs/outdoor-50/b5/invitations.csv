@@ -1,0 +1,14 @@
+run,case,timers,allMs,checkedExtra,noDialNoConsentNoLive,movesDuring,worstMoveMs
+confirmed,b5Cleanup,1,60395,1/1,1,8,5935
+confirmed,b5Field,4,60459/60781/60019/60098,3/3,4,25,4908
+core1,b5Field,2,60254/60030,1/1,2,16,4486
+core1b,b5Field,1,60413,,1,8,4185
+core1c,b5Field,4,60106/60077/60032/60048,3/3,4,25,5078
+core3,b5Expiry,1,60103,1/1,1,8,4678
+fieldAll,b5Field,4,60112/60022/60016/60548,3/3,4,25,4790
+finalField,b5Field,4,60259/60126/60094/60093,3/3,4,24,4997
+oldConfirmed,b5Field,4,60266/60067/60074/60049,0/3,4,25,3952
+proofField,b5Field,4,60970/60034/60037/60021,3/3,4,25,5733
+red1,b5Field,4,60348/60468/60018/60086,0/3,4,25,4706
+red4,b5Expiry,1,60071,0/1,1,8,4991
+repeat,b5Repeat,4,60100/60035/60030/60020,4/4,4,32,4771

@@ -1,0 +1,16 @@
+prototype,case,order,leadMs,rxMs,exit,checkpoint,stage,rotations
+alt,b5Edge,012,820,60,1,BLOCK,readmit,1
+alt,b5Fast,012,820,60,1,BLOCK,readmit,1
+alt,b5Keep,012,820,60,1,BLOCK,readmit,2
+alt,b5Shadow,012,820,60,79,incomplete,readmit,1
+alt,b5Short,012,820,60,0,returned,,0
+alt,b5Short,021,820,60,0,returned,,0
+base,b5Aged,012,115,0,1,BLOCK,readmit,1
+base,b5Aged,012,165,0,1,BLOCK,readmit,1
+base,b5Aged,012,2350,60,0,returned,,0
+base,b5Aged,012,820,60,1,BLOCK,readmit,1
+base,b5Expiry,012,820,60,1,BLOCK,pending1,0
+base,b5Fin,012,820,60,1,BLOCK,readmit,1
+base,b5Owner,120,820,60,1,BLOCK,readmit,0
+field,b5Field,012,820,60,1,BLOCK,readmit,1
+field,b5Flip,210,820,60,0,returned,,0

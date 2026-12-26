@@ -1,0 +1,9 @@
+run,case,bridge,other,guest,start,firstRetry,firstDial,firstLocalOpen,localCloseWhileUnverified,firstOwnerSlotFreed,firstOwnerOpen,allDialsByOther,allCreatesByOther,firstOtherCreates,otherReauthenticated,firstBridgeRelease,trioAt,observed,present
+oldConfirmed,b5Field,A,B,C,768,3780,3793,3806,,813,3832,1,0,,4243,,5563,5661,222
+red1,b5Field,A,B,C,838,3854,3861,3865,3874,5040,51064,2,1,8906,51372,,52721,52814,222
+red10,b5First,C,A,B,805,3883,3896,3909,3920,4968,9943,2,0,,10160,,11354,11418,222
+red2,b5Fin,A,B,C,842,3851,3854,3857,3864,15291,74070,1,1,8897,17560,35998,75268,75281,222
+red8,b5Owner,B,C,A,848,3902,3906,3922,,1026,3934,1,0,,4307,,5992,6039,222
+red9,b5Gap,A,C,B,891,2914,2919,2926,2943,5109,,1,3,9035,,,,105077,101
+redPhase,b5Fast,A,B,C,1083,3093,3095,3107,3115,5183,51159,2,1,7121,51373,,52223,52242,222
+zeroPhaseOld,b5Fast,A,B,C,173,3216,3225,3232,3249,4225,9286,2,0,,9353,,9478,9509,222

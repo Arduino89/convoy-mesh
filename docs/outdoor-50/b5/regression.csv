@@ -1,0 +1,86 @@
+run,source,bank,case,order,flags,result,ordinal,flutterExit,panelHits,sender,falseFailure,waitMs,policyMs,policyApplied,policyTimeout,nativeReceiveErrors,twoWays,sixWays,maps6,msMaxPairAge,msMaxExchange
+closing,76ecaf5,dda49aa,b1Close,012,11,PASS,1,0,1,B,false,,,,0,0,3,2,2,5036,4875
+closing,76ecaf5,dda49aa,b1WaitClient,012,11,PASS,1,0,1,B,false,60178,,,0,0,6,2,2,6079,5003
+closing,76ecaf5,dda49aa,b1WaitOwner,012,11,PASS,1,0,1,A,false,60116,,,0,0,6,2,2,5035,5004
+closing,76ecaf5,dda49aa,b1Client,012,11,PASS,1,0,1,B,false,,,,0,0,4,2,2,5043,4747
+closing,76ecaf5,dda49aa,b1Owner,012,11,PASS,1,0,1,A,false,,,,0,0,4,2,2,5029,4746
+closing,76ecaf5,dda49aa,b1Code,012,11,PASS,1,0,1,B,false,,,,0,0,3,2,2,5075,4837
+closing,76ecaf5,dda49aa,b1Add,012,11,PASS,1,0,1,B,false,,,,0,0,3,2,2,5031,4839
+lastPrior,76ecaf5,dda49aa,b1Late,012,11,PASS,1,0,,,,,,,0,0,2,0,0,,5028
+lastPrior,76ecaf5,dda49aa,b1Throw,012,11,PASS,1,0,,,,,,,0,0,2,0,0,,5032
+lastPrior,76ecaf5,dda49aa,b1Stall,012,11,PASS,1,0,,,,,,,0,0,2,0,0,,5027
+lastPrior,76ecaf5,dda49aa,b1Ack,012,11,PASS,1,0,,,,,,,0,0,2,0,0,,5010
+lastPrior,76ecaf5,dda49aa,b1Remove,012,11,PASS,1,0,,,,,,,0,0,2,0,0,,5028
+lastPrior,76ecaf5,dda49aa,b2Cycle,021,11,PASS,1,0,,,,,,,0,0,5,7,7,5039,5030
+lastPrior,76ecaf5,dda49aa,b2Four,021,11,PASS,1,0,,,,,,,0,0,1,5,4,5082,4991
+lastPrior,76ecaf5,dda49aa,b3History,021,5,PASS,1,0,,,,,,,0,0,0,1,2,,5029
+lastPrior,76ecaf5,dda49aa,b4Rejoin,012,11,PASS,1,0,,,,,,,0,0,1,2,2,,5032
+lastPrior,76ecaf5,dda49aa,withdraw,012,11,PASS,1,0,,,,,73,2/1/0/0 second=2/1/0/0 departed=true pending=false,0,0,2,2,2,,4428
+lastPrior,76ecaf5,dda49aa,revoke,012,11,PASS,1,0,,,,,36,2/1/0/0 second=2/1/0/0 departed=true pending=false,0,0,2,2,2,,4864
+policyNew,12ffc42,c10291e,withdraw,012,11,PASS,1,0,,,,,197,2/1/0/0 second=2/1/0/0 departed=true pending=false,0,0,2,2,2,,4301
+policyNew,12ffc42,c10291e,withdraw,012,11,PASS,2,0,,,,,139,2/1/0/0 second=2/1/0/0 departed=true pending=false,0,0,2,2,2,,4037
+policyNew,12ffc42,c10291e,withdraw,012,11,PASS,3,0,,,,,127,2/1/0/0 second=2/1/0/0 departed=true pending=false,0,0,2,2,2,,4874
+policyNew,12ffc42,c10291e,revoke,012,11,PASS,1,0,,,,,100,2/1/0/0 second=2/1/0/0 departed=true pending=false,0,0,2,2,2,,5116
+policyOld,067da52,c10291e,withdraw,012,11,PASS,1,0,,,,,249,2/1/0/0 second=2/1/0/0 departed=true pending=false,0,0,2,2,2,,4331
+policyOld,067da52,c10291e,withdraw,012,11,PASS,2,0,,,,,619,2/1/0/0 second=2/1/0/0 departed=true pending=false,0,0,2,2,2,,4912
+policyOld,067da52,c10291e,withdraw,012,11,PASS,3,0,,,,,90,2/1/0/0 second=2/1/0/0 departed=true pending=false,0,0,2,2,2,,4878
+prior1,9fc00cc,cac0dd7,b1WaitOwner,012,11,PASS,1,0,,,,60100,,,0,0,6,2,2,5356,5183
+prior1,9fc00cc,cac0dd7,b1WaitClient,012,11,PASS,1,0,,,,60145,,,0,0,6,2,2,5087,5007
+prior1,9fc00cc,cac0dd7,b1Owner,012,11,PASS,1,0,,,,,,,0,0,4,2,2,5115,4637
+prior1,9fc00cc,cac0dd7,b1Client,012,11,PASS,1,0,,,,,,,0,0,4,2,2,6035,5550
+prior1,9fc00cc,cac0dd7,b1Add,012,11,PASS,1,0,,,,,,,0,0,3,2,2,5776,5197
+prior1,9fc00cc,cac0dd7,b1Close,012,11,PASS,1,0,,,,,,,0,0,3,2,2,5012,5775
+prior1,9fc00cc,cac0dd7,b1Code,012,11,PASS,1,0,,,,,,,0,0,3,2,2,5082,4485
+prior1,9fc00cc,cac0dd7,b1Ack,012,11,PASS,1,0,,,,,,,0,0,2,0,0,,5007
+prior1,9fc00cc,cac0dd7,b1Late,012,11,PASS,1,0,,,,,,,0,0,2,0,0,,5108
+prior1,9fc00cc,cac0dd7,b1Remove,012,11,PASS,1,0,,,,,,,0,0,2,0,0,,4851
+prior1,9fc00cc,cac0dd7,b1Throw,012,11,PASS,1,0,,,,,,,0,0,2,0,0,,5037
+prior1,9fc00cc,cac0dd7,b1Stall,012,11,PASS,1,0,,,,,,,0,0,2,0,0,,4976
+prior2,9fc00cc,cf4898a,b2Cycle,021,11,PASS,1,0,,,,,,,0,0,5,7,7,5043,5550
+prior2,9fc00cc,cf4898a,b2BusyHost,012,11,PASS,1,0,,,,,,,0,0,4,5,5,5010,5014
+prior2,9fc00cc,cf4898a,b2BusyDial,201,5,PASS,1,0,,,,,,,0,0,4,5,5,5034,5055
+prior2,9fc00cc,cf4898a,b2Clean,120,1,PASS,1,0,,,,,,,0,0,4,5,5,5221,5134
+prior2,9fc00cc,cf4898a,b2Four,021,11,PASS,1,0,,,,,,,0,0,1,5,4,5424,5207
+prior2,9fc00cc,cf4898a,b2Founder,201,1,PASS,1,0,,,,,,,0,0,5,5,5,5109,5153
+prior3,e5ac1d3,3aa1dbb,missing,012,11,CONTROL_REJECTED,1,1,,,,,,,0,0,1,1,1,,5295
+prior3,e5ac1d3,3aa1dbb,stale,012,11,CONTROL_REJECTED,1,1,,,,,,,0,0,1,1,1,,4625
+prior3,e5ac1d3,3aa1dbb,consent,012,11,PASS,1,0,,,,,,,0,0,0,0,0,,
+prior3,e5ac1d3,3aa1dbb,revoke,012,11,PASS,1,0,,,,,,,0,0,2,2,2,,4367
+prior3,e5ac1d3,3aa1dbb,withdraw,012,11,BLOCK,1,1,,,,,,,0,1,1,2,2,,4171
+prior3repeat,12ffc42,3aa1dbb,missing,012,11,CONTROL_REJECTED,1,1,,,,,,,0,0,1,1,1,,4971
+prior3repeat,12ffc42,3aa1dbb,stale,012,11,CONTROL_REJECTED,1,1,,,,,,,0,0,1,1,1,,4845
+prior3repeat,12ffc42,3aa1dbb,consent,012,11,PASS,1,0,,,,,,,0,0,0,0,0,,
+prior3repeat,12ffc42,3aa1dbb,revoke,012,11,PASS,1,0,,,,,,,0,0,2,2,2,,4037
+prior3repeat,12ffc42,3aa1dbb,withdraw,012,11,PASS,1,0,,,,,,,0,0,2,2,2,,3672
+prior3repeat,12ffc42,3aa1dbb,dark,012,11,PASS,1,0,,,,,,,0,0,1,3,2,,5620
+prior3repeat,12ffc42,3aa1dbb,loss,012,11,PASS,1,0,,,,,,,0,0,1,3,3,,4466
+prior3repeat,12ffc42,3aa1dbb,b3Gps,102,11,PASS,1,0,,,,,,,0,0,0,0,0,,
+prior3repeat,12ffc42,3aa1dbb,b3History,021,5,PASS,1,0,,,,,,,0,0,0,1,2,,5006
+prior3repeat,12ffc42,3aa1dbb,b3Receive,021,1,PASS,1,0,,,,,,,0,0,0,0,0,,
+prior3repeat,12ffc42,3aa1dbb,b3Pan,012,1,PASS,1,0,,,,,,,0,0,0,0,0,,
+prior3rest,12ffc42,c10291e,dark,012,11,PASS,1,0,,,,,,,0,0,1,3,2,,4529
+prior3rest,12ffc42,c10291e,loss,012,11,PASS,1,0,,,,,,,0,0,1,3,3,,5431
+prior3rest,12ffc42,c10291e,b3Gps,102,11,PASS,1,0,,,,,,,0,0,0,0,0,,
+prior3rest,12ffc42,c10291e,b3History,021,5,PASS,1,0,,,,,,,0,0,0,1,2,,5019
+prior3rest,12ffc42,c10291e,b3Receive,021,1,PASS,1,0,,,,,,,0,0,0,0,0,,
+prior3rest,12ffc42,c10291e,b3Pan,012,1,PASS,1,0,,,,,,,0,0,0,0,0,,
+prior4,e5ac1d3,3aa1dbb,b4Rejoin,012,11,PASS,1,0,,,,,,,0,0,1,2,2,,4586
+prior4,e5ac1d3,3aa1dbb,b4Restart,012,11,PASS,1,0,,,,,,,0,0,1,2,2,,5085
+prior4,e5ac1d3,3aa1dbb,b4Resume,012,11,PASS,1,0,,,,,,,0,0,1,2,2,,5692
+prior4,e5ac1d3,3aa1dbb,b4Refuse,012,11,PASS,1,0,,,,,,,0,0,0,0,0,,
+prior4,e5ac1d3,3aa1dbb,b4Again,012,11,PASS,1,0,,,,,,,0,0,0,0,0,,
+proofControls,12ffc42,02aa30e,reject,201,1,PASS,1,0,,,,,,,0,0,4,3,3,,4632
+proofControls,12ffc42,02aa30e,expiry,120,11,PASS,1,0,,,,,,,0,0,4,3,3,,5323
+proofControls,12ffc42,02aa30e,compete,012,11,PASS,1,0,,,,,,,0,0,3,3,3,,4756
+proofControls,12ffc42,02aa30e,b1WaitOwner,012,11,PASS,1,0,,,,60145,,,0,0,6,2,2,5538,5020
+proofControls,12ffc42,02aa30e,b1WaitClient,012,11,PASS,1,0,,,,60108,,,0,0,6,2,2,5104,5033
+proofControls,12ffc42,02aa30e,b1Late,012,11,PASS,1,0,,,,,,,0,0,2,0,0,,4995
+proofControls,12ffc42,02aa30e,b1Throw,012,11,PASS,1,0,,,,,,,0,0,2,0,0,,5021
+proofControls,12ffc42,02aa30e,b1Stall,012,11,PASS,1,0,,,,,,,0,0,2,0,0,,5019
+proofControls,12ffc42,02aa30e,b2Cycle,021,11,PASS,1,0,,,,,,,0,0,5,7,7,5077,5011
+proofControls,12ffc42,02aa30e,b2Four,021,11,PASS,1,0,,,,,,,0,0,1,5,4,5608,5784
+proofControls,12ffc42,02aa30e,b3History,021,5,PASS,1,0,,,,,,,0,0,0,1,2,,4922
+proofControls,12ffc42,02aa30e,b4Rejoin,012,11,PASS,1,0,,,,,,,0,0,1,2,2,,4301
+senderClose,12ffc42,dda49aa,b1Close,012,11,BLOCK,1,1,0,B,,,,,0,0,2,0,0,,3052
+senderOld,067da52,dda49aa,b1WaitClient,012,11,BLOCK,1,1,0,B,,60217,,,0,0,5,0,0,,5031
+senderWait,12ffc42,dda49aa,b1WaitClient,012,11,BLOCK,1,1,0,B,,60215,,,0,0,5,0,0,,5009

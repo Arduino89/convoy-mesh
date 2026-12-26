@@ -1,0 +1,157 @@
+{
+  "schemaVersion": 4,
+  "gateResults": {
+    "decision": "HOLD_INDEPENDENT_REVIEW",
+    "scope": "B5",
+    "field": "FIELD_FAIL",
+    "hardware": "RF_UNVERIFIED",
+    "delivery": "HOLD_APK",
+    "B1": "APPROVE_SCOPED / BENCH_PASS_REVIEWED",
+    "B2": "APPROVE_SCOPED / BENCH_PASS_REVIEWED",
+    "B3_map": "APPROVE_SCOPED / BENCH_PASS_REVIEWED",
+    "B4_reentry": "APPROVE_SCOPED / BENCH_PASS_REVIEWED",
+    "B5_reentry_after_revocation": "BENCH_PASS_PENDING_REVIEW",
+    "B5_unconfirmed_invitation": "BENCH_PASS_PENDING_REVIEW",
+    "B5_rotation_before_consent": "BLOCK_PROPOSAL_ONLY",
+    "B5_field_recovery": "UNRESOLVED"
+  },
+  "enterpriseMain": "b4dfed0fdc51505149193018fdeb799fc957a61c",
+  "sourceBase": "067da528eb19fe2573b96caf14731cbe1f169609",
+  "appDelta": "76ecaf5cc7ed58c3612811914e38c251345975d8",
+  "contextReceipts": {
+    "EXECUTION": {
+      "contextFingerprint": "f2f2b1bd616f4a50a49f32db593e8328a643c56df15a33fd4af70d1b268ca77f",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-005-bounded-recovery-and-reversibility",
+        "EP-006-diminishing-returns-stop-gate",
+        "EP-007-minimal-context-and-reuse-first",
+        "EP-009-executable-proof-escalation",
+        "EP-010-exact-authority-and-fresh-permit"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-001",
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    },
+    "VALIDATION": {
+      "contextFingerprint": "f72599f6d06d390eb81b7c6183348a95dbc25808ada5a4ebfcbcd8e6d4175970",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-001-canonical-source-and-artifact-roles",
+        "EP-002-evidence-state-and-absence-gate",
+        "EP-003-human-sentinel-and-regression",
+        "EP-004-end-to-end-reality-check",
+        "EP-009-executable-proof-escalation"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-001",
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    }
+  },
+  "learningSweep": {
+    "reason": "Applicazione locale dei criteri Enterprise. Estensione del banco esistente con rientro dopo Stop, revoca e confronto a tempi controllati. Nessun requisito generale aggiunto.",
+    "dispositions": [
+      "LOCAL_FIX"
+    ],
+    "triggerDecisions": [
+      {
+        "trigger": "QA_CRITICAL_ESCAPE",
+        "disposition": "LOCAL_FIX",
+        "reason": "La presenza finale del trio poteva mascherare una chiusura volontaria del superstite oppure uno scarto dopo doppia conferma. La prova ora osserva la coppia durante le attese, la verifica dello slot e i cambi reali del dato simulato nei sei versi.",
+        "evidence": [
+          {
+            "path": "docs/outdoor-50/b5/matrix.csv",
+            "sha256": "e043468965a74b0deb34e3db41ab7d67644ef9b0ec86755ce4de80fefad658a6"
+          },
+          {
+            "path": "docs/outdoor-50/b5/transitions.csv",
+            "sha256": "89a1b761b3c6446c12008806b72482f2c52b04839b0ea013c0e503728f01a4ad"
+          },
+          {
+            "path": "docs/outdoor-50/b5/deadlines.csv",
+            "sha256": "2e9616c0b19609c659fdcfdc88b774bfd5778cfc56a9db0ddd05e5065bdef306"
+          },
+          {
+            "path": "experiments/wifi_direct_offline_lab/field50/reentry.dart",
+            "sha256": "98e43ee23e67b7e05a5e989ee2001bf3dfae9992636b0c190978e1ffce7bb742"
+          },
+          {
+            "path": "docs/outdoor-50/b5/regression.csv",
+            "sha256": "073fa80a806c4ca7262615b21b7af93da17bbd5b94ed13bb98344979b394910a"
+          }
+        ]
+      },
+      {
+        "trigger": "DISCOVERED_CAPABILITY_GAP",
+        "disposition": "LOCAL_FIX",
+        "reason": "La rotazione è misurabile sulla singola sessione. Le finestre aggregate non ordinano gli eventi fra dispositivi né identificano la mancata scoperta fisica successiva. Sono separati lo scenario con tempo reale e le prove con ritardo o orologio anticipato.",
+        "evidence": [
+          {
+            "path": "docs/outdoor-50/b5/aggregates.sql",
+            "sha256": "90d5358d10e3db97f50109cbba17ea72d2e3339ff316abe6b042eac91de3e403"
+          },
+          {
+            "path": "docs/outdoor-50/b5/aggregates.txt",
+            "sha256": "460b41ed469668dbcd8196d06641e54b0ee3da65e106d1160e7c24fad7989799"
+          },
+          {
+            "path": "docs/outdoor-50/b5.md",
+            "sha256": "3551c5d321e5282296377737e1f78d40ca952e9ff2b53032047e9a5e2c5a043f"
+          },
+          {
+            "path": "docs/outdoor-50/b5/invocations.txt",
+            "sha256": "5de37a3ba8f453c12b50817d5be675c0d73470e977fc9c63157d62c812cc1e7f"
+          }
+        ]
+      },
+      {
+        "trigger": "REJECTED_OUTPUT",
+        "disposition": "LOCAL_FIX",
+        "reason": "Nessuna approvazione globale. Prima del consenso un invito può ancora sovrapporsi alla ricerca programmata. La variante con nuova semantica temporale resta fuori dal prodotto. Ogni blocco di prova è rendicontato. Restano necessari review indipendente e collaudo fisico.",
+        "evidence": [
+          {
+            "path": "docs/outdoor-50/b5.md",
+            "sha256": "3551c5d321e5282296377737e1f78d40ca952e9ff2b53032047e9a5e2c5a043f"
+          },
+          {
+            "path": "docs/outdoor-50/b5/proposta.md",
+            "sha256": "fa70306c7dab6c01595764a3e403e9b885962614666bd7c6e109c834d5beaa3c"
+          },
+          {
+            "path": "docs/outdoor-50/b5/proposta.patch",
+            "sha256": "183f4af0d63610ac029b8f6768473dc588232401f45066517a07edd4f5c78be0"
+          },
+          {
+            "path": "docs/outdoor-50/b5/SHA256SUMS",
+            "sha256": "b5897c3c8279c3beb523e883adca01e77b0df3b1514e81f18533786e0eb18b97"
+          }
+        ]
+      }
+    ]
+  },
+  "operationalLessons": [],
+  "learningSignals": [],
+  "qaCriticalEscapes": [
+    "La presenza finale del trio poteva mascherare una chiusura volontaria del superstite oppure uno scarto dopo doppia conferma. La prova ora osserva la coppia durante le attese, la verifica dello slot e i cambi reali del dato simulato nei sei versi."
+  ],
+  "discoveredCapabilityGaps": [
+    "La rotazione è misurabile sulla singola sessione. Le finestre aggregate non ordinano gli eventi fra dispositivi né identificano la mancata scoperta fisica successiva. Sono separati lo scenario con tempo reale e le prove con ritardo o orologio anticipato."
+  ],
+  "rejectedOutputs": [
+    "Nessuna approvazione globale. Prima del consenso un invito può ancora sovrapporsi alla ricerca programmata. La variante con nuova semantica temporale resta fuori dal prodotto. Ogni blocco di prova è rendicontato. Restano necessari review indipendente e collaudo fisico."
+  ]
+}

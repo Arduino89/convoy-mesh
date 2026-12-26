@@ -1,0 +1,206 @@
+[checkEdgeClient] bench=cac0dd73ba31266c25acab18fb2ccc535f64d0ea exit=1 localSummarySHA256=9ffa809c96b65906616b65207ee21dca9cbe766c0b84ed4b5fc2cc4ce7197b0e
+FIELD_SQL=1 BANK_NET=144 SOURCE_SHA=76ecaf5cc7ed58c3612811914e38c251345975d8 B5_LEAD_MS=820 B5_RX_MS=60 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b5Edge:201:11
+
+[checkEdgeOwner] bench=cac0dd73ba31266c25acab18fb2ccc535f64d0ea exit=1 localSummarySHA256=58a58611f050dd4b9ea61e4ec5f377b112447e7055c24e18f4c8584a0d6eb16c
+FIELD_SQL=1 BANK_NET=145 SOURCE_SHA=76ecaf5cc7ed58c3612811914e38c251345975d8 B5_LEAD_MS=820 B5_RX_MS=60 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b5EdgeOwner:120:11
+
+[closing] bench=dda49aad44f544d1998b2da12e2a5d2dbd286eac exit=0 localSummarySHA256=f9dfea871e41238a16906e472da13d052944f25fb41bef064d55337957c2e780
+FIELD_SQL=1 BANK_NET=142 SOURCE_SHA=76ecaf5cc7ed58c3612811914e38c251345975d8 B5_LEAD_MS=820 B5_RX_MS=60 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b1Close b1WaitClient b1WaitOwner b1Client b1Owner b1Code b1Add
+
+[confirmed] bench=cf4898a18a464cdce1e90899c45f8272bb1eebe4 exit=0 localSummarySHA256=282b5203bf8bb7f58dcadcb115e6b9186ef61091a048e9daf878b708d7a839d6
+FIELD_SQL=1 BANK_NET=122 SOURCE_SHA=9fc00cc3d0266a3fc233c4a1355ae0000bcc7dd8 B5_LEAD_MS=820 B5_RX_MS=60 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b5Cleanup b5Field
+
+[core1] bench=cac0dd73ba31266c25acab18fb2ccc535f64d0ea exit=1 localSummarySHA256=08d3995b99fbb9c30fa4bc58ae87a44a7eac73c742161d4c621abdcc8b2886c7
+FIELD_SQL=1 BANK_NET=121 SOURCE_SHA=9fc00cc3d0266a3fc233c4a1355ae0000bcc7dd8 B5_LEAD_MS=820 B5_RX_MS=60 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b5Field
+
+[core1b] bench=cac0dd73ba31266c25acab18fb2ccc535f64d0ea exit=1 localSummarySHA256=951b76ae0516cb465394c8f9436b0af26ccb3beb6bf13a6df7288bd81feb7b0c
+FIELD_SQL=1 BANK_NET=121 SOURCE_SHA=9fc00cc3d0266a3fc233c4a1355ae0000bcc7dd8 B5_LEAD_MS=820 B5_RX_MS=60 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b5Field
+
+[core1c] bench=e028a6b722a18dc29df2d32a2bf282b239aeba0d exit=0 localSummarySHA256=ef4e9a2d55452b94fcdd8fbe000743e90884c51ead1ec4bd1fc3bc236a8f4570
+FIELD_SQL=1 BANK_NET=121 SOURCE_SHA=9fc00cc3d0266a3fc233c4a1355ae0000bcc7dd8 B5_LEAD_MS=820 B5_RX_MS=60 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b5Field
+
+[core2] bench=cac0dd73ba31266c25acab18fb2ccc535f64d0ea exit=0 localSummarySHA256=dd8ec1aa8aa1f54db35b2bb0105fe9c952919ee713deee0514b5226f626033f8
+FIELD_SQL=1 BANK_NET=122 SOURCE_SHA=9fc00cc3d0266a3fc233c4a1355ae0000bcc7dd8 B5_LEAD_MS=820 B5_RX_MS=60 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b5Fin
+
+[core3] bench=cac0dd73ba31266c25acab18fb2ccc535f64d0ea exit=0 localSummarySHA256=c42d59069e9f9e5c1efb4409368b0f59c39bd5f7536f41637aec4b881a46d405
+FIELD_SQL=1 BANK_NET=123 SOURCE_SHA=9fc00cc3d0266a3fc233c4a1355ae0000bcc7dd8 B5_LEAD_MS=820 B5_RX_MS=60 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b5Short:021:5 b5Fast b5Expiry b5Keep:102:11
+
+[core4] bench=cac0dd73ba31266c25acab18fb2ccc535f64d0ea exit=0 localSummarySHA256=4c00f3b678fceaf4931d9cdbc8f0de0b636666a3af51b561189e0aeb20cb967c
+FIELD_SQL=1 BANK_NET=124 SOURCE_SHA=9fc00cc3d0266a3fc233c4a1355ae0000bcc7dd8 B5_LEAD_MS=820 B5_RX_MS=60 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b5Owner:120:11 b5Flip:210:1
+
+[core5] bench=cac0dd73ba31266c25acab18fb2ccc535f64d0ea exit=0 localSummarySHA256=db0a154815a0b8ef679fc9226320bd030103cab2928d90757ad5e234bf7efbac
+FIELD_SQL=1 BANK_NET=125 SOURCE_SHA=9fc00cc3d0266a3fc233c4a1355ae0000bcc7dd8 B5_LEAD_MS=820 B5_RX_MS=60 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b5Gap:021:11 b5First:201:5
+
+[expiryProof] bench=02aa30e8648da4338c30f2b76daed91db592ac90 exit=0 localSummarySHA256=b64e4a8ea494dcd0ed4b53cbf20fc4cbbc6131891cf3efccb0f3fb292262fbff
+FIELD_SQL=1 BANK_NET=119 SOURCE_SHA=12ffc42acc31ca6f01223abd93da041771dd8f54 B5_LEAD_MS=820 B5_RX_MS=60 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b5ReadStall b5ReadLimit
+
+[fieldAll] bench=cf4898a18a464cdce1e90899c45f8272bb1eebe4 exit=0 localSummarySHA256=a1ef34dad4362fa28d78878438cca2ce790d706df28c9202beefac6d7e328a4d
+FIELD_SQL=1 BANK_NET=143 SOURCE_SHA=76ecaf5cc7ed58c3612811914e38c251345975d8 B5_LEAD_MS=820 B5_RX_MS=60 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b5Field
+
+[finalField] bench=cf4898a18a464cdce1e90899c45f8272bb1eebe4 exit=0 localSummarySHA256=bccd0c1034a3584203fc5a5fdec6d58601093a55967f37915d92c23ccdc6b591
+FIELD_SQL=1 BANK_NET=116 SOURCE_SHA=e5ac1d3e2c8677cb1802d4ee8546a38f857fa93d B5_LEAD_MS=820 B5_RX_MS=60 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b5Field
+
+[fixClient] bench=cac0dd73ba31266c25acab18fb2ccc535f64d0ea exit=1 localSummarySHA256=318981e3cced5e4c1df0daeb008c11cb9c520fc30517563307256410fb9df44a
+FIELD_SQL=1 BANK_NET=114 SOURCE_SHA=12ffc42acc31ca6f01223abd93da041771dd8f54 B5_LEAD_MS=820 B5_RX_MS=60 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b5Edge:201:11
+
+[fixOwner] bench=cac0dd73ba31266c25acab18fb2ccc535f64d0ea exit=1 localSummarySHA256=c68bfef0a530558e6d8c5285fe703de36d5d20aa4099e80f770ca31aea52882a
+FIELD_SQL=1 BANK_NET=115 SOURCE_SHA=12ffc42acc31ca6f01223abd93da041771dd8f54 B5_LEAD_MS=820 B5_RX_MS=60 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b5EdgeOwner:120:11
+
+[immediateCore] bench=cac0dd73ba31266c25acab18fb2ccc535f64d0ea exit=0 localSummarySHA256=5f4c61f72da73edfda26125ebbf636d54592cb1c5b6ee2087f7112bd868354ec
+FIELD_SQL=1 BANK_NET=121 SOURCE_SHA=9fc00cc3d0266a3fc233c4a1355ae0000bcc7dd8 B5_LEAD_MS=165 B5_RX_MS=0 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b5Fast
+
+[immediateOld] bench=cac0dd73ba31266c25acab18fb2ccc535f64d0ea exit=0 localSummarySHA256=eec2551740fdbb87a40aecadb5249a1f21a64d4e3bd256789d0240f6296d5eb9
+FIELD_SQL=1 BANK_NET=112 SOURCE_SHA=067da528eb19fe2573b96caf14731cbe1f169609 B5_LEAD_MS=165 B5_RX_MS=0 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b5Fast
+
+[lastPrior] bench=dda49aad44f544d1998b2da12e2a5d2dbd286eac exit=0 localSummarySHA256=58d5b411009d53b5fed278680949b2afc1e2991b435efa795932199d874f6f8e
+FIELD_SQL=1 BANK_NET=149 SOURCE_SHA=76ecaf5cc7ed58c3612811914e38c251345975d8 B5_LEAD_MS=820 B5_RX_MS=60 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b1Late b1Throw b1Stall b1Ack b1Remove b2Cycle:021:11 b2Four:021:11 b3History:021:5 b4Rejoin withdraw revoke
+
+[limit] bench=02aa30e8648da4338c30f2b76daed91db592ac90 exit=0 localSummarySHA256=656df0fbb4a0cc65057fd89a6117a3b08869505979aad23e2ff1de4fb041f48f
+FIELD_SQL=1 BANK_NET=120 SOURCE_SHA=e5ac1d3e2c8677cb1802d4ee8546a38f857fa93d B5_LEAD_MS=820 B5_RX_MS=60 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b5ReadLimit
+
+[noDelayLast] bench=8aca2f1248098f2c7b67bfe697c4edfd998fb63a exit=0 localSummarySHA256=ccd91569e5ab9926317cd0bf21977cbff7ac4cd2e3fce4132220e596388c6727
+FIELD_SQL=1 BANK_NET=150 SOURCE_SHA=76ecaf5cc7ed58c3612811914e38c251345975d8 B5_LEAD_MS=180 B5_RX_MS=0 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b5Fast b5Short:021:5
+
+[oldConfirmed] bench=cf4898a18a464cdce1e90899c45f8272bb1eebe4 exit=1 localSummarySHA256=2340c9e4bc87b590deb4b35db642b7ce516dd33bf3a2570be4b82f02fc9820e1
+FIELD_SQL=1 BANK_NET=111 SOURCE_SHA=067da528eb19fe2573b96caf14731cbe1f169609 B5_LEAD_MS=820 B5_RX_MS=60 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b5Field
+
+[pendingA] bench=cac0dd73ba31266c25acab18fb2ccc535f64d0ea exit=1 localSummarySHA256=0df1c7ca228e10eaaa2fbd5458b251c70f04ef7ece7cf9546c94190135f503e9
+FIELD_SQL=1 BANK_NET=131 SOURCE_SHA=ab1fa9d798eb19a4f5c8a2cffece9aa4a0bdc177 B5_LEAD_MS=820 B5_RX_MS=60 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b5Edge:201:11
+
+[pendingB] bench=cac0dd73ba31266c25acab18fb2ccc535f64d0ea exit=0 localSummarySHA256=c9b6e574d5d0f3f29bf77482782327c7170da7cfb9a4a55a838b707393adcb6d
+FIELD_SQL=1 BANK_NET=132 SOURCE_SHA=ab1fa9d798eb19a4f5c8a2cffece9aa4a0bdc177 B5_LEAD_MS=820 B5_RX_MS=60 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b5EdgeOwner:120:11
+
+[phaseCore] bench=cac0dd73ba31266c25acab18fb2ccc535f64d0ea exit=0 localSummarySHA256=67040c8a3991411845ef8edc7f98dbb7e4068b7a4c9e0b5d091b5156950ae938
+FIELD_SQL=1 BANK_NET=122 SOURCE_SHA=9fc00cc3d0266a3fc233c4a1355ae0000bcc7dd8 B5_LEAD_MS=1080 B5_RX_MS=60 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b5Fast
+
+[policyNew] bench=c10291e78d76c875484f82e864bcfead3cf31507 exit=0 localSummarySHA256=76228a230d87e07c2f5529b9f9c28c0e8970b8bd99bedcf9bdb66c25cc10e2be
+FIELD_SQL=1 BANK_NET=133 SOURCE_SHA=12ffc42acc31ca6f01223abd93da041771dd8f54 B5_LEAD_MS=820 B5_RX_MS=60 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT withdraw withdraw withdraw revoke
+
+[policyOld] bench=c10291e78d76c875484f82e864bcfead3cf31507 exit=0 localSummarySHA256=1e9e3f8355bb2799a3b33f8e4ff6aeef59b230ca378eca07e695f15c05d6f6b7
+FIELD_SQL=1 BANK_NET=111 SOURCE_SHA=067da528eb19fe2573b96caf14731cbe1f169609 B5_LEAD_MS=820 B5_RX_MS=60 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT withdraw withdraw withdraw
+
+[prior1] bench=cac0dd73ba31266c25acab18fb2ccc535f64d0ea exit=0 localSummarySHA256=f2d810d03b0eaa09a3f822015d4e0910acda95c867cb7025a49633efd052cd56
+FIELD_SQL=1 BANK_NET=126 SOURCE_SHA=9fc00cc3d0266a3fc233c4a1355ae0000bcc7dd8 B5_LEAD_MS=820 B5_RX_MS=60 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b1WaitOwner b1WaitClient b1Owner b1Client b1Add b1Close b1Code b1Ack b1Late b1Remove b1Throw b1Stall
+
+[prior2] bench=cf4898a18a464cdce1e90899c45f8272bb1eebe4 exit=0 localSummarySHA256=492792b51705b61e5bb11c5519e25df7c5b2b3b579ea8ff47e482fbc9dc66ccc
+FIELD_SQL=1 BANK_NET=123 SOURCE_SHA=9fc00cc3d0266a3fc233c4a1355ae0000bcc7dd8 B5_LEAD_MS=820 B5_RX_MS=60 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b2Cycle:021:11 b2BusyHost b2BusyDial:201:5 b2Clean:120:1 b2Four:021:11 b2Founder:201:1
+
+[prior3] bench=3aa1dbb40e78020cfd271a9f5795fe8b2de06611 exit=1 localSummarySHA256=4cb180f9d44cb12fa78673784eb93ed4bf28783058a9f9365c36b291d160971e
+FIELD_SQL=1 BANK_NET=117 SOURCE_SHA=e5ac1d3e2c8677cb1802d4ee8546a38f857fa93d B5_LEAD_MS=820 B5_RX_MS=60 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT missing stale consent revoke withdraw dark loss b3Gps:102:11 b3History:021:5 b3Receive:021:1 b3Pan:012:1
+
+[prior3repeat] bench=3aa1dbb40e78020cfd271a9f5795fe8b2de06611 exit=0 localSummarySHA256=33d2beed6fd0f15c94930f2e909e0e8629d87853208349b8f912fd085467b99d
+FIELD_SQL=1 BANK_NET=126 SOURCE_SHA=12ffc42acc31ca6f01223abd93da041771dd8f54 B5_LEAD_MS=820 B5_RX_MS=60 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT missing stale consent revoke withdraw dark loss b3Gps:102:11 b3History:021:5 b3Receive:021:1 b3Pan:012:1
+
+[prior3rest] bench=c10291e78d76c875484f82e864bcfead3cf31507 exit=0 localSummarySHA256=8061183245e2a691abb74f3f79a9d2f770bd413a65e5bba8b0578650904a9086
+FIELD_SQL=1 BANK_NET=126 SOURCE_SHA=12ffc42acc31ca6f01223abd93da041771dd8f54 B5_LEAD_MS=820 B5_RX_MS=60 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT dark loss b3Gps:102:11 b3History:021:5 b3Receive:021:1 b3Pan:012:1
+
+[prior4] bench=3aa1dbb40e78020cfd271a9f5795fe8b2de06611 exit=0 localSummarySHA256=a5536153de1968c484449991847d2fee611e4dd5dd0ee410c0d1b7996511c6e4
+FIELD_SQL=1 BANK_NET=118 SOURCE_SHA=e5ac1d3e2c8677cb1802d4ee8546a38f857fa93d B5_LEAD_MS=820 B5_RX_MS=60 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b4Rejoin b4Restart b4Resume b4Refuse b4Again
+
+[proofControls] bench=02aa30e8648da4338c30f2b76daed91db592ac90 exit=0 localSummarySHA256=a1f5efcae8c6dc9d20a7eee7b3680958d806a441fa503be405ab1c11987b30ac
+FIELD_SQL=1 BANK_NET=125 SOURCE_SHA=12ffc42acc31ca6f01223abd93da041771dd8f54 B5_LEAD_MS=820 B5_RX_MS=60 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT reject:201:1 expiry:120:11 compete b1WaitOwner b1WaitClient b1Late b1Throw b1Stall b2Cycle:021:11 b2Four:021:11 b3History:021:5 b4Rejoin
+
+[proofField] bench=cf4898a18a464cdce1e90899c45f8272bb1eebe4 exit=0 localSummarySHA256=743664054819a16f08900699d72b0d2b8123e41795ba90b658df7f497d857cb7
+FIELD_SQL=1 BANK_NET=124 SOURCE_SHA=12ffc42acc31ca6f01223abd93da041771dd8f54 B5_LEAD_MS=820 B5_RX_MS=60 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b5Field
+
+[proofRead] bench=3aa1dbb40e78020cfd271a9f5795fe8b2de06611 exit=1 localSummarySHA256=3cf2deb70cde7e0cd5152290eb5cdc3dfab620cc17869094469c3eb744667c08
+FIELD_SQL=1 BANK_NET=123 SOURCE_SHA=12ffc42acc31ca6f01223abd93da041771dd8f54 B5_LEAD_MS=220 B5_RX_MS=90 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b5Read b5ReadOwner:120:11
+
+[proofReadRepeat] bench=3aa1dbb40e78020cfd271a9f5795fe8b2de06611 exit=0 localSummarySHA256=09ff7f0eef8c582c9c027be1c14262a1ec5f7b428538bea50c008848abad04f0
+FIELD_SQL=1 BANK_NET=123 SOURCE_SHA=12ffc42acc31ca6f01223abd93da041771dd8f54 B5_LEAD_MS=220 B5_RX_MS=90 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b5Read b5ReadOwner:120:11
+
+[proposalClient] bench=cac0dd73ba31266c25acab18fb2ccc535f64d0ea exit=0 localSummarySHA256=7b705c91ccc38beb1657dd29275f904d44516ad0626980a2d036b887b5d78fa0
+FIELD_SQL=1 BANK_NET=131 SOURCE_SHA=7b72ab5b6ef301773676d268a928d78df8717661 B5_LEAD_MS=820 B5_RX_MS=60 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b5Edge:201:11
+
+[proposalLastClient] bench=cac0dd73ba31266c25acab18fb2ccc535f64d0ea exit=0 localSummarySHA256=9934afceb65149adda9cb4157c3917b344884af6b123811d6dfcdf1e8eb5a934
+FIELD_SQL=1 BANK_NET=146 SOURCE_SHA=cf508a18bbe107140b5afae474dde5d6b5e83156 B5_LEAD_MS=820 B5_RX_MS=60 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b5Edge:201:11
+
+[proposalLastOwner] bench=cac0dd73ba31266c25acab18fb2ccc535f64d0ea exit=0 localSummarySHA256=3cc26bd00e323f8225df357c60a9aa55655cff096db439049135b7405786daf0
+FIELD_SQL=1 BANK_NET=147 SOURCE_SHA=cf508a18bbe107140b5afae474dde5d6b5e83156 B5_LEAD_MS=820 B5_RX_MS=60 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b5EdgeOwner:120:11
+
+[proposalOwner] bench=cac0dd73ba31266c25acab18fb2ccc535f64d0ea exit=0 localSummarySHA256=dbe29866e171d575c3c6d749bc323e90711ddbf8d27a2738dc4c7f54436a5731
+FIELD_SQL=1 BANK_NET=132 SOURCE_SHA=7b72ab5b6ef301773676d268a928d78df8717661 B5_LEAD_MS=820 B5_RX_MS=60 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b5EdgeOwner:120:11
+
+[readLast] bench=dda49aad44f544d1998b2da12e2a5d2dbd286eac exit=0 localSummarySHA256=3ce302153939350ebd1d6f861d34828f971c0b1e9ff888073a98abb92b31b469
+FIELD_SQL=1 BANK_NET=148 SOURCE_SHA=76ecaf5cc7ed58c3612811914e38c251345975d8 B5_LEAD_MS=220 B5_RX_MS=90 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b5Read b5ReadOwner:120:11 b5ReadLimit b5ReadStall
+
+[readNew] bench=3aa1dbb40e78020cfd271a9f5795fe8b2de06611 exit=0 localSummarySHA256=2beb7a85e1a67f5e3ae7084969a0ec95db85854bc98838544b533006d641c775
+FIELD_SQL=1 BANK_NET=114 SOURCE_SHA=e5ac1d3e2c8677cb1802d4ee8546a38f857fa93d B5_LEAD_MS=180 B5_RX_MS=90 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b5Read:012:11
+
+[readOld] bench=3aa1dbb40e78020cfd271a9f5795fe8b2de06611 exit=1 localSummarySHA256=909e88ee1a58f85eddd869f4639e1edb8f307f1745792a803960dfd8416a5862
+FIELD_SQL=1 BANK_NET=112 SOURCE_SHA=067da528eb19fe2573b96caf14731cbe1f169609 B5_LEAD_MS=180 B5_RX_MS=90 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b5Read:012:11
+
+[readOwnerAligned] bench=3aa1dbb40e78020cfd271a9f5795fe8b2de06611 exit=0 localSummarySHA256=bed24dd554257d296ce734d80c3ab7b75f0fe3d7de4f073292a3451d9c83d093
+FIELD_SQL=1 BANK_NET=115 SOURCE_SHA=e5ac1d3e2c8677cb1802d4ee8546a38f857fa93d B5_LEAD_MS=220 B5_RX_MS=90 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b5ReadOwner:120:11
+
+[readOwnerNew] bench=3aa1dbb40e78020cfd271a9f5795fe8b2de06611 exit=0 localSummarySHA256=81ab2bb8bca1a937699b97a50eb6955776ad0fe733cf79660a9710fc49916356
+FIELD_SQL=1 BANK_NET=115 SOURCE_SHA=e5ac1d3e2c8677cb1802d4ee8546a38f857fa93d B5_LEAD_MS=220 B5_RX_MS=90 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b5ReadOwner:120:11
+
+[readOwnerOld] bench=3aa1dbb40e78020cfd271a9f5795fe8b2de06611 exit=1 localSummarySHA256=df553eb360d6859740a36c68ddd340d70f7ce1bd4029b463f1db477d32596e2a
+FIELD_SQL=1 BANK_NET=113 SOURCE_SHA=067da528eb19fe2573b96caf14731cbe1f169609 B5_LEAD_MS=220 B5_RX_MS=90 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b5ReadOwner:120:11
+
+[red1] bench=cac0dd73ba31266c25acab18fb2ccc535f64d0ea exit=1 localSummarySHA256=db776014b8eb648b83e81058568a11f11c394fd591d07176cd6e294d5a9fefa1
+FIELD_SQL=1 BANK_NET=111 SOURCE_SHA=067da528eb19fe2573b96caf14731cbe1f169609 B5_LEAD_MS=820 B5_RX_MS=60 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b5Field
+
+[red10] bench=cac0dd73ba31266c25acab18fb2ccc535f64d0ea exit=1 localSummarySHA256=f1e127873a49b3c7e80264111e4dc486935fce1d5b0d97f547f312d05c3c7783
+FIELD_SQL=1 BANK_NET=120 SOURCE_SHA=067da528eb19fe2573b96caf14731cbe1f169609 B5_LEAD_MS=820 B5_RX_MS=60 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b5First:201:5
+
+[red2] bench=cac0dd73ba31266c25acab18fb2ccc535f64d0ea exit=1 localSummarySHA256=7dba548002b7a073acdfae19725b013eda0f9a5fc64a77bfec5b77ea0e033ab0
+FIELD_SQL=1 BANK_NET=112 SOURCE_SHA=067da528eb19fe2573b96caf14731cbe1f169609 B5_LEAD_MS=820 B5_RX_MS=60 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b5Fin
+
+[red3] bench=cac0dd73ba31266c25acab18fb2ccc535f64d0ea exit=0 localSummarySHA256=392e12299b6fe0d6d22d98f1148b2ac90d84e6cc3f6bbc37e018310fbb4e4a94
+FIELD_SQL=1 BANK_NET=113 SOURCE_SHA=067da528eb19fe2573b96caf14731cbe1f169609 B5_LEAD_MS=820 B5_RX_MS=60 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b5Short:021:5 b5Fast
+
+[red4] bench=cac0dd73ba31266c25acab18fb2ccc535f64d0ea exit=1 localSummarySHA256=2c1ecc8d93ced520406cbf173c12d137265805bc0d7be3e358218389d2bd3c48
+FIELD_SQL=1 BANK_NET=114 SOURCE_SHA=067da528eb19fe2573b96caf14731cbe1f169609 B5_LEAD_MS=820 B5_RX_MS=60 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b5Expiry
+
+[red5] bench=cac0dd73ba31266c25acab18fb2ccc535f64d0ea exit=1 localSummarySHA256=c01dc546362a8024c519c4fdfd6b3c2e5dda87726d983ab8c2e9665b05c605c2
+FIELD_SQL=1 BANK_NET=115 SOURCE_SHA=067da528eb19fe2573b96caf14731cbe1f169609 B5_LEAD_MS=820 B5_RX_MS=60 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b5Edge:201:11
+
+[red6] bench=cac0dd73ba31266c25acab18fb2ccc535f64d0ea exit=1 localSummarySHA256=b72078d56f277d5f8cc350c5d1c367457df9baa1877b50961518982f5ce32398
+FIELD_SQL=1 BANK_NET=116 SOURCE_SHA=067da528eb19fe2573b96caf14731cbe1f169609 B5_LEAD_MS=820 B5_RX_MS=60 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b5EdgeOwner:120:11
+
+[red7] bench=cac0dd73ba31266c25acab18fb2ccc535f64d0ea exit=1 localSummarySHA256=1ba10b731992ed8518599d4f824b04d2041442ca0143abf5d755650855300b2d
+FIELD_SQL=1 BANK_NET=117 SOURCE_SHA=067da528eb19fe2573b96caf14731cbe1f169609 B5_LEAD_MS=820 B5_RX_MS=60 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b5Keep:102:11
+
+[red8] bench=cac0dd73ba31266c25acab18fb2ccc535f64d0ea exit=1 localSummarySHA256=0759eb934d127607d5719d9c78fd51faf24000436f415905cfeeb5cc5a5a2040
+FIELD_SQL=1 BANK_NET=118 SOURCE_SHA=067da528eb19fe2573b96caf14731cbe1f169609 B5_LEAD_MS=820 B5_RX_MS=60 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b5Owner:120:11
+
+[red9] bench=cac0dd73ba31266c25acab18fb2ccc535f64d0ea exit=1 localSummarySHA256=659d8a2f10e6df2cb552fb2a2e7efc1a1abc849d5cb99cef73b2bf572ba82030
+FIELD_SQL=1 BANK_NET=119 SOURCE_SHA=067da528eb19fe2573b96caf14731cbe1f169609 B5_LEAD_MS=820 B5_RX_MS=60 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b5Gap:021:11
+
+[redPhase] bench=cac0dd73ba31266c25acab18fb2ccc535f64d0ea exit=1 localSummarySHA256=8c51b001fadfb34fb72897cccdcb24d8a20544e00f56eac0e8e37ea262e54eca
+FIELD_SQL=1 BANK_NET=113 SOURCE_SHA=067da528eb19fe2573b96caf14731cbe1f169609 B5_LEAD_MS=1080 B5_RX_MS=60 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b5Fast
+
+[remainA] bench=cf4898a18a464cdce1e90899c45f8272bb1eebe4 exit=1 localSummarySHA256=1673ba86772aaa406ab22b7f806b8b7fc8e6d16f468756ad78024a00000dccc6
+FIELD_SQL=1 BANK_NET=133 SOURCE_SHA=9fc00cc3d0266a3fc233c4a1355ae0000bcc7dd8 B5_LEAD_MS=820 B5_RX_MS=60 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b5Edge:201:11
+
+[remainB] bench=3aa1dbb40e78020cfd271a9f5795fe8b2de06611 exit=1 localSummarySHA256=b348fa495219a83a2fb4435d66ad836f347ed7bb12110f3fbce3dc86874fbcbb
+FIELD_SQL=1 BANK_NET=126 SOURCE_SHA=9fc00cc3d0266a3fc233c4a1355ae0000bcc7dd8 B5_LEAD_MS=820 B5_RX_MS=60 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b5EdgeOwner:120:11
+
+[repeat] bench=e028a6b722a18dc29df2d32a2bf282b239aeba0d exit=0 localSummarySHA256=4d3471f1669679c1f04293ebab62f5c859093de9bceb40c91454f982c30f6141
+FIELD_SQL=1 BANK_NET=133 SOURCE_SHA=9fc00cc3d0266a3fc233c4a1355ae0000bcc7dd8 B5_LEAD_MS=820 B5_RX_MS=60 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b5Repeat
+
+[senderClose] bench=dda49aad44f544d1998b2da12e2a5d2dbd286eac exit=1 localSummarySHA256=098858faa91386e960664ee3b1691fe1ca1341018615e09665ec1538e019686b
+FIELD_SQL=1 BANK_NET=140 SOURCE_SHA=12ffc42acc31ca6f01223abd93da041771dd8f54 B5_LEAD_MS=820 B5_RX_MS=60 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b1Close
+
+[senderOld] bench=dda49aad44f544d1998b2da12e2a5d2dbd286eac exit=1 localSummarySHA256=3715f36a077d8599a03e85e8ce897bbc637fb0f16dccddc1a41b6cdc22bcc4be
+FIELD_SQL=1 BANK_NET=139 SOURCE_SHA=067da528eb19fe2573b96caf14731cbe1f169609 B5_LEAD_MS=820 B5_RX_MS=60 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b1WaitClient
+
+[senderWait] bench=dda49aad44f544d1998b2da12e2a5d2dbd286eac exit=1 localSummarySHA256=0986840c69211ae77e120203cd5d26e735fba178f800ab650099be58f90db5b5
+FIELD_SQL=1 BANK_NET=141 SOURCE_SHA=12ffc42acc31ca6f01223abd93da041771dd8f54 B5_LEAD_MS=820 B5_RX_MS=60 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b1WaitClient
+
+[stall] bench=02aa30e8648da4338c30f2b76daed91db592ac90 exit=1 localSummarySHA256=0b0b9d29260e47dc36c379581b90a1aa6c73df0a9f2002eb70f36fdb481aae82
+FIELD_SQL=1 BANK_NET=119 SOURCE_SHA=e5ac1d3e2c8677cb1802d4ee8546a38f857fa93d B5_LEAD_MS=820 B5_RX_MS=60 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b5ReadStall
+
+[zeroDelayNew] bench=8aca2f1248098f2c7b67bfe697c4edfd998fb63a exit=0 localSummarySHA256=78a5ebfe75b67637c00f647eabd54ea113554aa34eafa0fb2c1b5ea592eb6ceb
+FIELD_SQL=1 BANK_NET=118 SOURCE_SHA=12ffc42acc31ca6f01223abd93da041771dd8f54 B5_LEAD_MS=260 B5_RX_MS=0 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b5Fast
+
+[zeroDelayOld] bench=8aca2f1248098f2c7b67bfe697c4edfd998fb63a exit=0 localSummarySHA256=c17a6f077e80b36b78d1baf690b7aa64c513f8498629561d47e01fd26070a225
+FIELD_SQL=1 BANK_NET=112 SOURCE_SHA=067da528eb19fe2573b96caf14731cbe1f169609 B5_LEAD_MS=260 B5_RX_MS=0 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b5Fast
+
+[zeroPhaseAfter] bench=8aca2f1248098f2c7b67bfe697c4edfd998fb63a exit=0 localSummarySHA256=7bce758df53ad5d227422baa4ace49edcc7f440062b6aaf03061baf050ad3cd7
+FIELD_SQL=1 BANK_NET=138 SOURCE_SHA=12ffc42acc31ca6f01223abd93da041771dd8f54 B5_LEAD_MS=180 B5_RX_MS=0 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b5Fast
+
+[zeroPhaseOld] bench=8aca2f1248098f2c7b67bfe697c4edfd998fb63a exit=1 localSummarySHA256=ed44eebf607ed649e4c6784085966130530b0415537d6415cbc7dc6e4c4666ab
+FIELD_SQL=1 BANK_NET=137 SOURCE_SHA=067da528eb19fe2573b96caf14731cbe1f169609 B5_LEAD_MS=180 B5_RX_MS=0 bash BANK/field50/gate.sh APP/ConvoyMeshApp OLD/ConvoyMeshApp KIT b5Fast

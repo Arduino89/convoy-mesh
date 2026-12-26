@@ -92,3 +92,27 @@ Usare la stessa revisione di questo banco sui due checkout puliti. Provare separ
 - `b3Mixed` nega l'inoltro al primo client. `b3Receive` lo nega all'ultimo, che deve ricevere entrambe le posizioni anche dopo la pulizia dei diretti usata alla ripresa. I contatori di passaggio fra slot del ponte non ispezionano i contenuti. La prova di consegna richiede riscontro autenticato del campione.
 - `b3Cold` monta la mappa privata prima dei due diretti, `b3Open` dopo. Gruppo vicino, sito sintetico lontano dal centro iniziale, GPS locale tardivo. Confrontare conteggio recente, punti dei marker e loro effettiva presenza nel rettangolo dello schermo. Controllare il ritorno alla vista pubblica senza ereditare il centro privato. `b3Pan` verifica il gesto precedente. `b3Gps` usa tre LocationFusionService, sensori e Geolocator simulati, in tempo reale con campioni ogni 5 s. Limite di preparazione 30 s per ottenere stime utilizzabili, distinto dall'attesa per la consegna. L'ultimo usa il singleton letto da MapPage. Rilevare la visibilità prima e dopo il primo fix locale, senza inventare la posizione propria.
 - Il gate include anche `b2Cycle:021:11` nel recupero automatico. Il seme +49 è il controllo preesistente del banco. Non costituisce una prova di aggiornamento dell'APK.
+
+### B5 · rientro dopo Stop
+
+[Rapporto e limiti](../../../docs/outdoor-50/b5.md) · [esecuzioni](../../../docs/outdoor-50/b5/invocations.txt). Per B5 il riferimento applicativo è +51, Enterprise main `b4dfed0`. Le prove B5 sono esplicite. Usare `FIELD_SQL=1`. Come per B4, il seme +49 è un controllo separato. Ogni caso B5 crea la propria uscita. Servono un checkout pulito per il banco, uno per il codice in prova e uno per la +49. Impostare `KIT` come sopra. Esempio dal repository, in directory libere.
+
+```bash
+git worktree add --detach ../b5-oracle cf4898a
+git worktree add --detach ../b5-before 067da52
+git worktree add --detach ../b5-after 76ecaf5
+git worktree add --detach ../b5-seed b292a7e
+F=../b5-oracle/experiments/wifi_direct_offline_lab/field50
+OLD=../b5-seed/ConvoyMeshApp
+export FIELD_SQL=1 B5_RX_MS=60 B5_LEAD_MS=820
+BANK_NET=111 bash "$F/gate.sh" ../b5-before/ConvoyMeshApp "$OLD" "$KIT" b5Field
+BANK_NET=143 bash "$F/gate.sh" ../b5-after/ConvoyMeshApp "$OLD" "$KIT" b5Field
+```
+
+Eseguire i due comandi separatamente. Una prova rossa si ferma al primo STOP. Il secondo comando usa lo stesso oracolo. Per gli altri scenari usare il commit `bench` riportato nell'esecuzione corrispondente. Non condividere checkout né sottorete fra processi concorrenti. Per il confronto temporale conviene un host scarico. Stimare circa dieci minuti per la sequenza integrale dopo la preparazione.
+
+- `b5Field` ripete primo tentativo senza scoperta, coppia, trio, Stop, due tentativi, revoca, terzo tentativo e rientro dal compagno. Orologi reali, nessuna perdita pilotata al rientro. `b5Expiry`, `b5Repeat` e `b5Cleanup` isolano una scadenza, quattro consecutive e la finestra fra azzeramento locale e conferma di rilascio. Solo nell'ultimo caso si ritarda `closeLink` di 250 ms.
+- `b5Short` riprova subito, `b5First` verifica il primo terzo dopo 310 s, `b5Keep` conserva il vecchio titolo. `b5Owner` inverte richiesta e conferme. `b5Flip` cambia ponte prima dello Stop. `b5Gap` sospende per 35 s il supporto live di una sorgente e ne verifica la ripresa. `b5Fin` ritarda di 40 s la notifica TCP solo se il client stesso chiude.
+- `b5Fast` è la sola riduzione che avanza di 310 s i due orologi dei controller della coppia. `b5Read` e `b5ReadOwner` allineano la conferma al tick del ponte dopo almeno 18 s di lettura. `b5ReadStall` e `b5ReadLimit` trattengono la risposta per verificare le due scadenze. `b5Edge` e `b5EdgeOwner` incrociano la ricerca volontaria prima della nuova ammissione.
+- `B5_RX_MS` aggiunge un tempo uniforme prima delle ricezioni P9 nel caso B5. `B5_LEAD_MS` è l'anticipo richiesto per il tocco rispetto al prossimo tick stimato. Non pilota i timer. Misurare l'ordine effettivo. Il caso discriminante richiede elenco cresciuto, tick del compagno, secondo peer autenticato, in quest'ordine. Per la lettura lenta serve invece la sequenza fine SAS, tick del ponte, secondo slot verificato. Un PASS fuori fase è un controllo e da solo non prova la correzione.
+- La presenza di due peer su tre dispositivi non basta. Servono i primi sei versi entro 12 s dall'ultimo consenso, i cambi successivi entro 12 s ciascuno, età fresca, controlli per autore e riscontro visivo sui tre widget. Almeno 105 s di cambi in `b5Field` e `b5Fin`, 35 s negli altri rientri positivi. La fase di osservazione dopo una perdita serve a misurare la ripresa senza riqualificare il caso.
