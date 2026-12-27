@@ -1,9 +1,9 @@
 {
   "schema": "convoy-lean-candidate-v1",
-  "version_code": 52,
+  "version_code": 53,
   "version_name": "0.7.7-outdoor",
   "package": "com.example.convoy_mesh.outdoor",
-  "source_sha": "f64507cb4a872dca4948c8d6597c34248052c2f1",
+  "source_sha": "fb091f1dfff0c23c3a8d374b8b1130d51eca7cf5",
   "profile": "private-p9-eu-330212",
   "cloud_mode": "p9-eu-330212",
   "transport_recipient_sha256": "7f4441ae6dea4a2821c8b03d41ddcdad8bf19d7b543352155048fab39bb95921",
