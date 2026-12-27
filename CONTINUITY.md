@@ -2,6 +2,10 @@
 
 ## STATUS
 
+**27 dicembre 2026 · Outdoor +52 · candidata diagnostica cumulativa (B5/B6/B6.1), mandato predisposto, attende ping Cama.** [Mandato Candidate](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8118587664). Sorgente tecnico `7e423d6f12054ff33a588eec961a6acb4946bed4`, albero app `06e4e1dec77b5b8a284d54ddf0a22b89c36b9019`. Gate esclusivamente Candidate dopo ping, approvazione environment riservata; firma permanente/upgrade da +51 e consegna privata separate/HOLD. +51 invariata, FIELD_FAIL / RF_UNVERIFIED, B6 complessiva aperta. Nessuna promozione o merge.
+
+### B6.1 — review precedente al mandato Candidate
+
 **27 dicembre 2026 · B6.1 · FAVORABLE_SCOPED / PASS_BENCH, revisione indipendente completata.** [Verdetto Jarvis](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8118430610). `FIELD_FAIL` · `RF_UNVERIFIED` · `HOLD_APK`. [Mandato autorizzato da Cama](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8116121550) · [Rapporto e prova fisica proposta](https://github.com/Arduino89/convoy-mesh/blob/7e423d6f12054ff33a588eec961a6acb4946bed4/docs/outdoor-50/b6-1.md) · [Ricevute](https://github.com/Arduino89/convoy-mesh/blob/7e423d6f12054ff33a588eec961a6acb4946bed4/docs/outdoor-50/b6-1/results.json) · [Contesto](https://github.com/Arduino89/convoy-mesh/blob/7e423d6f12054ff33a588eec961a6acb4946bed4/docs/outdoor-50/b6-1-outcome.json).
 
 Sul ramo tecnico `fix/outdoor-50-field-20261224`, da `5053338` a [7e423d6f12054ff33a588eec961a6acb4946bed4](https://github.com/Arduino89/convoy-mesh/commit/7e423d6f12054ff33a588eec961a6acb4946bed4). [Correzione 4f3fb735d301684f6e4a7c569a05011e20e5078b](https://github.com/Arduino89/convoy-mesh/commit/4f3fb735d301684f6e4a7c569a05011e20e5078b) · albero app `06e4e1dec77b5b8a284d54ddf0a22b89c36b9019`. Il controller cedeva la radio alla prima scadenza di 300 s anche con traffico valido. In un trio già autenticato conserva la coppia attiva con un solo slot verificato. Restano il limite di silenzio di 30 s, il cambio di ponte e le rotazioni degli altri casi.
