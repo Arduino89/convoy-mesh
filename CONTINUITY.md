@@ -2,6 +2,16 @@
 
 ## STATUS
 
+**27 dicembre 2026 · Outdoor +51 · B6 · HOLD_INDEPENDENT_REVIEW / FIELD_FAIL / RF_UNVERIFIED / HOLD_APK** · [Mandato](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8094546510) · [Rapporto e limiti](https://github.com/Arduino89/convoy-mesh/blob/50533380534c7409aeb97b89bb55d94311060320/docs/outdoor-50/b6.md) · [Comandi e ricevute](https://github.com/Arduino89/convoy-mesh/blob/50533380534c7409aeb97b89bb55d94311060320/docs/outdoor-50/b6/prove.md) · [Controprove](https://github.com/Arduino89/convoy-mesh/blob/50533380534c7409aeb97b89bb55d94311060320/docs/outdoor-50/b6/scelte.md)
+
+Ramo tecnico `fix/outdoor-50-field-20261224` da `31987b9` a `50533380534c7409aeb97b89bb55d94311060320`. Candidato [70038ab](https://github.com/Arduino89/convoy-mesh/commit/70038abd4cf1da7b899f02537418e6ef52e3128d), albero app `08ff88aa18f4c53a76fae403c8780fd58712beec`. La +51 distribuita `067da52` rimane invariata. Sul ramo operativo della PR #10 la sola modifica B6 è questo checkpoint.
+
+**Rientro senza Stop.** Il client isolato può mancare l'annuncio privato prima di P9. Sul banco `24aa9d1` B5 completa 2/19 prove, Y 8/19, il candidato 19/19. Due compagni autenticati per telefono entro 26,837 s, variazioni nei sei versi, marker e almeno 35 s di continuità, A↔B sorvegliata. Ripetendo dieci terne in isolamento, B5 0/10, Y 6/10, candidato 10/10. Y in `Delay` passa al secondo tentativo con 38 ms residui. Nei 300 s ideali di isolamento il tempo medio di ricerca cresce da 72 a 195,25 s. Nessuna misura di batteria. In [e326afd](https://github.com/Arduino89/convoy-mesh/commit/e326afdb5f7972ca5381866fd806d858e081f824) il banco misura direttamente il rifiuto del client in eccesso, la conferma di rilascio e il riuso dello slot. Il timeout della precedente attesa di un sorteggio rimane registrato.
+
+**Non chiudere il difetto sul campo.** A 295 s con lista a 7 s la coppia cede il ruolo. La ricomposizione non annulla il fallimento. Serve decisione separata di Cama per una prova sul contratto di rotazione. Restano aperti il rientro a 104,5 s con prima occasione persa e rilasci lenti e l'incontro di due superstiti con distacchi sfalsati di 11 s. Con tempi di ricezione artificialmente elevati si possono perdere campioni anche dopo l'autenticazione. Si attende la revisione indipendente di Jarvis sul solo B6. B7, B8 e P restano separati. Nessun via libera a build, firma, merge o distribuzione.
+
+### Revisione precedente all'esecuzione di B6
+
 **26 dicembre 2026 · [Review indipendente Jarvis](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8094412297) · REQUEST_CHANGES / FIELD_FAIL / RF_UNVERIFIED / HOLD_APK.** Conservare il delta B5 `76ecaf5` per i casi dimostrati e P9 come base. I due blocchi prima del consenso, la rotazione con quattro titoli e tre telefoni e il mancato incontro radio restano aperti. Proposte P e Y fuori dal prodotto. +51 invariata.
 
 **[B6 autorizzata da Cama](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8094546510).** Codex può correggere il rientro senza Stop con coppia intatta sul ramo tecnico. Confrontare B5, Y e candidato anche con tempi sfavorevoli. Prossimo gate di review indipendente Jarvis sulle prove B6. B7 e B8 rinviate, HOLD_APK.
