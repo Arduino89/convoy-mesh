@@ -244,6 +244,8 @@ class SharedOutingController extends ChangeNotifier {
   bool _projectionVisible = false;
   bool connected = false, approved = false;
   bool _syncIdle = false;
+  // Outing history only. A change of radio owner can preserve the trio.
+  bool _hadTrio = false;
   final _fixes = <String, (Map<String, Object?>, int)>{};
   Map<String, Map<String, Object?>> get directs {
     final now = _elapsed;
@@ -383,6 +385,7 @@ class SharedOutingController extends ChangeNotifier {
         !WifiDirectGroupOnboarding.validRoom(room ?? '')) {
       throw ArgumentError('Codice di ingresso non valido');
     }
+    _hadTrio = false;
     diagnostics?.begin(_elapsed);
     _retry.linked();
     _lostAt = lastRecoveryMs = null;
@@ -1311,6 +1314,12 @@ class SharedOutingController extends ChangeNotifier {
     }
   }
 
+  // Only after the three members have actually met. The surviving socket
+  // must still be verified and pass the normal silence checks on every tick.
+  bool get _keepTrioPair =>
+      _hadTrio && _knownGroup && _members == 3 && present == 1 &&
+      _verified.length == 1 && _leaving == null && !_withdrawalPending;
+
   Future<void> _heartbeat() async {
     if (!active || !connected || _radio == null) return;
     final now = _elapsed;
@@ -1328,8 +1337,9 @@ class SharedOutingController extends ChangeNotifier {
     }
     if (now - _lastRx >= _silentLinkMs) {
       await _retryAfter('Collegamento scaduto');
-    } else if (_rotation.shouldYield(_members, now - _leaseStartedAt,
-        idle: _syncIdle, present: present)) {
+    } else if (!_keepTrioPair &&
+        _rotation.shouldYield(_members, now - _leaseStartedAt,
+            idle: _syncIdle, present: present)) {
       rotations++;
       await _retryAfter('Ricerca degli altri membri');
     } else {
@@ -1698,6 +1708,7 @@ class SharedOutingController extends ChangeNotifier {
     var releaseAfterReceipt = false;
     final scope = result['scope'] as String?;
     if (scope != _scope || result['hint'] != _hint) {
+      _hadTrio = false;
       _relayOwnerNext = null;
       _relayGapUntil = _innerRxAt = null;
       _trioTurn = null;
@@ -1744,6 +1755,7 @@ class SharedOutingController extends ChangeNotifier {
     _mayInvite = result['invite'] == true;
     final previousMembers = _members;
     _members = result['members'] as int? ?? 0;
+    if (!_member || _members != 3) _hadTrio = false;
     stored = result['stored'] as int? ?? 0;
     verified = result['verified'] as int? ?? 0;
     ramAck = result['volatileAck'] as int? ?? ramAck;
@@ -1778,11 +1790,9 @@ class SharedOutingController extends ChangeNotifier {
               _members == 3 && present == 2 && peers.length == 1)) {
         _leaseStartedAt = now;
       }
-      if (connected &&
-          _knownGroup &&
-          _members == 3 &&
-          present < 2 &&
-          peers.length == 2) {
+      final fullTrio = connected && _knownGroup && _members == 3 && peers.length == 2;
+      if (fullTrio) _hadTrio = true;
+      if (fullTrio && present < 2) {
         diagnostics?.count(P9Metric.trioUp);
         if (_host) diagnostics?.count(P9Metric.relayUp);
         // A complete, authenticated triangle resolves previous misses, even

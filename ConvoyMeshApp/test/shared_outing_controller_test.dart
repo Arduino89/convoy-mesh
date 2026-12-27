@@ -966,6 +966,75 @@ void main() {
       await tester.pump(Duration.zero);
     }
 
+    const survivor = {
+      'own': 'local', 'scope': 'test', 'member': true, 'members': 3,
+      'hint': 'aaaaaaaaaaaaaaaa', 'connected': true, 'idle': true,
+      'verifiedSlots': [0], 'peers': ['owner'],
+    };
+
+    for (final silent in [false, true]) {
+      pairing('B6.1 live trio pair survives three leases, then loss (silent=$silent)', (tester) async {
+        await joinedTrio(tester, successor: silent);
+        final id = radio.acquired.single;
+        // These are P9 observations, deliberately without any GPS support.
+        onReceive = onControl = {...survivor, 'idle': silent};
+        for (var i = 0; i < 180; i++) {
+          await socket.peerLine!('AQ==');
+          await tick(tester, 5000);
+          expect(outing.presentPeers, ['owner'],
+              reason: 'elapsed=$now rotations=${outing.rotations}');
+          expect(radio.released, isEmpty);
+        }
+        expect(outing.directs, isEmpty);
+        expect(outing.rotations, 0);
+        expect(calls.where((m) => m == 'pulse'), hasLength(180));
+        expect(radio.acquired, [id]);
+        if (silent) {
+          // Local pulses cannot buy the remote peer a new lease.
+          await socket.peerLine!('AQ==');
+          now += 29999;
+          await tester.pump(const Duration(seconds: 5));
+          expect(radio.released, isEmpty);
+          now++;
+          await tester.pump(const Duration(seconds: 5));
+        } else {
+          await loseOuter(tester);
+        }
+        expect(outing.connected, isFalse);
+        expect(outing.rotations, 0);
+        expect(radio.released, [id]);
+        await tick(tester, 4000);
+        expect(radio.acquired, hasLength(2));
+        expect(radio.scans, 2);
+        await outing.stop();
+        await tick(tester, 60000);
+        expect(radio.released, radio.acquired);
+        expect(radio.acquired, hasLength(2));
+      });
+    }
+
+    for (final cause in ['missing slot', 'fourth member', 'new scope']) {
+      pairing('B6.1 keeps ordinary rotation for $cause', (tester) async {
+        await joinedTrio(tester);
+        onReceive = onControl = {
+          ...survivor,
+          if (cause == 'missing slot') 'verifiedSlots': <int>[],
+          if (cause == 'fourth member') 'members': 4,
+          if (cause == 'new scope') 'scope': 'different',
+        };
+        await socket.peerLine!('AQ==');
+        final due = cause == 'fourth member' ? 180000 : 300000;
+        now = due - 1;
+        await socket.peerLine!('AQ==');
+        await tester.pump(const Duration(seconds: 5));
+        expect(radio.released, isEmpty);
+        now++;
+        await tester.pump(const Duration(seconds: 5));
+        expect(outing.rotations, 1);
+        expect(radio.released, radio.acquired);
+      });
+    }
+
     Future<void> lostTrio(WidgetTester tester, bool successor) async {
       await joinedTrio(tester, successor: successor);
       await loseOuter(tester);
