@@ -86,10 +86,10 @@ def setup(parent, template):
              diagnostics_cloud_available=True, legacy_cloud_configured=False, build_type="release",
              abis=["arm64-v8a","armeabi-v7a","x86_64"], cloud_gate_mode="p9-eu-330212",
              cloud_gate_comment=owner, certificate_sha256=s["expected_owner_cert_sha256"],
-             payload_sha256=s["expected_payload_sha256"], pre_sign_apk_sha256=s["candidate_apk_sha256"],
+             payload_sha256=c["payload_sha256"], pre_sign_apk_sha256=c["apk_sha256"],
              recipient_certificate_sha256=s["transport_recipient_sha256"],
-             signing_run="800",attempt="1",upgrade_run="800",upgrade_attempt="1",
-             apk_sha256='a'*64,apk_bytes=1000,ciphertext_sha256=h.sha(cipher))
+             signing_run="800", attempt="1", upgrade_run="800", upgrade_attempt="1",
+             apk_sha256="1"*64, apk_bytes=1000, ciphertext_sha256=h.sha(cipher))
     for k in ("profile","package","source_sha","candidate_run","version_name","version_code",
               "base_version_code","base_apk_sha256","base_source"):
         v[k]=s[k]

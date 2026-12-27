@@ -638,6 +638,8 @@ verify_transport_parent() {
   python3 -I "$SCRIPT_DIR/convoy_lean_handoff.py" verify "$parent" "$receipt" "$req"
 }
 
+# Do not create request.json (required by deliver-sites) until after the
+# protected wait, receipt verification AND the existing scoped lease check.
 cmd_await_transport() {
   local stage_dir="${RUNNER_TEMP:?}/convoy-lean-delivery"
   local checked="$stage_dir/transport.checked.json"
