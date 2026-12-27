@@ -2,6 +2,16 @@
 
 ## STATUS
 
+**27 dicembre 2026 · B6.1 · correzione verificata sul banco, in attesa della revisione indipendente di Jarvis.** `FIELD_FAIL` · `RF_UNVERIFIED` · `HOLD_APK`. [Mandato autorizzato da Cama](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8116121550) · [Rapporto e prova fisica proposta](https://github.com/Arduino89/convoy-mesh/blob/7e423d6f12054ff33a588eec961a6acb4946bed4/docs/outdoor-50/b6-1.md) · [Ricevute](https://github.com/Arduino89/convoy-mesh/blob/7e423d6f12054ff33a588eec961a6acb4946bed4/docs/outdoor-50/b6-1/results.json) · [Contesto](https://github.com/Arduino89/convoy-mesh/blob/7e423d6f12054ff33a588eec961a6acb4946bed4/docs/outdoor-50/b6-1-outcome.json).
+
+Sul ramo tecnico `fix/outdoor-50-field-20261224`, da `5053338` a [7e423d6f12054ff33a588eec961a6acb4946bed4](https://github.com/Arduino89/convoy-mesh/commit/7e423d6f12054ff33a588eec961a6acb4946bed4). [Correzione 4f3fb735d301684f6e4a7c569a05011e20e5078b](https://github.com/Arduino89/convoy-mesh/commit/4f3fb735d301684f6e4a7c569a05011e20e5078b) · albero app `06e4e1dec77b5b8a284d54ddf0a22b89c36b9019`. Il controller cedeva la radio alla prima scadenza di 300 s anche con traffico valido. In un trio già autenticato conserva la coppia attiva con un solo slot verificato. Restano il limite di silenzio di 30 s, il cambio di ponte e le rotazioni degli altri casi.
+
+In `leaseM` B6 ripetuto perde i due capi a 302,903 s dal distacco. Con B6.1 la coppia resta unita e il trio torna in 9,982 s. Altre due prove con assenza di 620 s dell'altro client e di 320 s del ponte originale, rientri in 8,035 e 23,139 s. Nessuna chiusura o ripartenza radio della coppia sorvegliata. Passano slot pieni, caso breve, perdita, Stop, revoca, ritiro, rilascio incerto e quarto partecipante. Flutter conferma 149 test con uscita 0 al controllo diretto, prima sessione anomala conservata nel rapporto.
+
+**Prossimo gate** — revisione indipendente di Jarvis sulla PR #10. B6 complessiva resta aperta per rilascio lento con omissione, separazione sfalsata e ritardi dopo autenticazione. Nessuna prova fisica in B6.1. +51 invariata, nessun APK, firma, distribuzione o merge. B7/B8 e proposta P fermi.
+
+### Revisione B6 precedente al mandato B6.1
+
 **27 dicembre 2026 · revisione indipendente B6: REQUEST_CHANGES / FIELD_FAIL / RF_UNVERIFIED / HOLD_APK.** [Verdetto Jarvis verificato](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8116009615). Progresso del banco confermato (19/19 confronto comune; 57/63 ritorni, 30/31 gruppi complessivi); non è chiusura del difetto fisico. Prossimo gate: [mandato B6.1 predisposto](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8116121550), da avviare con ping Cama. Preservare la coppia sana oltre 300 s in trio noto con prove mirate; eventuali modifiche di policy fuori dal perimetro del ping richiedono decisione separata di Cama. Residui di ritardo e freschezza restano aperti. Nessuna APK, firma, pubblicazione o merge.
 
 ### Consegna Codex precedente alla review
