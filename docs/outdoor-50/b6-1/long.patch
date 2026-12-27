@@ -1,0 +1,55 @@
+diff --git a/experiments/wifi_direct_offline_lab/field50/gate.sh b/experiments/wifi_direct_offline_lab/field50/gate.sh
+index e05b0a7..bc740b4 100644
+--- a/experiments/wifi_direct_offline_lab/field50/gate.sh
++++ b/experiments/wifi_direct_offline_lab/field50/gate.sh
+@@ -124,3 +124,3 @@ for spec in "$@"; do
+       [[ $B6_ROLE =~ ^(successor|scanner)$ && $B6_SEED =~ ^[1-9][0-9]{0,5}$ ]]
+-      [[ $B6_BACK_MS =~ ^(0|[1-9][0-9]{0,5})$ && $B6_BACK_MS -le 350000 ]]
++      [[ $B6_BACK_MS =~ ^(0|[1-9][0-9]{0,5})$ && $B6_BACK_MS -le 650000 ]]
+       [[ $B6_LAG_MS =~ ^(0|[1-9][0-9]{0,4})$ && $B6_LAG_MS -le 30000 ]]
+diff --git a/experiments/wifi_direct_offline_lab/field50/recovery.dart b/experiments/wifi_direct_offline_lab/field50/recovery.dart
+index 0a21ed7..b8d91d2 100644
+--- a/experiments/wifi_direct_offline_lab/field50/recovery.dart
++++ b/experiments/wifi_direct_offline_lab/field50/recovery.dart
+@@ -49,2 +49,17 @@ Future<void> _recoverClient(
+   var back = -1;
++  // B6.1. Observe both surviving endpoints at the method boundary.
++  // A replacement owner first needs a new contact. Guard from formation.
++  final priorPhase = j.phase;
++  var starts = 0, stops = 0, closes = 0, attempts = 0, opens = 0;
++  var checks = 0;
++  j.phase = (n, op) {
++    priorPhase?.call(n, op);
++    if (n == c.i) return;
++    if (op == 'startSharedOutingRadio') starts++;
++    if (op == 'stopAll') stops++;
++    if (op == 'closeLink') closes++;
++    if (op == 'connectPeer' || op == 'createOwnerGroup' ||
++        op == 'discoverPeers') attempts++;
++    if (op == 'open' && back < 0) opens++;
++  };
+   j.radioCall = (n, call) {
+@@ -122,2 +137,12 @@ Future<void> _recoverClient(
+       expect(c.o.directs, isEmpty);
++      await until(() => a.o.present == 1 && b.o.present == 1, 'pair alone');
++      // Keep supplying fresh fixes, and demand actual changes at both
++      // receivers throughout isolation. Leave the last phase a full 12 s.
++      while (target - ms() > 13000) {
++        final beforeMove = ms();
++        await matrix([a, b], 'pairMove${++checks}');
++        log('pairChange=$checks fromMs=$beforeMove');
++        final delay = 10000 - (ms() - beforeMove);
++        if (delay > 0) await Future<void>.delayed(Duration(milliseconds: delay));
++      }
+       if (miss == 1) await j.command(c.i, 'missAd');
+@@ -184,2 +209,4 @@ Future<void> _recoverClient(
+       expect(phones.every((p) => p.o.rotations == 0), true);
++      expect(checks, greaterThan(0));
++      expect(starts + stops + closes + attempts + opens, 0);
+       log(
+@@ -196,2 +223,5 @@ Future<void> _recoverClient(
+     }
++    note('pairStarts=$starts stops=$stops closes=$closes attempts=$attempts '
++        'opensBeforeReturn=$opens pairChecks=$checks');
++    j.phase = priorPhase;
+     j.radioCall = null;

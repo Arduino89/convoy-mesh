@@ -1,0 +1,202 @@
+{
+  "schemaVersion": 4,
+  "gateResults": {
+    "decision": "HOLD_INDEPENDENT_REVIEW",
+    "scope": "B6.1_AUTHENTICATED_TRIO_PAIR_ONLY",
+    "field": "FIELD_FAIL",
+    "hardware": "RF_UNVERIFIED",
+    "delivery": "HOLD_APK",
+    "B6_leaseM_before": "PAIR_LOSS",
+    "B6_leaseM_after": "PASS_BENCH",
+    "long": "PASS_BENCH",
+    "relay": "PASS_BENCH",
+    "B6": "OPEN",
+    "B7": "DEFERRED",
+    "B8": "DEFERRED",
+    "P": "NOT_INTEGRATED"
+  },
+  "enterpriseMain": "672a2f14523c21ddf3c39ffa9fa5016e1bfc1fc0",
+  "mandate": "https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8116121550",
+  "sourceBase": "067da528eb19fe2573b96caf14731cbe1f169609",
+  "examinedB6": "70038abd4cf1da7b899f02537418e6ef52e3128d",
+  "technicalParent": "50533380534c7409aeb97b89bb55d94311060320",
+  "operationalParent": "abf331b3635524a0171680dec334bf65f23b0f76",
+  "appChanged": true,
+  "controllerCommit": "4f3fb735d301684f6e4a7c569a05011e20e5078b",
+  "appTree": "06e4e1dec77b5b8a284d54ddf0a22b89c36b9019",
+  "benchCommit": "24aa9d1c94c3054aae1ae37830193b5b2af07ebd",
+  "fourMemberCheckCommit": "e326afdb5f7972ca5381866fd806d858e081f824",
+  "priorUnresolved": [
+    "m6SlowSkip",
+    "m6SlowSkipObs",
+    "m6Eleven",
+    "m6Load",
+    "m6MissHeavy",
+    "m6MissLoad"
+  ],
+  "contextReceipts": {
+    "RESEARCH": {
+      "contextFingerprint": "8a5e1f873c9f43e8bdb04e025fffea3b608fcf9f926523f79279416b586eafad",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-002-evidence-state-and-absence-gate",
+        "EP-006-diminishing-returns-stop-gate"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-001",
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    },
+    "PLANNING": {
+      "contextFingerprint": "0b35eae3e73f227c42d971f016ee4544cb5c8130a8cba187abfa4b5f4d4d8d20",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-001-canonical-source-and-artifact-roles",
+        "EP-003-human-sentinel-and-regression",
+        "EP-004-end-to-end-reality-check",
+        "EP-005-bounded-recovery-and-reversibility",
+        "EP-006-diminishing-returns-stop-gate",
+        "EP-007-minimal-context-and-reuse-first",
+        "EP-009-executable-proof-escalation",
+        "EP-010-exact-authority-and-fresh-permit"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-001",
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    },
+    "EXECUTION": {
+      "contextFingerprint": "4e8e6389882426decd90b01d2f0727b79dc60b0f2373a7cdbc1b65f15da9d202",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-005-bounded-recovery-and-reversibility",
+        "EP-006-diminishing-returns-stop-gate",
+        "EP-007-minimal-context-and-reuse-first",
+        "EP-009-executable-proof-escalation",
+        "EP-010-exact-authority-and-fresh-permit"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-001",
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    },
+    "VALIDATION": {
+      "contextFingerprint": "8199c2ae9b2a5ddb5f9e16f906573920589893aa4216239a3306a04fd4a190a1",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-001-canonical-source-and-artifact-roles",
+        "EP-002-evidence-state-and-absence-gate",
+        "EP-003-human-sentinel-and-regression",
+        "EP-004-end-to-end-reality-check",
+        "EP-009-executable-proof-escalation"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-001",
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    },
+    "POST_RUN": {
+      "contextFingerprint": "a0c3c3572f647e5407ea7701d0874dedcae0c0211919009191c3e7567bc21846",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-008-local-first-global-after-transfer"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-001",
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    }
+  },
+  "learningSweep": {
+    "reason": "Applicazione locale al controller Outdoor. Profilo PILOT rivalutato. Nessuna estensione della policy generale o delle procedure di rilascio.",
+    "dispositions": [
+      "LOCAL_FIX"
+    ],
+    "triggerDecisions": [
+      {
+        "trigger": "QA_CRITICAL_ESCAPE",
+        "disposition": "LOCAL_FIX",
+        "reason": "La perdita di una coppia attiva al primo periodo di rotazione può sfuggire a un controllo finale dei soli marker. Riprodotta sul controllo e risolta sul banco per il trio già autenticato.",
+        "evidence": [
+          {
+            "path": "docs/outdoor-50/b6/flow.csv",
+            "sha256": "d63b424623c90a2eb6ab2fec240160d9158576a0615964c99c23114e3639ca2f"
+          },
+          {
+            "path": "docs/outdoor-50/b6-1/results.json",
+            "sha256": "9183533277dde43470a89427dd467fd7b25cc8887fe09a7d7036583f311e3bf2"
+          },
+          {
+            "path": "ConvoyMeshApp/lib/ledger/shared_outing_controller.dart",
+            "sha256": "cd9f0a6f4126bdceb736244fc45384838441e891f2f23284436ab5ecb0216d9c"
+          },
+          {
+            "path": "ConvoyMeshApp/test/shared_outing_controller_test.dart",
+            "sha256": "35735d17b9002276812d2ced6652c26d0a7d555e133fd4719166e424171f14de"
+          }
+        ]
+      },
+      {
+        "trigger": "DISCOVERED_CAPABILITY_GAP",
+        "disposition": "LOCAL_FIX",
+        "reason": "Il caso storico non mostrava le chiamate radio dei due superstiti durante più periodi. Misurate al confine del canale e aggiunti cambi bidirezionali. Le azioni del firmware e i consumi richiedono telefoni reali.",
+        "evidence": [
+          {
+            "path": "docs/outdoor-50/b6-1/long.patch",
+            "sha256": "dab38dba96761d354093e4d8a6970c2bab3e7af135f91728fa88d3bc248e7a79"
+          },
+          {
+            "path": "docs/outdoor-50/b6-1/relay.patch",
+            "sha256": "6b4472212d271c79db4feaf1e831b93c4ec29f94f63448aaa3e5c664d5c12f61"
+          },
+          {
+            "path": "docs/outdoor-50/b6-1/measure.py",
+            "sha256": "72d43f8f67ab60ad90b02e5f2f56db0f890b7f7fdc1dc4a66e1460740ea44dbd"
+          },
+          {
+            "path": "docs/outdoor-50/b6-1.md",
+            "sha256": "e0c10a72a53338955dfdfb5cc65c08bdf78a5be2485dd38e67e9912328459c51"
+          }
+        ]
+      }
+    ]
+  },
+  "operationalLessons": [],
+  "learningSignals": [],
+  "qaCriticalEscapes": [
+    "La perdita di una coppia attiva al primo periodo di rotazione può sfuggire a un controllo finale dei soli marker. Riprodotta sul controllo e risolta sul banco per il trio già autenticato."
+  ],
+  "discoveredCapabilityGaps": [
+    "Il caso storico non mostrava le chiamate radio dei due superstiti durante più periodi. Misurate al confine del canale e aggiunti cambi bidirezionali. Le azioni del firmware e i consumi richiedono telefoni reali."
+  ]
+}
