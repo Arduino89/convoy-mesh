@@ -2,7 +2,7 @@
 
 ## STATUS
 
-**27 dicembre 2026 · revisione indipendente B6: REQUEST_CHANGES / FIELD_FAIL / RF_UNVERIFIED / HOLD_APK.** [Verdetto Jarvis verificato](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8116009615). Progresso del banco confermato (19/19 confronto comune; 57/63 ritorni, 30/31 gruppi complessivi); non è chiusura del difetto fisico. Prossimo gate proposto, non ancora autorizzato: preservare la coppia sana oltre 300 s in trio noto, con prove mirate e senza abolire le rotazioni generali. Ogni modifica di policy richiede decisione di Cama. Residui di ritardo e freschezza restano aperti. Nessuna APK, firma, pubblicazione o merge.
+**27 dicembre 2026 · revisione indipendente B6: REQUEST_CHANGES / FIELD_FAIL / RF_UNVERIFIED / HOLD_APK.** [Verdetto Jarvis verificato](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8116009615). Progresso del banco confermato (19/19 confronto comune; 57/63 ritorni, 30/31 gruppi complessivi); non è chiusura del difetto fisico. Prossimo gate: [mandato B6.1 predisposto](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8116121550), da avviare con ping Cama. Preservare la coppia sana oltre 300 s in trio noto con prove mirate; eventuali modifiche di policy fuori dal perimetro del ping richiedono decisione separata di Cama. Residui di ritardo e freschezza restano aperti. Nessuna APK, firma, pubblicazione o merge.
 
 ### Consegna Codex precedente alla review
 
