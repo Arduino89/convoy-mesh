@@ -1,0 +1,44 @@
+# Inert proposal. A separate trigger, same protected environment, same lock.
+name: Convoy Beta Verified Transport
+on:
+  push:
+    branches: [experiment/wifi-direct-offline-lab-20261121]
+    paths: ['.github/convoy-beta-transport-request.json']
+permissions:
+  actions: read
+  contents: read
+  issues: read
+concurrency:
+  group: convoy-beta-lean-delivery
+  cancel-in-progress: false
+
+jobs:
+  private-transport:
+    if: github.repository == 'Arduino89/convoy-mesh'
+    environment: convoy-beta-signing
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Verify signed lineage and validated custody
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tools/convoy_lean_delivery.sh stage-transport
+      - name: Await bound Sites lease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tools/convoy_lean_delivery.sh await-transport
+      - name: Transfer validated Outdoor release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WIFI23_RECIPIENT_PEM: ${{ secrets.CONVOY_WIFI23_RECIPIENT_PEM }}
+        run: bash tools/convoy_lean_delivery.sh deliver-sites
+      - name: Clear runner-local plaintext material
+        if: always()
+        run: rm -rf -- "$RUNNER_TEMP/convoy-lean-delivery"

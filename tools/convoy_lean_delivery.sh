@@ -427,7 +427,7 @@ PY
 
 cmd_prepare_delivery() {
   local op="sign-and-upgrade" deliver_sites=false comment="" out="$REPO_ROOT/.github/convoy-beta-delivery-request.json"
-  local cand_receipt="" cand_run="" cand_attempt=1
+  local cand_receipt="" cand_run="" cand_attempt=""
   local base_ver="" base_source="artifact" base_sha="" base_bytes=""
   local base_run="null" base_attempt="null" base_commit="null" base_cipher="null"
   local pre_run="null" pre_attempt="null" val_run="null" val_attempt="null" signed_sha="null"
@@ -469,8 +469,19 @@ cmd_prepare_delivery() {
     payload=$(jq -er '.payload_sha256' "$cand_receipt")
     cand_apk_sha="\"$(jq -er '.apk_sha256' "$cand_receipt")\""
     cand_cipher_sha="\"$(jq -er '.ciphertext_sha256' "$cand_receipt")\""
-    [[ -n "$cand_run" ]] || cand_run=$(jq -er '.candidate_run' "$cand_receipt")
+    if [[ "$version" =~ ^[1-9][0-9]*$ && "$version" -ge 53 ]]; then
+      local receipt_run receipt_attempt
+      receipt_run=$(jq -er '.candidate_run | strings | select(test("^[1-9][0-9]*$"))' "$cand_receipt")
+      receipt_attempt=$(jq -er '.candidate_attempt | numbers | select(. >= 1 and . == floor)' "$cand_receipt")
+      [[ -z "$cand_run" || "$cand_run" == "$receipt_run" ]] || die "Candidate run disagrees with receipt"
+      [[ -z "$cand_attempt" || "$cand_attempt" == "$receipt_attempt" ]] || die "Candidate attempt disagrees with receipt"
+      cand_run=$receipt_run
+      cand_attempt=$receipt_attempt
+    else
+      [[ -n "$cand_run" ]] || cand_run=$(jq -er '.candidate_run' "$cand_receipt")
+    fi
   fi
+  cand_attempt=${cand_attempt:-1}
   local cand_run_json="null"
   if [[ -n "$cand_run" ]]; then cand_run_json="\"$cand_run\""; fi
   [[ "$comment" =~ ^[1-9][0-9]*$ ]] || die "--comment must be PR #10 numeric comment ID"
@@ -609,7 +620,34 @@ checkpoint_steps() {
     ' >/dev/null || die "Missing successful $phase evidence in $run/$attempt"
 }
 
+# Transport accepts only the evidence derived from the exact protected
+# signing request, even after an independent upgrade-only recovery.
+verify_transport_parent() {
+  local req=$1 receipt=$2 parent=$3 run attempt head
+  run=$(jq -er '.signing_run | strings | select(test("^[1-9][0-9]*$"))' "$receipt")
+  attempt=$(jq -er '.attempt | strings | select(test("^[1-9][0-9]*$"))' "$receipt")
+  head=$(gh api "repos/$EXPECTED_REPO/actions/runs/$run/attempts/$attempt" |
+    jq -er --arg branch "$EXPECTED_BRANCH" --argjson run "$run" --argjson attempt "$attempt" '
+      select(.id == $run and .run_attempt == $attempt and .head_branch == $branch and
+             .path == ".github/workflows/convoy-beta-delivery.yml" and .event == "push" and
+             .status == "completed" and (.conclusion == "success" or .conclusion == "failure"))
+      | .head_sha | strings | select(test("^[0-9a-f]{40}$"))') || die "Unverified signing head"
+  checkpoint_steps "$run" "$attempt" signed
+  gh api -H 'Accept: application/vnd.github.raw+json' \
+    "repos/$EXPECTED_REPO/contents/.github/convoy-beta-delivery-request.json?ref=$head" >"$parent"
+  python3 -I "$SCRIPT_DIR/convoy_lean_handoff.py" verify "$parent" "$receipt" "$req"
+}
+
+cmd_await_transport() {
+  local stage_dir="${RUNNER_TEMP:?}/convoy-lean-delivery"
+  local checked="$stage_dir/transport.checked.json"
+  cmp -s "$checked" "$REPO_ROOT/.github/convoy-beta-transport-request.json" || die "Changed handoff"
+  check_sites_lease_preflight "$(jq -er '.version_code' "$checked")" "$(jq -er '.source_sha' "$checked")" 150
+  mv -- "$checked" "$stage_dir/request.json"
+}
+
 cmd_gate_delivery() {
+  local lane=${2:-legacy} output=request.json
   local req=${1:-$REPO_ROOT/.github/convoy-beta-delivery-request.json}
   local stage_dir="${RUNNER_TEMP:?}/convoy-lean-delivery"
   rm -rf -- "$stage_dir"
@@ -640,6 +678,11 @@ cmd_gate_delivery() {
       (.base_apk_sha256 | type == "string" and test("^[0-9a-f]{64}$")) and
       (.base_apk_bytes | type == "number" and (. > 0) and (. == floor))
     ) | .operation' "$req") || die "Invalid delivery request schema or unauthorized fields in $req"
+
+  if [[ "$lane" == transport ]]; then
+    [[ "$op" == deliver-sites ]] || die "Transport cannot sign or upgrade"
+    output=transport.checked.json
+  fi
 
   local version base_ver source profile payload comment owner_cert recip_cert base_source base_sha base_bytes
   version=$(jq -er '.version_code' "$req")
@@ -911,12 +954,16 @@ cmd_gate_delivery() {
   fi
 
   if [[ "$need_deliver" == true ]]; then
-    check_sites_lease_preflight "$version" "$source" 150
+    if [[ "$lane" == transport ]]; then
+      verify_transport_parent "$req" "$stage_dir/validated/signed-$version-receipt.json" "$stage_dir/sign-request.json"
+    else
+      check_sites_lease_preflight "$version" "$source" 150
+    fi
   fi
 
   local shared_outing=false
   if [[ "$profile" != "private-ble-cloud-off" ]]; then shared_outing=true; fi
-  cp -- "$req" "$stage_dir/request.json"
+  cp -- "$req" "$stage_dir/$output"
   if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
     {
       printf 'operation=%s\n' "$op"
@@ -1524,7 +1571,9 @@ case "${1:-}" in
   print-approval) shift; cmd_print_approval "$@" ;;
   seal-baseline) shift; cmd_seal_baseline "$@" ;;
   prepare-delivery) shift; cmd_prepare_delivery "$@" ;;
-  gate-delivery) shift; cmd_gate_delivery "$@" ;;
+  gate-delivery) shift; cmd_gate_delivery "${1:-}" ;;
+  stage-transport) cmd_gate_delivery "$REPO_ROOT/.github/convoy-beta-transport-request.json" transport ;;
+  await-transport) cmd_await_transport ;;
   sign-candidate) shift; cmd_sign_candidate "$@" ;;
   prepare-upgrade-inputs) shift; cmd_prepare_upgrade_inputs "$@" ;;
   finalize-validated) shift; cmd_finalize_validated "$@" ;;
