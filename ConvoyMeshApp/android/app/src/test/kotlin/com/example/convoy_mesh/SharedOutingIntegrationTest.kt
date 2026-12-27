@@ -16,6 +16,10 @@ class SharedOutingIntegrationTest {
 
     @Test fun thirdMemberNeedsBothApprovalsWhilePairStaysAuthenticated() = triangle(true, true)
 
+    // Characterize current authority before deciding how to change the protocol.
+    @Test fun forwardingTheCodeDoesNotDelegateSasToTheRequester() =
+        triangle(true, thirdAdmission = true, viaClient = true)
+
     @Test fun pendingInnerDeadlineDoesNotMeanTheOuterMemberWasRevoked() =
         triangle(true, thirdAdmission = true, pendingInner = true)
 
@@ -94,7 +98,7 @@ class SharedOutingIntegrationTest {
 
     private fun triangle(
         history: Boolean, thirdAdmission: Boolean = false,
-        pendingInner: Boolean = false, route: Route? = null,
+        pendingInner: Boolean = false, route: Route? = null, viaClient: Boolean = false,
     ) {
         val rights = if (history) SharedOutingAuthority.allRights else SharedOutingAuthority.relay
         val a = Phone(rights).apply { replica.create(flags) }
@@ -144,10 +148,19 @@ class SharedOutingIntegrationTest {
         if (thirdAdmission) {
             drain()
             val first = rooms[0].connected.single()
+            if (viaClient) {
+                enqueue(1, rooms[1].inviteControl(null)); drain()
+                assertEquals("request", rooms[0].takeInviteSignal())
+                enqueue(0, rooms[0].inviteControl("42")); drain()
+                assertEquals("42", rooms[1].takeInviteSignal())
+            }
             open(2, true); drain()
             assertNotNull(rooms[0].sas)
             assertEquals(rooms[0].sas, rooms[2].sas)
             assertNull(rooms[1].sas)
+            if (viaClient) {
+                assertThrows(IllegalStateException::class.java) { rooms[1].approve() }
+            }
             enqueue(0, rooms[0].approve()); drain()
             tick(); drain()
             assertSame(first, rooms[0].connected.single())

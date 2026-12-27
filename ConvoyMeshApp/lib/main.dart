@@ -401,7 +401,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _startOuting([SharedOutingStart? shortcut]) async {
+  Future<void> _startOuting() async {
     if (_busy || _wifiLabActive || _wifiLabSwitching || _runtime.isRunning) return;
     setState(() {
       _busy = true;
@@ -415,7 +415,6 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         if (!mounted) return;
         final name = SharedOutingController.checkedName(profile.name);
         final choice = await chooseOuting(context,
-          shortcut: shortcut,
           displayName: name,
           nameVisible: profile.visible,
           canResume: shared.canResume,
@@ -504,10 +503,13 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   Future<void> _startSharedOuting(SharedOutingController shared, SharedOutingChoice choice) async {
     _usingShared = true; // Guard resume callbacks before any permission dialog.
     shared.beginDiagnostics();
+    shared.diagnostics?.mark('intent', choice.mode!.name);
     final loc = LocationFusionService.instance;
     await _nearbyStartup?.catchError((Object _) {});
     await _mesh.disposeService();
+    shared.diagnostics?.mark('locationPermission', 'call');
     final location = await ph.Permission.locationWhenInUse.request();
+    shared.diagnostics?.mark('locationPermission', location.isGranted ? 'accepted' : 'denied');
     if (!location.isGranted) {
       shared.diagnostics?.count(P9Metric.permissionDenied);
       throw StateError('Concedi il permesso Posizione.');
@@ -651,42 +653,16 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     ),
   );
 
-  Widget _outingActions(ConvoyDesignTokens? t) {
-    final style = t?.body(13, weight: FontWeight.w800);
-    Widget action(String label, SharedOutingStart mode) => Expanded(
-      child: FilledButton(
-        style: FilledButton.styleFrom(
-          minimumSize: const Size(0, 48),
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-          textStyle: style,
-        ),
-        onPressed: _busy ? null : () => _startOuting(mode),
-        child: Text(label, textAlign: TextAlign.center),
-      ),
-    );
-    return Column(
-      children: [
-        Row(
-          children: [
-            action('Crea gruppo Wi-Fi', SharedOutingStart.create),
-            const SizedBox(width: 8),
-            action('Richiedi ingresso', SharedOutingStart.join),
-          ],
-        ),
-        if (!_nearbyChosen)
-          TextButton.icon(
-            icon: const Icon(Icons.bluetooth, size: 18),
-            label: const Text('Attiva Vicini Bluetooth'),
-            onPressed: _busy ? null : () {
-              setState(() => _nearbyChosen = true);
-              unawaited(_ensureNearby());
-            },
-          )
-        else
-          const SizedBox(height: 8),
-      ],
-    );
-  }
+  Widget _nearbyAction() => _nearbyChosen
+      ? const SizedBox(height: 8)
+      : TextButton.icon(
+          icon: const Icon(Icons.bluetooth, size: 18),
+          label: const Text('Attiva Vicini Bluetooth'),
+          onPressed: _busy ? null : () {
+            setState(() => _nearbyChosen = true);
+            unawaited(_ensureNearby());
+          },
+        );
 
   @override
   Widget build(BuildContext context) {
@@ -749,7 +725,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                                 ))
                           : BlePage(
                               outingActions: shared != null && !_runtime.isRunning
-                                  ? _outingActions(tokens)
+                                  ? _nearbyAction()
                                   : null,
                             ),
                 ),

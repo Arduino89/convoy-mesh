@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io' show Socket;
+import 'dart:io' show Directory, Socket;
 
 import 'package:convoy_mesh/services/beta_diagnostics.dart';
 import 'package:convoy_mesh/services/location_fusion_service.dart' show TrackPoint;
@@ -2363,6 +2363,68 @@ void main() {
       );
     },
   );
+
+  testWidgets('P9 traces a completed empty scan before Stop without a dial', (tester) async {
+    const channel = MethodChannel('p9-offline-scan');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (_) async => <String, Object?>{});
+    await tester.runAsync(() async {
+      final dir = Directory.systemTemp.createTempSync();
+      final beta = BetaDiagnostics(
+        p9Only: true, validatedInternet: () async => false,
+        send: (_, _) async => throw StateError('offline'),
+      );
+      final manual = DiagnosticRecorder.forTest();
+      final radio = _Radio();
+      final outing = SharedOutingController(
+        channel: channel, platform: radio, socket: _Socket(),
+        runtimePulse: () async {}, diagnostics: P9Diagnostics(beta, manual),
+      );
+      try {
+        await beta.initialize(directory: dir);
+        expect(beta.enable('bench', upload: true, p9Counters: true,
+            p9Eu: true, radioAlias: 'Test West'), isTrue);
+        await outing.start(SharedOutingStart.join, 0, room: '31');
+        for (var n = 0; radio.scans == 0 && n < 100; n++) {
+          await Future<void>.delayed(const Duration(milliseconds: 5));
+        }
+        expect(radio.observeSharedRadio, isTrue);
+        final id = radio.acquired.single;
+        radio.callbacks.add({
+          'type': 'p9_observation', 'session_id': id,
+          'stage': 'requestPeers', 'outcome': 'received',
+          'native_ms': 100, 'duration_ms': 4, 'call': 3, 'value': 0,
+        });
+        radio.callbacks.add({'type': 'peers_updated', 'session_id': id, 'peers': []});
+        await Future<void>.delayed(Duration.zero);
+        await outing.stop();
+        expect(radio.dialed, isEmpty);
+        expect(radio.released, [id]);
+        await beta.flush();
+        final export = await beta.exportJsonl();
+        expect(export, isNot(contains('inv-31')));
+        expect(export, isNot(contains(id)));
+        final props = LineSplitter.split(export).map(jsonDecode)
+            .singleWhere((r) => r['event'] == 'cm_diag_p9_window')['properties'];
+        expect(props['tester_alias'], 'Test West');
+        expect(props['dial'], isNull);
+        final rows = props['radio_trace_v2'] as List;
+        expect(rows.map((r) => '${r[2]}/${r[3]}/${r[4]}'), containsAllInOrder([
+          '1/attempt/client', '1/discovery/ready', '1/requestPeers/received',
+          '1/peers/noMatch', '1/release/call', '1/cleanup/received', '1/stop/received',
+        ]));
+      } finally {
+        await outing.stop();
+        outing.dispose();
+        await radio.callbacks.close();
+        await beta.revoke();
+        beta.dispose();
+        manual.dispose();
+        dir.deleteSync(recursive: true);
+      }
+    });
+    messenger.setMockMethodCallHandler(channel, null);
+  });
 
   testWidgets(
     'P9 admission failure, SAS, Stop and rejoin emit only coded evidence',

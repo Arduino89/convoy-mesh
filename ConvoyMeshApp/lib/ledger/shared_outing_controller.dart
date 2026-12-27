@@ -358,7 +358,15 @@ class SharedOutingController extends ChangeNotifier {
   }
 
   Future<bool> requestPermission() async {
+    diagnostics?.mark('environment', 'call');
     final env = await _platform.requestRequiredPermission();
+    diagnostics?.mark('environment', 'received',
+        (env.requiredRuntimePermissionGranted ? 1 : 0) |
+        (env.wifiDirectFeatureSupported ? 2 : 0) |
+        (env.wifiP2pServiceAvailable ? 4 : 0) |
+        (env.wifiEnabled ? 8 : 0) | (env.locationServiceEnabled ? 16 : 0) |
+        (env.p2pStateEnabled ? 32 : 0) | (env.fineLocationPermissionGranted ? 64 : 0) |
+        (env.nearbyWifiPermissionGranted ? 128 : 0));
     return env.requiredRuntimePermissionGranted &&
         env.wifiDirectFeatureSupported &&
         env.wifiP2pServiceAvailable;
@@ -387,6 +395,7 @@ class SharedOutingController extends ChangeNotifier {
     }
     _hadTrio = false;
     diagnostics?.begin(_elapsed);
+    diagnostics?.mark('mode', mode.name);
     _retry.linked();
     _lostAt = lastRecoveryMs = null;
     final run = _generation =
@@ -472,6 +481,7 @@ class SharedOutingController extends ChangeNotifier {
         // Only the current owner can change the DNS-SD advertisement.
         // An older owner may ignore this request. Never fall back to a split.
         _inviteFailed = false;
+        diagnostics?.mark('invite', 'requested');
         _watchClientInvite(id, const Duration(seconds: 5));
         await _onContactCommand('inviteControl', id);
       }
@@ -505,6 +515,7 @@ class SharedOutingController extends ChangeNotifier {
   }
 
   void _reportInviteFailure() {
+    diagnostics?.mark('invite', 'failed');
     _inviteFailed = true;
     lastFailure = 'Invito non confermato';
     status = _linkedStatus;
@@ -528,6 +539,7 @@ class SharedOutingController extends ChangeNotifier {
         _notify();
       } else if (present == 1 && _room == null &&
           WifiDirectGroupOnboarding.validRoom(signal)) {
+        diagnostics?.mark('invite', 'received');
         _room = signal;
         _watchClientInvite(id, const Duration(seconds: 60));
       }
@@ -541,6 +553,7 @@ class SharedOutingController extends ChangeNotifier {
   // Reuse a verified owner's remaining slot. Only the DNS-SD announcement
   // changes. Neither the existing socket nor its consent is transferred.
   Future<void> _inviteAlongside(String id) async {
+    diagnostics?.mark('invite', 'owner', _requestedByPeer ? 1 : 0);
     final code = WifiDirectGroupOnboarding.roomCode();
     _inviteFailed = false;
     diagnostics?.count(P9Metric.admissionAttempt);
@@ -853,6 +866,8 @@ class SharedOutingController extends ChangeNotifier {
           matchMs = groupMs = socketMs = sasMs = confirmMs = linkMs = null;
           _phase = 'avvio radio';
           diagnostics?.contactStarted();
+          diagnostics?.attempt(id, host: host);
+          _platform.observeSharedRadio = diagnostics?.tracing ?? false;
           diagnostics?.count(P9Metric.radioStart);
           if (admission) diagnostics?.count(P9Metric.admissionAttempt);
           _mayRetryBusy = retryUntil == null && (admission || _privateRecovery);
@@ -908,10 +923,12 @@ class SharedOutingController extends ChangeNotifier {
               : 'Ricerca dei membri ammessi';
           _notify();
           try {
+            diagnostics?.mark('radio', 'call');
             if (!await _platform.startSharedOutingRadio(id)) {
               throw PlatformException(code: 'RADIO_NOT_READY');
             }
             if (!_current(id)) return;
+            diagnostics?.mark('radio', 'ready');
             _phase = host ? 'annuncio' : 'ricerca';
             _contactDeadline(
               id,
@@ -934,6 +951,7 @@ class SharedOutingController extends ChangeNotifier {
                 ),
               );
               _discoveryReady = _current(id);
+              diagnostics?.mark('discovery', _discoveryReady ? 'ready' : 'interrupted');
             }
           } catch (error) {
             if (_current(id)) await _radioFailure(error);
@@ -965,6 +983,13 @@ class SharedOutingController extends ChangeNotifier {
 
   Future<void> _radioFailure(Object error) {
     final code = error is PlatformException ? error.code : null;
+    diagnostics?.mark('radio', switch (code) {
+      'PERMISSION_DENIED' => 'denied',
+      'WIFI_DISABLED' => 'disabled',
+      'WIFI_DIRECT_UNSUPPORTED' => 'unavailable',
+      'LOCATION_SERVICES_DISABLED_P2P' => 'blocked',
+      _ => 'failed',
+    });
     final busy =
         error is PlatformException &&
         error.details == 2 && // WifiP2pManager.BUSY
@@ -990,6 +1015,10 @@ class SharedOutingController extends ChangeNotifier {
   }
 
   void _onRadioEvent(Map<String, Object?> event) {
+    if (event['type'] == 'p9_observation') {
+      diagnostics?.native(event);
+      return;
+    }
     final id = _radio;
     if (id == null || event['session_id'] != id || !_current(id)) return;
     if (event['type'] == 'p2p_disconnected') {
@@ -1009,6 +1038,7 @@ class SharedOutingController extends ChangeNotifier {
                 _dialing ||
                 !_discoveryReady ||
                 event['peers'] is! List) {
+              diagnostics?.mark('peers', 'ignored', _host ? 1 : _dialing ? 2 : !_discoveryReady ? 3 : 4);
               return;
             }
             final peers = event['peers']! as List;
@@ -1018,6 +1048,7 @@ class SharedOutingController extends ChangeNotifier {
                   peer['peer_id'] is! String) {
                 continue;
               }
+              diagnostics?.mark('peers', 'match', peers.length);
               _phase = 'negoziazione';
               _dialing = true;
               matchMs = _elapsed - _radioStart;
@@ -1033,12 +1064,18 @@ class SharedOutingController extends ChangeNotifier {
               unawaited(_negotiate(id, peer: peer['peer_id'] as String));
               return;
             }
+            diagnostics?.mark('peers', 'noMatch', peers.length);
           case 'group_formed':
-            if (_socketArmed || (!_host && !_dialing)) return;
+            if (_socketArmed || (!_host && !_dialing)) {
+              diagnostics?.mark('socket', 'ignored', _socketArmed ? 1 : 2);
+              return;
+            }
             final addr = event['group_owner_host'];
             if (addr is! String ||
                 InternetAddress.tryParse(addr) == null ||
                 event['role'] != (_host ? 'group_owner' : 'client')) {
+              diagnostics?.mark('socket', addr is! String || InternetAddress.tryParse(addr) == null
+                  ? 'noAddress' : 'wrongRole');
               return;
             }
             _stopScanClock();
@@ -1046,6 +1083,7 @@ class SharedOutingController extends ChangeNotifier {
             diagnostics?.count(P9Metric.formed);
             _phase = 'socket';
             _socketArmed = true;
+            diagnostics?.mark('socket', 'call');
             final transport = _socket;
             if (_host && _listener != null) {
               try {
@@ -1055,7 +1093,9 @@ class SharedOutingController extends ChangeNotifier {
                   (client, first) => _accept(id, client, first),
                   () => _lost('Listener chiuso', id: id),
                 );
+                diagnostics?.mark('socket', 'ready');
               } catch (_) {
+                diagnostics?.mark('socket', 'failed');
                 if (_current(id)) await _retryAfter('Listener non disponibile');
                 return;
               }
@@ -1446,6 +1486,7 @@ class SharedOutingController extends ChangeNotifier {
     if (!emptyCheck && cause != P9Metric.rotation) {
       lastFailure = '$_phase · ${failure == null ? cause.name : reason}';
     }
+    if (emptyCheck) diagnostics?.mark('discovery', 'timed_out');
     if (!emptyCheck) diagnostics?.count(cause);
     final run = _generation;
     // The old relay has no inner role. Two verified sockets prove it
@@ -1676,6 +1717,7 @@ class SharedOutingController extends ChangeNotifier {
     final id = _cleanupId;
     if (id == null) return;
     try {
+      diagnostics?.mark('release', 'call');
       await _platform.stopAll(sessionId: id, reason: 'shared_contact_closed');
       diagnostics?.count(P9Metric.cleanup);
       _cleanupId = null;

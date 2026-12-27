@@ -107,6 +107,181 @@ class P9Diagnostics {
       beta._transport == 'wifi_direct_p9';
   bool get recording => _since != null && (_enabled || manual.isActive);
 
+  // One bounded timeline per existing 15 s window, never sent to the
+  // manual recorder. A session number replaces the internal radio handle.
+  final _trace = <List<Object>>[];
+  int _omitted = 0;
+  int _attempt = 0;
+  String? _contact;
+  bool get tracing => _enabled && beta._dedicated && beta.traceAlias != null;
+
+  static const _nativeStages = {
+    'state',
+    'peersChanged',
+    'dnsListener',
+    'dnsService',
+    'dnsTxt',
+    'query',
+    'add_request',
+    'advertisement',
+    'remove_advertisement',
+    'requestPeers',
+    'connectionInfo',
+    'createGroup',
+    'connect',
+    'removeGroup',
+    'cleanupCheck',
+  };
+  static const _results = {
+    'call',
+    'accepted',
+    'rejected',
+    'exception',
+    'unavailable',
+    'denied',
+    'timed_out',
+    'busyRetry',
+    'stale',
+    'blocked',
+    'received',
+    'filtered',
+    'absent',
+    'noAddress',
+    'wrongRole',
+    'owner',
+    'client',
+    'enabled',
+    'disabled',
+    'otherDomain',
+    'missing',
+    'different',
+    'match',
+    'present',
+    'late',
+    'truncated',
+    'ignored',
+    'noMatch',
+    'ready',
+    'interrupted',
+    'create',
+    'join',
+    'resume',
+    'requested',
+    'reused',
+    'failed',
+  };
+  static final _steps = {
+    ..._nativeStages,
+    'intent',
+    'locationPermission',
+    'mode',
+    'attempt',
+    'environment',
+    'discovery',
+    'peers',
+    'provider',
+    'fix',
+    'radio',
+    'release',
+    'socket',
+    'invite',
+    ..._milestones.map((m) => m.name),
+  };
+  static const _milestones = {
+    P9Metric.startError,
+    P9Metric.permissionDenied,
+    P9Metric.radioError,
+    P9Metric.background,
+    P9Metric.resumed,
+    P9Metric.stop,
+    P9Metric.create,
+    P9Metric.discover,
+    P9Metric.formed,
+    P9Metric.dial,
+    P9Metric.socketOpen,
+    P9Metric.socketLost,
+    P9Metric.connectError,
+    P9Metric.timeout,
+    P9Metric.rotation,
+    P9Metric.retry,
+    P9Metric.disconnected,
+    P9Metric.disabled,
+    P9Metric.cleanup,
+    P9Metric.cleanupPending,
+    P9Metric.sasShown,
+    P9Metric.confirmed,
+    P9Metric.admitted,
+    P9Metric.linkUp,
+    P9Metric.linkDown,
+    P9Metric.inviteKept,
+    P9Metric.withdrawn,
+    P9Metric.withdrawalConfirmed,
+    P9Metric.rejected,
+    P9Metric.admissionAttempt,
+    P9Metric.busyRetry,
+  };
+
+  static bool validTrace(Object? rows) =>
+      rows is List &&
+      rows.length <= 80 &&
+      rows.every(
+        (r) =>
+            r is List &&
+            r.length == 9 &&
+            r[0] is int &&
+            r[1] is int &&
+            r[2] is int &&
+            _steps.contains(r[3]) &&
+            _results.contains(r[4]) &&
+            r.skip(5).every((v) => v is int && v >= -1 && v <= 0x7fffffff),
+      );
+
+  void attempt(String contact, {required bool host}) {
+    if (!tracing) return;
+    _contact = contact;
+    _attempt++;
+    mark('attempt', host ? 'owner' : 'client');
+  }
+
+  void native(Map<String, Object?> event) {
+    if (!tracing || _contact == null || event['session_id'] != _contact) return;
+    final step = event['stage'], result = event['outcome'];
+    if (step is! String ||
+        !_nativeStages.contains(step) ||
+        result is! String ||
+        !_results.contains(result)) {
+      return;
+    }
+    final values = [
+      for (final k in ['value', 'call', 'native_ms', 'duration_ms']) event[k],
+    ];
+    if (values.any((v) => v is! int || v < -1 || v > 0x7fffffff)) return;
+    _record(step, result, values.cast<int>());
+  }
+
+  void mark(String step, String result, [int value = -1]) {
+    if (tracing && _steps.contains(step) && _results.contains(result)) {
+      _record(step, result, [value.clamp(-1, 0x7fffffff), 0, -1, -1]);
+    }
+  }
+
+  void _record(String step, String result, List<int> values) {
+    // Reserve room for termination and retry even during a flood of TXT.
+    if (_trace.length >=
+        (_nativeStages.contains(step) || step == 'fix' ? 64 : 80)) {
+      _omitted++;
+      return;
+    }
+    _trace.add([
+      beta._now().toUtc().millisecondsSinceEpoch,
+      beta._elapsed.elapsedMilliseconds,
+      _attempt,
+      step,
+      result,
+      ...values,
+    ]);
+  }
+
   void begin(int now) {
     if (_since != null) return;
     _since = now;
@@ -120,6 +295,7 @@ class P9Diagnostics {
 
   void count(P9Metric key, [int delta = 1]) {
     if (!recording) return;
+    if (_milestones.contains(key)) mark(key.name, 'received');
     _bucket[key] = ((_bucket[key] ?? 0) + delta).clamp(0, 0x7fffffff);
   }
 
@@ -133,6 +309,7 @@ class P9Diagnostics {
   // time-to-first-fix. Keep the baseline across buckets and stream repairs.
   void provider(int now, OutingProviderEvent event) {
     if (!recording) return;
+    mark('provider', event.name);
     if (event == OutingProviderEvent.unavailable) {
       count(P9Metric.gpsUnavailable);
       return;
@@ -147,6 +324,26 @@ class P9Diagnostics {
 
   void gps(int now, OutingGpsReading reading) {
     if (!recording) return;
+    // Age is measured at receipt. Freshness and usability refer to the
+    // estimator, not necessarily this observation. No spatial values.
+    if (tracing) {
+      // For fixes only, the call-id slot is a mask. A rejected observation
+      // can coincide with a fresh estimator and must not hide that fact.
+      final flags =
+          (reading.fresh ? 1 : 0) |
+          (reading.usable ? 2 : 0) |
+          (reading.coarse ? 4 : 0) |
+          (reading.rejected ? 8 : 0) |
+          (reading.reanchored ? 16 : 0) |
+          (reading.advance ? 32 : 0) |
+          (reading.fallback ? 64 : 0);
+      _record('fix', 'received', [
+        reading.ageMs.clamp(-1, 0x7fffffff),
+        flags,
+        -1,
+        -1,
+      ]);
+    }
     count(P9Metric.gps);
     gauge(P9Metric.gpsAgeMs, reading.ageMs);
     if (reading.fresh) count(P9Metric.gpsFresh);
@@ -197,7 +394,12 @@ class P9Diagnostics {
       if (scope != null && RegExp(r'^[0-9a-f]{32}$').hasMatch(scope)) {
         beta.associateGroup('p9:$scope');
       }
-      beta._append(BetaDiagnosticEvent.p9Window, data);
+      beta._append(
+        BetaDiagnosticEvent.p9Window,
+        data,
+        trace: List.of(_trace),
+        omitted: _omitted,
+      );
       if (end) beta.endSession();
     }
     if (manual.isActive &&
@@ -206,10 +408,13 @@ class P9Diagnostics {
       manual.record('p9', 'window', data: data);
     }
     _manualId = manual.isActive ? manual.sessionId : null;
+    _trace.clear();
+    _omitted = 0;
     _bucket.clear();
     _since = end ? null : now;
     if (end) {
-      _session = _manualId = null;
+      _session = _manualId = _contact = null;
+      _attempt = 0;
       _providerAt = null;
       _sampleSeen = _usableSeen = false;
       _last.clear();

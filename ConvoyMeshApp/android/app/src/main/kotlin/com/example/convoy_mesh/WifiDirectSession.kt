@@ -191,3 +191,53 @@ internal class WifiDirectActionReply(private val complete: (String, Int?) -> Uni
         complete(outcome, code)
     }
 }
+
+/** Passive per-radio observation on the main looper. No references to peers. */
+internal class P9RadioObserver(
+    private val now: () -> Long,
+    private val emit: (Map<String, Any>) -> Unit,
+) {
+    private var serial = 0
+    private val origin = now()
+    private var budgetAt = origin
+    private var remaining = 128
+
+    fun start(stage: String) = Call(stage, ++serial, now()).also { it.note("call") }
+    fun note(stage: String, outcome: String) = Call(stage, 0, now()).note(outcome)
+
+    inner class Call(private val stage: String, private val id: Int, private val at: Long) {
+        private var done = false
+        private var expired = false
+
+        fun timeout() {
+            if (done || expired) return
+            expired = true
+            note("timed_out")
+        }
+
+        fun finish(result: String, value: Int = -1) {
+            if (done) return
+            done = true
+            if (expired) note("late")
+            note(result, value)
+        }
+
+        fun note(result: String, value: Int = -1) {
+            val t = now()
+            if (t - budgetAt >= 15000L) {
+                budgetAt = t
+                remaining = 128
+            }
+            if (remaining == 0) return
+            remaining--
+            try {
+                emit(mapOf("type" to "p9_observation", "stage" to stage,
+                    "outcome" to if (remaining == 0) "truncated" else result,
+                    "value" to value.coerceIn(-1, 255), "call" to id,
+                    "native_ms" to t - origin, "duration_ms" to t - at))
+            } catch (_: RuntimeException) {
+                // A missing event sink must never block radio or cleanup.
+            }
+        }
+    }
+}

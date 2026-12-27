@@ -182,8 +182,12 @@ class MethodChannelWifiDirectPlatformBridge implements WifiDirectPlatformBridge,
     );
   }
 
+  bool observeSharedRadio = false;
   Future<bool> startSharedOutingRadio(String sessionId) async =>
-      await _method.invokeMethod<bool>('startSharedOutingRadio', {'sessionId': sessionId}) ?? false;
+      await _method.invokeMethod<bool>('startSharedOutingRadio', {
+        'sessionId': sessionId,
+        if (observeSharedRadio) 'observe': true,
+      }) ?? false;
 
   Future<bool> openSharedInvite(String sessionId, String hint, String room) async =>
       await _method.invokeMethod<bool>('openSharedInvite', {

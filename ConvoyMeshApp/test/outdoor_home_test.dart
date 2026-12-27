@@ -17,7 +17,7 @@ void main() {
   const build = String.fromEnvironment('HOME_BUILD', defaultValue: '49');
   const directory = String.fromEnvironment('HOME_PNG');
   testWidgets(
-    'Outdoor $build • idle, shortcuts, consent, permission, legacy and Test log',
+    'Outdoor $build • idle, single entry, consent, permission, legacy and Test log',
     (tester) async {
       await tester.runAsync(() async {
         for (final entry in {
@@ -106,6 +106,17 @@ void main() {
           await tester.pumpAndSettle();
         }
 
+        Future<void> choose({required bool join}) async {
+          await tap('Avvia uscita');
+          expect(find.text('Avvia uscita condivisa offline'), findsOneWidget);
+          expect(find.text('Richiedi ingresso'), findsOneWidget);
+          final tile = find.text(join ? 'Richiedi ingresso' : 'Avvia uscita condivisa offline');
+          await tester.ensureVisible(tile);
+          await tester.pumpAndSettle();
+          await tester.tap(tile);
+          await tester.pumpAndSettle();
+        }
+
         for (final premium in [true, false]) {
           tester.view.physicalSize = const Size(320, 640);
           await tester.pumpWidget(
@@ -139,9 +150,10 @@ void main() {
             expect(tester.takeException(), isNull);
             await capture('$style-$width');
             if (build == '46') continue;
+            expect(find.text('Crea gruppo Wi-Fi'), findsNothing);
+            expect(find.text('Richiedi ingresso'), findsNothing);
             for (final label in [
-              'Crea gruppo Wi-Fi',
-              'Richiedi ingresso',
+              'Avvia uscita',
               'Attiva Vicini Bluetooth',
             ]) {
               expect(find.text(label).hitTestable(), findsOneWidget);
@@ -155,7 +167,7 @@ void main() {
           expect(requests.expand((v) => v).every((p) => p == 5), isTrue);
           expect(ConvoyMeshService.instance.myName, 'Lù 2');
           expect((await SharedPreferences.getInstance()).containsKey('my_id'), isFalse);
-          await tap('Crea gruppo Wi-Fi');
+          await choose(join: false);
           expect(find.text('Mostra “Lù 2” ai membri verificati'), findsOneWidget);
           expect(find.text('Uscita condivisa offline'), findsOneWidget);
           expect(find.byType(TextField), findsNothing);
@@ -167,7 +179,7 @@ void main() {
           );
           await capture('$style-create');
           await tap('Annulla');
-          await tap('Richiedi ingresso');
+          await choose(join: true);
           expect(
             tester
                 .widget<FilledButton>(
@@ -199,11 +211,21 @@ void main() {
             findsOneWidget,
           );
           expect(find.textContaining('Build: ').hitTestable(), findsWidgets);
+          if (const bool.fromEnvironment('CONVOY_WIFI_DIRECT_POSITIONS')) {
+            expect(find.textContaining('Alias tester').hitTestable(), findsOneWidget);
+            // The disabled button ignores hit testing. Require its label
+            // inside the visible viewport before any scroll, as in smoke.
+            final wait = find.text('Attendo modalità Vicini');
+            expect(wait, findsOneWidget);
+            expect(tester.getRect(wait).bottom,
+                lessThan(tester.getRect(find.text('Test log').hitTestable().first).top));
+            expect(find.textContaining('Ping PostHog'), findsNothing);
+          }
           await capture('$style-log');
           await tap('Radar BLE');
           for (final joining in [false, true]) {
             final before = requests.length;
-            await tap(joining ? 'Richiedi ingresso' : 'Crea gruppo Wi-Fi');
+            await choose(join: joining);
             final visibility = find.byKey(const Key('shared-name-visibility'));
             if (premium && !joining) {
               expect(tester.widget<SwitchListTile>(visibility).value, isTrue);
@@ -225,7 +247,7 @@ void main() {
               findsOneWidget,
             );
             expect(
-              find.text('Crea gruppo Wi-Fi').hitTestable(),
+              find.text('Avvia uscita').hitTestable(),
               findsOneWidget,
             );
           }
@@ -270,7 +292,7 @@ void main() {
             });
             try {
               for (final leave in [true, false]) {
-                await tap('Crea gruppo Wi-Fi');
+                await choose(join: false);
                 await tap('Avvia');
                 expect(
                   tester.binding.lifecycleState,

@@ -79,6 +79,9 @@ class ConvoyWifiDirectLabAdapter(
 
     private val inviteKeys = WifiDirectInviteKeys()
     private var backgroundSessionId: String? = null
+    // A separate, non-authoritative observer. Never pass a peer, TXT payload,
+    // error string or invitation to it. Enabled only for a consented attempt.
+    private var trace: P9RadioObserver? = null
     private var sharedSessionId: String? = null
     private var pendingPermissionResult: MethodChannel.Result? = null
 
@@ -93,6 +96,7 @@ class ConvoyWifiDirectLabAdapter(
                     )
                     val enabled = state == WifiP2pManager.WIFI_P2P_STATE_ENABLED
                     if (!enabled && p2pBroadcastEnabled != false) resetP2pTransport(session)
+                    trace?.note("state", if (enabled) "enabled" else "disabled")
                     p2pBroadcastEnabled = enabled
                     emitEvent(
                         session,
@@ -106,6 +110,7 @@ class ConvoyWifiDirectLabAdapter(
                 }
 
                 WifiP2pManager.WIFI_P2P_PEERS_CHANGED_ACTION -> {
+                    trace?.note("peersChanged", "received")
                     requestCurrentPeers(session)
                 }
 
@@ -204,6 +209,11 @@ class ConvoyWifiDirectLabAdapter(
                             WifiDirectLabService.isActive -> result.error("P2P_OPERATION_IN_PROGRESS", null, null)
                         else -> {
                             sharedSessionId = id
+                            trace = if (call.argument<Boolean>("observe") == true) {
+                                P9RadioObserver({ System.nanoTime() / 1_000_000L }) { row ->
+                                    eventSink?.success(row + ("session_id" to id))
+                                }
+                            } else null
                             result.success(true)
                         }
                     }
@@ -448,7 +458,7 @@ class ConvoyWifiDirectLabAdapter(
                 return@updateNameAdvertisement
             }
             session.expectSharedGroup(owner = true)
-            runP2pAction(current, start = { manager.createGroup(channel, it) }) { outcome, code ->
+            runP2pAction(current, observer = trace, stage = "createGroup", start = { manager.createGroup(channel, it) }) { outcome, code ->
                 if (!current()) return@runP2pAction
                 pendingConnectResult = null
                 if (outcome == "accepted") {
@@ -631,6 +641,7 @@ class ConvoyWifiDirectLabAdapter(
             wps.setup = WpsInfo.PBC
         }
         session.expectSharedGroup(owner = false)
+        val obs = observeRequest("connect")
         try {
             manager.connect(
                 channel,
@@ -638,6 +649,7 @@ class ConvoyWifiDirectLabAdapter(
                 object : WifiP2pManager.ActionListener {
                     override fun onSuccess() {
                         session.post(handler::post) {
+                            obs?.finish("accepted")
                             if (!session.isActive || pendingConnectResult !== result) return@post
                             pendingConnectResult = null
                             result.success(
@@ -652,6 +664,7 @@ class ConvoyWifiDirectLabAdapter(
 
                     override fun onFailure(reasonCode: Int) {
                         session.post(handler::post) {
+                            obs?.finish("rejected", reasonCode)
                             reject(
                                 "CONNECT_PEER_FAILED_$reasonCode",
                                 "connect($peerId) fallito: ${p2pReasonToText(reasonCode)} " +
@@ -664,20 +677,37 @@ class ConvoyWifiDirectLabAdapter(
                 },
             )
         } catch (e: Exception) {
+            obs?.finish("exception")
             reject("CONNECT_REQUEST_EXCEPTION", "Connessione P2P non avviata: ${e.javaClass.simpleName}")
         }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun observeRequest(stage: String): P9RadioObserver.Call? {
+        val observation = trace?.start(stage) ?: return null
+        // Diagnostic deadline only. Do not retry or terminate the operation.
+        handler.postDelayed({ observation.timeout() }, 5000L)
+        return observation
     }
 
     @SuppressLint("MissingPermission")
     private fun requestCurrentPeers(session: WifiDirectSession) {
         val manager = p2pManager ?: return
         val channel = p2pChannel ?: return
-        if (checkP2pPreflight(session.shared) != null) return
+        if (checkP2pPreflight(session.shared) != null) {
+            trace?.note("requestPeers", "blocked")
+            return
+        }
+        val obs = observeRequest("requestPeers")
         try {
             val revision = ++session.peerSnapshotRevision
             manager.requestPeers(channel) { peerList ->
-                if (!session.isActive || session.peerSnapshotRevision != revision) return@requestPeers
+                if (!session.isActive || session.peerSnapshotRevision != revision) {
+                    obs?.finish("stale")
+                    return@requestPeers
+                }
                 val devices = peerList?.deviceList ?: emptyList()
+                obs?.finish("received", devices.size)
                 val syntheticPeers = devices.mapNotNull { device ->
                     val rawAddress = device.deviceAddress?.trim()?.lowercase(Locale.ROOT).orEmpty()
                     if (session.shared && (session.expectedCode == null ||
@@ -693,6 +723,7 @@ class ConvoyWifiDirectLabAdapter(
                         "group_hint" to session.groupCodeForAddress(rawAddress),
                     )
                 }
+                obs?.note("filtered", syntheticPeers.size)
                 emitEvent(
                     session,
                     mapOf(
@@ -703,6 +734,7 @@ class ConvoyWifiDirectLabAdapter(
                 )
             }
         } catch (e: SecurityException) {
+            obs?.finish("denied")
             emitEvent(
                 session,
                 mapOf(
@@ -720,10 +752,21 @@ class ConvoyWifiDirectLabAdapter(
         if (p2pBroadcastEnabled == false) return
         val manager = p2pManager ?: return
         val channel = p2pChannel ?: return
+        val obs = observeRequest("connectionInfo")
         try {
             val revision = ++session.connectionInfoRevision
             manager.requestConnectionInfo(channel) { info ->
-                if (!session.isActive || session.connectionInfoRevision != revision) return@requestConnectionInfo
+                if (!session.isActive || session.connectionInfoRevision != revision) {
+                    obs?.finish("stale")
+                    return@requestConnectionInfo
+                }
+                obs?.finish(when {
+                    info == null || !info.groupFormed -> "absent"
+                    info.groupOwnerAddress == null -> "noAddress"
+                    !session.acceptsGroup(info.isGroupOwner) -> "wrongRole"
+                    info.isGroupOwner -> "owner"
+                    else -> "client"
+                })
                 if (info != null && info.groupFormed && info.groupOwnerAddress != null) {
                     if (!session.acceptsGroup(info.isGroupOwner)) return@requestConnectionInfo
                     session.nameDiscoveryAllowed = false
@@ -761,6 +804,7 @@ class ConvoyWifiDirectLabAdapter(
                 }
             }
         } catch (_: Exception) {
+            obs?.finish("exception")
         }
     }
 
@@ -820,6 +864,8 @@ class ConvoyWifiDirectLabAdapter(
     private fun runP2pAction(
         current: () -> Boolean,
         onBusyRetry: (() -> Unit)? = null,
+        observer: P9RadioObserver? = null,
+        stage: String = "discovery",
         start: (WifiP2pManager.ActionListener) -> Unit,
         complete: (String, Int?) -> Unit,
     ) {
@@ -828,8 +874,11 @@ class ConvoyWifiDirectLabAdapter(
                 complete("unavailable", null)
                 return
             }
+            val observation = observer?.start(stage)
             val callback = WifiDirectActionReply { outcome, code ->
+                observation?.finish(if (current()) outcome else "stale", code ?: -1)
                 if (current() && mayRetry && code == WifiP2pManager.BUSY) {
+                    observer?.note(stage, "busyRetry")
                     onBusyRetry?.invoke()
                     handler.postDelayed({ attempt(false) }, 350L)
                 } else {
@@ -933,6 +982,7 @@ class ConvoyWifiDirectLabAdapter(
         complete: (String) -> Unit,
     ) = runP2pAction(
         current,
+        observer = trace, stage = stage,
         onBusyRetry = { emitDnsSdStatus(session, stage, "retrying", mapOf("android_code" to WifiP2pManager.BUSY)) },
         start = start,
     ) { outcome, code ->
@@ -952,11 +1002,22 @@ class ConvoyWifiDirectLabAdapter(
         complete: (String) -> Unit,
     ) {
         try {
-            manager.setDnsSdResponseListeners(channel, { _, _, _ -> }) { domain, txt, peer ->
+            val observer = trace
+            observer?.note("dnsListener", "call")
+            manager.setDnsSdResponseListeners(channel, { _, _, _ ->
+                if (current()) observer?.note("dnsService", "received")
+            }) { domain, txt, peer ->
                 if (!current()) return@setDnsSdResponseListeners
                 val matches = domain.trimEnd('.').equals("$CONVOY_NAME_INSTANCE.${nameService(session)}.local", ignoreCase = true)
                 val address = peer.deviceAddress?.trim()?.lowercase(Locale.ROOT).orEmpty()
                 val groupChanged = matches && session.receiveGroupCode(address, txt["room"])
+                observer?.note("dnsTxt", when {
+                    !matches -> "otherDomain"
+                    address.isEmpty() -> "noAddress"
+                    session.groupCodeForAddress(address) == null -> "missing"
+                    session.groupCodeForAddress(address) != session.expectedCode -> "different"
+                    else -> "match"
+                })
                 val mapping = if (matches) session.mapDeclaredName(address, txt[CONVOY_NAME_FIELD]) else null
                 session.countTxt(matches, mapping)?.let { emitDnsSdStatus(session, "txt", "received", it) }
                 if (groupChanged || (matches && session.recheckMissingPeer(address)) ||
@@ -964,6 +1025,7 @@ class ConvoyWifiDirectLabAdapter(
                     mapping == WifiDirectSession.NameMapping.WAITING_PEER
                 ) requestCurrentPeers(session)
             }
+            observer?.note("dnsListener", "accepted")
             fun query() {
                 runDnsAction(session, "query", current, { manager.discoverServices(channel, it) }) { outcome -> complete(outcome) }
             }
@@ -977,6 +1039,7 @@ class ConvoyWifiDirectLabAdapter(
                 }
             }
         } catch (_: RuntimeException) {
+            if (current()) trace?.note("dnsListener", "exception")
             if (current()) emitDnsSdStatus(session, "query", "unavailable")
             complete("unavailable")
         }
@@ -1074,6 +1137,8 @@ class ConvoyWifiDirectLabAdapter(
         }
 
         val shared = sessionId == sharedSessionId
+        val observer = trace
+        trace = null
         inviteKeys.clear()
         backgroundSessionId = null
         sharedSessionId = null
@@ -1135,7 +1200,7 @@ class ConvoyWifiDirectLabAdapter(
                 if (manager == null || channel == null) {
                     finish(false)
                 } else {
-                    releaseP2p(manager, channel, { !settled }) { cleared ->
+                    releaseP2p(manager, channel, observer, { !settled }) { cleared ->
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
                             try {
                                 channel.close()
@@ -1159,6 +1224,7 @@ class ConvoyWifiDirectLabAdapter(
     private fun releaseP2p(
         manager: WifiP2pManager,
         channel: WifiP2pManager.Channel,
+        observer: P9RadioObserver?,
         current: () -> Boolean,
         complete: (Boolean) -> Unit,
     ) {
@@ -1173,7 +1239,7 @@ class ConvoyWifiDirectLabAdapter(
             } catch (_: RuntimeException) {
             }
         }
-        runP2pAction(current, onBusyRetry = {},
+        runP2pAction(current, onBusyRetry = {}, observer = observer, stage = "removeGroup",
             start = { manager.removeGroup(channel, it) },
         ) { _, _ ->
             // Android can reject removeGroup when there was no group to remove.
@@ -1183,7 +1249,9 @@ class ConvoyWifiDirectLabAdapter(
                     complete(false)
                     return
                 }
+                val obs = observer?.start("cleanupCheck")
                 val reply = WifiDirectActionReply { outcome, _ ->
+                    obs?.finish(outcome)
                     if (outcome == "absent") complete(true)
                     else if (remaining > 0) handler.postDelayed({ checkAbsent(remaining - 1) }, 200L)
                     else complete(false)

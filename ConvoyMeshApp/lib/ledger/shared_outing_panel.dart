@@ -283,8 +283,11 @@ class SharedOutingPanel extends StatelessWidget {
                       : 'Il nuovo partecipante deve confrontare e confermare la verifica visiva con chi ospita la rete.'),
                 if (outing.requestedByPeer)
                   const Text('Invito richiesto dall’altro membro. Verifica tu il nuovo partecipante.'),
-                if (outing.room case final room?)
-                  Text('Codice $room · comunica il codice al partecipante'),
+                if (outing.room case final room?) ...[
+                  Text('Codice $room', style: Theme.of(context).textTheme.headlineMedium
+                      ?.copyWith(fontWeight: FontWeight.bold)),
+                  const Text('Comunicalo solo al partecipante che vuoi invitare.'),
+                ],
                 if (outing.awaitingInvite)
                   TextButton(
                     onPressed: outing.canRetryJoin ? () => _retry(context) : null,

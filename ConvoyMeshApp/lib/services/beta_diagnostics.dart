@@ -29,10 +29,11 @@ enum BetaDiagnosticEvent {
   final String wireName;
 }
 
-typedef BetaDiagnosticSend = Future<BetaBatchResult> Function(
-  List<Map<String, Object?>> rows,
-  bool Function() permitted,
-);
+typedef BetaDiagnosticSend =
+    Future<BetaBatchResult> Function(
+      List<Map<String, Object?>> rows,
+      bool Function() permitted,
+    );
 
 typedef _DiagnosticRow = (int, Map<String, Object?>, String);
 
@@ -118,6 +119,23 @@ class BetaDiagnostics extends ChangeNotifier {
   String? _tester;
   String? _distinct;
   DateTime? _consentSince;
+  // +52 authorization covers counters only. A tester must explicitly
+  // select a safe alias for v2. Never derive it from a peer or profile.
+  String? _traceAlias;
+  String? get traceAlias => _traceAlias;
+  int _accepted = 0;
+  int get accepted => _accepted;
+  DateTime? _lastSent;
+  DateTime? get lastSent => _lastSent;
+  BetaBatchResult? _lastResult;
+  BetaBatchResult? get lastResult => _lastResult;
+  bool _offline = false;
+  bool get offline => _offline;
+  static bool validAlias(String value) =>
+      RegExp(r'^[A-Za-z][A-Za-z _-]{1,23}$').hasMatch(value) &&
+      !value.toLowerCase().startsWith('phc_') &&
+      !RegExp(r'^[a-fA-F]{12,}$').hasMatch(value);
+
   bool _p9Consent = false;
   bool _uploadConsent = false;
   bool _revocationPending = false;
@@ -259,6 +277,13 @@ class BetaDiagnostics extends ChangeNotifier {
                     saved['p9_eu_330212_v1'] == true &&
                     saved['upload'] == false
               : saved['upload'] == true;
+          final alias = saved['radio_alias_v2'];
+          if (_dedicated &&
+              _p9Consent &&
+              alias is String &&
+              validAlias(alias)) {
+            _traceAlias = alias;
+          }
           _expire();
           // A prior process may have committed the tombstone before deleting
           // the last slab or a boundary from an older checkpoint.
@@ -308,6 +333,11 @@ class BetaDiagnostics extends ChangeNotifier {
       _nextIndex = saved['next'] as int;
       _dropped = saved['dropped'] as int;
       _rejected = saved['rejected'] as int? ?? 0;
+      _accepted = saved['accepted_v2'] as int? ?? 0;
+      _lastSent = DateTime.tryParse(saved['sent_utc'] as String? ?? '');
+      _lastResult = BetaBatchResult.values
+          .where((r) => r.name == saved['last_result'])
+          .firstOrNull;
       _everDispatched = saved['dispatch_attempted'] == true;
       _partialWriteRecovered = saved['partial_write_recovered'] == true;
       _lossDetailsPartial = saved['loss_details_partial'] == true;
@@ -415,6 +445,7 @@ class BetaDiagnostics extends ChangeNotifier {
     required bool upload,
     bool p9Counters = false,
     bool p9Eu = false,
+    String? radioAlias,
   }) {
     tester = tester.trim().toLowerCase();
     if (!available ||
@@ -425,6 +456,7 @@ class BetaDiagnostics extends ChangeNotifier {
         !_testerFormat.hasMatch(tester) ||
         (p9Only && upload && (!p9Counters || !p9Eu)) ||
         (p9Eu && (!p9Only || !upload)) ||
+        (radioAlias != null && (!p9Eu || !validAlias(radioAlias))) ||
         (upload && !canUpload)) {
       return false;
     }
@@ -436,17 +468,47 @@ class BetaDiagnostics extends ChangeNotifier {
         'tester': tester,
         'upload': upload && !p9Eu,
         if (p9Eu) 'p9_eu_330212_v1': true,
+        if (radioAlias != null) 'radio_alias_v2': radioAlias,
         'p9_counters': p9Counters,
         'started_utc': since.toIso8601String(),
       });
       _generation = generation;
       _consentSince = since;
       _tester = tester;
+      _traceAlias = radioAlias;
       _distinct = opaqueId(_installation!, tester);
       _p9Consent = p9Counters;
       _uploadConsent = upload;
       _everDispatched = false;
       _arm();
+      notifyListeners();
+      return true;
+    } catch (_) {
+      _storageError = true;
+      notifyListeners();
+      return false;
+    }
+  }
+
+  /// Extend only an existing EU consent, and only for future sessions.
+  /// Existing queued events and UUIDs are left intact.
+  bool get canExtend =>
+      _dedicated &&
+      collecting &&
+      canUpload &&
+      _traceAlias == null &&
+      _session == null &&
+      !_loading;
+  bool extendWithAlias(String alias) {
+    if (!canExtend || !validAlias(alias)) return false;
+    try {
+      final saved = jsonDecode(_file('consent.json').readAsStringSync()) as Map;
+      if (saved['generation'] != _generation ||
+          saved['p9_eu_330212_v1'] != true) {
+        return false;
+      }
+      _authority({...saved.cast<String, Object?>(), 'radio_alias_v2': alias});
+      _traceAlias = alias;
       notifyListeners();
       return true;
     } catch (_) {
@@ -471,6 +533,11 @@ class BetaDiagnostics extends ChangeNotifier {
     }
     _generation = null;
     _tester = null;
+    _traceAlias = null;
+    _lastSent = null;
+    _lastResult = null;
+    _offline = false;
+    _accepted = 0;
     _distinct = null;
     _consentSince = null;
     if (_transport == 'wifi_direct_p9') {
@@ -567,8 +634,9 @@ class BetaDiagnostics extends ChangeNotifier {
   void _expire() {
     final cutoff = _now().subtract(retention);
     while (_rows.isNotEmpty &&
-        DateTime.parse(_rows.first.$2['timestamp']! as String)
-            .isBefore(cutoff)) {
+        DateTime.parse(
+          _rows.first.$2['timestamp']! as String,
+        ).isBefore(cutoff)) {
       _evict(_LossKind.expired);
     }
   }
@@ -726,7 +794,12 @@ class BetaDiagnostics extends ChangeNotifier {
     } while (prefix < selfGeometry.length);
   }
 
-  void _append(BetaDiagnosticEvent event, Map<String, Object?> fields) {
+  void _append(
+    BetaDiagnosticEvent event,
+    Map<String, Object?> fields, {
+    List<List<Object>>? trace,
+    int omitted = 0,
+  }) {
     if (_dedicated && (_transport != 'wifi_direct_p9' || !canUpload)) return;
     final properties = <String, Object?>{
       r'$process_person_profile': false,
@@ -751,6 +824,13 @@ class BetaDiagnostics extends ChangeNotifier {
       if (!_dedicated) 'role': _role,
       if (_group != null) 'group_corr_id': _group,
       'elapsed_ms': _elapsed.elapsedMilliseconds,
+      if (_dedicated &&
+          _traceAlias != null &&
+          event == BetaDiagnosticEvent.p9Window) ...{
+        'tester_alias': _traceAlias,
+        if (trace != null && trace.isNotEmpty) 'radio_trace_v2': trace,
+        if (omitted > 0) 'trace_omitted': omitted,
+      },
     };
     for (final entry in fields.entries) {
       if (!(_allowlist[event]?.contains(entry.key) ?? false)) continue;
@@ -924,6 +1004,9 @@ class BetaDiagnostics extends ChangeNotifier {
             'partial_write_recovered': _partialWriteRecovered,
             'dispatch_attempted': _everDispatched,
             'send_paused': _sendPaused?.name,
+            'accepted_v2': _accepted,
+            'sent_utc': _lastSent?.toIso8601String(),
+            'last_result': _lastResult?.name,
           });
     final writing = () async {
       try {
@@ -936,8 +1019,9 @@ class BetaDiagnostics extends ChangeNotifier {
             buffer.writeln(rows[index++].$3);
           } while (index < rows.length && rows[index].$1 ~/ _slabRows == slab);
           final data = buffer.toString();
-          await _file('$generation.$slab.jsonl')
-              .writeAsString(data, mode: FileMode.append, flush: true);
+          await _file(
+            '$generation.$slab.jsonl',
+          ).writeAsString(data, mode: FileMode.append, flush: true);
           if (!current()) return;
           _slabs.add(slab);
           _bytesWritten += data.length;
@@ -1006,6 +1090,10 @@ class BetaDiagnostics extends ChangeNotifier {
       'group_corr_id',
       'elapsed_ms',
     };
+    final traced =
+        event['event'] == 'cm_diag_p9_window' &&
+        _traceAlias != null &&
+        props['tester_alias'] == _traceAlias;
     return allowed != null &&
         event.keys.every(
           const {'event', 'properties', 'timestamp', 'uuid'}.contains,
@@ -1020,6 +1108,11 @@ class BetaDiagnostics extends ChangeNotifier {
         props.entries.every(
           (e) =>
               meta.contains(e.key) ||
+              traced &&
+                  (e.key == 'tester_alias' ||
+                      e.key == 'radio_trace_v2' &&
+                          P9Diagnostics.validTrace(e.value) ||
+                      e.key == 'trace_omitted' && e.value is int) ||
               allowed.contains(e.key) &&
                   (e.value is int ||
                       e.value is bool ||
@@ -1045,7 +1138,14 @@ class BetaDiagnostics extends ChangeNotifier {
     }
     _syncing = true;
     try {
-      if (!await _validatedInternet() || !permitted()) return;
+      if (_rows.isEmpty || _rows.last.$1 <= _acked) return;
+      final online = await _validatedInternet();
+      if (!permitted()) return;
+      if (_offline == online) {
+        _offline = !online;
+        notifyListeners();
+      }
+      if (!online) return;
       var limit = _batchSize;
       for (
         var attempt = 0;
@@ -1073,6 +1173,8 @@ class BetaDiagnostics extends ChangeNotifier {
           permitted,
         );
         if (!permitted()) return;
+        _lastResult = result;
+        _revision++;
         switch (result) {
           case BetaBatchResult.retry:
             _backoff();
@@ -1098,6 +1200,8 @@ class BetaDiagnostics extends ChangeNotifier {
               _addLoss(batch.single, _LossKind.rejected);
             }
           case BetaBatchResult.accepted:
+            _accepted += batch.length;
+            _lastSent = _now().toUtc();
             break;
         }
         _acked = batch.last.$1;
@@ -1109,9 +1213,14 @@ class BetaDiagnostics extends ChangeNotifier {
         await flush();
       }
     } catch (_) {
-      if (permitted()) _backoff();
+      if (permitted()) {
+        _lastResult = BetaBatchResult.retry;
+        _revision++;
+        _backoff();
+      }
     } finally {
       _syncing = false;
+      if (permitted() && _revision != _storedRevision) await flush();
     }
   }
 
@@ -1148,6 +1257,9 @@ class BetaDiagnostics extends ChangeNotifier {
           'open_session': _session,
           'sessions_without_final': sessions.difference(ended).toList(),
           'resolved_through': _acked,
+          'accepted_v2': _accepted,
+          'sent_utc': _lastSent?.toIso8601String(),
+          'last_result': _lastResult?.name,
           'rejected': _rejected,
           'send_paused': _sendPaused?.name,
           'partial_write_recovered': _partialWriteRecovered,

@@ -16,7 +16,6 @@ import '../services/diagnostic_recorder.dart';
 import '../services/detailed_diagnostic_upload.dart';
 import '../services/diagnostic_test_context.dart';
 import 'detailed_diagnostic_upload_card.dart';
-import 'manual_ping_card.dart';
 
 class DiagnosticPage extends StatefulWidget {
   const DiagnosticPage({
@@ -24,6 +23,7 @@ class DiagnosticPage extends StatefulWidget {
     this.deviceIdOverride,
     this.deviceNameOverride,
     this.captureNowOverride,
+    this.betaOverride,
     this.onOpenWifiDirectLab,
     this.allowRecording = true,
   });
@@ -31,6 +31,8 @@ class DiagnosticPage extends StatefulWidget {
   final int? deviceIdOverride;
   final String? deviceNameOverride;
   final VoidCallback? captureNowOverride;
+  final BetaDiagnostics? betaOverride;
+
   /// Optional entry into the isolated Wi-Fi Direct LAB; absent in normal builds.
   final VoidCallback? onOpenWifiDirectLab;
   final bool allowRecording;
@@ -56,10 +58,12 @@ class _DiagnosticPageState extends State<DiagnosticPage> {
     'Dopo uno stop o un riavvio puoi condividere l’ultimo file senza rifare il test.',
   ];
 
+  BetaDiagnostics get _beta => widget.betaOverride ?? BetaDiagnostics.instance;
   final _betaCode = TextEditingController();
   bool get _hasBetaDiagnostics =>
-      widget.onOpenWifiDirectLab != null &&
-      const bool.fromEnvironment('CONVOY_WIFI_DIRECT_POSITIONS');
+      widget.betaOverride != null ||
+      (widget.onOpenWifiDirectLab != null &&
+          const bool.fromEnvironment('CONVOY_WIFI_DIRECT_POSITIONS'));
 
   String _environment = 'unknown';
   String _selfMovement = 'unknown';
@@ -80,7 +84,7 @@ class _DiagnosticPageState extends State<DiagnosticPage> {
       recorder,
       runtime,
       if (mesh != null) mesh,
-      if (_hasBetaDiagnostics) BetaDiagnostics.instance,
+      if (_hasBetaDiagnostics) _beta,
     ]);
   }
 
@@ -96,6 +100,7 @@ class _DiagnosticPageState extends State<DiagnosticPage> {
     final hadOverrides = oldWidget.deviceIdOverride != null &&
         oldWidget.deviceNameOverride != null;
     if (hadOverrides != _hasDeviceOverrides ||
+        oldWidget.betaOverride != widget.betaOverride ||
         oldWidget.onOpenWifiDirectLab != widget.onOpenWifiDirectLab) {
       _mergedListenable = _buildListenable();
     }
@@ -107,115 +112,200 @@ class _DiagnosticPageState extends State<DiagnosticPage> {
     super.dispose();
   }
 
-  Widget _betaCard(ConvoyDesignTokens? tokens) {
-    final beta = BetaDiagnostics.instance;
+  Widget _betaCard() {
+    final beta = _beta;
     void message(String text) =>
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
-    return _card(tokens, [
-      const Text('Diagnostica privata gruppo Wi-Fi',
-          style: TextStyle(fontWeight: FontWeight.bold)),
-      const Text(
-        'La scelta solo locale registra il GPS di questo telefono, la traccia personale e misure '
-        'tecniche del gruppo durante l’uso. Dalla prossima Uscita condivisa P9 '
-        'registra automaticamente solo contatori e tempi di collegamento, '
-        'acquisizione e filtro GPS e un identificativo pseudonimo del gruppo. '
-        'Nessuna coordinata del gruppo. I dati locali restano fino a 7 giorni, entro il '
-        'limite della coda. La revoca elimina la coda locale.',
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(text)));
+    String alias() => _betaCode.text.trim().replaceAll(RegExp(' +'), ' ');
+    final result = switch (beta.lastResult) {
+      BetaBatchResult.accepted => 'accettato',
+      BetaBatchResult.retry => 'da riprovare',
+      BetaBatchResult.credentials => 'credenziali',
+      BetaBatchResult.quota => 'quota esaurita',
+      BetaBatchResult.rejected => 'rifiutato',
+      BetaBatchResult.tooLarge => 'lotto troppo grande',
+      null => 'nessun esito',
+    };
+    final sent = beta.lastSent?.toLocal().toString().split('.').first ?? 'mai';
+    final state = beta.storageError
+        ? 'errore archivio'
+        : !beta.collecting
+        ? 'disattivata'
+        : !beta.uploadAllowed
+        ? 'solo locale'
+        : !beta.canUpload
+        ? 'invio sospeso'
+        : beta.offline
+        ? 'offline'
+        : 'EU';
+    return ExpansionTile(
+      key: const ValueKey('p9-privacy'),
+      tilePadding: EdgeInsets.zero,
+      expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+      title: const Text(
+        'Diagnostica privata gruppo Wi-Fi',
+        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
       ),
-      if (beta.canUpload)
-        const Text('PostHog EU 330212 · Solo nuove uscite P9. Con il tuo consenso '
-            'invia automaticamente contatori e tempi di collegamento, acquisizione e '
-            'filtro GPS e identificativi pseudonimi quando Android convalida Internet. '
-            'Non invia coordinate, velocità, nomi, tracce, dati LAB o log precedenti. '
-            'La revoca blocca ulteriori invii ed elimina la coda locale. '
-            'La cancellazione remota non è verificata. I dati già inviati possono restare su PostHog.')
-      else
-        const Text('Questa build consente raccolta ed esportazione locale.'),
-      if (beta.storageError)
-        const Text('Archivio in errore. Raccolta e invio sospesi.'),
-      if (!beta.collecting) ...[
-        TextField(
-          controller: _betaCode,
-          decoration: const InputDecoration(labelText: 'Pseudonimo tester'),
-          textCapitalization: TextCapitalization.none,
-          autocorrect: false,
-          maxLength: 24,
-        ),
-        OutlinedButton(
-          onPressed: !beta.available || beta.storageError ? null : () {
-            if (beta.enable(_betaCode.text, upload: false, p9Counters: true)) {
-              _betaCode.clear();
-            } else {
-              message('Usa 2–24 lettere minuscole, numeri, trattini o underscore.');
-            }
-          },
-          child: const Text('Acconsento alla raccolta locale'),
+      subtitle: Text(
+        'Alias tester · ${beta.traceAlias ?? (beta.uploadAllowed ? "da scegliere" : beta.tester ?? "da scegliere")} · $state\n'
+        '${beta.retained} locali · ${beta.uploadAllowed ? beta.pending : 0} in coda · ${beta.accepted} inviati · ${beta.rejected} respinti\n'
+        'Invio · $result · ultimo OK $sent',
+      ),
+      children: [
+        const Text(
+          'Usa un alias di prova distinto su ciascun telefono, senza dati personali o codici. '
+          'Non cambia il nome nel gruppo. Raccolta locale fino a 7 giorni entro i limiti della coda. '
+          'La modalità solo locale può includere GPS e traccia personale.',
         ),
         if (beta.canUpload)
-          FilledButton(
-            onPressed: !beta.available || beta.storageError ? null : () {
-              if (beta.enable(_betaCode.text, upload: true, p9Counters: true, p9Eu: true)) {
-                _betaCode.clear();
-              } else {
-                message('Usa un codice tester valido.');
-              }
-            },
-            child: const Text('Acconsento all’invio automatico P9 a PostHog EU'),
+          const Text(
+            'Con il consenso EU, dalla prossima uscita condivisa inviamo a PostHog EU 330212 '
+            'alias, identificativi pseudonimi, versione, stato permessi, orari, esiti Wi-Fi e tempi GPS '
+            'quando torna Internet. Niente coordinate, nomi dei membri o codici. '
+            'La revoca blocca nuovi invii e cancella la coda locale. I dati già inviati possono restare online. '
+            'Un invio accettato non conferma il collegamento Wi-Fi.',
           ),
-      ] else ...[
-        if (!beta.p9Allowed)
-          const Text('P9 escluso dal consenso precedente. Per includerlo, esporta i dati da conservare, revoca e rinnova il consenso.'),
-        if (beta.canUpload && !beta.uploadAllowed)
-          const Text('Consenso attivo solo per la raccolta locale · P9 EU 330212. Per scegliere '
+        if (beta.uploadAllowed && beta.traceAlias == null)
+          const Text(
+            'Consenso precedente per soli contatori. A uscita finita scegli un alias e autorizza '
+            'la nuova diagnostica. Gli eventi precedenti restano senza alias.',
+          ),
+        if (beta.storageError)
+          const Text('Archivio in errore. Raccolta e invio sospesi.'),
+        if (!beta.collecting || beta.canExtend) ...[
+          TextField(
+            controller: _betaCode,
+            decoration: const InputDecoration(
+              labelText: 'Alias tester',
+              helperText: '2–24 lettere, spazi, trattini o underscore',
+              helperMaxLines: 2,
+            ),
+            textCapitalization: TextCapitalization.none,
+            autocorrect: false,
+            maxLength: 24,
+          ),
+          if (!beta.collecting)
+            OutlinedButton(
+              onPressed: !beta.available || beta.storageError
+                  ? null
+                  : () {
+                      if (BetaDiagnostics.validAlias(alias()) &&
+                          beta.enable(
+                            alias().replaceAll(' ', '_'),
+                            upload: false,
+                            p9Counters: true,
+                          )) {
+                        _betaCode.clear();
+                      } else {
+                        message('Scegli un alias di prova valido.');
+                      }
+                    },
+              child: const Text('Acconsento alla raccolta locale'),
+            ),
+          if (beta.canUpload)
+            FilledButton(
+              onPressed: !beta.available || beta.storageError
+                  ? null
+                  : () {
+                      if (beta.canExtend
+                          ? beta.extendWithAlias(alias())
+                          : beta.enable(
+                              alias().replaceAll(' ', '_'),
+                              upload: true,
+                              p9Counters: true,
+                              p9Eu: true,
+                              radioAlias: alias(),
+                            )) {
+                        _betaCode.clear();
+                      } else {
+                        message('Scegli un alias di prova valido.');
+                      }
+                    },
+              child: const Text(
+                'Acconsento all’invio automatico di alias e diagnostica P9 a PostHog EU',
+              ),
+            ),
+        ],
+        if (beta.collecting) ...[
+          if (!beta.p9Allowed)
+            const Text(
+              'P9 escluso dal consenso precedente. Per includerlo, esporta i dati da conservare, revoca e rinnova il consenso.',
+            ),
+          if (beta.canUpload && !beta.uploadAllowed)
+            const Text(
+              'Consenso attivo solo per la raccolta locale · P9 EU 330212. Per scegliere '
               'l’invio automatico, esporta i dati che vuoi conservare, revoca '
-              'il consenso locale e configura di nuovo il tester.'),
-        Text('${beta.retained} eventi locali · ${beta.dropped} eventi non inviati rimossi'),
-        Text('Tester attivo: ${beta.tester}'),
-        if (beta.uploadAllowed) ...[
-          Text(beta.canUpload ? 'Invio automatico P9 attivo · PostHog EU 330212' : 'Invio P9 sospeso in questa build'),
-          Text('${beta.pending} eventi in coda · ${beta.rejected} respinti'),
-          if (beta.sendPaused case final reason?)
-            Text(reason == BetaBatchResult.quota
-                ? 'Sincronizzazione sospesa per quota PostHog.'
-                : 'Sincronizzazione sospesa per credenziali PostHog.'),
+              'il consenso locale e configura di nuovo il tester.',
+            ),
+          Text(
+            '${beta.retained} eventi locali · ${beta.dropped} eventi non inviati rimossi',
+          ),
+          const Text(
+            'Invii conteggiati dalla +53. L’esportazione include l’alias se autorizzato.',
+          ),
+          if (beta.uploadAllowed) ...[
+            Text(
+              beta.canUpload
+                  ? 'Invio automatico P9 attivo · PostHog EU 330212'
+                  : 'Invio P9 sospeso in questa build',
+            ),
+            if (beta.sendPaused case final reason?)
+              Text(
+                reason == BetaBatchResult.quota
+                    ? 'Sincronizzazione sospesa per quota PostHog.'
+                    : 'Sincronizzazione sospesa per credenziali PostHog.',
+              ),
+            OutlinedButton(
+              onPressed: !beta.canUpload || beta.pending == 0
+                  ? null
+                  : () => beta.sync(retryPaused: true),
+              child: const Text('Sincronizza ora'),
+            ),
+          ],
           OutlinedButton(
-            onPressed: !beta.canUpload || beta.pending == 0
-                ? null : () => beta.sync(retryPaused: true),
-            child: const Text('Sincronizza ora'),
+            onPressed: beta.retained == 0
+                ? null
+                : () async {
+                    final content = await beta.exportJsonl();
+                    if (content.isEmpty || !mounted) return;
+                    final file = XFile.fromData(
+                      Uint8List.fromList(utf8.encode(content)),
+                      mimeType: 'application/x-ndjson',
+                    );
+                    await SharePlus.instance.share(
+                      ShareParams(
+                        title: 'Diagnostica privata Convoy Mesh',
+                        files: [file],
+                        fileNameOverrides: [
+                          'convoy-diagnostica-privata-v2.jsonl',
+                        ],
+                      ),
+                    );
+                  },
+            child: const Text('Esporta diagnostica privata'),
           ),
         ],
-        OutlinedButton(
-          onPressed: beta.retained == 0 ? null : () async {
-            final content = await beta.exportJsonl();
-            if (content.isEmpty || !mounted) return;
-            final file = XFile.fromData(Uint8List.fromList(utf8.encode(content)),
-                mimeType: 'application/x-ndjson');
-            await SharePlus.instance.share(ShareParams(
-              title: 'Diagnostica privata Convoy Mesh',
-              files: [file],
-              fileNameOverrides: ['convoy-diagnostica-privata-v2.jsonl'],
-            ));
-          },
-          child: const Text('Esporta diagnostica privata'),
-        ),
+        if (beta.collecting || beta.storageError)
+          TextButton(
+            onPressed: () async {
+              final alreadyDispatched = beta.requestMayHaveBeenSent;
+              final revoked = await beta.revoke();
+              if (!mounted) return;
+              if (revoked) {
+                message(
+                  alreadyDispatched
+                      ? 'Consenso revocato. Alcuni eventi possono essere già arrivati a PostHog.'
+                      : 'Consenso revocato e archivio locale eliminato.',
+                );
+              } else {
+                message('Revoca locale da verificare. Invio sospeso.');
+              }
+            },
+            child: const Text('Revoca e cancella i dati locali'),
+          ),
       ],
-      if (beta.collecting || beta.storageError)
-        TextButton(
-          onPressed: () async {
-            final alreadyDispatched = beta.requestMayHaveBeenSent;
-            final revoked = await beta.revoke();
-            if (!mounted) return;
-            if (revoked) {
-              message(alreadyDispatched
-                  ? 'Consenso revocato. Alcuni eventi possono essere già arrivati a PostHog.'
-                  : 'Consenso revocato e archivio locale eliminato.');
-            } else {
-              message('Revoca locale da verificare. Invio sospeso.');
-            }
-          },
-          child: const Text('Revoca e cancella i dati locali'),
-        ),
-    ]);
+    );
   }
 
   Map<String, Object> _contextData() => DiagnosticTestContext.context(
@@ -346,7 +436,12 @@ class _DiagnosticPageState extends State<DiagnosticPage> {
                       ),
                     ],
                   ),
-                if (t != null)
+                if (t == null) ...[
+                  Text('App: ${DiagnosticRecorder.appVersion}'),
+                  Text('Build: ${DiagnosticRecorder.buildCommit}'),
+                ],
+                if (_hasBetaDiagnostics) _betaCard(),
+                if (t != null && (!_hasBetaDiagnostics || recorder.isActive))
                   DesignedDiagnosticStatusStrip(
                     tokens: t,
                     active: recorder.isActive,
@@ -370,27 +465,9 @@ class _DiagnosticPageState extends State<DiagnosticPage> {
                       : Theme.of(context).textTheme.titleLarge,
                 ),
                 SizedBox(height: t?.space(1.25) ?? 8),
-                if (t == null) ...[
-                  Text('Telefono: $name • ID $id'),
-                  const Text('Registrazione diagnostica: massimo 4 minuti'),
-                  Text('App: ${DiagnosticRecorder.appVersion}'),
-                  Text('Build: ${DiagnosticRecorder.buildCommit}'),
-                  const SizedBox(height: 8),
-                  Text(
-                    recorder.isPersistent
-                        ? 'Log salvato progressivamente sul telefono.'
-                        : 'Salvataggio su disco non disponibile: il log in memoria può andare perso.',
-                  ),
-                  if (recorder.storageError != null)
-                    Text(recorder.storageError!,
-                        style: const TextStyle(color: Colors.red)),
-                ] else ...[
-                  Text(
-                    'Telefono: $name • ID $id',
-                    style: t.body(13.5, weight: FontWeight.w700),
-                  ),
-                  SizedBox(height: t.space(2)),
-                ],
+                Text('Telefono: $name • ID $id',
+                    style: t?.body(13.5, weight: FontWeight.w700)),
+                SizedBox(height: t?.space(2) ?? 8),
                 if (recorder.isActive) ...[
                   if (t == null) ...[
                     Text(
@@ -452,9 +529,19 @@ class _DiagnosticPageState extends State<DiagnosticPage> {
                   ),
                 ],
                 SizedBox(height: t?.space(2) ?? 8),
-                if (t == null) ...const [
-                  Text(_privacyLead),
-                  Text(_privacyDetail),
+                if (t == null) ...[
+                  const Text('Registrazione diagnostica: massimo 4 minuti'),
+                  const SizedBox(height: 8),
+                  Text(
+                    recorder.isPersistent
+                        ? 'Log salvato progressivamente sul telefono.'
+                        : 'Salvataggio su disco non disponibile: il log in memoria può andare perso.',
+                  ),
+                  if (recorder.storageError != null)
+                    Text(recorder.storageError!,
+                        style: const TextStyle(color: Colors.red)),
+                  const Text(_privacyLead),
+                  const Text(_privacyDetail),
                 ] else ...[
                   Container(
                     padding: EdgeInsets.symmetric(
@@ -526,7 +613,7 @@ class _DiagnosticPageState extends State<DiagnosticPage> {
                   ),
                 ],
               ]),
-              _card(t, [
+              if (widget.onOpenWifiDirectLab == null) _card(t, [
                 ExpansionTile(
                   key: const Key('test-context-panel'),
                   leading: t != null
@@ -743,8 +830,6 @@ class _DiagnosticPageState extends State<DiagnosticPage> {
                   key: ValueKey('upload-${recorder.lastFileName}'),
                   jsonl: recorder.lastContent!,
                 ),
-              if (_hasBetaDiagnostics) _betaCard(t),
-              const ManualPingCard(),
               _card(t, [
                 if (t == null) ...[
                   const Text('Runtime e capacità hardware',
