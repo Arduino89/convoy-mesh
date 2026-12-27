@@ -360,6 +360,9 @@ class SharedOutingController extends ChangeNotifier {
   Future<bool> requestPermission() async {
     diagnostics?.mark('environment', 'call');
     final env = await _platform.requestRequiredPermission();
+    if (env.sdkInt > 0 && env.sdkInt <= 255) {
+      diagnostics?.mark('androidApi', 'received', env.sdkInt);
+    }
     diagnostics?.mark('environment', 'received',
         (env.requiredRuntimePermissionGranted ? 1 : 0) |
         (env.wifiDirectFeatureSupported ? 2 : 0) |

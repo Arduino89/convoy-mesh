@@ -152,6 +152,7 @@ class P9Diagnostics {
     'client',
     'enabled',
     'disabled',
+    'unknown',
     'otherDomain',
     'missing',
     'different',
@@ -177,6 +178,7 @@ class P9Diagnostics {
     'mode',
     'attempt',
     'environment',
+    'androidApi',
     'discovery',
     'peers',
     'provider',
@@ -244,7 +246,13 @@ class P9Diagnostics {
   }
 
   void native(Map<String, Object?> event) {
-    if (!tracing || _contact == null || event['session_id'] != _contact) return;
+    if (!tracing || _contact == null) return;
+    if (event['session_id'] != _contact) {
+      // The next attempt closes the observation interval. Never shift a
+      // callback to it. Only account for the gap in the current window.
+      _omitted++;
+      return;
+    }
     final step = event['stage'], result = event['outcome'];
     if (step is! String ||
         !_nativeStages.contains(step) ||
@@ -266,9 +274,29 @@ class P9Diagnostics {
   }
 
   void _record(String step, String result, List<int> values) {
-    // Reserve room for termination and retry even during a flood of TXT.
-    if (_trace.length >=
-        (_nativeStages.contains(step) || step == 'fix' ? 64 : 80)) {
+    // Bound a noisy scan, but leave room for the original deadline, a
+    // delayed callback and release. A gap must never look like silence.
+    final limit = result == 'truncated'
+        ? 80
+        : switch (step) {
+            'fix' ||
+            'dnsTxt' ||
+            'dnsService' ||
+            'peersChanged' ||
+            'peers' => 64,
+            'requestPeers'
+                when result == 'call' ||
+                    result == 'received' ||
+                    result == 'filtered' =>
+              64,
+            'attempt' ||
+            'cleanup' ||
+            'cleanupPending' ||
+            'retry' ||
+            'stop' => 80,
+            _ => 76,
+          };
+    if (_trace.length >= limit) {
       _omitted++;
       return;
     }

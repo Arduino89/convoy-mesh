@@ -1,0 +1,7 @@
+tester|session_id|installation_id|version_code|build_commit|records|windows|omissions|attempt|role|first_ms|last_ms|first_signal|last_android|last_step|last_error|delayed|truncated
+Peak One|s|A|53|test|4|2|0|1|client|1|3|2 query/timed_out #3|query/rejected #3 v=2|query/rejected|query/rejected #3 v=2|1|0
+Peak Two|s|B|53|test|1|1|0|1|owner|1|2||createGroup/accepted #1 v=-1|createGroup/accepted||0|0
+Lake East|s|C|53|test|1|1|0|1|client|1|2|2 requestPeers/received #3|requestPeers/received #3 v=0|requestPeers/received||0|0
+Lake East|s|C|53|test|1|1|0|2|owner|3|3|||attempt/owner||0|0
+UNBOUND|s|D|53|test|2|2|0|0||0|0|||no_trace/unknown||0|0
+UNBOUND|s|E|53|test|1|1|0|0||0|0|||no_trace/unknown||0|0

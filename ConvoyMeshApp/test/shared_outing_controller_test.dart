@@ -2368,6 +2368,18 @@ void main() {
     const channel = MethodChannel('p9-offline-scan');
     final messenger = tester.binding.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(channel, (_) async => <String, Object?>{});
+    const permissions = MethodChannel('convoy_mesh/wifi_direct_lab');
+    messenger.setMockMethodCallHandler(permissions, (call) async {
+      expect(call.method, 'requestRequiredPermission');
+      return {
+        'sdkInt': 35, 'requiredRuntimePermissionGranted': true,
+        'wifiDirectFeatureSupported': true, 'wifiP2pServiceAvailable': true,
+        'wifiEnabled': true, 'p2pStateEnabled': false,
+        'locationServiceEnabled': true, 'nearbyWifiPermissionGranted': true,
+        'model': 'do-not-collect', 'manufacturer': 'do-not-collect',
+      };
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(permissions, null));
     await tester.runAsync(() async {
       final dir = Directory.systemTemp.createTempSync();
       final beta = BetaDiagnostics(
@@ -2384,6 +2396,8 @@ void main() {
         await beta.initialize(directory: dir);
         expect(beta.enable('bench', upload: true, p9Counters: true,
             p9Eu: true, radioAlias: 'Test West'), isTrue);
+        outing.beginDiagnostics();
+        expect(await outing.requestPermission(), isTrue);
         await outing.start(SharedOutingStart.join, 0, room: '31');
         for (var n = 0; radio.scans == 0 && n < 100; n++) {
           await Future<void>.delayed(const Duration(milliseconds: 5));
@@ -2408,7 +2422,10 @@ void main() {
             .singleWhere((r) => r['event'] == 'cm_diag_p9_window')['properties'];
         expect(props['tester_alias'], 'Test West');
         expect(props['dial'], isNull);
+        expect(export, isNot(contains('do-not-collect')));
         final rows = props['radio_trace_v2'] as List;
+        expect(rows.singleWhere((r) => r[3] == 'androidApi')[5], 35);
+        expect(rows.singleWhere((r) => r[3] == 'environment' && r[4] == 'received')[5], 159);
         expect(rows.map((r) => '${r[2]}/${r[3]}/${r[4]}'), containsAllInOrder([
           '1/attempt/client', '1/discovery/ready', '1/requestPeers/received',
           '1/peers/noMatch', '1/release/call', '1/cleanup/received', '1/stop/received',

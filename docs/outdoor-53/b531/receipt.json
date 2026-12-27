@@ -1,0 +1,44 @@
+{
+  "baseline": "a16269b7125a0014fd6128cef308bfbd098f1b72",
+  "mandate": "8127799843",
+  "review": "8127618040",
+  "bench": "Real Android adapter, SDK 36, field50 doubles and Flutter codec. Ordered normalized events, wall clock excluded.",
+  "before": [
+    "query samePrefix=true sameRadio=true late=false silent=true [startSharedOutingRadio/ok, event/dns_sd_status, event/dns_sd_status, discoverPeers/DISCOVER_PEERS_FAILED_UNAVAILABLE, event/p2p_disconnected] [addRequest, discover, clearLocal, clearReq, stopDiscovery, cancel, remove, count] 0 0",
+    "add_request samePrefix=true sameRadio=true late=false silent=true [startSharedOutingRadio/ok, event/dns_sd_status, discoverPeers/DISCOVER_PEERS_FAILED_UNAVAILABLE, event/p2p_disconnected] [addRequest, clearLocal, clearReq, stopDiscovery, cancel, remove, count] 0 0",
+    "advertisement samePrefix=true sameRadio=true late=false silent=true [startSharedOutingRadio/ok, event/dns_sd_status, createOwnerGroup/P2P_HOST_NOT_ADVERTISED, event/p2p_disconnected] [ad, clearLocal, clearReq, stopDiscovery, cancel, remove, count] 0 0",
+    "createGroup samePrefix=true sameRadio=true late=false silent=true [startSharedOutingRadio/ok, event/dns_sd_status, createOwnerGroup/P2P_CREATE_GROUP_FAILED] [ad, create] 0 1",
+    "removeGroup samePrefix=true sameRadio=true late=false silent=true [startSharedOutingRadio/ok, event/dns_sd_status, event/dns_sd_status, discoverPeers/ok, event/peers_updated, stopAll/ok] [addRequest, discover, clearLocal, clearReq, stopDiscovery, cancel, remove, count] 1 0",
+    "cleanupCheck samePrefix=true sameRadio=true late=false silent=true [startSharedOutingRadio/ok, event/dns_sd_status, event/dns_sd_status, discoverPeers/ok, event/peers_updated, stopAll/ok] [addRequest, discover, clearLocal, clearReq, stopDiscovery, cancel, remove, count, count] 1 0"
+  ],
+  "beforeAssertion": "deadline masked an actual callback",
+  "after": [
+    "query samePrefix=true sameRadio=true late=true silent=true [startSharedOutingRadio/ok, event/dns_sd_status, event/dns_sd_status, discoverPeers/DISCOVER_PEERS_FAILED_UNAVAILABLE, event/p2p_disconnected] [addRequest, discover, clearLocal, clearReq, stopDiscovery, cancel, remove, count] 0 0",
+    "add_request samePrefix=true sameRadio=true late=true silent=true [startSharedOutingRadio/ok, event/dns_sd_status, discoverPeers/DISCOVER_PEERS_FAILED_UNAVAILABLE, event/p2p_disconnected] [addRequest, clearLocal, clearReq, stopDiscovery, cancel, remove, count] 0 0",
+    "advertisement samePrefix=true sameRadio=true late=true silent=true [startSharedOutingRadio/ok, event/dns_sd_status, createOwnerGroup/P2P_HOST_NOT_ADVERTISED, event/p2p_disconnected] [ad, clearLocal, clearReq, stopDiscovery, cancel, remove, count] 0 0",
+    "createGroup samePrefix=true sameRadio=true late=true silent=true [startSharedOutingRadio/ok, event/dns_sd_status, createOwnerGroup/P2P_CREATE_GROUP_FAILED] [ad, create] 0 1",
+    "removeGroup samePrefix=true sameRadio=true late=true silent=true [startSharedOutingRadio/ok, event/dns_sd_status, event/dns_sd_status, discoverPeers/ok, event/peers_updated, stopAll/ok] [addRequest, discover, clearLocal, clearReq, stopDiscovery, cancel, remove, count] 1 0",
+    "cleanupCheck samePrefix=true sameRadio=true late=true silent=true [startSharedOutingRadio/ok, event/dns_sd_status, event/dns_sd_status, discoverPeers/ok, event/peers_updated, stopAll/ok] [addRequest, discover, clearLocal, clearReq, stopDiscovery, cancel, remove, count, count] 1 0",
+    "invalidated connect old handle only, no operational effect"
+  ],
+  "normal": "RadioProbe PASS including wrong role, BUSY, callback deadline and release",
+  "tests": {
+    "http531": {
+      "exit": 0,
+      "localLogSHA256": "ac39f9222ee1f0c10f42d233b5630e08b8fc2237a173bcf925e302bdc9492be4",
+      "result": "00:02 +21: All tests passed!"
+    },
+    "controller": {
+      "exit": 0,
+      "localLogSHA256": "e9f6acf91fbaeb9be75e1db41ce2ebab9958ddcd8a3552f6e5818bc7eedd67e3",
+      "result": "00:00 +1: All tests passed!"
+    }
+  },
+  "apk": "HOLD_APK",
+  "RF": "RF_UNVERIFIED",
+  "posthog": "read-only fixture plus query against zero rows for v53, no ingestion",
+  "analyze": [
+    "Analyzing p9_diagnostics.dart, diagnostic_page.dart, shared_outing_controller.dart, outdoor531_pipeline_test.dart, shared_outing_controller_test.dart...",
+    "No issues found!"
+  ]
+}

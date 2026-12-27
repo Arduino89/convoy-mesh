@@ -1,0 +1,70 @@
+WITH raw AS (
+  SELECT DISTINCT toString(properties.installation_id) AS inst,
+    toString(properties.session_id) AS sid, toString(properties.version_code) AS ver,
+    toString(properties.build_commit) AS build, event AS kind, toString(uuid) AS eid,
+    ifNull(toString(properties.tester_alias),'') AS label,
+    toInt64OrZero(ifNull(toString(properties.seq_no),'-1')) AS seq,
+    toInt64OrZero(ifNull(toString(properties.trace_omitted),'0')) AS omitted,
+    JSONExtractArrayRaw(ifNull(toString(properties.radio_trace_v2),'[]')) AS rows
+  FROM events
+  WHERE timestamp >= '$start' AND timestamp < '$end'
+    AND event IN ('cm_diag_session_start','cm_diag_session_summary','cm_diag_p9_window')
+    AND toString(properties.version_code)='$ver'
+    AND properties.transport='wifi_direct_p9'
+    AND properties.diag_channel='private_beta_auto'
+), sessions AS (
+  SELECT inst, sid, ver, build,
+    groupUniqArrayIf(label, kind='cm_diag_p9_window') AS labels,
+    uniqExact(eid) AS records,
+    countIf(kind='cm_diag_p9_window') AS windows,
+    sum(omitted) AS omissions,
+    uniqExact(seq) AS sequences
+  FROM raw
+  GROUP BY inst, sid, ver, build
+), expanded AS (
+  SELECT inst, sid, ver, build, seq,
+    arrayJoin(arrayZip(arrayEnumerate(items), items)) AS pair
+  FROM (
+    SELECT inst, sid, ver, build, seq,
+      if(empty(rows), ['[0,0,0,"no_trace","unknown",-1,0,-1,-1]'], rows) AS items
+    FROM raw WHERE kind='cm_diag_p9_window'
+  )
+), steps AS (
+  SELECT inst, sid, ver, build, tuple(seq,tupleElement(pair,1)) AS ord,
+    JSONExtractInt(tupleElement(pair,2),1) AS utc_ms,
+    JSONExtractInt(tupleElement(pair,2),3) AS attempt,
+    JSONExtractString(tupleElement(pair,2),4) AS stage,
+    JSONExtractString(tupleElement(pair,2),5) AS result,
+    JSONExtractInt(tupleElement(pair,2),6) AS val,
+    JSONExtractInt(tupleElement(pair,2),7) AS call_id
+  FROM expanded
+), attempts AS (
+  SELECT inst, sid, ver, build, attempt,
+    argMin(utc_ms,ord) AS first_ms, argMax(utc_ms,ord) AS last_ms,
+    argMaxIf(result,ord,stage='attempt') AS role,
+    argMaxIf(concat(stage,'/',result),ord,stage NOT IN
+      ('stop','release','removeGroup','cleanupCheck','cleanup','fix','provider')) AS last_step,
+    argMaxIf(concat(stage,'/',result,' #',toString(call_id),' v=',toString(val)),ord,
+      result IN ('timed_out','rejected','unavailable','denied','failed','blocked','exception',
+                 'wrongRole','noAddress','interrupted','disabled','noMatch','different','stale','late')
+      OR stage IN ('timeout','disabled','radioError','connectError','permissionDenied','socketLost',
+                   'rejected','disconnected','cleanupPending','startError')) AS last_error,
+    argMaxIf(concat(stage,'/',result,' #',toString(call_id),' v=',toString(val)),ord,
+      call_id>0 AND stage!='fix' AND result!='call' AND stage NOT IN ('cleanupCheck','removeGroup')) AS last_android,
+    argMinIf(concat(toString(utc_ms),' ',stage,'/',result,' #',toString(call_id)),ord,
+      result IN ('timed_out','rejected','unavailable','denied','failed','blocked','exception',
+                 'wrongRole','noAddress','interrupted','disabled','noMatch','different','stale')
+      OR (stage='requestPeers' AND result IN ('received','filtered') AND val=0)) AS first_signal,
+    countIf(result='late') AS delayed,
+    countIf(result='truncated') AS truncated
+  FROM steps
+  GROUP BY inst, sid, ver, build, attempt
+)
+SELECT if(length(s.labels)=1 AND s.labels[1]!='' AND s.records=s.sequences
+          AND s.inst!='' AND s.sid!='' AND s.build!='',s.labels[1],'UNBOUND') AS tester,
+  s.sid AS session_id, s.inst AS installation_id, s.ver AS version_code,
+  s.build AS build_commit, s.records, s.windows, s.omissions, t.attempt,
+  t.role, t.first_ms, t.last_ms, t.first_signal, t.last_android, t.last_step, t.last_error, t.delayed, t.truncated
+FROM sessions s LEFT JOIN attempts t ON s.inst=t.inst AND s.sid=t.sid AND s.ver=t.ver AND s.build=t.build
+ORDER BY s.sid, s.inst, t.attempt
+LIMIT 500

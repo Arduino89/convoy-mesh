@@ -161,7 +161,7 @@ class _DiagnosticPageState extends State<DiagnosticPage> {
         if (beta.canUpload)
           const Text(
             'Con il consenso EU, dalla prossima uscita condivisa inviamo a PostHog EU 330212 '
-            'alias, identificativi pseudonimi, versione, stato permessi, orari, esiti Wi-Fi e tempi GPS '
+            'alias, identificativi pseudonimi, versione, livello API Android, stato app, permessi, orari, esiti Wi-Fi e tempi GPS '
             'quando torna Internet. Niente coordinate, nomi dei membri o codici. '
             'La revoca blocca nuovi invii e cancella la coda locale. I dati già inviati possono restare online. '
             'Un invio accettato non conferma il collegamento Wi-Fi.',

@@ -20,6 +20,10 @@ Obiettivo primario per ogni tentativo, anche senza SAS, è ottenere l'ultima tap
 
 ## Lettura di una finestra P9
 
+**B53.1** · [Query e prove](b531/README.md). Il nuovo `androidApi/received` indica il livello API riportato durante i permessi. Il bit 32 di `environment` può riflettere il Wi-Fi quando manca un broadcast P2P. Solo `state/enabled` o `state/disabled` registra lo stato P2P osservato, `state/unknown` indica l'assenza del riscontro. Il modello non viene raccolto.
+
+A parità di sessione, tentativo, tappa e chiamata, `timed_out` significa scadenza, `late` seguito da `accepted` o `rejected` identifica la risposta tardiva. Per il controllo del gruppo cercare `absent` o `present` con lo stesso ID. `absent` è una risposta con gruppo assente. Una nuova verifica ha ID proprio. Il primo `attempt` successivo o lo Stop chiude la finestra osservabile del contatto precedente. Non attribuire al nuovo tentativo una risposta del vecchio. Se manca la callback scrivere “non osservata entro l'ultima finestra disponibile”.
+
 Selezionare `cm_diag_p9_window`, build e versione esatti. In privato raggruppare per `installation_id`, `session_id` e `tester_alias`, deduplicare per `uuid` e ordinare per `seq_no` e indice nella lista `radio_trace_v2`. La sequenza include anche manifest e transizioni della sessione. La prima posizione mancante fra sole finestre non dimostra perdita. Usare UTC per il confronto fra telefoni e orologio monotono solo sullo stesso telefono. Un alias non prova identità né contemporaneità.
 
 | Indice | Significato |
@@ -36,7 +40,7 @@ Selezionare `cm_diag_p9_window`, build e versione esatti. In privato raggruppare
 - Sullo stesso ID cercare `call`, callback, esito ed eventuale `late`. Per requestPeers, connect e connectionInfo 5 s è una soglia di osservazione senza intervento. Per le azioni Android è mantenuto il timeout operativo di 1,5 s e per la verifica di cleanup 350 ms. Una chiamata senza risposta prima di interruzione o fine finestra non è una callback certamente persa. Cercare anche `stale`, `interrupted`, `background`, `timeout`, `release`, `removeGroup`, `cleanupCheck`, `cleanupPending`, `busyRetry`, `retry` e `stop`.
 - Seguire `dial`, `connect`, `formed`, `socket`, `socketOpen`, `sasShown`, `confirmed`, `admitted` e `linkUp`. `socket/ignored` distingue socket già armato (1) e client senza dial (2). `invite/owner` porta 1 per richiesta inoltrata e 0 per owner localmente attivo. Non confondere la chiamata al listener con l'apertura del socket.
 - `provider` indica richiesta, riuso o indisponibilità dello stream locale. Per `fix` il valore è l'età in ms alla ricezione, negativa ricondotta a −1. Bit 1 stima fresca, 2 utilizzabile, 4 grossolana, 8 scartata, 16 riancoraggio, 32 aggiunta alla traccia, 64 fallback. Confrontare `peersNow`, `directNow`, `freshNow` e `vertices`. Non si può ricostruire la geometria da questi dati.
-- Limiti per finestra Dart, fino a 80 righe, campioni GPS e Android ammessi solo entro le prime 64, `trace_omitted` per gli scarti. L'osservatore Android limita a 128 notifiche per intervallo di 15 s per radio, con segnale `truncated` al limite. Se c'è saturazione, fine anticipata, perdita di coda o skew, riportare incertezza e ultimo evento osservato. Non inferire da assenze.
+- Limiti per finestra Dart, fino a 80 righe, campioni GPS e traffico frequente di discovery entro le prime 64, esiti e scadenze entro 76, cambio tentativo, retry, cleanup, troncamento nativo e Stop entro 80. `trace_omitted` conta gli scarti per saturazione Dart o contatto superato. L'osservatore Android limita a 128 notifiche per intervallo di 15 s per radio, con segnale `truncated` al limite. Se c'è saturazione, fine anticipata, perdita di coda o skew, riportare incertezza e ultimo evento osservato. Non inferire da assenze.
 
 Per la PR usare soltanto aggregati e questa scheda sintetica per ciascun tentativo. Conservare log, identificativi e alias effettivi nel perimetro privato.
 

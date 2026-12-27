@@ -214,6 +214,12 @@ class ConvoyWifiDirectLabAdapter(
                                     eventSink?.success(row + ("session_id" to id))
                                 }
                             } else null
+                            // A Wi-Fi fallback in the preflight is not a P2P broadcast.
+                            trace?.note("state", when (p2pBroadcastEnabled) {
+                                true -> "enabled"
+                                false -> "disabled"
+                                null -> "unknown"
+                            })
                             result.success(true)
                         }
                     }
@@ -648,8 +654,8 @@ class ConvoyWifiDirectLabAdapter(
                 config,
                 object : WifiP2pManager.ActionListener {
                     override fun onSuccess() {
+                        obs?.finish("accepted")
                         session.post(handler::post) {
-                            obs?.finish("accepted")
                             if (!session.isActive || pendingConnectResult !== result) return@post
                             pendingConnectResult = null
                             result.success(
@@ -663,8 +669,8 @@ class ConvoyWifiDirectLabAdapter(
                     }
 
                     override fun onFailure(reasonCode: Int) {
+                        obs?.finish("rejected", reasonCode)
                         session.post(handler::post) {
-                            obs?.finish("rejected", reasonCode)
                             reject(
                                 "CONNECT_PEER_FAILED_$reasonCode",
                                 "connect($peerId) fallito: ${p2pReasonToText(reasonCode)} " +
@@ -876,7 +882,7 @@ class ConvoyWifiDirectLabAdapter(
             }
             val observation = observer?.start(stage)
             val callback = WifiDirectActionReply { outcome, code ->
-                observation?.finish(if (current()) outcome else "stale", code ?: -1)
+                if (observation != null && !current()) observation.note("stale")
                 if (current() && mayRetry && code == WifiP2pManager.BUSY) {
                     observer?.note(stage, "busyRetry")
                     onBusyRetry?.invoke()
@@ -885,22 +891,30 @@ class ConvoyWifiDirectLabAdapter(
                     complete(if (current()) outcome else "unavailable", code)
                 }
             }
-            val timeout = Runnable { callback.finish("timed_out") }
+            // The one-shot reply owns operational completion. The captured
+            // observer can still record a later Android callback for this call.
+            val timeout = Runnable {
+                observation?.timeout()
+                callback.finish("timed_out")
+            }
             handler.postDelayed(timeout, 1_500L)
             try {
                 start(object : WifiP2pManager.ActionListener {
                     override fun onSuccess() {
                         handler.removeCallbacks(timeout)
+                        observation?.finish("accepted")
                         callback.finish("accepted")
                     }
 
                     override fun onFailure(reason: Int) {
                         handler.removeCallbacks(timeout)
+                        observation?.finish("rejected", reason)
                         callback.finish("rejected", reason)
                     }
                 })
             } catch (_: RuntimeException) {
                 handler.removeCallbacks(timeout)
+                observation?.finish("unavailable")
                 callback.finish("unavailable")
             }
         }
@@ -1251,17 +1265,22 @@ class ConvoyWifiDirectLabAdapter(
                 }
                 val obs = observer?.start("cleanupCheck")
                 val reply = WifiDirectActionReply { outcome, _ ->
-                    obs?.finish(outcome)
                     if (outcome == "absent") complete(true)
                     else if (remaining > 0) handler.postDelayed({ checkAbsent(remaining - 1) }, 200L)
                     else complete(false)
                 }
-                handler.postDelayed({ reply.finish("timed_out") }, 350L)
+                handler.postDelayed({
+                    obs?.timeout()
+                    reply.finish("timed_out")
+                }, 350L)
                 try {
                     manager.requestGroupInfo(channel) { group ->
-                        reply.finish(if (group == null) "absent" else "present")
+                        val result = if (group == null) "absent" else "present"
+                        obs?.finish(result)
+                        reply.finish(result)
                     }
                 } catch (_: RuntimeException) {
+                    obs?.finish("unavailable")
                     reply.finish("unavailable")
                 }
             }
