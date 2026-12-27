@@ -2,7 +2,7 @@
 
 ## STATUS
 
-**27 dicembre 2026 · Outdoor +52 · CANDIDATE_READBACK PASS / HOLD_SIGNATURE** · [Ricevuta e prossimo gate](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8118966615). Attesa revisione indipendente di Jarvis. Candidate diagnostica privata, B6 OPEN, FIELD_FAIL / RF_UNVERIFIED.
+**27 dicembre 2026 · Outdoor +52 · CANDIDATE_READBACK PASS / HOLD_SIGNATURE** · [Ricevuta e prossimo gate](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8118966615). [Revisione indipendente Jarvis PASS](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8119027561). INDEPENDENT_REVIEW_GO per firma e upgrade, in attesa di autorizzazione personale Cama; HOLD_SIGNATURE/HOLD_PRIVATE_DELIVERY. Candidate diagnostica privata, B6 OPEN, FIELD_FAIL / RF_UNVERIFIED.
 
 Sorgente tecnico `f64507cb4a872dca4948c8d6597c34248052c2f1`, solo versione dopo 7e423d6, albero app `f8dd6ff4ac0d6f09c577a96d57828820d710dc0d`. Richiesta unica `38eba217d2aeb6c78873dd49c2b2fa77e0701f1c`. [Run 52098368739/1](https://github.com/Arduino89/convoy-mesh/actions/runs/52098368739) Release 161093281059 e MethodChannel 161093280884 entrambi riusciti. Artifact cifrato 17971818376 verificato, scade 26 gennaio 2027. Certificato di trasporto valido fino al 7 gennaio 2027 15:05:25 UTC. Payload da ricevuta `03a70aa4b6e965408f481c8b0d1695b3c7eaeb91cc5a5630b430e1a9434b90f3`.
 
