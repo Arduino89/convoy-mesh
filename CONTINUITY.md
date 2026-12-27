@@ -2,6 +2,10 @@
 
 ## STATUS
 
+**27 dicembre 2026 · revisione indipendente B6: REQUEST_CHANGES / FIELD_FAIL / RF_UNVERIFIED / HOLD_APK.** [Verdetto Jarvis verificato](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8116009615). Progresso del banco confermato (19/19 confronto comune; 57/63 ritorni, 30/31 gruppi complessivi); non è chiusura del difetto fisico. Prossimo gate proposto, non ancora autorizzato: preservare la coppia sana oltre 300 s in trio noto, con prove mirate e senza abolire le rotazioni generali. Ogni modifica di policy richiede decisione di Cama. Residui di ritardo e freschezza restano aperti. Nessuna APK, firma, pubblicazione o merge.
+
+### Consegna Codex precedente alla review
+
 **27 dicembre 2026 · Outdoor +51 · B6 · HOLD_INDEPENDENT_REVIEW / FIELD_FAIL / RF_UNVERIFIED / HOLD_APK** · [Mandato](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8094546510) · [Rapporto e limiti](https://github.com/Arduino89/convoy-mesh/blob/50533380534c7409aeb97b89bb55d94311060320/docs/outdoor-50/b6.md) · [Comandi e ricevute](https://github.com/Arduino89/convoy-mesh/blob/50533380534c7409aeb97b89bb55d94311060320/docs/outdoor-50/b6/prove.md) · [Controprove](https://github.com/Arduino89/convoy-mesh/blob/50533380534c7409aeb97b89bb55d94311060320/docs/outdoor-50/b6/scelte.md)
 
 Ramo tecnico `fix/outdoor-50-field-20261224` da `31987b9` a `50533380534c7409aeb97b89bb55d94311060320`. Candidato [70038ab](https://github.com/Arduino89/convoy-mesh/commit/70038abd4cf1da7b899f02537418e6ef52e3128d), albero app `08ff88aa18f4c53a76fae403c8780fd58712beec`. La +51 distribuita `067da52` rimane invariata. Sul ramo operativo della PR #10 la sola modifica B6 è questo checkpoint.
