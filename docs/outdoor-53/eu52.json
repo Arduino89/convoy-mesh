@@ -1,0 +1,24 @@
+{
+  "project": 330212,
+  "read": "2026-12-27 UTC",
+  "mode": "read-only",
+  "grouping": "No installation or session values returned. Order by window count, never by arrival. Sparse counters may be null.",
+  "agg53": {
+    "query": "SELECT min(timestamp), max(timestamp),count(), uniqExact(uuid), uniqExact(properties.session_id), uniqExact(properties.installation_id),countIf(startsWith(toString(properties.build_commit),'f64507c')),uniqExact(properties.build_commit),\n  sum(toInt64OrZero(toString(properties.create))) as n_create,\n  sum(toInt64OrZero(toString(properties.discover))) as n_discover,\n  sum(toInt64OrZero(toString(properties.radioStart))) as n_radioStart,\n  sum(toInt64OrZero(toString(properties.timeout))) as n_timeout,\n  sum(toInt64OrZero(toString(properties.formed))) as n_formed,\n  sum(toInt64OrZero(toString(properties.cleanup))) as n_cleanup,\n  sum(toInt64OrZero(toString(properties.peersNow))) as n_peersNow,\n  sum(toInt64OrZero(toString(properties.dial))) as n_dial,\n  sum(toInt64OrZero(toString(properties.socketOpen))) as n_socketOpen,\n  sum(toInt64OrZero(toString(properties.sasShown))) as n_sasShown,\n  sum(toInt64OrZero(toString(properties.admitted))) as n_admitted,\n  sum(toInt64OrZero(toString(properties.radioError))) as n_radioError,\n  sum(toInt64OrZero(toString(properties.retry))) as n_retry,\n  sum(toInt64OrZero(toString(properties.gps))) as n_gps,\n  sum(toInt64OrZero(toString(properties.gpsFresh))) as n_gpsFresh,\n  sum(toInt64OrZero(toString(properties.gpsReanchor))) as n_gpsReanchor,\n  sum(toInt64OrZero(toString(properties.gpsAdvance))) as n_gpsAdvance,\n  sum(toInt64OrZero(toString(properties.gpsRejected))) as n_gpsRejected,\n  sum(toInt64OrZero(toString(properties.gpsUnavailable))) as n_gpsUnavailable\nFROM events WHERE event='cm_diag_p9_window' AND timestamp >= '2026-12-27 17:00:00' AND timestamp < '2026-12-28 00:00:00' AND toString(properties.version_code)='52'",
+    "result": [
+      "min(timestamp)|max(timestamp)|count()|uniqExact(uuid)|uniqExact(properties.session_id)|uniqExact(properties.installation_id)|countIf(startsWith(toString(properties.build_commit), 'f64507c'))|uniqExact(properties.build_commit)|n_create|n_discover|n_radioStart|n_timeout|n_formed|n_cleanup|n_peersNow|n_dial|n_socketOpen|n_sasShown|n_admitted|n_radioError|n_retry|n_gps|n_gpsFresh|n_gpsReanchor|n_gpsAdvance|n_gpsRejected|n_gpsUnavailable",
+      "2026-12-27T17:27:10.747000Z|2026-12-27T17:36:09.034000Z|87|87|5|3|87|1|5|5|10|8|5|10|0|(null)|(null)|(null)|(null)|(null)|(null)|179|175|1|(null)|(null)|(null)"
+    ]
+  },
+  "s53": {
+    "query": "SELECT count() as n, uniqExact(properties.seq_no) as seq, sum(toInt64OrZero(toString(properties.create))) as n_create,\n  sum(toInt64OrZero(toString(properties.discover))) as n_discover,\n  sum(toInt64OrZero(toString(properties.radioStart))) as n_radioStart,\n  sum(toInt64OrZero(toString(properties.timeout))) as n_timeout,\n  sum(toInt64OrZero(toString(properties.formed))) as n_formed,\n  sum(toInt64OrZero(toString(properties.cleanup))) as n_cleanup,\n  sum(toInt64OrZero(toString(properties.gps))) as n_gps,\n  sum(toInt64OrZero(toString(properties.gpsReanchor))) as n_gpsReanchor,\n  sum(toInt64OrZero(toString(properties.gpsRequested))) as n_gpsRequested,\n  sum(toInt64OrZero(toString(properties.gpsReused))) as n_gpsReused,\n  sum(toInt64OrZero(toString(properties.gpsFirstSampleMs))) as n_gpsFirstSampleMs,\n  sum(toInt64OrZero(toString(properties.gpsFirstUsableMs))) as n_gpsFirstUsableMs\nFROM events WHERE event='cm_diag_p9_window' AND timestamp >= '2026-12-27 17:00:00' AND timestamp < '2026-12-28 00:00:00' AND toString(properties.version_code)='52'\nGROUP BY properties.session_id,properties.installation_id ORDER BY n DESC",
+    "result": [
+      "n|seq|n_create|n_discover|n_radioStart|n_timeout|n_formed|n_cleanup|n_gps|n_gpsReanchor|n_gpsRequested|n_gpsReused|n_gpsFirstSampleMs|n_gpsFirstUsableMs",
+      "32|32|4|(null)|4|4|4|4|67|(null)|(null)|1|1102|1102",
+      "29|29|(null)|3|3|2|(null)|3|62|1|(null)|1|417|417",
+      "17|17|(null)|1|1|1|(null)|1|33|(null)|(null)|1|2302|2302",
+      "5|5|1|(null)|1|1|1|1|8|(null)|1|(null)|4648|18371",
+      "4|4|(null)|1|1|(null)|(null)|1|9|(null)|1|(null)|193|21674"
+    ]
+  }
+}

@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "ideaId": "convoy_ledger_p9_field_readiness",
+  "title": "Outdoor +53 · diagnosi Wi-Fi e revisione Lean separata",
+  "summary": "Diagnostica P9 per tentativo, alias EU su consenso, UI e GPS, proposta Lean inerte",
+  "stage": "PILOT",
+  "domains": [
+    "general_software"
+  ],
+  "requestedArtifacts": [
+    "code",
+    "test_evidence",
+    "decision_report"
+  ],
+  "userContext": {
+    "targetUser": "Gruppi in cammino",
+    "environment": "personal",
+    "platforms": [
+      "Android"
+    ],
+    "usageFrequency": "per uscita"
+  },
+  "signals": {
+    "requiresCode": true,
+    "interactionLevel": "HIGH",
+    "freshResearch": false,
+    "externalData": true,
+    "realWorldIntegration": true,
+    "dataSensitivity": "HIGH",
+    "novelty": "MEDIUM",
+    "technicalComplexity": "HIGH",
+    "safetyImpact": "MEDIUM",
+    "monetizationIntent": "NONE",
+    "regulatedContext": false,
+    "multiDevice": true,
+    "voiceOrMedia": false
+  },
+  "constraints": [
+    "Wi-Fi First offline, telemetria EU solo lettura, nessuna nuova spesa o firma permanente, distribuzione o merge",
+    "privacy, consent mandatory, approved EU aggregates read-only, no identifiers or coordinates exported, synthetic fixtures only, no new egress",
+    "No pipeline activation, release, signing, deploy, privilege changes or merge"
+  ],
+  "knownUnknowns": [
+    "Android Wi-Fi Direct on physical devices"
+  ],
+  "requestedOutcome": "Reviewable diagnostic source, controlled read-only aggregates and targeted tests",
+  "humanDecisionRequired": true,
+  "metadata": {
+    "updatedAt": "2026-12-27",
+    "profiledBy": "Codex"
+  }
+}

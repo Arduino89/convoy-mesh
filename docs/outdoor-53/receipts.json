@@ -1,0 +1,61 @@
+{
+  "source": "49396d695c3440979e17d5eb7def645b15f996e8",
+  "tree": "4846c2bf3c425fd5b377e3bdf0c91a3653c8c4ca",
+  "appTree": "44e71e80be41340eb13387b19186abb2e50d4f95",
+  "source52": "f64507cb4a872dca4948c8d6597c34248052c2f1",
+  "appTree52": "f8dd6ff4ac0d6f09c577a96d57828820d710dc0d",
+  "scope": "Local bench only. No APK, no hardware, no remote job or attempt.",
+  "flutterCommand": "flutter --no-version-check test --no-pub -r expanded --concurrency=2",
+  "preFinalDuringDevelopment": {
+    "args": "test/p9_diagnostics_test.dart test/beta_diagnostic_http_test.dart test/beta_diagnostics_test.dart test/shared_outing_controller_test.dart test/wifi_direct_android_sequence_test.dart test/gps_stationary_outlier_regression_test.dart test/outdoor50_motion_regression_test.dart test/gps_motion_evidence_regression_test.dart test/location_service_contract_test.dart test/gps_visual_state_test.dart",
+    "passed": 247,
+    "status": 0,
+    "localLogSHA256": "36626922b7c6f8ed06f253498786c8b12910d6b1f201e3e5067cef9511bec40e"
+  },
+  "finalFlutter": [
+    {
+      "args": "test/p9_diagnostics_test.dart test/beta_diagnostic_http_test.dart test/beta_diagnostics_test.dart test/shared_outing_controller_test.dart test/wifi_direct_android_sequence_test.dart test/outdoor53_diagnostics_test.dart test/outdoor53_log_test.dart test/diagnostic_page_test.dart test/outdoor50_identity_test.dart",
+      "passed": 182,
+      "status": 0,
+      "localLogSHA256": "4f4e8bbaf83e2d238ff3fc8b1f8a44f7b56119f1a8090bd0be58f1ebcaaca91f"
+    },
+    {
+      "args": "test/outdoor_home_test.dart test/wifi_direct_shell_session_test.dart",
+      "passed": 2,
+      "status": 0,
+      "localLogSHA256": "1bf8f87ca2d96321c73e1f973eea024a19520975b4faf85fe361547b0d254fd1"
+    },
+    {
+      "args": "--dart-define=CONVOY_WIFI_DIRECT_POSITIONS=true --dart-define=CONVOY_SHARED_OUTING=true --dart-define=CONVOY_WIFI_DIRECT_LAB_INTEGRATED=true --dart-define=HOME_BUILD=53 --dart-define=CONVOY_APP_VERSION=0.7.7-outdoor+53 --dart-define=CONVOY_P9_EU_330212=true --dart-define=CONVOY_DEFAULT_OUTDOOR=true test/outdoor_home_test.dart test/outdoor53_log_test.dart",
+      "passed": 2,
+      "status": 0,
+      "localLogSHA256": "358401d943abbc6c2c4f5d128eafbd8e17b904aa46c0e9a676e96e4740d16b07"
+    }
+  ],
+  "dartAnalyzeChanged": [
+    "Analyzing shared_outing_controller.dart, shared_outing_panel.dart, main.dart, diagnostic_page.dart, beta_diagnostics.dart, p9_diagnostics.dart, wifi_direct_lab_transport.dart, outdoor53_diagnostics_test.dart, outdoor53_log_test.dart, outdoor_home_test.dart, shared_outing_controller_test.dart...",
+    "No issues found!"
+  ],
+  "dartAnalyzeEntireBothSHA256": "fd39adb4f1dd0fe00b345a42376021030fe52254abec58e2b8596295b9bdfc50",
+  "flutterAnalyzeGateStatus": 0,
+  "jvm": [
+    "forwardingTheCodeDoesNotDelegateSasToTheRequester executed=1 failed=0",
+    "thirdMemberNeedsBothApprovalsWhilePairStaysAuthenticated executed=1 failed=0",
+    "threeIndependentLinksDuringBacklogAndAfterOwnerLoss executed=1 failed=0",
+    "detachedMembersRelayAndDelegateWithoutTheCreatorOrAdditionalTrustRoots executed=1 failed=0",
+    "liveWithdrawalReceiptsOnlyFollowAnAuthorityCommit executed=1 failed=0",
+    "expiredInnerDoesNotTakeDownFreshRelay executed=1 failed=0"
+  ],
+  "jvmSHA256": "fb2790452327e110acd86f1ba5a614da5bd6e2458556a8f573b903b4e4e59dac",
+  "codec": "PASS codec, consent, no peers, late info, filter, match, late connect, wrong role, client, release, busy, role swap, timeout, retry",
+  "reusedProofs": {
+    "b6": {
+      "files": 167,
+      "manifestSHA256": "912b848b18b1db137cde187bbd152f073f109fdc7b616423bc2caf0bed6df631"
+    },
+    "b6-1": {
+      "files": 7,
+      "manifestSHA256": "f35b2ac9a4338410ff7c0e8fe531ec64b3318fa367030b480c561bea04b6c8b6"
+    }
+  }
+}

@@ -1,0 +1,183 @@
+{
+  "schemaVersion": 4,
+  "gateResults": {
+    "decision": "HOLD_INDEPENDENT_REVIEW",
+    "scope": "OUTDOOR_53_DIAGNOSTICS",
+    "field52": "FIELD_FAIL",
+    "hardware53": "RF_UNVERIFIED",
+    "B6": "OPEN",
+    "LeanActivation": "HOLD",
+    "inviterSAS": "HOLD_CAMA_PROTOCOL_DECISION",
+    "sign": "HOLD_SIGNATURE",
+    "delivery": "HOLD_PRIVATE_DELIVERY",
+    "candidate": "NOT_STARTED",
+    "codecs": "PASS_BENCH",
+    "EU": "READ_ONLY"
+  },
+  "enterpriseMain": "bd57d47e9a4b53911f4f0eef4519c91b60d043f8",
+  "mandate": "https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8126865274",
+  "technicalParent": "f64507cb4a872dca4948c8d6597c34248052c2f1",
+  "operationalParent": "7cbb619a68b83bdcf2ca4c384b673781562cb05a",
+  "leanParent": "d16058d973e559540c58637dfdb7e6db590e99c5",
+  "leanProposal": "67982b7a1c7b999b20db171931c601375eb776d5",
+  "appChanged": true,
+  "source": "49396d695c3440979e17d5eb7def645b15f996e8",
+  "appTree": "44e71e80be41340eb13387b19186abb2e50d4f95",
+  "contextReceipts": {
+    "PLANNING": {
+      "contextFingerprint": "432ed7ae89fa64f1a462cb40407b36c4ffe07d91d69df0a555d235847bee94b1",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-001-canonical-source-and-artifact-roles",
+        "EP-003-human-sentinel-and-regression",
+        "EP-004-end-to-end-reality-check",
+        "EP-005-bounded-recovery-and-reversibility",
+        "EP-006-diminishing-returns-stop-gate",
+        "EP-007-minimal-context-and-reuse-first",
+        "EP-009-executable-proof-escalation",
+        "EP-010-exact-authority-and-fresh-permit"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012",
+        "JON-2026-09-08-001"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    },
+    "EXECUTION": {
+      "contextFingerprint": "4153ac3111e72c94e3f81e8ecef6e5420aa905d241b51dde237d4f47105f4fe0",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-005-bounded-recovery-and-reversibility",
+        "EP-006-diminishing-returns-stop-gate",
+        "EP-007-minimal-context-and-reuse-first",
+        "EP-009-executable-proof-escalation",
+        "EP-010-exact-authority-and-fresh-permit"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012",
+        "JON-2026-09-08-001"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    },
+    "VALIDATION": {
+      "contextFingerprint": "6f5d44e54bfcdf757ea79c61d9152d48e0bab2ebbd6c659680457ce6c29655ba",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-001-canonical-source-and-artifact-roles",
+        "EP-002-evidence-state-and-absence-gate",
+        "EP-003-human-sentinel-and-regression",
+        "EP-004-end-to-end-reality-check",
+        "EP-009-executable-proof-escalation"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012",
+        "JON-2026-09-08-001"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    },
+    "POST_RUN": {
+      "contextFingerprint": "4fade21bb9a3fd65172acfdbf0b1841d0ab3b57342e48479e461c83918f82334",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-008-local-first-global-after-transfer"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012",
+        "JON-2026-09-08-001"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    }
+  },
+  "learningSweep": {
+    "reason": "Conservare nel progetto le evidenze specifiche della radio P9, le verifiche di consenso e il protocollo a tre telefoni. Nessuna modifica delle regole o promozione dopo un risultato di solo banco.",
+    "dispositions": [
+      "LOCAL_FIX"
+    ],
+    "triggerDecisions": [
+      {
+        "trigger": "QA_CRITICAL_ESCAPE",
+        "disposition": "LOCAL_FIX",
+        "reason": "La +52 ha superato i gate di build e upgrade ma non il collaudo a tre telefoni. Separare i sei flussi dal semplice numero di membri e annotare la prima divergenza per tentativo.",
+        "evidence": [
+          {
+            "path": "docs/outdoor-53/eu52.json",
+            "sha256": "25dd3b1553682348916b32a7db81c175c247e59c9a5169ff66211dffbc6f5b75"
+          },
+          {
+            "path": "docs/outdoor-53/campo.md",
+            "sha256": "bd186355dd1723ce678a8d406c2738f0448f082762309135c7e68210f8478ac0"
+          },
+          {
+            "path": "docs/outdoor-53/README.md",
+            "sha256": "c25b7f0441ea33ff9a80b80c2ddcdad1b630a674ed9bd7cb46b227c816ed7452"
+          }
+        ]
+      },
+      {
+        "trigger": "DISCOVERED_CAPABILITY_GAP",
+        "disposition": "LOCAL_FIX",
+        "reason": "Il codice inoltrato al client non gli attribuisce la sessione SAS. Riprodotto al banco e lasciato al gate Cama il cambio di protocollo. Le prove Android non dimostrano raggiungibilità RF.",
+        "evidence": [
+          {
+            "path": "docs/outdoor-53/receipts.json",
+            "sha256": "e9c564620c59672121dc9849d7e8e949ad598eb53ecb11655b7546432983fc18"
+          },
+          {
+            "path": "docs/outdoor-53/RadioProbe.java",
+            "sha256": "89d352c1185bf342715ecbf3e4300f7cefa1a14168884148f009c536961f213f"
+          },
+          {
+            "path": "docs/outdoor-53/README.md",
+            "sha256": "c25b7f0441ea33ff9a80b80c2ddcdad1b630a674ed9bd7cb46b227c816ed7452"
+          }
+        ]
+      },
+      {
+        "trigger": "REJECTED_OUTPUT",
+        "disposition": "LOCAL_FIX",
+        "reason": "Scartata la prima vista espandibile che sovrapponeva lo stato del menu a quello del campo alias. Aggiunta verifica del consenso a larghezza ridotta.",
+        "evidence": [
+          {
+            "path": "docs/outdoor-53/README.md",
+            "sha256": "c25b7f0441ea33ff9a80b80c2ddcdad1b630a674ed9bd7cb46b227c816ed7452"
+          },
+          {
+            "path": "docs/outdoor-53/receipts.json",
+            "sha256": "e9c564620c59672121dc9849d7e8e949ad598eb53ecb11655b7546432983fc18"
+          }
+        ]
+      }
+    ]
+  },
+  "operationalLessons": [],
+  "learningSignals": [],
+  "qaCriticalEscapes": [
+    "La +52 ha superato i gate di build e upgrade ma non il collaudo a tre telefoni. Separare i sei flussi dal semplice numero di membri e annotare la prima divergenza per tentativo."
+  ],
+  "discoveredCapabilityGaps": [
+    "Il codice inoltrato al client non gli attribuisce la sessione SAS. Riprodotto al banco e lasciato al gate Cama il cambio di protocollo. Le prove Android non dimostrano raggiungibilità RF."
+  ],
+  "rejectedOutputs": [
+    "Scartata la prima vista espandibile che sovrapponeva lo stato del menu a quello del campo alias. Aggiunta verifica del consenso a larghezza ridotta."
+  ]
+}
