@@ -2,6 +2,10 @@
 
 ## STATUS
 
+**27 dicembre 2026 · Outdoor +52 · SIGNED_READBACK_PASS / UPGRADE_PASS / HOLD consegna privata.** [Ricevuta indipendente Jarvis](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8119215338). Sorgente `f64507cb4a872dca4948c8d6597c34248052c2f1`, firma+upgrade [52100963557/1](https://github.com/Arduino89/convoy-mesh/actions/runs/52100963557) success, artifact validated 17973365535, APK 60989864 byte SHA-256 `ee345f0bb4894dd41fe7d0223e8aa2aa366eb1871ec410561e4e8dc8587e856d`, firma permanente invariata. Upgrade in-place API35 +51→+52 PASS; non disinstallare. Prossimo gate: autorizzazione Cama alla sola consegna privata, preservare +51 e verificare HTTP. Nessun rebuild, firma nuova, merge o distribuzione prima dell'autorizzazione. FIELD_FAIL / RF_UNVERIFIED, B6 aperta.
+
+### Gate firma prima della validazione
+
 **27 dicembre 2026 · Outdoor +52 · SIGN_AND_UPGRADE_ACTIVATED / HOLD environment.** [Autorizzazione personale Cama](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8119074883) verificata, [ricevuta Jarvis](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8119106170). Marker `5177d758b836b4d5682c966d44631c02330d22f6`, [run 52100963557](https://github.com/Arduino89/convoy-mesh/actions/runs/52100963557), job 161101533137 waiting. Solo firma e upgrade +51→+52 autorizzati dopo approvazione environment da Cama. Nessuna firma o upgrade ancora attestati, nessun rebuild, distribuzione o merge. +51 invariata, FIELD_FAIL / RF_UNVERIFIED.
 
 ### Candidate prima del gate firma
