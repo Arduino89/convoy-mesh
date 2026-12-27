@@ -2,6 +2,14 @@
 
 ## STATUS
 
+**27 dicembre 2026 · Outdoor +52 · CANDIDATE_READBACK PASS / HOLD_SIGNATURE** · [Ricevuta e prossimo gate](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8118966615). Attesa revisione indipendente di Jarvis. Candidate diagnostica privata, B6 OPEN, FIELD_FAIL / RF_UNVERIFIED.
+
+Sorgente tecnico `f64507cb4a872dca4948c8d6597c34248052c2f1`, solo versione dopo 7e423d6, albero app `f8dd6ff4ac0d6f09c577a96d57828820d710dc0d`. Richiesta unica `38eba217d2aeb6c78873dd49c2b2fa77e0701f1c`. [Run 52098368739/1](https://github.com/Arduino89/convoy-mesh/actions/runs/52098368739) Release 161093281059 e MethodChannel 161093280884 entrambi riusciti. Artifact cifrato 17971818376 verificato, scade 26 gennaio 2027. Certificato di trasporto valido fino al 7 gennaio 2027 15:05:25 UTC. Payload da ricevuta `03a70aa4b6e965408f481c8b0d1695b3c7eaeb91cc5a5630b430e1a9434b90f3`.
+
+Non ricompilare. Solo dopo review e nuovo via libera personale di Cama, firma permanente sullo stesso payload e verifica in-place +51→+52 API 35 con baseline 17845458914. Nessuna firma, prova di upgrade, delivery-request, distribuzione o merge effettuati. La +51 resta distribuita.
+
+### Mandato prima dell’attivazione
+
 **27 dicembre 2026 · Outdoor +52 · candidata diagnostica cumulativa (B5/B6/B6.1), mandato predisposto, attende ping Cama.** [Mandato Candidate](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8118587664). Sorgente tecnico `7e423d6f12054ff33a588eec961a6acb4946bed4`, albero app `06e4e1dec77b5b8a284d54ddf0a22b89c36b9019`. Gate esclusivamente Candidate dopo ping, approvazione environment riservata; firma permanente/upgrade da +51 e consegna privata separate/HOLD. +51 invariata, FIELD_FAIL / RF_UNVERIFIED, B6 complessiva aperta. Nessuna promozione o merge.
 
 ### B6.1 — review precedente al mandato Candidate
