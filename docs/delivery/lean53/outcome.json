@@ -1,0 +1,200 @@
+{
+  "schemaVersion": 4,
+  "mandate": "https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8127799843",
+  "enterpriseMain": "bd57d47e9a4b53911f4f0eef4519c91b60d043f8",
+  "operationalParent": "2ddd04f7c9407cfe98bee9581dc7e38ba327c4a0",
+  "leanParent": "67982b7a1c7b999b20db171931c601375eb776d5",
+  "guard": "deb5c910b8e7738ccdec28af8252c1bb95046b42",
+  "transport": "07a5cead4f83d6bf10238d0934cc8c2e3a7a8874",
+  "app": "fb091f1dfff0c23c3a8d374b8b1130d51eca7cf5",
+  "appReceipt": "https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8128347930",
+  "gateResults": {
+    "decision": "HOLD_INDEPENDENT_REVIEW",
+    "scope": "OUTDOOR_53_LEAN",
+    "field52": "FIELD_FAIL",
+    "hardware53": "RF_UNVERIFIED",
+    "B6": "OPEN",
+    "LeanActivation": "HOLD",
+    "sign": "HOLD_SIGNATURE",
+    "delivery": "HOLD_PRIVATE_DELIVERY",
+    "candidate": "HOLD_APK",
+    "A1": "PASS_STUB_NEEDS_REVIEW_AND_INDEPENDENT_PIN",
+    "A2": "HOLD_VERIFY_REMOTE_COPY",
+    "EU": "READ_ONLY"
+  },
+  "contextResolution": {
+    "phases": [
+      "PLANNING",
+      "EXECUTION",
+      "VALIDATION",
+      "POST_RUN"
+    ],
+    "status": "READY",
+    "mode": "CONTROLLED",
+    "routingMemory": "EVIDENCE_AVAILABLE",
+    "reusedProfile": "https://github.com/Arduino89/convoy-mesh/blob/a16269b7125a0014fd6128cef308bfbd098f1b72/docs/outdoor-53/profile.json",
+    "postRunSweep": "PENDING_CLOUD_TERMINAL_HTTP_502"
+  },
+  "principle11": [
+    {
+      "level": 2,
+      "decision": "Riuso delle ricevute 704, B5/B6/B6.1, UI e pipeline Candidate. Nessun nuovo pilota o servizio."
+    },
+    {
+      "level": 5,
+      "decision": "Composizione del banco field50 con il percorso P9 e riuso dei controlli di custodia, readback e rollback."
+    },
+    {
+      "level": 6,
+      "decision": "Soli delta locali per il callback perso e la copertura della diagnosi, la guardia EU e il passaggio fra ricevute e trasporto. Nessun cambiamento del perimetro di autorità."
+    }
+  ],
+  "localEvidence": {
+    "pin": {
+      "cases": [
+        "missing",
+        "empty",
+        "malformed",
+        "mismatch",
+        "match"
+      ],
+      "before": [
+        "stub",
+        "stub",
+        "reject",
+        "reject",
+        "stub"
+      ],
+      "after": [
+        "reject",
+        "reject",
+        "reject",
+        "reject",
+        "stub"
+      ],
+      "disclosed": false,
+      "secretPresence": "UNVERIFIED"
+    },
+    "attemptBefore": "AssertionError: 1 != 2",
+    "testedBeforeCloudInterruption": {
+      "cases": [
+        "test_derive_from_receipts",
+        "test_scoped_wait_after_approval",
+        "test_binding_and_recovery",
+        "test_wrong_operation_audience_parent_and_ciphertext",
+        "test_old_protections_and_legacy_path",
+        "test_watcher",
+        "test_transport_has_no_signer_reference"
+      ],
+      "passed": 7,
+      "readbackPassed": 3,
+      "applyAndReverseCheck": true,
+      "A1PatchSHA256": "4913207a9d73db6a426076469f992753c34d1f21d8d9796b8ca9f65b5b6eaa09",
+      "A2LocalPatchSHA256": "1f9ee6a41525c5da8c753c66ca51262ae30d6cac9844e38375a781f32c7b1d70",
+      "A2ShellLinesChanged": 61
+    },
+    "run52": {
+      "run": "52102353515",
+      "attempt1": "161106023935",
+      "attempt2": "161111108713",
+      "queueAndWaitSeconds": 715
+    },
+    "fixture": {
+      "lifeSeconds": 300,
+      "early": "reject",
+      "ready": "accept",
+      "ownerStepsNormal": [
+        4,
+        4
+      ],
+      "ownerStepsIfOneWaitExpiryAvoided": [
+        5,
+        4
+      ],
+      "realReductionDemonstrated": false,
+      "optionsBefore": 14,
+      "inputsAfter": 3,
+      "secretReferences": [
+        3,
+        1
+      ],
+      "secretIsolation": false
+    }
+  },
+  "recoveredRemote": {
+    "shellAdditions": 54,
+    "shellDeletions": 5,
+    "executed": false,
+    "byteEquivalenceToLocal": "NOT_ATTESTED",
+    "staticChecks": [
+      "Lean .github and app tree unchanged",
+      "operational baseline matches Lean tools, public certificate, readback and active workflows",
+      "A2 preserves A1 EU guard and other inputs",
+      "GitHub patch on operational input docs/delivery/lean53/check_transport.py",
+      "GitHub patch on operational input docs/delivery/lean53/convoy-beta-transport.yml.example",
+      "GitHub patch on operational input tools/convoy_lean_delivery.sh",
+      "GitHub patch on operational input tools/convoy_lean_handoff.py",
+      "A1 on operational runner",
+      "3 to 1 references, no signing step",
+      "read permissions lock and protected environment unchanged",
+      "watch step names",
+      "fixed entry points in order",
+      "transport operation and preflight before staging",
+      "7 fixture definitions including second attempt"
+    ],
+    "files": [
+      {
+        "path": "docs/delivery/lean53/check_transport.py",
+        "sha256": "5aeca1de538290a54db7f06b711f9f712856e8bbbdd9cc8c7ef375916dfc9225"
+      },
+      {
+        "path": "docs/delivery/lean53/convoy-beta-transport.yml.example",
+        "sha256": "87edee856883c596ee571a2a009a4749c4d921116646487d2bde09f8b65755c0"
+      },
+      {
+        "path": "tools/convoy_lean_delivery.sh",
+        "sha256": "f9203d03134770b3d14c5d34a54be31557207f56215ca5dd74524fbcabee7c31"
+      },
+      {
+        "path": "tools/convoy_lean_handoff.py",
+        "sha256": "8763acda929d53c61b4d680fa953bfb873549cd33b7d4e928d89a97d6d09fb01"
+      }
+    ]
+  },
+  "learningSweep": {
+    "reason": "Correzioni circoscritte alla diagnosi P9 e all'handoff. Nessuna promozione generale o modifica alla governance.",
+    "dispositions": [
+      "LOCAL_FIX"
+    ],
+    "triggerDecisions": [
+      {
+        "trigger": "DISCOVERED_CAPABILITY_GAP",
+        "disposition": "LOCAL_FIX",
+        "reason": "Il default del tentativo nel passaggio dalla ricevuta alla richiesta perde il secondo tentativo. Il lease della +52 è scaduto durante l'attesa. Conservare il numero attestato e osservare il momento utile. Il ramo di proposta richiede conferma eseguibile dopo il recupero Cloud.",
+        "evidence": [
+          {
+            "path": "docs/delivery/lean53/check_transport.py",
+            "sha256": "5aeca1de538290a54db7f06b711f9f712856e8bbbdd9cc8c7ef375916dfc9225"
+          },
+          {
+            "path": "tools/convoy_lean_delivery.sh",
+            "sha256": "f9203d03134770b3d14c5d34a54be31557207f56215ca5dd74524fbcabee7c31"
+          },
+          {
+            "path": "tools/convoy_lean_handoff.py",
+            "sha256": "8763acda929d53c61b4d680fa953bfb873549cd33b7d4e928d89a97d6d09fb01"
+          },
+          {
+            "path": "docs/delivery/lean53/README.md",
+            "sha256": "eb56f1d817f067db367e95225099c74b2428ed4b4aa00386233428f7b18be328"
+          }
+        ]
+      }
+    ]
+  },
+  "discoveredCapabilityGaps": [
+    "Il default del tentativo nel passaggio dalla ricevuta alla richiesta perde il secondo tentativo. Il lease della +52 è scaduto durante l'attesa. Conservare il numero attestato e osservare il momento utile. Il ramo di proposta richiede conferma eseguibile dopo il recupero Cloud."
+  ],
+  "operationalLessons": [],
+  "learningSignals": []
+}
