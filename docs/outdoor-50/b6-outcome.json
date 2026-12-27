@@ -1,0 +1,445 @@
+{
+  "schemaVersion": 4,
+  "gateResults": {
+    "decision": "HOLD_INDEPENDENT_REVIEW",
+    "scope": "B6_AUTHORIZED_RETURN_WITHOUT_STOP",
+    "field": "FIELD_FAIL",
+    "hardware": "RF_UNVERIFIED",
+    "delivery": "HOLD_APK",
+    "B6_mainComparison": {
+      "B5": 2,
+      "Y": 8,
+      "B6": 19
+    },
+    "B6_trialsPerVersion": 19,
+    "B6_sequentialComparison": {
+      "B5": 0,
+      "Y": 6,
+      "B6": 10
+    },
+    "B6_repeatsPerVersion": 10,
+    "B6_lease": "HOLD_CONTRACT_REVIEW",
+    "B7": "DEFERRED",
+    "B8": "DEFERRED",
+    "P": "NOT_INTEGRATED",
+    "Y": "COMPARATOR_ONLY"
+  },
+  "enterpriseMain": "672a2f14523c21ddf3c39ffa9fa5016e1bfc1fc0",
+  "mandate": "https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8094546510",
+  "sourceBase": "067da528eb19fe2573b96caf14731cbe1f169609",
+  "examinedB5": "76ecaf5cc7ed58c3612811914e38c251345975d8",
+  "technicalParent": "31987b93c8bc5a10548d0efdc91bfc4d9b4eb373",
+  "operationalParent": "3d7de7134f2817600a61f2be799456e1a4c5e317",
+  "appChanged": true,
+  "controllerCommit": "70038abd4cf1da7b899f02537418e6ef52e3128d",
+  "appTree": "08ff88aa18f4c53a76fae403c8780fd58712beec",
+  "benchCommit": "24aa9d1c94c3054aae1ae37830193b5b2af07ebd",
+  "fourMemberCheckCommit": "e326afdb5f7972ca5381866fd806d858e081f824",
+  "proofsCommit": "c2817fca5422ccbda7104ca92512add6eff02453",
+  "isolatedComparisons": [
+    {
+      "order": "3",
+      "case": "Six",
+      "app": "B6",
+      "firstId": "m6Six",
+      "firstReturnMs": "10019",
+      "firstStage": "COMPLETE",
+      "firstObservedMs": "16398",
+      "replayId": "m6SixReplay",
+      "replayReturnMs": "10005",
+      "replayStage": "COMPLETE",
+      "replayObservedMs": "16046",
+      "dialMs": "15133",
+      "peers": "222",
+      "matrixMs": "4669",
+      "moves": "8",
+      "maxMoveMs": "4850",
+      "steadyMs": "39954"
+    },
+    {
+      "order": "5",
+      "case": "Seven",
+      "app": "B6",
+      "firstId": "m6Seven",
+      "firstReturnMs": "10007",
+      "firstStage": "COMPLETE",
+      "firstObservedMs": "17577",
+      "replayId": "m6SevenReplay",
+      "replayReturnMs": "10004",
+      "replayStage": "COMPLETE",
+      "replayObservedMs": "17059",
+      "dialMs": "16078",
+      "peers": "222",
+      "matrixMs": "5029",
+      "moves": "7",
+      "maxMoveMs": "4983",
+      "steadyMs": "35288"
+    },
+    {
+      "order": "7",
+      "case": "Delay",
+      "app": "B6",
+      "firstId": "m6Delay",
+      "firstReturnMs": "43071",
+      "firstStage": "COMPLETE",
+      "firstObservedMs": "21153",
+      "replayId": "m6DelayReplay",
+      "replayReturnMs": "43129",
+      "replayStage": "COMPLETE",
+      "replayObservedMs": "21112",
+      "dialMs": "20045",
+      "peers": "222",
+      "matrixMs": "4519",
+      "moves": "8",
+      "maxMoveMs": "4847",
+      "steadyMs": "39825"
+    },
+    {
+      "order": "12",
+      "case": "Early",
+      "app": "B6",
+      "firstId": "m6Early",
+      "firstReturnMs": "43082",
+      "firstStage": "COMPLETE",
+      "firstObservedMs": "15395",
+      "replayId": "m6EarlyReplay",
+      "replayReturnMs": "43075",
+      "replayStage": "COMPLETE",
+      "replayObservedMs": "14993",
+      "dialMs": "14010",
+      "peers": "222",
+      "matrixMs": "4451",
+      "moves": "7",
+      "maxMoveMs": "4894",
+      "steadyMs": "35074"
+    },
+    {
+      "order": "14",
+      "case": "Mirror",
+      "app": "B6",
+      "firstId": "m6Mirror",
+      "firstReturnMs": "8018",
+      "firstStage": "COMPLETE",
+      "firstObservedMs": "12145",
+      "replayId": "m6MirrorReplay",
+      "replayReturnMs": "8006",
+      "replayStage": "COMPLETE",
+      "replayObservedMs": "12023",
+      "dialMs": "11063",
+      "peers": "222",
+      "matrixMs": "4611",
+      "moves": "7",
+      "maxMoveMs": "4920",
+      "steadyMs": "35107"
+    },
+    {
+      "order": "16",
+      "case": "End",
+      "app": "B6",
+      "firstId": "m6End",
+      "firstReturnMs": "72094",
+      "firstStage": "COMPLETE",
+      "firstObservedMs": "6126",
+      "replayId": "m6EndReplay",
+      "replayReturnMs": "72084",
+      "replayStage": "COMPLETE",
+      "replayObservedMs": "5997",
+      "dialMs": "4972",
+      "peers": "222",
+      "matrixMs": "4746",
+      "moves": "8",
+      "maxMoveMs": "4833",
+      "steadyMs": "39940"
+    },
+    {
+      "order": "21",
+      "case": "Gap",
+      "app": "B6",
+      "firstId": "m6Gap",
+      "firstReturnMs": "107029",
+      "firstStage": "COMPLETE",
+      "firstObservedMs": "1493",
+      "replayId": "m6GapReplay",
+      "replayReturnMs": "107003",
+      "replayStage": "COMPLETE",
+      "replayObservedMs": "1242",
+      "dialMs": "70",
+      "peers": "222",
+      "matrixMs": "4600",
+      "moves": "8",
+      "maxMoveMs": "4893",
+      "steadyMs": "39948"
+    },
+    {
+      "order": "23",
+      "case": "Long",
+      "app": "B6",
+      "firstId": "m6Long",
+      "firstReturnMs": "206012",
+      "firstStage": "COMPLETE",
+      "firstObservedMs": "22073",
+      "replayId": "m6LongReplay",
+      "replayReturnMs": "206005",
+      "replayStage": "COMPLETE",
+      "replayObservedMs": "22082",
+      "dialMs": "21074",
+      "peers": "222",
+      "matrixMs": "4621",
+      "moves": "8",
+      "maxMoveMs": "4901",
+      "steadyMs": "39981"
+    },
+    {
+      "order": "25",
+      "case": "Miss",
+      "app": "B6",
+      "firstId": "m6Miss",
+      "firstReturnMs": "10008",
+      "firstStage": "COMPLETE",
+      "firstObservedMs": "18056",
+      "replayId": "m6MissReplay",
+      "replayReturnMs": "10004",
+      "replayStage": "COMPLETE",
+      "replayObservedMs": "18323",
+      "dialMs": "17068",
+      "peers": "222",
+      "matrixMs": "4658",
+      "moves": "8",
+      "maxMoveMs": "4897",
+      "steadyMs": "39697"
+    },
+    {
+      "order": "30",
+      "case": "After",
+      "app": "B6",
+      "firstId": "m6After",
+      "firstReturnMs": "43541",
+      "firstStage": "COMPLETE",
+      "firstObservedMs": "21642",
+      "replayId": "m6AfterReplay",
+      "replayReturnMs": "43505",
+      "replayStage": "COMPLETE",
+      "replayObservedMs": "21687",
+      "dialMs": "20683",
+      "peers": "222",
+      "matrixMs": "4583",
+      "moves": "7",
+      "maxMoveMs": "4889",
+      "steadyMs": "35028"
+    }
+  ],
+  "knownBenchFailures": [
+    "leaseM",
+    "m6B2",
+    "m6Eleven",
+    "m6Load",
+    "m6MissHeavy",
+    "m6MissLoad",
+    "m6SlowSkip",
+    "m6SlowSkipObs",
+    "m6Watch"
+  ],
+  "contextReceipts": {
+    "RESEARCH": {
+      "contextFingerprint": "b1c3d3629a4a4adc2bd7ee76a28d71586ab52a52318c83d4df59492c3c4fd89e",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-002-evidence-state-and-absence-gate",
+        "EP-006-diminishing-returns-stop-gate"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-001",
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    },
+    "PLANNING": {
+      "contextFingerprint": "fc359c9c29e8996173a82151887dffda20862d29dde0c3fcf9305f0434624e4b",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-001-canonical-source-and-artifact-roles",
+        "EP-003-human-sentinel-and-regression",
+        "EP-004-end-to-end-reality-check",
+        "EP-005-bounded-recovery-and-reversibility",
+        "EP-006-diminishing-returns-stop-gate",
+        "EP-007-minimal-context-and-reuse-first",
+        "EP-009-executable-proof-escalation",
+        "EP-010-exact-authority-and-fresh-permit"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-001",
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    },
+    "EXECUTION": {
+      "contextFingerprint": "c366c4e71a2e668c754635a76b21760908be2a2ebc2fa1fac7bad71128ec9421",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-005-bounded-recovery-and-reversibility",
+        "EP-006-diminishing-returns-stop-gate",
+        "EP-007-minimal-context-and-reuse-first",
+        "EP-009-executable-proof-escalation",
+        "EP-010-exact-authority-and-fresh-permit"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-001",
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    },
+    "VALIDATION": {
+      "contextFingerprint": "7b5058217d703d038d5df6be8e4641a79120e5058000d8d79ab815364d79ba80",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-001-canonical-source-and-artifact-roles",
+        "EP-002-evidence-state-and-absence-gate",
+        "EP-003-human-sentinel-and-regression",
+        "EP-004-end-to-end-reality-check",
+        "EP-009-executable-proof-escalation"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-001",
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    },
+    "POST_RUN": {
+      "contextFingerprint": "e526ec123307c3fe68da83047ac594e87b445ebcba44531b707f1b43b60077c6",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-008-local-first-global-after-transfer"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-001",
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    }
+  },
+  "learningSweep": {
+    "reason": "Riuso delle prove field50 e dei controller del progetto. Delta e verifiche locali per la review indipendente di Jarvis. Profilo rivalutato per B6. Nessuna variazione alle regole Enterprise o alla distribuzione.",
+    "dispositions": [
+      "LOCAL_FIX"
+    ],
+    "triggerDecisions": [
+      {
+        "trigger": "QA_CRITICAL_ESCAPE",
+        "disposition": "LOCAL_FIX",
+        "reason": "Una matrice piena al termine nasconde sia perdite temporanee della coppia sia dati mancanti nei due versi interni. Conservate le guardie cumulative, compresi gli errori successivi alla formazione del trio e la rotazione al limite del periodo.",
+        "evidence": [
+          {
+            "path": "docs/outdoor-50/b6/return.csv",
+            "sha256": "fa7450f80e7f9f680b6d090ee0d99a37a19909eaea65f67a53191d027617324d"
+          },
+          {
+            "path": "docs/outdoor-50/b6/integrity.csv",
+            "sha256": "4e7df378f2e1df14c45c987e0dedea5d82e8642f0c00752f4cf8a4a61d603ba8"
+          },
+          {
+            "path": "docs/outdoor-50/b6/failures.csv",
+            "sha256": "cea4e0882ce863249c18770eaf5d2fd35342046ec5d771a3ea680cb1123022af"
+          },
+          {
+            "path": "docs/outdoor-50/b6/four_gate.csv",
+            "sha256": "c3e05f2bd1a83af4a74e44b0a2cdd65d3616a49eb101d19a4a2b7715773ed0b3"
+          },
+          {
+            "path": "docs/outdoor-50/b6/delays.csv",
+            "sha256": "08e3ad98bef23b44d5d0e84376a1f559c09c74f129efc3fc1598f16a091c09bd"
+          }
+        ]
+      },
+      {
+        "trigger": "DISCOVERED_CAPABILITY_GAP",
+        "disposition": "LOCAL_FIX",
+        "reason": "La copertura di calendario non dimostra l’incontro. Distinti annuncio, eventuale omissione, recapito o scadenza della lista, chiamata, autenticazione, sei posizioni, mappa e continuità. Da misurare su tre telefoni i tempi del sistema operativo e il costo energetico.",
+        "evidence": [
+          {
+            "path": "docs/outdoor-50/b6/prove.md",
+            "sha256": "bca732acd5fa04df379910b34517ad7a49cf0a5a5ac68058709e30c41894f627"
+          },
+          {
+            "path": "docs/outdoor-50/b6/timeline.csv",
+            "sha256": "18cd3ceab25498c373b17fe1fcca49f58f4f89866eeb3276050103c896e18304"
+          },
+          {
+            "path": "docs/outdoor-50/b6/cost.csv",
+            "sha256": "40eb25bd0ac50ed2562cd1da81c53614088643b859b3b80ea338f3a32198649f"
+          },
+          {
+            "path": "docs/outdoor-50/b6/groups.csv",
+            "sha256": "a07b9b24ff1df2e53049c4e159d7fbe77f366115d80efe24d31a7cc6f20972d3"
+          },
+          {
+            "path": "docs/outdoor-50/b6/runs.csv",
+            "sha256": "891d1ecd699dae14125f669b2cf86459cd9cf4dae43d7e53623b8241718a1269"
+          }
+        ]
+      },
+      {
+        "trigger": "REJECTED_OUTPUT",
+        "disposition": "LOCAL_FIX",
+        "reason": "Scartati Y e i calendari che lasciano una coppia isolata o perdono la seconda opportunità dopo un annuncio assente. Confrontati B5, Y e candidato con gli stessi criteri e una seconda serie su copie pulite. Le revisioni intermedie restano riproducibili. Nessuna autorizzazione al rilascio.",
+        "evidence": [
+          {
+            "path": "docs/outdoor-50/b6.md",
+            "sha256": "bd657b51fe745320a8c5a29ac1127e9ff2b06580c0e9dc3d8c71b364b2abb960"
+          },
+          {
+            "path": "docs/outdoor-50/b6/scelte.md",
+            "sha256": "85a682d1934bbcb36996fb370e04c1864a7bba9bf202dd59da0f2fe1f0a4ca27"
+          },
+          {
+            "path": "docs/outdoor-50/b6/compare.csv",
+            "sha256": "c6d503708f3e82a96c4d7c918633a51a83dcfa3729f8dcbf36f36d0c23fca481"
+          },
+          {
+            "path": "docs/outdoor-50/b6/replicas.csv",
+            "sha256": "cfe3c25fdab6aa636cd9a67d1b8b6839eebc0c22a53b4a47b8b10d1bcf5abbf3"
+          },
+          {
+            "path": "docs/outdoor-50/b6/SHA256SUMS",
+            "sha256": "912b848b18b1db137cde187bbd152f073f109fdc7b616423bc2caf0bed6df631"
+          }
+        ]
+      }
+    ]
+  },
+  "operationalLessons": [],
+  "learningSignals": [],
+  "qaCriticalEscapes": [
+    "Una matrice piena al termine nasconde sia perdite temporanee della coppia sia dati mancanti nei due versi interni. Conservate le guardie cumulative, compresi gli errori successivi alla formazione del trio e la rotazione al limite del periodo."
+  ],
+  "discoveredCapabilityGaps": [
+    "La copertura di calendario non dimostra l’incontro. Distinti annuncio, eventuale omissione, recapito o scadenza della lista, chiamata, autenticazione, sei posizioni, mappa e continuità. Da misurare su tre telefoni i tempi del sistema operativo e il costo energetico."
+  ],
+  "rejectedOutputs": [
+    "Scartati Y e i calendari che lasciano una coppia isolata o perdono la seconda opportunità dopo un annuncio assente. Confrontati B5, Y e candidato con gli stessi criteri e una seconda serie su copie pulite. Le revisioni intermedie restano riproducibili. Nessuna autorizzazione al rilascio."
+  ]
+}
