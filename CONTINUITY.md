@@ -2,6 +2,8 @@
 
 ## STATUS
 
+**27 dicembre 2026 · Outdoor +52 · PRIVATE_DELIVERY retry 2 / HOLD environment.** [Ricevuta fallimento e ripresa](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8119581668). Tentativo 52102353515/1 fallito prima della promozione per lease temporaneo scaduto. Unico retry failed-only [52102353515/2](https://github.com/Arduino89/convoy-mesh/actions/runs/52102353515/attempts/2) in attesa di approvazione tecnica, lease rinnovato fino 11:57:56 UTC. +52 firmata/validata invariata, +51 ultima distribuita. Nessun rebuild, firma o merge; stop al secondo failure.
+
 **27 dicembre 2026 · Outdoor +52 · PRIVATE_DELIVERY_ACTIVATED / HOLD environment.** [Ricevuta Jarvis](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8119333151). [Run 52102353515](https://github.com/Arduino89/convoy-mesh/actions/runs/52102353515), job 161106023935 waiting; validated artifact 17973365535, +51 di riferimento preservata, Site owner-only verificato. Lease breve fino 11:43:16 UTC; approvazione tecnica environment ancora necessaria. Non ricompilare, firmare, mergiare o cambiare audience; verificare promozione, deploy e HTTP. +51 invariata fino a conferma.
 
 ## Decisione stabilizzata — consegna privata Outdoor
