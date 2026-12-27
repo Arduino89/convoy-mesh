@@ -2,6 +2,14 @@
 
 ## STATUS
 
+**27 dicembre 2026 · Outdoor +52 · PRIVATE_DELIVERY_ACTIVATED / HOLD environment.** [Ricevuta Jarvis](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8119333151). [Run 52102353515](https://github.com/Arduino89/convoy-mesh/actions/runs/52102353515), job 161106023935 waiting; validated artifact 17973365535, +51 di riferimento preservata, Site owner-only verificato. Lease breve fino 11:43:16 UTC; approvazione tecnica environment ancora necessaria. Non ricompilare, firmare, mergiare o cambiare audience; verificare promozione, deploy e HTTP. +51 invariata fino a conferma.
+
+## Decisione stabilizzata — consegna privata Outdoor
+
+[Cama: autorizzazione continuativa, revocabile](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8119314228) per **deliver-sites** su APK già firmata/validata con upgrade PASS e verifica indipendente conforme; preservare owner-only e precedente, verificare readback. Non richiedere nuovamente consenso in chat per consegne equivalenti. Firma, merge, spese, variazioni audience/identità e altre operazioni riservate restano separate. Non aggirare environment protetto GitHub; eventuale separazione tecnica delle approvazioni Lean è lavoro distinto, non realizzato da questa decisione.
+
+### Firma e upgrade prima della consegna
+
 **27 dicembre 2026 · Outdoor +52 · SIGNED_READBACK_PASS / UPGRADE_PASS / HOLD consegna privata.** [Ricevuta indipendente Jarvis](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8119215338). Sorgente `f64507cb4a872dca4948c8d6597c34248052c2f1`, firma+upgrade [52100963557/1](https://github.com/Arduino89/convoy-mesh/actions/runs/52100963557) success, artifact validated 17973365535, APK 60989864 byte SHA-256 `ee345f0bb4894dd41fe7d0223e8aa2aa366eb1871ec410561e4e8dc8587e856d`, firma permanente invariata. Upgrade in-place API35 +51→+52 PASS; non disinstallare. Prossimo gate: autorizzazione Cama alla sola consegna privata, preservare +51 e verificare HTTP. Nessun rebuild, firma nuova, merge o distribuzione prima dell'autorizzazione. FIELD_FAIL / RF_UNVERIFIED, B6 aperta.
 
 ### Gate firma prima della validazione
