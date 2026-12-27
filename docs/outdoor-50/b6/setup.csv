@@ -1,0 +1,5 @@
+id,app,bank,stage,present,initialBlocked,receiveErrors
+bDark,B5,Blackout,initial,222,1,0
+fDark,B6b,Blackout,seed49,,0,0
+vDarkBoth,labQ,Blackout,secondClose,000,0,0
+vDarkOther,labQ,Blackout,secondClose,000,0,0

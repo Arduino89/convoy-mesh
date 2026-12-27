@@ -1,0 +1,15 @@
+id,phase,fault,rxDelta,peersOnExit,rotations,guards,gaps,maxGoodAgeMs
+bLoad,again1,BC=sample,45/24/24,222,0,0,0,
+leaseB,guard,,,222,1,0,0,
+leaseM,guard,,,222,1,0,0,
+leaseY,guard,,,222,1,0,0,
+m6Load,again1,BC=sample,45/24/24,222,0,0,0,
+m6MissHeavy,again1,CB=sample BC=sample,32/19/17,222,0,0,0,
+m6MissLoad,again1,CB=sample,45/21/23,222,0,0,0,
+nEnd,guard,,,222,0,5,1,9224
+nTrip,guard,,,222,0,4,1,12412
+tLoad,again1,BC=sample,45/23/23,222,0,0,0,
+tMiss,again6,CB=sample BC=sample,52/26/26,222,0,0,0,
+tMissHeavy,again1,CB=sample BC=sample,32/18/17,222,0,0,0,
+tMissLoad,again1,CB=sample,45/21/23,222,0,0,0,
+zLong,guard,,,222,0,5,1,15865

@@ -1,0 +1,2 @@
+id,app,bank,role,seed,backTargetMs,lagMs,measuredReturn,scans,offers,stops,dials,present,rotations,nativeAfter,result
+nStale,B6a,Bank,scanner,3,21500,7000,0,1,0,1,0,110,0,3,BLOCK

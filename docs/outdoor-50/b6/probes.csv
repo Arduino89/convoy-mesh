@@ -1,0 +1,14 @@
+id,line,event,path,atMs,ageMs,present,named,native,live,tripMs
+bTrip,6,rtt,,,163,,,,true,4571
+bTrip,13,rtt,,,-1,,,,false,1895
+bTrip,14,rtt,,,-1,,,,false,2115
+nEndObs,22,rtt,,,-1,,,,false,318
+nEndObs,23,rtt,,,-1,,,,false,354
+nTrip,12,rtt,,,-1,,,,false,389
+nTrip,13,rtt,,,-1,,,,false,401
+nTrip,22,rtt,,,475,,,,false,5610
+nTrip,23,gap,BA,48432,null,true,true,false,,
+nTripControl,12,rtt,,,-1,,,,false,222
+nTripControl,13,rtt,,,-1,,,,false,299
+nTripControl,17,rtt,,,-1,,,,false,499
+tLoad,24,gap,CB,36839,null,true,true,false,,
