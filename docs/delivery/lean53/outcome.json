@@ -5,7 +5,7 @@
   "operationalParent": "2ddd04f7c9407cfe98bee9581dc7e38ba327c4a0",
   "leanParent": "67982b7a1c7b999b20db171931c601375eb776d5",
   "guard": "deb5c910b8e7738ccdec28af8252c1bb95046b42",
-  "transport": "07a5cead4f83d6bf10238d0934cc8c2e3a7a8874",
+  "transport": "6041da7a3a5c7042244b17c216a9286d64ad1829",
   "app": "fb091f1dfff0c23c3a8d374b8b1130d51eca7cf5",
   "appReceipt": "https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8128347930",
   "gateResults": {
@@ -19,7 +19,7 @@
     "delivery": "HOLD_PRIVATE_DELIVERY",
     "candidate": "HOLD_APK",
     "A1": "PASS_STUB_NEEDS_REVIEW_AND_INDEPENDENT_PIN",
-    "A2": "HOLD_VERIFY_REMOTE_COPY",
+    "A2": "PASS_LOCAL_OVERLAY_HOLD_ACTIVATION",
     "EU": "READ_ONLY"
   },
   "contextResolution": {
@@ -32,8 +32,7 @@
     "status": "READY",
     "mode": "CONTROLLED",
     "routingMemory": "EVIDENCE_AVAILABLE",
-    "reusedProfile": "https://github.com/Arduino89/convoy-mesh/blob/a16269b7125a0014fd6128cef308bfbd098f1b72/docs/outdoor-53/profile.json",
-    "postRunSweep": "PENDING_CLOUD_TERMINAL_HTTP_502"
+    "reusedProfile": "https://github.com/Arduino89/convoy-mesh/blob/a16269b7125a0014fd6128cef308bfbd098f1b72/docs/outdoor-53/profile.json"
   },
   "principle11": [
     {
@@ -121,46 +120,6 @@
       "secretIsolation": false
     }
   },
-  "recoveredRemote": {
-    "shellAdditions": 54,
-    "shellDeletions": 5,
-    "executed": false,
-    "byteEquivalenceToLocal": "NOT_ATTESTED",
-    "staticChecks": [
-      "Lean .github and app tree unchanged",
-      "operational baseline matches Lean tools, public certificate, readback and active workflows",
-      "A2 preserves A1 EU guard and other inputs",
-      "GitHub patch on operational input docs/delivery/lean53/check_transport.py",
-      "GitHub patch on operational input docs/delivery/lean53/convoy-beta-transport.yml.example",
-      "GitHub patch on operational input tools/convoy_lean_delivery.sh",
-      "GitHub patch on operational input tools/convoy_lean_handoff.py",
-      "A1 on operational runner",
-      "3 to 1 references, no signing step",
-      "read permissions lock and protected environment unchanged",
-      "watch step names",
-      "fixed entry points in order",
-      "transport operation and preflight before staging",
-      "7 fixture definitions including second attempt"
-    ],
-    "files": [
-      {
-        "path": "docs/delivery/lean53/check_transport.py",
-        "sha256": "5aeca1de538290a54db7f06b711f9f712856e8bbbdd9cc8c7ef375916dfc9225"
-      },
-      {
-        "path": "docs/delivery/lean53/convoy-beta-transport.yml.example",
-        "sha256": "87edee856883c596ee571a2a009a4749c4d921116646487d2bde09f8b65755c0"
-      },
-      {
-        "path": "tools/convoy_lean_delivery.sh",
-        "sha256": "f9203d03134770b3d14c5d34a54be31557207f56215ca5dd74524fbcabee7c31"
-      },
-      {
-        "path": "tools/convoy_lean_handoff.py",
-        "sha256": "8763acda929d53c61b4d680fa953bfb873549cd33b7d4e928d89a97d6d09fb01"
-      }
-    ]
-  },
   "learningSweep": {
     "reason": "Correzioni circoscritte alla diagnosi P9 e all'handoff. Nessuna promozione generale o modifica alla governance.",
     "dispositions": [
@@ -170,15 +129,15 @@
       {
         "trigger": "DISCOVERED_CAPABILITY_GAP",
         "disposition": "LOCAL_FIX",
-        "reason": "Il default del tentativo nel passaggio dalla ricevuta alla richiesta perde il secondo tentativo. Il lease della +52 è scaduto durante l'attesa. Conservare il numero attestato e osservare il momento utile. Il ramo di proposta richiede conferma eseguibile dopo il recupero Cloud.",
+        "reason": "Il default del tentativo nel passaggio dalla ricevuta alla richiesta perde il secondo tentativo. Il lease della +52 è scaduto durante l'attesa. Conservare il numero attestato e osservare il momento utile.",
         "evidence": [
           {
             "path": "docs/delivery/lean53/check_transport.py",
-            "sha256": "5aeca1de538290a54db7f06b711f9f712856e8bbbdd9cc8c7ef375916dfc9225"
+            "sha256": "f6d4e5e91052ee15e4cacca1f165cd39607a025b894ed35661f4adb7f1807abd"
           },
           {
             "path": "tools/convoy_lean_delivery.sh",
-            "sha256": "f9203d03134770b3d14c5d34a54be31557207f56215ca5dd74524fbcabee7c31"
+            "sha256": "8ba497caa035df62c7c060e37b60613d246569e9abf35202cbdc847032191eb4"
           },
           {
             "path": "tools/convoy_lean_handoff.py",
@@ -186,15 +145,147 @@
           },
           {
             "path": "docs/delivery/lean53/README.md",
-            "sha256": "eb56f1d817f067db367e95225099c74b2428ed4b4aa00386233428f7b18be328"
+            "sha256": "7de1bce83124e3ec94884f4eb17e291279a4fba2f6da2514a1285270b19c8082"
           }
         ]
       }
     ]
   },
   "discoveredCapabilityGaps": [
-    "Il default del tentativo nel passaggio dalla ricevuta alla richiesta perde il secondo tentativo. Il lease della +52 è scaduto durante l'attesa. Conservare il numero attestato e osservare il momento utile. Il ramo di proposta richiede conferma eseguibile dopo il recupero Cloud."
+    "Il default del tentativo nel passaggio dalla ricevuta alla richiesta perde il secondo tentativo. Il lease della +52 è scaduto durante l'attesa. Conservare il numero attestato e osservare il momento utile."
   ],
   "operationalLessons": [],
-  "learningSignals": []
+  "learningSignals": [],
+  "contextReceipts": {
+    "PLANNING": {
+      "contextFingerprint": "9856ac058fbaca15fa846fa8747b5d14f845b91ef54eb02ef3928c9920245a2a",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-001-canonical-source-and-artifact-roles",
+        "EP-003-human-sentinel-and-regression",
+        "EP-004-end-to-end-reality-check",
+        "EP-005-bounded-recovery-and-reversibility",
+        "EP-006-diminishing-returns-stop-gate",
+        "EP-007-minimal-context-and-reuse-first",
+        "EP-009-executable-proof-escalation",
+        "EP-010-exact-authority-and-fresh-permit"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012",
+        "JON-2026-09-08-001"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    },
+    "EXECUTION": {
+      "contextFingerprint": "03ce4da3b1e75ea48136e9b952ef82eaf8a5bcd2e89d2064a9783f62d1996d1f",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-005-bounded-recovery-and-reversibility",
+        "EP-006-diminishing-returns-stop-gate",
+        "EP-007-minimal-context-and-reuse-first",
+        "EP-009-executable-proof-escalation",
+        "EP-010-exact-authority-and-fresh-permit"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012",
+        "JON-2026-09-08-001"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    },
+    "VALIDATION": {
+      "contextFingerprint": "048faaee018971dfde342143c0779ca77c63a84ad051925e71be1cf16af8bdf6",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-001-canonical-source-and-artifact-roles",
+        "EP-002-evidence-state-and-absence-gate",
+        "EP-003-human-sentinel-and-regression",
+        "EP-004-end-to-end-reality-check",
+        "EP-009-executable-proof-escalation"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012",
+        "JON-2026-09-08-001"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    },
+    "POST_RUN": {
+      "contextFingerprint": "7428bf478ddaa1a9df5c01cfecefe96db3d06f5dbb9f86c069f04728ed9d2b1f",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-008-local-first-global-after-transfer"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012",
+        "JON-2026-09-08-001"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    }
+  },
+  "matchedOperationalCopy": {
+    "files": [
+      {
+        "path": "docs/delivery/lean53/check_transport.py",
+        "sha256": "f6d4e5e91052ee15e4cacca1f165cd39607a025b894ed35661f4adb7f1807abd"
+      },
+      {
+        "path": "docs/delivery/lean53/convoy-beta-transport.yml.example",
+        "sha256": "87edee856883c596ee571a2a009a4749c4d921116646487d2bde09f8b65755c0"
+      },
+      {
+        "path": "tools/convoy_lean_delivery.sh",
+        "sha256": "8ba497caa035df62c7c060e37b60613d246569e9abf35202cbdc847032191eb4"
+      },
+      {
+        "path": "tools/convoy_lean_handoff.py",
+        "sha256": "8763acda929d53c61b4d680fa953bfb873549cd33b7d4e928d89a97d6d09fb01"
+      }
+    ],
+    "tested": true,
+    "liveActions": false,
+    "tests": [
+      "test_binding_and_recovery (__main__.Check.test_binding_and_recovery) ... ok",
+      "test_derive_from_receipts (__main__.Check.test_derive_from_receipts) ... ok",
+      "test_old_protections_and_legacy_path (__main__.Check.test_old_protections_and_legacy_path) ... ok",
+      "test_scoped_wait_after_approval (__main__.Check.test_scoped_wait_after_approval) ... ok",
+      "test_transport_has_no_signer_reference (__main__.Check.test_transport_has_no_signer_reference) ... ok",
+      "test_watcher (__main__.Check.test_watcher) ... ok",
+      "test_wrong_operation_audience_parent_and_ciphertext (__main__.Check.test_wrong_operation_audience_parent_and_ciphertext) ... ok",
+      "",
+      "----------------------------------------------------------------------",
+      "Ran 7 tests in 4.660s",
+      "",
+      "OK"
+    ],
+    "patchA2MatchesLocal": true,
+    "bashSyntax": "PASS",
+    "applyAndReverseCheck": "PASS",
+    "artifact52": {
+      "run": "52100963557",
+      "id": "17973365535",
+      "expired": false,
+      "expiresAt": "2027-03-27T11:22:01Z",
+      "metadataOnly": true
+    },
+    "terminalRecovery": "RESOLVED"
+  }
 }

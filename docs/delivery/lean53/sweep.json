@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "status": "REVIEWED",
+  "sweepRequired": true,
+  "triggers": [
+    "DISCOVERED_CAPABILITY_GAP"
+  ],
+  "dispositions": [
+    "LOCAL_FIX"
+  ]
+}
