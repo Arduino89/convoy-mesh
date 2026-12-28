@@ -242,6 +242,47 @@ PYTHON
   printf '%s\n' 'GPS_POSITION_FLAG=true' | tee evidence/wifi-position-flag.txt
 fi
 if [[ "${EXPECTED_PRIVATE_DIAGNOSTICS:-}" == true ]]; then
+  if [[ "$candidate_version" -ge 53 ]]; then
+    # +53 moved existing consent text inside a collapsed ExpansionTile.
+    # Open that UI tile before asserting the same consent, data, and egress gates.
+    privacy_point=''
+    for attempt in {1..8}; do
+      if dump_upgrade_ui; then
+        privacy_point=$(python3 - evidence/wifi-position-flag.xml <<'PYTHON'
+import re
+import sys
+import xml.etree.ElementTree as ET
+try:
+    root = ET.parse(sys.argv[1])
+except ET.ParseError:
+    raise SystemExit(0)
+label = 'Diagnostica privata gruppo Wi-Fi'
+for node in root.iter('node'):
+    text = node.get('text', '')
+    desc = node.get('content-desc', '')
+    if text == label or desc.splitlines()[:1] == [label]:
+        bounds = re.fullmatch(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]', node.get('bounds', ''))
+        if bounds:
+            left, top, right, bottom = map(int, bounds.groups())
+            print((left + right) // 2, (top + bottom) // 2)
+            break
+PYTHON
+)
+        if [[ -n "$privacy_point" ]]; then
+          read -r px py <<< "$privacy_point"
+          timeout 15 adb shell input tap "$px" "$py"
+          sleep 1
+          break
+        fi
+      fi
+      read -r width height < <(adb shell wm size | tail -1 | awk -F '[ x]+' '{print $(NF-1),$NF}')
+      adb shell input swipe "$((width / 2))" "$((height * 3 / 4))" "$((width / 2))" "$((height / 3))" 350
+    done
+    if [[ -z "$privacy_point" ]]; then
+      echo 'Missing +53 private diagnostic expansion tile; preserving failure' >&2
+      exit 1
+    fi
+  fi
   diagnostics_label='Consenso attivo solo per la raccolta locale'
   diagnostics_result=cloud_available_local_consent_preserved_egress_denied
   if [[ "$cloud_off" == false && "$candidate_version" -ge 44 ]]; then
