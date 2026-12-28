@@ -2,11 +2,15 @@
 
 App Android/Flutter per camminate e trekking di gruppo in aree con scarsa connettività: scambio offline di posizioni GNSS via BLE e sperimentazione Wi-Fi Direct. Nessun adattamento alle strade o ipotesi automobilistica. Non è uno strumento di soccorso certificato.
 
-## Stato operativo — 14 dicembre 2026
+## Stato operativo — 28 dicembre 2026
 
-**Outdoor +46 · READY_FOR_REVIEW.** [Sorgente 7ba7cfd](https://github.com/Arduino89/convoy-mesh/commit/7ba7cfd19ae0332e529587647c6208ece6fb6db0) per il collaudo Wi-Fi Direct a tre. Due client possono autenticarsi anche tra loro attraverso il proprietario radio temporaneo. Per la prova servono tre +46. [Contratto e prova fisica](experiments/wifi_direct_offline_lab/README.md#outdoor-46) · [Checkpoint](CONTINUITY.md).
+**Outdoor +53 · beta diagnostica privata consegnata e verificata.** [Download autenticato](https://convoy-outdoor-beta-23.arduino89.chatgpt.site/) · [ricevuta finale](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8146935361) · [CONTINUITY.md](CONTINUITY.md), unica mappa di ripartenza sul ramo operativo `experiment/wifi-direct-offline-lab-20261121`, PR #10 ancora draft/non integrata.
 
-La [beta privata distribuita resta la +45](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-7699638367). Il collaudo +45 ha evidenziato difficoltà di aggancio e posizioni mancanti. La +46 ha superato le verifiche locali. Affidabilità radio ed energia restano da misurare dopo la review indipendente e i gate di consegna.
+Sorgente app compilato `fb091f1dfff0c23c3a8d374b8b1130d51eca7cf5`; package `com.example.convoy_mesh.outdoor`, `0.7.7-outdoor+53`, 60.907.944 byte, SHA-256 `e7e678e6f09701c409702d450bbcef09bf89d861fc09426a13ce1503c05587e9`. Firma permanente invariata. Upgrade **+52→+53 in-place su API35 emulato PASS**: installare sopra +52 senza disinstallare o cancellare dati. [+52 di riferimento](https://convoy-outdoor-beta-23.arduino89.chatgpt.site/beta52/index.html) conservata; il downgrade in-place resta rifiutato.
+
+La +53 estende la diagnostica Android e l'associazione esplicita degli alias tester con consenso informato, profilo PostHog EU autorizzato. **B6 aperta, radio a tre e ingestione reale +53 ancora da verificare.** Prossimo gate: prima prova fisica breve di coppia e verifica dei riscontri EU secondo il [protocollo di campo del sorgente compilato](https://github.com/Arduino89/convoy-mesh/blob/fb091f1dfff0c23c3a8d374b8b1130d51eca7cf5/docs/outdoor-53/campo.md).
+
+Le sezioni archiviate sotto descrivono i rispettivi checkpoint storici; non identificano la beta corrente.
 
 ### Archivio +42 — 12 dicembre 2026
 
