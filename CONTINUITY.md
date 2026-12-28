@@ -2,6 +2,18 @@
 
 ## STATUS
 
+### 28 dicembre 2026 · Outdoor +53 · P0 CI_REPLAY_PASS / RF_UNVERIFIED / B6 OPEN
+
+[Review Jarvis](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8161484370) · [run 52371094850](https://github.com/Arduino89/convoy-mesh/actions/runs/52371094850) · [job 161987222839](https://github.com/Arduino89/convoy-mesh/actions/runs/52371094850/job/161987222839) · [risultati e provenienza](docs/outdoor-53/p0-ci/README.md) · [log selezionato](docs/outdoor-53/p0-ci/replay.txt). **CI_PENDING completato.** Primo tentativo su runner GitHub separato, unico job riuscito, replay invariato con exit 0. Commit CI `3a190d84c1fca921559953bf510805c2807b3567`, solo workflow temporaneo ritirato con questa ricevuta. Le istruzioni e le prove precedenti rimangono archiviate sotto.
+
+La sorgente verificata è `fb091f1dfff0c23c3a8d374b8b1130d51eca7cf5` (+53) con [le patch originali](docs/outdoor-53/p0/README.md), esattamente [`3c72a3405588a3ce249d135f7591c708b7ea7eff`](https://github.com/Arduino89/convoy-mesh/commit/3c72a3405588a3ce249d135f7591c708b7ea7eff). Tree `3baa9a371a3c1af53ded4206ce456c93329441f7`, app `38936d93435c36bfa6cae04f7061308acc867373`. Il ramo operativo contiene ancora l'app +46. Non usarla come sorgente per la prossima Candidate.
+
+Riprodotti i tre errori del controller e i due controesempi sulla base. Con il delta, 161/161 Flutter, 42/42 JUnit, sonde e analisi superati. Rientro da ON in 5 272 ms e da rotazione in 38 067 ms, coppia ininterrotta durante ciascun rientro e sei flussi su sei senza altro invito o SAS. Tempi di banco con API Android simulate e TCP loopback.
+
+**Prossimo gate** di decisione separata di Cama sulla Candidate +54 a partire da `3c72a34`. Nessuna nuova APK, firma, pubblicazione o merge. +53 privata e +52 di riferimento intatte. B6 resta aperta fino al collaudo di aggiornamento e recupero su tre telefoni, con DNS-SD, schermo bloccato e Doze reali, distinguendo il trio esatto dal nuovo ingresso con identità aggiuntiva.
+
+## Checkpoint precedenti
+
 ### 28 dicembre 2026 · Outdoor +53 · P0 BENCH_PASS / STATIC_REVIEW_PASS / CI_PENDING / RF_UNVERIFIED
 
 [Mandato](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8160155338) · [campo](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8158673039) · [diagnosi e replay](docs/outdoor-53/p0/README.md) · [prove](docs/outdoor-53/p0/bench.txt) · [delta di confronto](https://github.com/Arduino89/convoy-mesh/commit/3c72a3405588a3ce249d135f7591c708b7ea7eff). [Review indipendente Jarvis](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8161484370) **STATIC_PASS_SCOPED**: 5/5 file delle patch ricostruiti esattamente contro l'oggetto GitHub +53 corretto, un solo file Dart produttivo (+23/−6), sicurezza radio e verifiche d'identità non indebolite nella revisione statica. Test 161 Flutter/42 Kotlin e sonde **eseguiti e attestati da Codex**, non ripetuti indipendentemente; nessun job Actions/build/emulatore/telefono sul delta. **Gate unico:** riproduzione eseguibile indipendente sul vero albero +53 corretto prima di decidere sulla Candidate +54. B6 OPEN. Nessuna APK, firma, pubblicazione o merge. +53 privata e +52 di riserva invariate.
@@ -11,8 +23,6 @@ PR #10 draft sullo stesso ramo. Rispetto al GO `b1ce0c2`, HEAD `d64ad3d` aggiung
 EU in sola lettura, 155 finestre. Dopo il Wi-Fi OFF locale il membro tentava ripetutamente il ruolo owner. Il nuovo invito del campo è riproducibile con 4 identità valide e 3 telefoni, condizione in cui è lecita la rotazione. I 184 265 ms sul monotono di A sono compatibili con la scadenza idle. Numero di identità e scala sul dispositivo non osservabili, causa RF dell'assenza del TXT e influenza dello schermo da verificare. Cambia solo il controller di recupero. Ricerca privata dopo disattivazione locale del Wi-Fi di un trio verificato e dopo offerta ordinaria vuota in un registro più ampio. Inalterati permessi, SAS, filtri, timer, arresto e revoca.
 
 Su copia pulita, tre test rossi e due controesempi a tre istanze. Con il delta, rientro dopo ON in 5 467 ms e dopo rotazione in 38 128 ms, coppia ininterrotta durante ciascun rientro, sei flussi aggiornati senza ulteriore invito o SAS. 161 test Flutter, 42 Kotlin/JUnit e sonde radio superati. Banco con Android simulato e TCP locale. Richiede ancora verifica fisica a tre con Wi-Fi, blocco schermo e DNS-SD reali.
-
-## Checkpoint precedenti
 
 ### 28 dicembre 2026 · Outdoor +53 · CODEX_P0_APPROVED / EXECUTION_NOT_STARTED
 
