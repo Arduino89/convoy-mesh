@@ -2,7 +2,9 @@
 
 ## STATUS
 
-### 28 dicembre 2026 · Outdoor +54 · CANDIDATE_REQUESTED / WAITING_OWNER_ENVIRONMENT
+### 28 dicembre 2026 · Outdoor +54 · OWNER_ENVIRONMENT_APPROVED / CANDIDATE_IN_PROGRESS
+
+GitHub ha recepito l'approvazione tecnica Cama sul run [52390837587](https://github.com/Arduino89/convoy-mesh/actions/runs/52390837587) (NON firma permanente). Al controllo: job MethodChannel API35 #162054661303 **SUCCESS**; job Release Candidate #162054661713 **IN_PROGRESS** al passo test Flutter, checkout sorgente +54 e cache pin PASS. Nessun artifact Candidate ancora prodotto, nessun esito totale. Prossimo gate: completamento build/smoke, archivio cifrato e SHA prima di ogni decisione separata di firma/upgrade. +53 privata e +52 conservate.
 
 [GO limitato alla sola Candidate](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8165079347), [ricevuta request e run](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8165105467), [workflow 52390837587](https://github.com/Arduino89/convoy-mesh/actions/runs/52390837587). Sorgente +54 creata come **commit oggetto figlio diretto** della +53 corretta/revisionata `3c72a3405588a3ce249d135f7591c708b7ea7eff`: `0211d69415c87ea210d38f5401e336541ff8e6f4`, tree `2ede813f8284ded231a8ce859e401f5e227212ae`. REST commit/compare e lettura `pubspec.yaml` verificano **una sola riga**: `0.7.7-outdoor+53` → `+54`. Nessun altro cambio al codice P0, test, native, privacy o pipeline. Il ramo PR continua a ospitare una base applicativa +46: **la Candidate deve usare esclusivamente il source SHA indicato**, non app `HEAD`.
 
