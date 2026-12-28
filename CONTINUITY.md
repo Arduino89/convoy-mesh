@@ -2,6 +2,10 @@
 
 ## STATUS
 
+### 28 dicembre 2026 · Outdoor +53 · POSTHOG_COUNTERS_ARRIVED / TRACE_V2_PENDING
+
+[Prima diagnosi P9 EU 330212](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8148769764) · prova di Cama su **un solo telefono**, senza peer, con APK `0.7.7-outdoor+53` sorgente `fb091f1dfff0c23c3a8d374b8b1130d51eca7cf5`. Dati PostHog **11:23:15–11:23:55 UTC** del 28/12: **1 installazione, 2 sessioni, 7 eventi UUID unici** (2 start, 3 finestre P9, 2 summary). Contatori B53 arrivati realmente; una finestra `radioStart=1`, `discover=1`; nessuna attribuzione certa create/join o prova RF/SAS. Nelle 3 finestre, **`tester_alias` e `radio_trace_v2` assenti**: la nuova timeline dettagliata Android B53.1 NON è ancora disponibile. Il codice la aggiunge solo con consenso EU dedicato e alias esplicito, non ereditato dal consenso +52 per contatori. Probabile consenso non esteso, non confermato da lettura dello stato locale. **Gate prossimo, senza altra build:** quando la sessione è chiusa, aprire Test log → Diagnostica privata gruppo Wi-Fi, impostare alias di prova non personale e autorizzare l'estensione EU per FUTURE sessioni senza revocare/cancellare dati; ripetere una prova breve Crea gruppo e Richiedi ingresso, sincronizzare e verificare nuove `cm_diag_p9_window` con trace e alias. Se solo locale, conservare/esportare prima di qualsiasi revoca; nessuna cancellazione automatica. Fino a trace effettivo, nessuna causa Android attestata. RF a due/tre resta non verificata. +53 privata consegnata, +52 conservata; no merge/nuova APK.
+
 ### 28 dicembre 2026 · Outdoor +53 · PRIVATE_DELIVERY_COMPLETE / HTTP_VERIFIED
 
 [Consegna e ricevuta finale](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8146935361) · [review upgrade](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8146351155) · [download privato +53](https://convoy-outdoor-beta-23.arduino89.chatgpt.site/) · [+52 conservata](https://convoy-outdoor-beta-23.arduino89.chatgpt.site/beta52/index.html).
