@@ -1,0 +1,98 @@
+name: Outdoor 53 P0 isolated replay
+on:
+  push:
+    branches: [experiment/wifi-direct-offline-lab-20261121]
+    paths: ['.github/workflows/outdoor53-p0-replay.yml']
+
+# Public git objects only. No protected environment, credentials, APK or uploads.
+permissions: {}
+jobs:
+  replay:
+    if: github.repository == 'Arduino89/convoy-mesh' && github.run_attempt == 1 && github.event.before == '71481f587ba847f338f7c52fb79423f59c54d3ed'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    env:
+      SRC: fb091f1dfff0c23c3a8d374b8b1130d51eca7cf5
+      FIX: 3c72a3405588a3ce249d135f7591c708b7ea7eff
+      PROOF: docs/outdoor-53/p0
+      FLUTTER_SUPPRESS_ANALYTICS: 'true'
+      DART_SUPPRESS_ANALYTICS: 'true'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Verify the reviewed replay and reconstruct the exact source tree
+        run: |
+          set -euo pipefail
+          git init -q
+          git fetch -q --no-tags --depth=1 https://github.com/Arduino89/convoy-mesh.git "$GITHUB_SHA" "$SRC" "$FIX"
+          git checkout --quiet --detach "$GITHUB_SHA"
+          test "$(git rev-parse HEAD:$PROOF)" = 4bd6a30f07685d8c012d43908e1547e6260df4c2
+          test "$(git cat-file -p "$FIX" | sed -n 's/^parent //p')" = "$SRC"
+          test "$(git rev-parse "$SRC:ConvoyMeshApp")" = 407b6ffe036497c0497750932b39a0d9cc043d05
+          git show "$SRC:ConvoyMeshApp/pubspec.yaml" | grep -Fx 'version: 0.7.7-outdoor+53'
+          (cd "$PROOF" && sed -n '9,11p' bench.txt | sha256sum -c -)
+          export GIT_INDEX_FILE="$RUNNER_TEMP/p0.index"
+          git read-tree "$SRC"
+          git apply --cached "$PROOF/tests.patch"
+          test "$(git write-tree)" = eb403a5d87fd30b4edc2aa90f9d8908faf30442b
+          git apply --cached "$PROOF/fix.patch"
+          tree=$(git write-tree)
+          test "$tree" = 3baa9a371a3c1af53ded4206ce456c93329441f7
+          test "$tree" = "$(git rev-parse "$FIX^{tree}")"
+          git diff --cached --exit-code "$FIX"
+          echo "source=$SRC comparison=$FIX tree=$tree app=$(git rev-parse "$tree:ConvoyMeshApp")"
+      - name: Prepare the locked Flutter and field50 toolchain
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="$JAVA_HOME_17_X64" FLUTTER_ROOT="$RUNNER_TEMP/flutter" KIT="$RUNNER_TEMP/kit"
+          export PATH="$JAVA_HOME/bin:$FLUTTER_ROOT/bin:$ANDROID_HOME/platform-tools:$PATH"
+          printf 'JAVA_HOME=%s\nFLUTTER_ROOT=%s\nKIT=%s\n' "$JAVA_HOME" "$FLUTTER_ROOT" "$KIT" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME/bin" >> "$GITHUB_PATH"
+          java -version
+          test -f "$ANDROID_HOME/platforms/android-36/android.jar" || "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36'
+          sqlite3 --version
+          mkdir "$KIT" "$RUNNER_TEMP/resolve"
+          git show "$SRC:experiments/wifi_direct_offline_lab/field50/strumenti.sha256" | head -n 4 > "$KIT/checks"
+          for name in pubspec.yaml pubspec.lock; do
+            git show "$SRC:ConvoyMeshApp/$name" > "$RUNNER_TEMP/resolve/$name"
+          done
+          cd "$KIT"
+          download() { curl --fail --silent --show-error --location --retry 3 --proto '=https' -o "$1" "$2"; }
+          download kotlin-compiler-2.2.20.zip https://github.com/JetBrains/kotlin/releases/download/v2.2.20/kotlin-compiler-2.2.20.zip
+          download core.aar https://dl.google.com/dl/android/maven2/androidx/core/core/1.16.0/core-1.16.0.aar
+          unzip -p core.aar classes.jar > androidx-core.jar
+          download junit-4.13.2.jar https://repo.maven.apache.org/maven2/junit/junit/4.13.2/junit-4.13.2.jar
+          download hamcrest-core-1.3.jar https://repo.maven.apache.org/maven2/org/hamcrest/hamcrest-core/1.3/hamcrest-core-1.3.jar
+          sha256sum -c checks
+          unzip -q kotlin-compiler-2.2.20.zip
+          download flutter.tar.xz https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_3.47.4-stable.tar.xz
+          echo '5b45f0ceda99b9bebdc873e7e69f6450aeb4c30f454b505e2e62fc9255a907d3  flutter.tar.xz' | sha256sum -c -
+          tar -xf flutter.tar.xz -C "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP/resolve"
+          test "$(git -C "$FLUTTER_ROOT" rev-parse HEAD)" = 9584c6713b324636289d067944a46fd6b49df14b
+          flutter --no-version-check --version
+          test -s "$FLUTTER_ROOT/bin/cache/artifacts/engine/android-x64/flutter.jar" || flutter --no-version-check precache --android
+          flutter --no-version-check pub get --enforce-lockfile
+      - name: Run the unmodified red and green replay once
+        run: |
+          set -euo pipefail
+          export TMPDIR="$RUNNER_TEMP/p0-logs"
+          mkdir "$TMPDIR"
+          rc=0
+          bash "$PROOF/replay.sh" || rc=$?
+          echo "P0_REPLAY_EXIT=$rc"
+          for log in "$TMPDIR"/convoy-p0.*/*.log; do
+            test -f "$log" || continue
+            sha256sum "$log"
+            if (( rc != 0 )); then tail -n 35 "$log"; fi
+          done
+          test "$rc" = 0
+          grep -F '+161: All tests passed!' "$TMPDIR"/convoy-p0.*/flutter.log
+          grep -F 'OK (42 tests)' "$TMPDIR"/convoy-p0.*/jvm.log
+          for kind in wifi rot; do
+            grep -F 'recovered directed=6' "$TMPDIR"/convoy-p0.*/"$kind"-green.log
+          done
+          git diff --exit-code
+          git diff --cached --exit-code
+          echo 'CI_REPLAY_PASS RF_UNVERIFIED'
