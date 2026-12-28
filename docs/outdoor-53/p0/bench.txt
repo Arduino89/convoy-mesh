@@ -1,0 +1,210 @@
+Host Linux, 2026-12-28 UTC. Estratti di esecuzione locali. Log sintetici, esclusi i percorsi interni.
+Base fb091f1dfff0c23c3a8d374b8b1130d51eca7cf5
+Albero con soli test eb403a5d87fd30b4edc2aa90f9d8908faf30442b
+Albero corretto 3baa9a371a3c1af53ded4206ce456c93329441f7
+App corretta 38936d93435c36bfa6cae04f7061308acc867373
+Flutter 3.47.4 (9584c6713b), Dart 3.13.3, OpenJDK 17.0.21.1, Android SDK 36, Kotlin 2.2.20, JUnit 4.13.2.
+Comandi in replay.sh. FIELD_SQL=1, ORDER=012, FLAGS=11. Nessun run o job di CI. Nessun dispositivo o emulatore.
+SHA-256
+1c2a45c61cf1a3c88653a5619279a489a6465c21355c2ab033ad3f2bfe38a1dd  tests.patch
+09af9e4cce0fb076924ad4b874609326cbf60e5d2e45ac87123751dd17e11b7c  fix.patch
+41ff7facc5a52fa0bccc7ce68178318628fd827bdce228056ea90bc39384b9df  replay.sh
+
+unit-red | exit 1 atteso
+Expected: <2>
+  Actual: <1>
+00:00 +0 -1: P9 pairing P0 Wi-Fi returns to a verified trio after two disabled starts (false) [E]
+Expected: <2>
+  Actual: <1>
+00:00 +0 -2: P9 pairing P0 Wi-Fi returns to a verified trio after two disabled starts (true) [E]
+Expected: <2>
+  Actual: <1>
+00:00 +0 -3: P9 pairing P0 three live peers with four tickets still rotate then scan after an empty offer [E]
+00:00 +2 -3: Some tests failed.
+
+wifi-red | exit 1 atteso
+Shell: GATE p0Wifi 012 join=B ms=604
+Shell: GATE p0Wifi 012 join=C ms=522
+Shell: GATE p0Wifi 012 authenticated directed=6 ms=4493
+Shell: GATE p0Wifi 012 pairOffline directed=2 ms=3712
+Shell: GATE p0Wifi 012 node=2 createOwnerGroup
+Shell: GATE p0Wifi 012 readyAfterDisabled scans=0 offers=1
+Shell: GATE p0Wifi 012 native error closeLink
+Shell: GATE p0Wifi 012 native error closeLink
+Shell: GATE p0Wifi 012 native error closeLink
+Shell: GATE p0Wifi 012 Stop finished on all three, released and disconnected
+Expected: <0>
+  Actual: <1>
+owner cannot find a surviving pair
+00:20 +0 -1: P0 p0Wifi authenticated recovery [E]
+00:20 +0 -1: Some tests failed.
+
+rot-red | exit 1 atteso
+Shell: GATE p0Rotation 012 join=B ms=744
+Shell: GATE p0Rotation 012 join=C ms=661
+Shell: GATE p0Rotation 012 authenticated directed=6 ms=4368
+Shell: GATE p0Rotation 012 native error closeLink
+Shell: GATE p0Rotation 012 node=2 discoverPeers
+Shell: GATE p0Rotation 012 node=2 connectPeer
+Shell: GATE p0Rotation 012 join=C ms=501
+Shell: GATE p0Rotation 012 afterManualReinvite directed=6 ms=4989
+Shell: GATE p0Rotation 012 pairDuringManualReinvite uninterrupted
+Shell: GATE p0Rotation 012 roster=4 live=3 verifiedSlots=2/1/1
+Shell: GATE p0Rotation 012 node=1 createOwnerGroup
+Shell: GATE p0Rotation 012 node=2 discoverPeers
+Shell: GATE p0Rotation 012 rotation=1/1/0 offsetMs=125000 wallMs=56121
+Shell: GATE p0Rotation 012 node=0 discoverPeers
+Shell: GATE p0Rotation 012 node=2 createOwnerGroup
+Shell: GATE p0Rotation 012 node=0 connectPeer
+Shell: GATE p0Rotation 012 firstPair directed=2 ms=5024
+Shell: GATE p0Rotation 012 node=1 createOwnerGroup
+Shell: GATE p0Rotation 012 third scans=0 offers=2
+Shell: GATE p0Rotation 012 native error closeLink
+Shell: GATE p0Rotation 012 native error closeLink
+Shell: GATE p0Rotation 012 native error closeLink
+Shell: GATE p0Rotation 012 Stop finished on all three, released and disconnected
+Expected: a value greater than <1>
+  Actual: <1>
+third must search after an empty private offer
+01:39 +0 -1: P0 p0Rotation authenticated recovery [E]
+01:39 +0 -1: Some tests failed.
+
+Tentativo intermedio scartato | variazione più ampia sul turno guidato
+P9 pairing a verified relay loss covers a silent peer once (true) [E]
+
+Verifica corretta | exit 0
+P9 pairing a verified relay loss covers a silent peer once (true)
+P9 pairing P0 Wi-Fi returns to a verified trio after two disabled starts (false)
+P9 pairing P0 Wi-Fi returns to a verified trio after two disabled starts (true)
+P9 pairing P0 three live peers with four tickets still rotate then scan after an empty offer
+P9 pairing P0 a full trio never yields at the idle or hard limit
+P9 pairing P0 local Wi-Fi loss waits for cleanup and Stop cancels recovery
+Patched tree 3baa9a371a3c1af53ded4206ce456c93329441f7
+00:03 +161: All tests passed!
+Analyzing shared_outing_controller.dart, shared_outing_controller_test.dart, p0_test.dart, bank.dart...
+No issues found!
+Shell: GATE p0Wifi 012 join=B ms=635
+Shell: GATE p0Wifi 012 join=C ms=593
+Shell: GATE p0Wifi 012 authenticated directed=6 ms=4981
+Shell: GATE p0Wifi 012 pairOffline directed=2 ms=3116
+Shell: GATE p0Wifi 012 node=2 discoverPeers
+Shell: GATE p0Wifi 012 readyAfterDisabled scans=1 offers=0
+Shell: GATE p0Wifi 012 node=2 connectPeer
+Shell: GATE p0Wifi 012 returnMs=5467 rawOnlyDials=0 afterTxtDials=1
+Shell: GATE p0Wifi 012 pair uninterrupted
+Shell: GATE p0Wifi 012 recovered directed=6 ms=4942
+Shell: GATE p0Wifi 012 no new invitation or SAS during automatic recovery
+Shell: GATE p0Wifi 012 native error closeLink
+Shell: GATE p0Wifi 012 native error closeLink
+Shell: GATE p0Wifi 012 native error closeLink
+Shell: GATE p0Wifi 012 Stop finished on all three, released and disconnected
+00:27 +1: All tests passed!
+Shell: GATE p0Rotation 012 join=B ms=735
+Shell: GATE p0Rotation 012 join=C ms=630
+Shell: GATE p0Rotation 012 authenticated directed=6 ms=4977
+Shell: GATE p0Rotation 012 native error closeLink
+Shell: GATE p0Rotation 012 node=2 discoverPeers
+Shell: GATE p0Rotation 012 node=2 connectPeer
+Shell: GATE p0Rotation 012 join=C ms=476
+Shell: GATE p0Rotation 012 afterManualReinvite directed=6 ms=5007
+Shell: GATE p0Rotation 012 pairDuringManualReinvite uninterrupted
+Shell: GATE p0Rotation 012 roster=4 live=3 verifiedSlots=2/1/1
+Shell: GATE p0Rotation 012 node=1 createOwnerGroup
+Shell: GATE p0Rotation 012 node=0 createOwnerGroup
+Shell: GATE p0Rotation 012 node=2 discoverPeers
+Shell: GATE p0Rotation 012 node=2 connectPeer
+Shell: GATE p0Rotation 012 rotation=1/1/0 offsetMs=125000 wallMs=56113
+Shell: GATE p0Rotation 012 firstPair directed=2 ms=4812
+Shell: GATE p0Rotation 012 node=1 discoverPeers
+Shell: GATE p0Rotation 012 node=1 connectPeer
+Shell: GATE p0Rotation 012 third scans=1 offers=1
+Shell: GATE p0Rotation 012 rotationToTrioMs=38128
+Shell: GATE p0Rotation 012 recovered with projection hidden and runtime pulses on all three
+Shell: GATE p0Rotation 012 reformedPair uninterrupted
+Shell: GATE p0Rotation 012 recovered directed=6 ms=4968
+Shell: GATE p0Rotation 012 no new invitation or SAS during automatic recovery
+Shell: GATE p0Rotation 012 native error closeLink
+Shell: GATE p0Rotation 012 native error closeLink
+Shell: GATE p0Rotation 012 native error closeLink
+Shell: GATE p0Rotation 012 Stop finished on all three, released and disconnected
+01:44 +1: All tests passed!
+PASS codec, consent, no peers, late info, filter, match, late connect, wrong role, client, release, busy, role swap, timeout, retry
+query samePrefix=true sameRadio=true late=true silent=true [startSharedOutingRadio/ok, event/dns_sd_status, event/dns_sd_status, discoverPeers/DISCOVER_PEERS_FAILED_UNAVAILABLE, event/p2p_disconnected] [addRequest, discover, clearLocal, clearReq, stopDiscovery, cancel, remove, count] 0 0
+add_request samePrefix=true sameRadio=true late=true silent=true [startSharedOutingRadio/ok, event/dns_sd_status, discoverPeers/DISCOVER_PEERS_FAILED_UNAVAILABLE, event/p2p_disconnected] [addRequest, clearLocal, clearReq, stopDiscovery, cancel, remove, count] 0 0
+advertisement samePrefix=true sameRadio=true late=true silent=true [startSharedOutingRadio/ok, event/dns_sd_status, createOwnerGroup/P2P_HOST_NOT_ADVERTISED, event/p2p_disconnected] [ad, clearLocal, clearReq, stopDiscovery, cancel, remove, count] 0 0
+createGroup samePrefix=true sameRadio=true late=true silent=true [startSharedOutingRadio/ok, event/dns_sd_status, createOwnerGroup/P2P_CREATE_GROUP_FAILED] [ad, create] 0 1
+removeGroup samePrefix=true sameRadio=true late=true silent=true [startSharedOutingRadio/ok, event/dns_sd_status, event/dns_sd_status, discoverPeers/ok, event/peers_updated, stopAll/ok] [addRequest, discover, clearLocal, clearReq, stopDiscovery, cancel, remove, count] 1 0
+cleanupCheck samePrefix=true sameRadio=true late=true silent=true [startSharedOutingRadio/ok, event/dns_sd_status, event/dns_sd_status, discoverPeers/ok, event/peers_updated, stopAll/ok] [addRequest, discover, clearLocal, clearReq, stopDiscovery, cancel, remove, count, count] 1 0
+invalidated connect old handle only, no operational effect
+JUnit version 4.13.2
+.......................P8 synthetic capacity: authors=20, DATA record=115 B, origin checks=19
+............P8 synthetic reconnection: commit lost before ACK, 43 missing of 75; resume 10989 B, no-change 1166 B of binary frames
+.......
+Time: 16.998
+
+OK (42 tests)
+
+P0 host replay passed. RF_UNVERIFIED
+
+Estensione p0Rotation, stesse patch, nuove chiavi effimere | BANK_NET=145
+Shell: GATE p0Rotation 012 join=B ms=647
+Shell: GATE p0Rotation 012 join=C ms=592
+Shell: GATE p0Rotation 012 authenticated directed=6 ms=4985
+Shell: GATE p0Rotation 012 native error closeLink
+Shell: GATE p0Rotation 012 node=2 discoverPeers
+Shell: GATE p0Rotation 012 node=2 connectPeer
+Shell: GATE p0Rotation 012 join=C ms=523
+Shell: GATE p0Rotation 012 afterManualReinvite directed=6 ms=5007
+Shell: GATE p0Rotation 012 pairDuringManualReinvite uninterrupted
+Shell: GATE p0Rotation 012 roster=4 live=3 verifiedSlots=2/1/1
+Shell: GATE p0Rotation 012 node=1 createOwnerGroup
+Shell: GATE p0Rotation 012 node=0 createOwnerGroup
+Shell: GATE p0Rotation 012 node=2 discoverPeers
+Shell: GATE p0Rotation 012 node=2 connectPeer
+Shell: GATE p0Rotation 012 rotation=1/1/0 offsetMs=125000 wallMs=56120
+Shell: GATE p0Rotation 012 firstPair directed=2 ms=4763
+Shell: GATE p0Rotation 012 node=1 discoverPeers
+Shell: GATE p0Rotation 012 node=1 connectPeer
+Shell: GATE p0Rotation 012 third scans=1 offers=1
+Shell: GATE p0Rotation 012 rotationToTrioMs=38112
+Shell: GATE p0Rotation 012 recovered with projection hidden and runtime pulses on all three
+Shell: GATE p0Rotation 012 reformedPair uninterrupted
+Shell: GATE p0Rotation 012 recovered directed=6 ms=4946
+Shell: GATE p0Rotation 012 no new invitation or SAS during automatic recovery
+Shell: GATE p0Rotation 012 native error closeLink
+Shell: GATE p0Rotation 012 native error closeLink
+Shell: GATE p0Rotation 012 native error closeLink
+Shell: GATE p0Rotation 012 Stop finished on all three, released and disconnected
+01:44 +1: All tests passed!
+
+Estensione p0Rotation, stesse patch, nuove chiavi effimere | BANK_NET=146
+Shell: GATE p0Rotation 012 join=B ms=684
+Shell: GATE p0Rotation 012 join=C ms=567
+Shell: GATE p0Rotation 012 authenticated directed=6 ms=4975
+Shell: GATE p0Rotation 012 native error closeLink
+Shell: GATE p0Rotation 012 node=2 discoverPeers
+Shell: GATE p0Rotation 012 node=2 connectPeer
+Shell: GATE p0Rotation 012 join=C ms=527
+Shell: GATE p0Rotation 012 afterManualReinvite directed=6 ms=3847
+Shell: GATE p0Rotation 012 pairDuringManualReinvite uninterrupted
+Shell: GATE p0Rotation 012 roster=4 live=3 verifiedSlots=2/1/1
+Shell: GATE p0Rotation 012 node=1 createOwnerGroup
+Shell: GATE p0Rotation 012 node=2 discoverPeers
+Shell: GATE p0Rotation 012 rotation=1/1/0 offsetMs=125000 wallMs=56123
+Shell: GATE p0Rotation 012 node=0 discoverPeers
+Shell: GATE p0Rotation 012 node=2 createOwnerGroup
+Shell: GATE p0Rotation 012 node=0 connectPeer
+Shell: GATE p0Rotation 012 firstPair directed=2 ms=4996
+Shell: GATE p0Rotation 012 node=1 discoverPeers
+Shell: GATE p0Rotation 012 node=1 connectPeer
+Shell: GATE p0Rotation 012 third scans=1 offers=1
+Shell: GATE p0Rotation 012 rotationToTrioMs=38132
+Shell: GATE p0Rotation 012 recovered with projection hidden and runtime pulses on all three
+Shell: GATE p0Rotation 012 reformedPair uninterrupted
+Shell: GATE p0Rotation 012 recovered directed=6 ms=4968
+Shell: GATE p0Rotation 012 no new invitation or SAS during automatic recovery
+Shell: GATE p0Rotation 012 native error closeLink
+Shell: GATE p0Rotation 012 native error closeLink
+Shell: GATE p0Rotation 012 native error closeLink
+Shell: GATE p0Rotation 012 Stop finished on all three, released and disconnected
+01:44 +1: All tests passed!

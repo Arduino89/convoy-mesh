@@ -1,0 +1,10 @@
+SELECT min(timestamp) AS from_ts, max(timestamp) AS to_ts,
+  max(toInt64OrZero(ifNull(toString(properties.trioUp),'0'))) AS tri,
+  max(toInt64OrZero(ifNull(toString(properties.peersNow),'0'))) AS peers,
+  countIf(toString(properties.syncIdle)='1' AND toString(properties.peersNow)='2') AS idle_with_two,
+  sum(toInt64OrZero(ifNull(toString(properties.rotation),'0'))) AS rotations,
+  sum(toInt64OrZero(ifNull(toString(properties.trace_omitted),'0'))) AS missing
+FROM events WHERE timestamp >= '2026-12-28 17:08:00' AND timestamp < '2026-12-28 17:22:30' AND event='cm_diag_p9_window' AND toString(properties.version_code)='53' AND properties.transport='wifi_direct_p9' AND properties.diag_channel='private_beta_auto'
+GROUP BY properties.installation_id,
+  multiIf(timestamp < '2026-12-28 17:14:30', 1, timestamp < '2026-12-28 17:18:30', 2, 3)
+ORDER BY from_ts LIMIT 12

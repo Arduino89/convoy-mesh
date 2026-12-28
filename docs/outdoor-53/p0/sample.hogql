@@ -1,0 +1,2 @@
+SELECT count() AS total, uniqExact(uuid) AS uniq, uniqExact(properties.build_commit) AS builds, countIf(startsWith(toString(properties.build_commit),'fb091f1')) AS source, uniqExact(properties.installation_id) AS installs, uniqExact(properties.session_id) AS sessions
+FROM events WHERE timestamp >= '2026-12-28 17:08:00' AND timestamp < '2026-12-28 17:22:30' AND event='cm_diag_p9_window' AND toString(properties.version_code)='53' AND properties.transport='wifi_direct_p9' AND properties.diag_channel='private_beta_auto'

@@ -2,6 +2,18 @@
 
 ## STATUS
 
+### 28 dicembre 2026 · Outdoor +53 · P0 BENCH_PASS / RF_UNVERIFIED / HOLD_INDEPENDENT_REVIEW
+
+[Mandato](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8160155338) · [campo](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8158673039) · [diagnosi e replay](docs/outdoor-53/p0/README.md) · [prove](docs/outdoor-53/p0/bench.txt) · [delta di confronto](https://github.com/Arduino89/convoy-mesh/commit/3c72a3405588a3ce249d135f7591c708b7ea7eff). **Gate unico** di revisione indipendente Jarvis prima di decidere su una Candidate. B6 OPEN. Nessuna APK, firma, pubblicazione o merge. +53 privata e +52 di riserva invariate.
+
+PR #10 draft sullo stesso ramo. Rispetto al GO `b1ce0c2`, HEAD `d64ad3d` aggiungeva solo continuità. Il ramo operativo contiene l'app +46. Riprodurre il P0 dalla vera +53 `fb091f1dfff0c23c3a8d374b8b1130d51eca7cf5` con `bash docs/outdoor-53/p0/replay.sh`. Le patch di test e produzione conservate sulla PR ricostruiscono l'albero Git `3baa9a371a3c1af53ded4206ce456c93329441f7`, app `38936d93435c36bfa6cae04f7061308acc867373`. Il commit di confronto `3c72a3405588a3ce249d135f7591c708b7ea7eff` ha per unico genitore la +53, senza aggiornare altri rami. Nessun cambio a Lean o al pin di build.
+
+EU in sola lettura, 155 finestre. Dopo il Wi-Fi OFF locale il membro tentava ripetutamente il ruolo owner. Il nuovo invito del campo è riproducibile con 4 identità valide e 3 telefoni, condizione in cui è lecita la rotazione. I 184 265 ms sul monotono di A sono compatibili con la scadenza idle. Numero di identità e scala sul dispositivo non osservabili, causa RF dell'assenza del TXT e influenza dello schermo da verificare. Cambia solo il controller di recupero. Ricerca privata dopo disattivazione locale del Wi-Fi di un trio verificato e dopo offerta ordinaria vuota in un registro più ampio. Inalterati permessi, SAS, filtri, timer, arresto e revoca.
+
+Su copia pulita, tre test rossi e due controesempi a tre istanze. Con il delta, rientro dopo ON in 5 467 ms e dopo rotazione in 38 128 ms, coppia ininterrotta durante ciascun rientro, sei flussi aggiornati senza ulteriore invito o SAS. 161 test Flutter, 42 Kotlin/JUnit e sonde radio superati. Banco con Android simulato e TCP locale. Richiede ancora verifica fisica a tre con Wi-Fi, blocco schermo e DNS-SD reali.
+
+## Checkpoint precedenti
+
 ### 28 dicembre 2026 · Outdoor +53 · CODEX_P0_APPROVED / EXECUTION_NOT_STARTED
 
 Cama ha autorizzato la **diagnosi e la correzione tecnica** dei due fallimenti di recovery +53 nella [PR #10 (GO per Codex)](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8160155338); rapporto completo dei tre telefoni e delle evidenze EU [#8158673039](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8158673039). Questa sessione **non ha un esecutore Codex/Work avviabile**, perciò l'esecuzione deve ancora essere avviata esplicitamente dall'ambiente Codex autorizzato. Ramo `experiment/wifi-direct-offline-lab-20261121`, PR #10 draft, HEAD di approvazione `b1ce0c20bc65087b9b228b95e67e845a5b483170`; rileggere HEAD corrente prima di lavorare. Source APK +53 `fb091f1dfff0c23c3a8d374b8b1130d51eca7cf5` invariata, +53 privata e +52 rollback conservate.

@@ -1,0 +1,92 @@
+diff --git a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+index d64919c12d0b219c8eb8d61530f4f3cd1c89938d..d7118b58a34048f3145f68b021ace14e4073c6f8 100644
+--- a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
++++ b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+@@ -1014,6 +1014,7 @@ class SharedOutingController extends ChangeNotifier {
+       message,
+       failure: _dialing ? P9Metric.connectError : P9Metric.radioError,
+       retryBusy: busy && _mayRetryBusy,
++      wifiDisabled: code == 'WIFI_DISABLED',
+     );
+   }
+
+@@ -1464,6 +1465,7 @@ class SharedOutingController extends ChangeNotifier {
+     String reason, {
+     P9Metric? failure,
+     bool retryBusy = false,
++    bool wifiDisabled = false,
+     bool lastPulse = false,
+   }) async {
+     if (_leaving != null) {
+@@ -1500,7 +1502,15 @@ class SharedOutingController extends ChangeNotifier {
+     final returningRelay = linkLost && _members >= 3 && connected &&
+         _host && present == 2 && _verified.length == 2;
+     final role = returningRelay && _members > 3 ? false : _recentRelayRole;
+-    final recoveryHost = checked ? true : _recoveryRole(cause, role);
++    // Local Wi-Fi loss says nothing about the relay. The other two may
++    // still be linked, so look for their private offer first. Preserve this
++    // choice through disabled preflights without consuming a scan window.
++    final wifiReturn = (wifiDisabled || cause == P9Metric.disabled) &&
++        _hadTrio && _knownGroup && _members == 3 &&
++        (connected || !_admission && _privateRecovery);
++    final recoveryHost = wifiReturn
++        ? null
++        : checked ? true : _recoveryRole(cause, role);
+     final afterRelay = _members >= 3 &&
+         recoveryHost != null && (checked || role != null);
+     if (role != null && recoveryHost != null) {
+@@ -1533,10 +1543,15 @@ class SharedOutingController extends ChangeNotifier {
+         (role == true && recoveryHost == true || lateScanner || silent || tail) &&
+         connected && _members >= 3 && (linkLost || silent && lastPulse);
+     final turn = _trioTurn;
+-    final emptyTurn = turn != null && !checked && _knownGroup && _members == 3 &&
++    final emptyPrivate = !checked && _canContactMembers && _members >= 3 &&
+         !_admission && _match == _hint && !connected && _clients.isEmpty &&
+         _waitingClient == null && _verified.isEmpty && !_dialing &&
+         socketMs == null && reason == _windowExpired;
++    final emptyTurn = turn != null && _members == 3 && emptyPrivate;
++    // A wider roster still rotates. After an ordinary empty offer, scan
++    // for an existing group before offering again. Preserve guided turns.
++    final scanAfterOffer = _members > 3 && !_relayRendezvous &&
++        turn == null && _host && emptyPrivate;
+     // A fast private rejoin may find both sockets occupied while the
+     // owner is still detecting the lost one. Never evict a live guest.
+     // Wait out that single detection cycle, then require a fresh TXT.
+@@ -1557,7 +1572,7 @@ class SharedOutingController extends ChangeNotifier {
+     if (!radioReleased) {
+       // Reuse the normal reconnect delay for one stopAll on the same ID.
+       // A second failure leaves only the explicit release action.
+-      if (emptyTurn ||
++      if (emptyTurn || wifiReturn ||
+           recoveryHost != null &&
+               (_knownGroup || afterRelay && _canContactMembers)) {
+         _verifiedReleaseId = _cleanupId;
+@@ -1567,7 +1582,7 @@ class SharedOutingController extends ChangeNotifier {
+           _retry.nextDelay(),
+           host: recoveryHost ?? false,
+           afterRelay: afterRelay,
+-          turn: emptyTurn ? const _TrioTurn(_PrivateStep.search) : null,
++          turn: emptyTurn || wifiReturn ? const _TrioTurn(_PrivateStep.search) : null,
+         );
+       }
+       _notify();
+@@ -1626,7 +1641,9 @@ class SharedOutingController extends ChangeNotifier {
+       return;
+     }
+     final delay = _retry.nextDelay();
+-    if (checkRelay && silent && recoveryHost == true) {
++    if (wifiReturn) {
++      _resumeKnown(delay, host: false, turn: const _TrioTurn(_PrivateStep.search));
++    } else if (checkRelay && silent && recoveryHost == true) {
+       _resumeKnown(
+         Duration.zero,
+         host: true,
+@@ -1654,7 +1671,7 @@ class SharedOutingController extends ChangeNotifier {
+       // Only after verified trio loss, bound its next gaps as well.
+       _resumeKnown(
+         delay,
+-        host: recoveryHost,
++        host: scanAfterOffer ? false : recoveryHost,
+         afterRelay: afterRelay,
+         turn: returningRelay && _members == 3 && _knownGroup
+             ? const _TrioTurn(_PrivateStep.searchAgain)
