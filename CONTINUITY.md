@@ -2,13 +2,15 @@
 
 ## STATUS
 
-### 29 dicembre 2026 · Outdoor +54 · B6-R1 PASS_SCOPED sul banco · B6 OPEN / +55 HOLD
+### 29 dicembre 2026 · Outdoor +54 · B6-R1 HOLD sul controller · B6 OPEN / +55 HOLD
 
 [Mandato](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8198579578) · [diagnosi e riproduzione](docs/outdoor-54/b6/r1/README.md) · [prove](docs/outdoor-54/b6/r1/bench.txt) · [solo delta R1](docs/outdoor-54/b6/r1/fix.patch)
 
-Proposta da applicare dopo `startup.patch` sulla +54 `0211d69415c87ea210d38f5401e336541ff8e6f4`. Sullo stesso controller la capienza nascondeva l'azione precedente e l'errore di lettura attribuiva il rifiuto al vecchio gruppo. Quattro casi rossi prima e verdi dopo. Ripresa e consegna del ritiro esercitate dal pannello, conferma persistente verificata. Restano 20 uscite, senza modifiche alla conservazione o alla diagnostica radio.
+Proposta da applicare dopo `startup.patch` sulla +54 `0211d69415c87ea210d38f5401e336541ff8e6f4`. Sullo stesso controller la capienza nascondeva l'azione precedente e l'errore di lettura attribuiva il rifiuto al vecchio gruppo. Codex riporta PASS_SCOPED sul banco, con quattro casi rossi prima e verdi dopo. Ripresa e consegna del ritiro esercitate dal pannello, conferma persistente verificata. Restano 20 uscite, senza modifiche alla conservazione o alla diagnostica radio.
 
-**Prossimo gate — review indipendente Work del solo delta R1.** Restano separate le decisioni di Cama su capienza e diagnostica reale. Nessuna prova fisica o nuova beta autorizzata.
+[Review indipendente Work di `79e65eaa`](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8202026456) · Bridge PASS_SCOPED in revisione statica, controller HOLD. Uno Stop durante `_apply` può lasciare un timer attivo e attribuire al rifiuto successivo il gruppo precedente. Controesempio statico. Verificati patch e SQL. Nessun replay Flutter indipendente o test su telefono.
+
+**Prossimo gate proposto — correzione e controprova mirata dell’isolamento tra avvii sulla stessa +54.** Verificare Stop durante l’avvio e risposte tardive, mantenendo verdi i quattro casi R1. Restano separate le decisioni di Cama su capienza e diagnostica reale. Nessuna implementazione, prova fisica o nuova beta autorizzata.
 
 ### 29 dicembre 2026 · Outdoor +54 · B6 OPEN / RF_UNVERIFIED / +55 HOLD
 
