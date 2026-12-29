@@ -2,6 +2,14 @@
 
 ## STATUS
 
+### 29 dicembre 2026 · Outdoor +54 · B6-R1 PASS_SCOPED sul banco · B6 OPEN / +55 HOLD
+
+[Mandato](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8198579578) · [diagnosi e riproduzione](docs/outdoor-54/b6/r1/README.md) · [prove](docs/outdoor-54/b6/r1/bench.txt) · [solo delta R1](docs/outdoor-54/b6/r1/fix.patch)
+
+Proposta da applicare dopo `startup.patch` sulla +54 `0211d69415c87ea210d38f5401e336541ff8e6f4`. Sullo stesso controller la capienza nascondeva l'azione precedente e l'errore di lettura attribuiva il rifiuto al vecchio gruppo. Quattro casi rossi prima e verdi dopo. Ripresa e consegna del ritiro esercitate dal pannello, conferma persistente verificata. Restano 20 uscite, senza modifiche alla conservazione o alla diagnostica radio.
+
+**Prossimo gate — review indipendente Work del solo delta R1.** Restano separate le decisioni di Cama su capienza e diagnostica reale. Nessuna prova fisica o nuova beta autorizzata.
+
 ### 29 dicembre 2026 · Outdoor +54 · B6 OPEN / RF_UNVERIFIED / +55 HOLD
 
 [Mandato](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8195643735) · [diagnosi e riproduzione](docs/outdoor-54/b6/README.md) · [esiti](docs/outdoor-54/b6/bench.txt) · [delta proposto](docs/outdoor-54/b6/startup.patch) · [review indipendente Work di `def2e89d`](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8197453940)

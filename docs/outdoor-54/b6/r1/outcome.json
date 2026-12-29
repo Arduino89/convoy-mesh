@@ -1,0 +1,156 @@
+{
+  "schemaVersion": 4,
+  "gateResults": {
+    "decision": "HOLD_INDEPENDENT_REVIEW",
+    "scope": "B6_R1_SAME_CONTROLLER_54",
+    "baseField": "B6 proposal after restored outing",
+    "replay": "PASS_SCOPED",
+    "hardware": "RF_UNVERIFIED",
+    "B6": "OPEN",
+    "candidate": "NOT_STARTED",
+    "signature": "HOLD",
+    "delivery": "HOLD",
+    "EU": "NOT_ACCESSED",
+    "runs": [],
+    "jobs": []
+  },
+  "enterpriseMain": "c474402c0cde18133ed4d1226e7186fbf2371748",
+  "mandate": "https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8198579578",
+  "technicalParent": "0211d69415c87ea210d38f5401e336541ff8e6f4",
+  "operationalParent": "8d8ce96bbe80a9b3f787615faa6a80e4785f4efc",
+  "source": "0211d69415c87ea210d38f5401e336541ff8e6f4",
+  "sourceTree": "2ede813f8284ded231a8ce859e401f5e227212ae",
+  "appTree": "fd9b4d45f379e327be68fc8324416a35978ac1b4",
+  "appChanged": false,
+  "prAppUnchanged": true,
+  "proposalOnly": true,
+  "b6Tree": "e9cd9717161153e1bc342bc262baeaf8a4657fa2",
+  "patchTree": "e2c28d558fc4b507dc2a988e0a390f66050c3140",
+  "patchAppTree": "437121aa9c4f2011beb65de1d478790cf96d7e1a",
+  "contextProfile": "docs/outdoor-53/profile.json at technicalParent (reused, no release authorization)",
+  "contextReceipts": {
+    "PLANNING": {
+      "contextFingerprint": "9856ac058fbaca15fa846fa8747b5d14f845b91ef54eb02ef3928c9920245a2a",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-001-canonical-source-and-artifact-roles",
+        "EP-003-human-sentinel-and-regression",
+        "EP-004-end-to-end-reality-check",
+        "EP-005-bounded-recovery-and-reversibility",
+        "EP-006-diminishing-returns-stop-gate",
+        "EP-007-minimal-context-and-reuse-first",
+        "EP-009-executable-proof-escalation",
+        "EP-010-exact-authority-and-fresh-permit"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012",
+        "JON-2026-09-08-001"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    },
+    "EXECUTION": {
+      "contextFingerprint": "03ce4da3b1e75ea48136e9b952ef82eaf8a5bcd2e89d2064a9783f62d1996d1f",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-005-bounded-recovery-and-reversibility",
+        "EP-006-diminishing-returns-stop-gate",
+        "EP-007-minimal-context-and-reuse-first",
+        "EP-009-executable-proof-escalation",
+        "EP-010-exact-authority-and-fresh-permit"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012",
+        "JON-2026-09-08-001"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    },
+    "VALIDATION": {
+      "contextFingerprint": "048faaee018971dfde342143c0779ca77c63a84ad051925e71be1cf16af8bdf6",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-001-canonical-source-and-artifact-roles",
+        "EP-002-evidence-state-and-absence-gate",
+        "EP-003-human-sentinel-and-regression",
+        "EP-004-end-to-end-reality-check",
+        "EP-009-executable-proof-escalation"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012",
+        "JON-2026-09-08-001"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    },
+    "POST_RUN": {
+      "contextFingerprint": "7428bf478ddaa1a9df5c01cfecefe96db3d06f5dbb9f86c069f04728ed9d2b1f",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-008-local-first-global-after-transfer"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012",
+        "JON-2026-09-08-001"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    }
+  },
+  "learningSweep": {
+    "reason": "Mantenere la controprova sullo stesso controller nel progetto. Nessuna estensione oltre R1.",
+    "dispositions": [
+      "LOCAL_FIX"
+    ],
+    "triggerDecisions": [
+      {
+        "trigger": "QA_CRITICAL_ESCAPE",
+        "disposition": "LOCAL_FIX",
+        "reason": "Il controllo con una seconda istanza non copriva le azioni scomparse o i contatori associati al gruppo precedente. Quattro regressioni riprodotte e corrette sullo stesso controller.",
+        "evidence": [
+          {
+            "path": "docs/outdoor-54/b6/r1/README.md",
+            "sha256": "da0d2e39e8a9e89d26263c6a216404f405f47c98910b97d60c2d189dc2673466"
+          },
+          {
+            "path": "docs/outdoor-54/b6/r1/bench.txt",
+            "sha256": "f489eb359144fefdc7bd6a2e12d794ac2f575a8efc2c8b01da18e68bb686dd61"
+          },
+          {
+            "path": "docs/outdoor-54/b6/r1/fix.patch",
+            "sha256": "e9c5912aa5ad82c3147aa55a9b27047c60a61b206396b56cc895d934b9cb0aa3"
+          },
+          {
+            "path": "docs/outdoor-54/b6/r1/controller_test.dart",
+            "sha256": "93c3bac27434f35a21473321410094d04577d7d60287dd274f0dbff23791f304"
+          },
+          {
+            "path": "docs/outdoor-54/b6/r1/replay.sh",
+            "sha256": "60564fd1576681fa8750484c8eb08eef2e78961604bc4edb8e89d59c3dea76e2"
+          }
+        ]
+      }
+    ]
+  },
+  "operationalLessons": [],
+  "learningSignals": [],
+  "qaCriticalEscapes": [
+    "Il controllo con una seconda istanza non copriva le azioni scomparse o i contatori associati al gruppo precedente. Quattro regressioni riprodotte e corrette sullo stesso controller."
+  ]
+}
