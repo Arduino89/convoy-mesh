@@ -2,6 +2,12 @@
 
 ## STATUS
 
+### 29 dicembre 2026 · Outdoor +54 · SIGN_AND_UPGRADE_REQUESTED / WAITING_PROTECTED_APPROVAL
+
+[Commento owner verificato #8175930657](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8175930657) e [ricevuta request #8175987247](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8175987247). Cama ha pubblicato personalmente la riga esatta di approvazione +54, verificata con GitHub REST raw: autore, `performed_via_github_app=null`, PR #10 e `source+payload` coincidenti. Candidate 52390837587/1 SUCCESS, artifact cifrato #18091066643 verificato; source app +54 `0211d69415c87ea210d38f5401e336541ff8e6f4`. Archivio baseline +53 validato scaricato e verificato nuovamente: run 52264126753/1, artifact #18039767092, ZIP `d65bfab19ec9238a6e9f45cd5ffd7e968f73723f45a0e8eb81b04a9792f8c758`, APK firmata 60.907.944 byte SHA `e7e678e6f09701c409702d450bbcef09bf89d861fc09426a13ce1503c05587e9`.
+
+Request `.github/convoy-beta-delivery-request.json` aggiornata e riletta nel commit `c7227a29fbaf6a605eafc10ba5fbe97133a8753f`: **`sign-and-upgrade`, +54, base +53 validata, commento owner 8175930657**, stesso owner signer/recipient EU, source/payload/ciphertext pin; **no nuova build**. [Run 52459817454](https://github.com/Arduino89/convoy-mesh/actions/runs/52459817454), job #162285740530 **WAITING** sull'environment `convoy-beta-signing`. **Primo gate incompleto:** clic tecnico personale GitHub di Cama Review deployments → Approve and deploy, poi verifica firma permanente, upgrade API35 +53→+54, artefatti firmati cifrati/receipt, egress e conservazione dati; se test fallisce, preservare checkpoint e recuperare con upgrade-only. Nessuna firma o delivery già conclusi. Distribuzione privata della +54 è autorizzazione distinta e **HOLD**, PR draft, nessun merge, +53 privata e +52 di riserva conservate, RF/B6 OPEN.
+
 ### 29 dicembre 2026 · Outdoor +54 · CANDIDATE_PASS / SIGN_HOLD / RF_UNVERIFIED
 
 [Review indipendente Candidate e SHA](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8175474755) · [run GitHub 52390837587/1](https://github.com/Arduino89/convoy-mesh/actions/runs/52390837587): **SUCCESS** su entrambi i job, #162054661303 MethodChannel API35 e #162054661713 Release Candidate. Flutter 586 PASS, analyzer secondo policy, Gradle/Kotlin, build Release, P9 smoke API35 PASS, artifact cifrato caricato. Retry classificazione e secondo emulatore SKIPPED (non necessari). Run fonte request `82cad4b50e854fa7614d495d88fc6d4433d3dbf8`.
