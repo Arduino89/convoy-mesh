@@ -2,6 +2,14 @@
 
 ## STATUS
 
+### 29 dicembre 2026 · Outdoor +54 · FIELD_PAIRING_UNSTABLE / REJOIN_FAIL / CAUSE_OPEN
+
+[Diagnosi indipendente PostHog EU 330212 e prossimo gate](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8193970402). Test reale +54 `0211d69415c87ea210d38f5401e336541ff8e6f4` **non conferma i recuperi riusciti nei replay sintetici**, B6 OPEN. 29/12, 16:43–17:18 UTC, **3 installation_id +54 / 15 session start / 117 finestre P9** (una finestra con 3 record di trace omessi). Due installazioni API37 e una API29, ma **nessun evento +54 dell'installazione API33** già identificata nella prova +53; è presente una nuova installazione API37 non correlabile alla precedente, con alias simile. La telemetria dell'ultima coppia è incompleta: non attribuire il fallimento a uno dei due.
+
+Uno degli API37 registra environment mask **239** (servizio Posizione Android OFF) e due `radio/blocked`; dopo mask255 tornano radio ready, ma **5 `startError`** di nuovo gruppo entro 0,2 s senza tentativo radio e senza causa codificata nel payload. Non presumere che tutti gli avvisi rossi derivino dalla Posizione: acquisire testo/screenshot su richiesta per distinguere runtime, lifecycle, bridge. In altra sessione a due c'è un linkUp reale e poi linkDown circa 17:11:33 UTC. **Nei successivi 6 tentativi scanner + 3 owner a testa**, entrambe le installazioni vedono fino a 1–3 peer raw in 20 snapshot per installazione, ma **20/20 `requestPeers/filtered=0` ciascuna, zero `dnsTxt/match`, zero connect o linkUp**. Quindi la nuova logica scanner viene eseguita, ma l'associazione Wi-Fi Direct/DNS-SD autenticata non avviene. Android `removeGroup` restituisce BUSY(2) 14+12 volte ma `cleanupCheck/absent` risponde 10+9: non dichiarare cleanup bloccato senza prove. Ultima sessione API37 a 17:16 due `createGroup/accepted`, timeout, nessun linkUp e nessuna telemetria coeva da API33. Niente inferenze su sincronizzazione orologi, precisione GPS o identità del partner.
+
+**Gate unico:** diagnosi mirata del ciclo DNS-SD TXT, teardown BUSY, session/role refresh e dei 5 startupError su sorgente +54 esatta; richiedere per completa correlazione la diagnostica EU dal telefono API33 e il testo dell'avviso rosso, senza reset/disinstallazione. Eventuale modifica correttiva solo dopo red→green, review indipendente e prove Android/telefoni, senza allentare codice/SAS. La +54 resta privata sul Site v32, +53 e +52 conservate (downgrade in-place rifiutato); **nessuna Candidate/firmatura/delivery +55 autorizzata o avviata**. PR #10 resta draft, no merge.
+
 ### 29 dicembre 2026 · Outdoor +54 · PRIVATE_DELIVERY_COMPLETE / HTTP_VERIFIED
 
 [Scarica +54](https://convoy-outdoor-beta-23.arduino89.chatgpt.site/) · [Copia +53](https://convoy-outdoor-beta-23.arduino89.chatgpt.site/beta53/) · [Riferimento +52](https://convoy-outdoor-beta-23.arduino89.chatgpt.site/beta52/) · [mandato](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8177042682)
