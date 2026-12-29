@@ -17,7 +17,7 @@
   "candidate_attempt": 1,
   "candidate_apk_sha256": "aaf2424c175d0c7fbd7bc167710b0963b2ec57386587cc953f35d88b0a4dfd88",
   "expected_payload_sha256": "c2a129156234e7b8ccafa0f4fc2e08ae2345d04e8c4538a2762bbbbf8d76f0b6",
-  "candidate_ciphertext_sha256": "d547272a01a2e075426db43eeb0276e6b3f6a460a5f2a24fd8d17b65d",
+  "candidate_ciphertext_sha256": "d547272a01a2e075426db43e2cab43eeb0276e6b3f6a460a5f2a24fd8d17b65d",
   "signed_preupgrade_run": null,
   "signed_preupgrade_attempt": null,
   "signed_apk_sha256": null,
