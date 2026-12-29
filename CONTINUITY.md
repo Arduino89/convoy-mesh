@@ -4,13 +4,15 @@
 
 ### 29 dicembre 2026 · Outdoor +54 · B6 OPEN / RF_UNVERIFIED / +55 HOLD
 
-[Mandato](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8195643735) · [diagnosi e riproduzione](docs/outdoor-54/b6/README.md) · [esiti](docs/outdoor-54/b6/bench.txt) · [delta da revisionare](docs/outdoor-54/b6/startup.patch)
+[Mandato](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8195643735) · [diagnosi e riproduzione](docs/outdoor-54/b6/README.md) · [esiti](docs/outdoor-54/b6/bench.txt) · [delta proposto](docs/outdoor-54/b6/startup.patch) · [review indipendente Work di `def2e89d`](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8197453940)
 
 Sulla +54 effettiva `0211d69415c87ea210d38f5401e336541ff8e6f4` la saturazione a 20 uscite riproduce il profilo dei cinque errori prima della radio e il rifiuto dopo SAS. P9 osserva 20 gruppi distinti sulla stessa installazione prima degli errori. La capienza effettiva non è leggibile da P9. Anche un controllo del servizio fallito può dare gli stessi segnali. Il delta impedisce di allocare identità inutilizzate a registro già pieno e segnala il limite localmente. Rimane il rifiuto di nuove uscite a capienza esaurita.
 
 La coppia che perde la radio ha ruoli complementari in più finestre plausibili ma nessun TXT osservato. Sul banco un TXT mancante e uno scartato dal vecchio listener sono indistinguibili. Nessuna modifica ai retry, ai filtri o alla distribuzione privata. +53 e +52 conservate.
 
-**Gate unico — review indipendente Work** prima di una decisione su prova fisica o Candidate. Nessun reset, APK +55, firma, pubblicazione o merge.
+**Review conclusa.** A PASS_SCOPED sul rifiuto a registro già pieno (runtime app STATIC_ONLY). Prima di integrare verificare ripresa e ritiro pendente dopo rifiuto sullo stesso controller. B DIAGNOSIS_SCOPED sulla coppia, causa radio aperta.
+
+**Gate unico — decisione di gestione con Cama** sulla capienza di 20 uscite senza cancellazioni automatiche e sull'eventuale diagnostica bilaterale minima proposta nella review. Nessun via libera a prova fisica, Candidate/APK +55, firma, pubblicazione, reset o merge.
 
 ### 29 dicembre 2026 · Outdoor +54 · FIELD_PAIRING_UNSTABLE / REJOIN_FAIL / CAUSE_OPEN
 
