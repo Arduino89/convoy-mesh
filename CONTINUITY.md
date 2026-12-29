@@ -2,6 +2,22 @@
 
 ## STATUS
 
+### 29 dicembre 2026 · Outdoor +54 · PRIVATE_DELIVERY_COMPLETE / HTTP_VERIFIED
+
+[Scarica +54](https://convoy-outdoor-beta-23.arduino89.chatgpt.site/) · [Copia +53](https://convoy-outdoor-beta-23.arduino89.chatgpt.site/beta53/) · [Riferimento +52](https://convoy-outdoor-beta-23.arduino89.chatgpt.site/beta52/) · [mandato](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8177042682)
+
+**APK +54** com.example.convoy_mesh.outdoor · 60.907.944 byte · SHA-256 `bf29f8b5077e9a7be2e7e70ded3ce78b1283d6825b72bbb7d380496f0d5bf020`. Sorgente app `0211d69415c87ea210d38f5401e336541ff8e6f4`. Riusato [artefatto validato 18121011113](https://github.com/Arduino89/convoy-mesh/actions/runs/52461198139/artifacts/18121011113) della run 52461198139/1.
+
+La prima [consegna](https://github.com/Arduino89/convoy-mesh/actions/runs/52466439012/job/162307470997) si è fermata al preflight per signed_apk_sha256 nullo. [aadaabe](https://github.com/Arduino89/convoy-mesh/commit/aadaabebb8c1cf16a3facf00a0189b246ae33cb6) corregge solo il digest, [13698d4](https://github.com/Arduino89/convoy-mesh/commit/13698d45c7f175b335f748254d11f4659183d27b) lega il permesso temporaneo cifrato alla nuova run. [52471507829/1 · job 162324051177](https://github.com/Arduino89/convoy-mesh/actions/runs/52471507829/job/162324051177) SUCCESS dopo approvazione tecnica. Promozione e cleanup riusciti, firma saltata. Nessuna nuova compilazione, rifirma o merge.
+
+Sites `appgprj_6b0475c8e9348191bd3b3a0715880f9c` · v32 · deployment `appgdep_6b335fcc59308191bcf138c3f9ce3a67` SUCCEEDED · sorgente privata `595b21616cf015e6627d1656142314e3485f8f71` verificata contro SOURCE_PREPARED. Accesso custom invariato, revisione 1, solo proprietario, zero gruppi ed esterni. Durante le verifiche è stato ruotato il token API Sites. I primi tentativi autenticati hanno dato 401. Verifica finale con curl e credenziale corrente riuscita.
+
+36/36 risposte autenticate HTTP 200 identiche ai file della sorgente privata, 36/36 richieste anonime HTTP 401. Per ciascuna versione controllati pagina, script, worker, ricevuta e otto frammenti. Ricostruzione delle tre APK da HTTP e verifica delle dimensioni e dei digest del manifest. +53 SHA-256 `e7e678e6f09701c409702d450bbcef09bf89d861fc09426a13ce1503c05587e9`, +52 `ee345f0bb4894dd41fe7d0223e8aa2aa366eb1871ec410561e4e8dc8587e856d`.
+
+Prossimo gate di collaudo fisico a tre telefoni con aggiornamento in posto da +53, ritorno Wi-Fi e rotazione a schermo bloccato. B6 OPEN / RF_UNVERIFIED.
+
+#### Stato precedente
+
 ### 29 dicembre 2026 · Outdoor +54 · PRIVATE_DELIVERY_AUTHORIZED / REQUEST_WAITING_SITES_LEASE
 
 **Decisione durevole Cama:** [conferma del 29 dicembre 2026](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8177019768) della [precedente autorizzazione continuativa personale #8119314228](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8119314228): per future beta Outdoor equivalenti, **non chiedere nuovamente consenso conversazionale alla sola pubblicazione privata su Site owner-only esistente**, dopo firme, test, integrità e review PASS. L'autorizzazione è revocabile, non copre firme future, merge, pubblico/audience diversa, spese, segreti nuovi, né permette di saltare protezioni GitHub e lease. I clic tecnici ancora obbligatori sono distinti; miglioramento A2 automazione di questi clic resta HOLD per revisione separata.
