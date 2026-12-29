@@ -20,7 +20,7 @@
   "candidate_ciphertext_sha256": "d547272a01a2e075426db43e2cab43eeb0276e6b3f6a460a5f2a24fd8d17b65d",
   "signed_preupgrade_run": null,
   "signed_preupgrade_attempt": null,
-  "signed_apk_sha256": null,
+  "signed_apk_sha256": "bf29f8b5077e9a7be2e7e70ded3ce78b1283d6825b72bbb7d380496f0d5bf020",
   "validated_run": "52461198139",
   "validated_attempt": 1,
   "base_source": "artifact",
