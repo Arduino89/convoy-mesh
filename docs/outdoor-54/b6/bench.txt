@@ -1,0 +1,113 @@
+Outdoor +54 · B6 | 2026-12-29 | host-only | RF_UNVERIFIED
+source 0211d69415c87ea210d38f5401e336541ff8e6f4
+tree 2ede813f8284ded231a8ce859e401f5e227212ae
+app fd9b4d45f379e327be68fc8324416a35978ac1b4
+after startup.patch (local tree, no release commit)
+tree e9cd9717161153e1bc342bc262baeaf8a4657fa2
+app 46e5981f47a482be716015d6867fd4f450f2297e
+Flutter 3.47.4 / Dart 3.13.3 / JDK 17 / Kotlin 2.2.20 / Android SDK 36 / SQLite 3.53.4
+flutter pub get --offline --enforce-lockfile
+bash docs/outdoor-54/b6/replay.sh
+No CI, device, emulator, APK or distribution.
+
+Aggregate readback only · EU 330212
+
+sample
+windows|installs|sessions|gaps|pairTags|pairTaggedDevices|pairWindows
+117|3|15|3|1|2|56
+
+startup
+devices|sessions|errorsN|affected|lo|hi|offBlocks|refusedAfterApproval|laterSuccess
+1|9|5|5|25|42|2|1|0
+
+history54
+total|beforeFirstFailure|prior|v50|v51|v52|v53|v54|taggedSessions|builds|taggedWindows
+20|20|19|1|11|4|3|1|21|5|292
+
+rejoin fixed UTC slice
+side|disabled|scans|listeners|requests|queries|owners|ads|ready|snapshots|nonzero|excluded|stale|downstream|busy|absent|gap
+create|0|6|6|6|6|3|3|3|20|16|20|2|0|12|9|0
+join|0|6|6|6|6|3|3|3|20|17|20|4|0|14|10|0
+
+rejoin
+side|disabled|scans|listeners|requests|queries|owners|ads|ready|snapshots|nonzero|excluded|stale|downstream|busy|absent|truncated|gap
+create|2|8|6|6|6|3|3|3|20|16|20|2|0|14|10|0|0
+join|0|7|7|7|7|3|3|3|21|17|21|4|0|16|11|0|0
+
+align
+minOpens|maxOpens|minSAS|maxSAS|spread|omittedMax|low|high|matched|service|up
+1|1|1|1|1|0|3572|4243|1|0|2
+
+peers
+scanner|snapshots|populated|turnsWithRaw
+create|0|0|0
+join|6|5|3
+
+windows + align / overlap.py
+conditional clock offset 3572..4243 ms
+sensitivity 3500..4300 ms
+scanner=create accepted=6 positive=3 at_least_8s=3 total_lower_bound_ms=27309
+scanner=join accepted=7 positive=3 at_least_8s=2 total_lower_bound_ms=19022
+
+Local replay · selected assertions
+PASS codec, consent, no peers, late info, filter, match, late connect, wrong role, client, release, busy, role swap, timeout, retry
+PASS in-place revision, obsolete listener, Stop, new expected code, stale peer rejected
+PASS baseline, disabled, BUSY/retry/absent, same phase, complementary roles both ways
+PASS identical normalized native traces: none vs obsolete TXT, none vs query-clear exception
+PASS current different TXT excluded, matching TXT alone => filtered=1, consented connect, client in both directions
+baseline exit=0
+solo=20 distinctGroups=20 rows=20 points=0
+full cold=false extraIdentities=1 explicit=false unchanged=true
+full cold=true extraIdentities=1 explicit=false unchanged=true
+ownerLost env=255 mode=true error=true group=false radio=0
+before env=255 mode=false error=true group=false radio=0
+after env=255 mode=true error=true group=true radio=0
+refusedCreates=2 extraIdentities=2
+guest=20 approvals=2 receiveFailed=1 linked=0 unchanged=true
+00:03 +1: All tests passed!
+red exit=1
+solo=20 distinctGroups=20 rows=20 points=0
+full cold=false extraIdentities=1 explicit=false unchanged=true
+full cold=true extraIdentities=1 explicit=false unchanged=true
+ownerLost env=255 mode=true error=true group=false radio=0
+before env=255 mode=false error=true group=false radio=0
+after env=255 mode=true error=true group=true radio=0
+refusedCreates=2 extraIdentities=2
+extra identities on full create
+00:03 +0 -1: Some tests failed.
+Patched tree e9cd9717161153e1bc342bc262baeaf8a4657fa2
+green exit=0
+solo=20 distinctGroups=20 rows=20 points=0
+full cold=false extraIdentities=0 explicit=true unchanged=true
+full cold=true extraIdentities=0 explicit=true unchanged=true
+ownerLost env=255 mode=true error=true group=false radio=0
+before env=255 mode=false error=true group=false radio=0
+after env=255 mode=true error=true group=true radio=0
+refusedCreates=2 extraIdentities=0
+guest=20 approvals=2 receiveFailed=1 linked=0 unchanged=true
+00:04 +1: All tests passed!
+Android SDK compile OK
+OK (42 tests)
+No issues found!
+00:05 +167: All tests passed!
+readyAfterDisabled scans=1 offers=0
+returnMs=4893 rawOnlyDials=0 afterTxtDials=1
+no new invitation or SAS during automatic recovery
+Stop finished on all three, released and disconnected
+00:26 +1: All tests passed!
+B6 host replay passed. RF_UNVERIFIED
+
+sha256
+03f26c36252dca11e83da0182a260b93a7b0dba0d2979531356c54417f0b5b72  DnsGenerationProbe.java
+0e71bcff67d54a928267df577fcb18b05ff9e7c691589c04d9bd917dc548542e  align.hogql
+34736bcf3807debb3729a49d752c70d1fc2232c5211e8a54b328ddc3f52249e9  history54.hogql
+6c61219d12b527f07dc797ac9ec8363bd0a3824e4774e7f4345172d6b8c37d31  overlap.py
+caa59ba5c9114124c12a5d8a58a4a0eba4b32b170481371028f3ebe4b3dedfcf  peers.hogql
+7e0b592d1244445c7408150f1a3fe88c6f61aeef802fc5227e3b3835795df7cc  rejoin.hogql
+eff28b1f0ef73c5219ec27828d189a171d97990d06211f76c4da3bcf6e04dc59  replay.sh
+4ef1ebb17332274c7cdee4dae206a58cbed18358d52bc135387010ef70779b85  sample.hogql
+3283391aa1c40b81b37fa8ac219690968222a57aab564e82e1426094e7d6be1f  startup.hogql
+fb1403f10f603d69141e59bb86bd236953aa46a985ca0145b7d0f2fe67a212ee  startup.patch
+5f3fde76d6c747410e9d8e4b3fa46173276f7b6d75618b506351a46d592e4f26  startup.sh
+094ce466f177b0f0ce79af39d9851281ee4653e1e686fbfba9c2e867ccb5652f  startup_test.dart
+35cdc0b3955e121167329b8fecd65379626fe08ce7f2d8ccae8ea8153dc517ba  windows.hogql

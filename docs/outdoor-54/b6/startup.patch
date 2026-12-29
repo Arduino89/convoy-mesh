@@ -1,0 +1,135 @@
+diff --git a/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/SharedOutingArchive.kt b/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/SharedOutingArchive.kt
+index 7d8fc5ccafe877890b1dc0e5e7009bcbe4994f71..62083f18a741939b40a183f90f21efb5a58dd6b4 100644
+--- a/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/SharedOutingArchive.kt
++++ b/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/SharedOutingArchive.kt
+@@ -56,6 +56,17 @@ internal class SharedOutingArchive(context: Context, private val clock: SharedOu
+
+     private var currentAlias: String? = null
+
++    // Preflight only. Never open a fresh database ahead of the archive key.
++    // The transaction must still check capacity at the actual insert.
++    fun canCreate(): Boolean {
++        if (!file.exists()) return true
++        encryptionKey // Existing archives still require their key before DB access.
++        return hasCapacity()
++    }
++
++    private fun hasCapacity() =
++        DatabaseUtils.longForQuery(db, "SELECT count(*) FROM outings", null) < 20
++
+     override fun commit(state: SharedOutingState?, points: List<SharedOutingPoint>, scope: String) {
+         val key = encryptionKey
+         require(points.size <= SharedOutingReplica.batchSize)
+@@ -69,7 +80,7 @@ internal class SharedOutingArchive(context: Context, private val clock: SharedOu
+                     put("entry", OutingArchiveEnvelope.seal(key, context(scope), entry))
+                 }
+                 if (row == 0L) {
+-                    check(DatabaseUtils.longForQuery(db, "SELECT count(*) FROM outings", null) < 20)
++                    check(hasCapacity())
+                     values.put("scope", scope)
+                     db.insertOrThrow("outings", null, values)
+                 } else {
+diff --git a/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/SharedOutingBridge.kt b/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/SharedOutingBridge.kt
+index f78792dbd56fdc423f18ffb651aeb53035c3ec89..85662ab95b921fb2bb1849e52e59df5edb4f846b 100644
+--- a/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/SharedOutingBridge.kt
++++ b/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/SharedOutingBridge.kt
+@@ -20,11 +20,15 @@ internal class SharedOutingBridge(context: Context, private val ownerRunning: ()
+     // wrapping any frame. A cancellation can only win before that point.
+     private var lastInviteAttempt = 0
+
++    private class JournalFull : Exception()
++
+     fun register(messenger: BinaryMessenger) {
+         MethodChannel(messenger, "convoy_mesh/shared_outing", StandardMethodCodec.INSTANCE,
+             messenger.makeBackgroundTaskQueue()).setMethodCallHandler { call, result ->
+             try {
+                 result.success(handle(call))
++            } catch (_: JournalFull) {
++                result.error("SHARED_OUTING_START_FAILED", null, "JOURNAL_FULL")
+             } catch (_: Exception) {
+                 // No coordinates, credential material or transport contents
+                 // are logged or sent back on an error path.
+@@ -54,6 +58,13 @@ internal class SharedOutingBridge(context: Context, private val ownerRunning: ()
+                     "create", "join" -> {
+                         val options = call.number("flags")
+                         require(options in 0..15)
++                        // Only create necessarily needs a new row. Do not allocate a
++                        // permanent member key for an already full journal.
++                        if (call.text("mode") == "create" && !store.canCreate()) {
++                            // A failed start's finish must not label it with the prior group.
++                            if (generation == null) replica = null
++                            throw JournalFull()
++                        }
+                         flags = options and SharedOutingAuthority.allRights
+                         replica = SharedOutingReplica(store.newMember(), options and 8 != 0, store, clock = clock)
+                         if (call.text("mode") == "create") checkNotNull(replica).create(flags)
+diff --git a/ConvoyMeshApp/lib/main.dart b/ConvoyMeshApp/lib/main.dart
+index c9d77b6512331f4840788469350eb3d2076e9716..a86458116d494857d428aa3aac352ed757363a80 100644
+--- a/ConvoyMeshApp/lib/main.dart
++++ b/ConvoyMeshApp/lib/main.dart
+@@ -36,6 +36,16 @@ const bool kConvoyWifiDirectLab =
+ const bool kConvoyWifiDirectIntegrated =
+     bool.fromEnvironment('CONVOY_WIFI_DIRECT_LAB_INTEGRATED');
+
++// Keep the capacity signal local. Do not copy native details into P9.
++String outingStartErrorText(Object error) {
++  if (error is PlatformException &&
++      error.code == 'SHARED_OUTING_START_FAILED' &&
++      error.details == 'JOURNAL_FULL') {
++    return 'Registro pieno (20 uscite). Impossibile creare una nuova uscita.';
++  }
++  return error.toString();
++}
++
+ void main() {
+   WidgetsFlutterBinding.ensureInitialized();
+   runApp(
+@@ -494,7 +504,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
+         await _mesh.stopOuting();
+       }
+       await _runtime.stop();
+-      _error = e.toString();
++      _error = outingStartErrorText(e);
+     } finally {
+       if (mounted) setState(() => _busy = false);
+     }
+diff --git a/ConvoyMeshApp/test/shared_outing_start_error_test.dart b/ConvoyMeshApp/test/shared_outing_start_error_test.dart
+new file mode 100644
+index 0000000000000000000000000000000000000000..9d08ff0df236ca9292cfd946a4429bc6d1df7a93
+--- /dev/null
++++ b/ConvoyMeshApp/test/shared_outing_start_error_test.dart
+@@ -0,0 +1,22 @@
++import 'package:convoy_mesh/main.dart' show outingStartErrorText;
++import 'package:flutter/services.dart';
++import 'package:flutter_test/flutter_test.dart';
++
++void main() {
++  test('only an explicit full journal changes the local start error', () {
++    const start = 'SHARED_OUTING_START_FAILED';
++    const full = 'JOURNAL_FULL';
++    final capacity = PlatformException(code: start, details: full);
++    expect(
++      outingStartErrorText(capacity),
++      'Registro pieno (20 uscite). Impossibile creare una nuova uscita.',
++    );
++    for (final other in [
++      PlatformException(code: start),
++      PlatformException(code: 'SHARED_OUTING_RECEIVE_FAILED', details: full),
++      StateError(full),
++    ]) {
++      expect(outingStartErrorText(other), other.toString());
++    }
++  });
++}
+diff --git a/experiments/wifi_direct_offline_lab/field50/Store.kt.in b/experiments/wifi_direct_offline_lab/field50/Store.kt.in
+index c46c677293885e05ae8908fa806356530ad62ae4..e295ecc2e878ff4d4cb59f87ef82c84b9c13b6da 100644
+--- a/experiments/wifi_direct_offline_lab/field50/Store.kt.in
++++ b/experiments/wifi_direct_offline_lab/field50/Store.kt.in
+@@ -13,6 +13,7 @@ import java.security.spec.X509EncodedKeySpec
+ internal class SharedOutingArchive(context: Context, private val clock: SharedOutingClock): SharedOutingStore {
+     private val dir = File(checkNotNull(System.getenv("BANK_STATE")), context.bankSlot.toString()).apply { mkdirs() }
+     private val latest = File(dir, "latest")
++    fun canCreate() = dir.listFiles()!!.count { it.isDirectory } < 20
+     private var alias = ""
+     fun newMember():SharedOutingAuthority.MemberKeys {
+         alias = "convoy-shared-member-" + SharedOutingWire.hex(SharedOutingWire.random(16))

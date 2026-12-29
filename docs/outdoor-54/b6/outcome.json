@@ -1,0 +1,181 @@
+{
+  "schemaVersion": 4,
+  "gateResults": {
+    "decision": "HOLD_INDEPENDENT_REVIEW",
+    "scope": "B6_STARTUP_DNS_SD_54",
+    "baseField": "START_ERROR / REJOIN_FAIL",
+    "replay": "PASS_SCOPED",
+    "hardware": "RF_UNVERIFIED",
+    "B6": "OPEN",
+    "candidate": "NOT_STARTED",
+    "signature": "HOLD",
+    "delivery": "HOLD",
+    "EU": "READ_ONLY",
+    "runs": [],
+    "jobs": []
+  },
+  "enterpriseMain": "c474402c0cde18133ed4d1226e7186fbf2371748",
+  "mandate": "https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8195643735",
+  "technicalParent": "0211d69415c87ea210d38f5401e336541ff8e6f4",
+  "operationalParent": "008a83117c1cdd3e88efddee55ff32df34e8346d",
+  "source": "0211d69415c87ea210d38f5401e336541ff8e6f4",
+  "sourceTree": "2ede813f8284ded231a8ce859e401f5e227212ae",
+  "appTree": "fd9b4d45f379e327be68fc8324416a35978ac1b4",
+  "appChanged": false,
+  "prAppUnchanged": true,
+  "proposalOnly": true,
+  "patchTree": "e9cd9717161153e1bc342bc262baeaf8a4657fa2",
+  "patchAppTree": "46e5981f47a482be716015d6867fd4f450f2297e",
+  "contextProfile": "docs/outdoor-53/profile.json at technicalParent (reused, no release authorization)",
+  "contextReceipts": {
+    "PLANNING": {
+      "contextFingerprint": "9856ac058fbaca15fa846fa8747b5d14f845b91ef54eb02ef3928c9920245a2a",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-001-canonical-source-and-artifact-roles",
+        "EP-003-human-sentinel-and-regression",
+        "EP-004-end-to-end-reality-check",
+        "EP-005-bounded-recovery-and-reversibility",
+        "EP-006-diminishing-returns-stop-gate",
+        "EP-007-minimal-context-and-reuse-first",
+        "EP-009-executable-proof-escalation",
+        "EP-010-exact-authority-and-fresh-permit"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012",
+        "JON-2026-09-08-001"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    },
+    "EXECUTION": {
+      "contextFingerprint": "03ce4da3b1e75ea48136e9b952ef82eaf8a5bcd2e89d2064a9783f62d1996d1f",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-005-bounded-recovery-and-reversibility",
+        "EP-006-diminishing-returns-stop-gate",
+        "EP-007-minimal-context-and-reuse-first",
+        "EP-009-executable-proof-escalation",
+        "EP-010-exact-authority-and-fresh-permit"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012",
+        "JON-2026-09-08-001"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    },
+    "VALIDATION": {
+      "contextFingerprint": "048faaee018971dfde342143c0779ca77c63a84ad051925e71be1cf16af8bdf6",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-001-canonical-source-and-artifact-roles",
+        "EP-002-evidence-state-and-absence-gate",
+        "EP-003-human-sentinel-and-regression",
+        "EP-004-end-to-end-reality-check",
+        "EP-009-executable-proof-escalation"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012",
+        "JON-2026-09-08-001"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    },
+    "POST_RUN": {
+      "contextFingerprint": "7428bf478ddaa1a9df5c01cfecefe96db3d06f5dbb9f86c069f04728ed9d2b1f",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-008-local-first-global-after-transfer"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012",
+        "JON-2026-09-08-001"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    }
+  },
+  "learningSweep": {
+    "reason": "Conservare nel progetto le controprove su registro e callback senza promuovere conclusioni RF. Nessuna revisione indipendente acquisita dal produttore.",
+    "dispositions": [
+      "LOCAL_FIX"
+    ],
+    "triggerDecisions": [
+      {
+        "trigger": "QA_CRITICAL_ESCAPE",
+        "disposition": "LOCAL_FIX",
+        "reason": "Il P0 sintetico riuscito non garantisce la consegna DNS-SD sul campo. Il limite storico del registro si riproduce prima della radio e dopo SAS. La patch proposta evita nuove identità inutilizzate nelle creazioni già a capienza.",
+        "evidence": [
+          {
+            "path": "docs/outdoor-54/b6/README.md",
+            "sha256": "2bd65430085bec6f25696061def6d103bba5fca3c9e725a990cf5abff00f1075"
+          },
+          {
+            "path": "docs/outdoor-54/b6/bench.txt",
+            "sha256": "b000f6259fc9de2d34adedb90dcdd89899aa4ad8e4de3e916f23a79a783d3feb"
+          },
+          {
+            "path": "docs/outdoor-54/b6/startup.patch",
+            "sha256": "fb1403f10f603d69141e59bb86bd236953aa46a985ca0145b7d0f2fe67a212ee"
+          },
+          {
+            "path": "docs/outdoor-54/b6/startup_test.dart",
+            "sha256": "094ce466f177b0f0ce79af39d9851281ee4653e1e686fbfba9c2e867ccb5652f"
+          }
+        ]
+      },
+      {
+        "trigger": "DISCOVERED_CAPABILITY_GAP",
+        "disposition": "LOCAL_FIX",
+        "reason": "Il P9 può perdere il TXT prima della guardia osservabile. Confrontati callback assente e scartato, finestre complementari e teardown con esiti non visibili. Resta necessario un riscontro fisico.",
+        "evidence": [
+          {
+            "path": "docs/outdoor-54/b6/README.md",
+            "sha256": "2bd65430085bec6f25696061def6d103bba5fca3c9e725a990cf5abff00f1075"
+          },
+          {
+            "path": "docs/outdoor-54/b6/DnsGenerationProbe.java",
+            "sha256": "03f26c36252dca11e83da0182a260b93a7b0dba0d2979531356c54417f0b5b72"
+          },
+          {
+            "path": "docs/outdoor-54/b6/rejoin.hogql",
+            "sha256": "7e0b592d1244445c7408150f1a3fe88c6f61aeef802fc5227e3b3835795df7cc"
+          },
+          {
+            "path": "docs/outdoor-54/b6/align.hogql",
+            "sha256": "0e71bcff67d54a928267df577fcb18b05ff9e7c691589c04d9bd917dc548542e"
+          },
+          {
+            "path": "docs/outdoor-54/b6/overlap.py",
+            "sha256": "6c61219d12b527f07dc797ac9ec8363bd0a3824e4774e7f4345172d6b8c37d31"
+          }
+        ]
+      }
+    ]
+  },
+  "operationalLessons": [],
+  "learningSignals": [],
+  "qaCriticalEscapes": [
+    "Il P0 sintetico riuscito non garantisce la consegna DNS-SD sul campo. Il limite storico del registro si riproduce prima della radio e dopo SAS. La patch proposta evita nuove identità inutilizzate nelle creazioni già a capienza."
+  ],
+  "discoveredCapabilityGaps": [
+    "Il P9 può perdere il TXT prima della guardia osservabile. Confrontati callback assente e scartato, finestre complementari e teardown con esiti non visibili. Resta necessario un riscontro fisico."
+  ]
+}

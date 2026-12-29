@@ -2,6 +2,16 @@
 
 ## STATUS
 
+### 29 dicembre 2026 · Outdoor +54 · B6 OPEN / RF_UNVERIFIED / +55 HOLD
+
+[Mandato](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8195643735) · [diagnosi e riproduzione](docs/outdoor-54/b6/README.md) · [esiti](docs/outdoor-54/b6/bench.txt) · [delta da revisionare](docs/outdoor-54/b6/startup.patch)
+
+Sulla +54 effettiva `0211d69415c87ea210d38f5401e336541ff8e6f4` la saturazione a 20 uscite riproduce il profilo dei cinque errori prima della radio e il rifiuto dopo SAS. P9 osserva 20 gruppi distinti sulla stessa installazione prima degli errori. La capienza effettiva non è leggibile da P9. Anche un controllo del servizio fallito può dare gli stessi segnali. Il delta impedisce di allocare identità inutilizzate a registro già pieno e segnala il limite localmente. Rimane il rifiuto di nuove uscite a capienza esaurita.
+
+La coppia che perde la radio ha ruoli complementari in più finestre plausibili ma nessun TXT osservato. Sul banco un TXT mancante e uno scartato dal vecchio listener sono indistinguibili. Nessuna modifica ai retry, ai filtri o alla distribuzione privata. +53 e +52 conservate.
+
+**Gate unico — review indipendente Work** prima di una decisione su prova fisica o Candidate. Nessun reset, APK +55, firma, pubblicazione o merge.
+
 ### 29 dicembre 2026 · Outdoor +54 · FIELD_PAIRING_UNSTABLE / REJOIN_FAIL / CAUSE_OPEN
 
 [Diagnosi indipendente PostHog EU 330212 e prossimo gate](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8193970402). Test reale +54 `0211d69415c87ea210d38f5401e336541ff8e6f4` **non conferma i recuperi riusciti nei replay sintetici**, B6 OPEN. 29/12, 16:43–17:18 UTC, **3 installation_id +54 / 15 session start / 117 finestre P9** (una finestra con 3 record di trace omessi). Due installazioni API37 e una API29, ma **nessun evento +54 dell'installazione API33** già identificata nella prova +53; è presente una nuova installazione API37 non correlabile alla precedente, con alias simile. La telemetria dell'ultima coppia è incompleta: non attribuire il fallimento a uno dei due.

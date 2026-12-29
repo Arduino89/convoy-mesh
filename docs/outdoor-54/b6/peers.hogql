@@ -1,0 +1,51 @@
+WITH raw AS (
+SELECT properties.installation_id AS inst, properties.session_id AS sid,
+       properties.group_corr_id AS grp, toInt64OrZero(ifNull(toString(properties.trace_omitted),'0')) AS omitted,
+       arrayJoin(JSONExtractArrayRaw(ifNull(toString(properties.radio_trace_v2),'[]'))) AS row
+FROM events WHERE timestamp >= '2026-12-29 16:43:00'
+  AND timestamp < '2026-12-29 17:18:00'
+  AND event='cm_diag_p9_window'
+  AND toString(properties.version_code)='54'
+  AND toString(properties.build_commit)='0211d69415c87ea210d38f5401e336541ff8e6f4'
+  AND properties.transport='wifi_direct_p9'
+  AND properties.diag_channel='private_beta_auto'
+), traced AS (
+SELECT inst,sid,grp,omitted,
+       JSONExtractInt(row,1) AS ms,JSONExtractInt(row,2) AS mono,
+       JSONExtractInt(row,3) AS att, JSONExtractString(row,4) AS stage,
+       JSONExtractString(row,5) AS result,JSONExtractInt(row,6) AS val FROM raw
+), pair AS (
+SELECT inst,sid, minIf(ms, stage='linkDown') AS loss, anyIf(result,stage='mode') AS side
+FROM traced GROUP BY inst,sid
+HAVING countIf(stage='linkDown')=1
+  AND loss>1798564000000
+), afterloss AS (
+SELECT t.*,p.side AS side,p.loss AS loss
+FROM traced t INNER JOIN pair p ON p.inst=t.inst
+  AND p.sid=t.sid
+WHERE t.ms>p.loss
+), offers AS (
+ SELECT side AS host,att AS epoch,
+ maxIf(ms,stage='socket' AND result='ready') AS early,
+ maxIf(ms,stage='advertisement' AND result='accepted') AS posted,
+ minIf(ms,stage IN ('timeout','stop','release')) AS late
+ FROM afterloss GROUP BY side,att
+ HAVING early>=posted AND posted>0 AND late>early
+), observations AS (
+ SELECT side AS scanner, att AS turn, ms AS instant, val AS peers,
+ maxIf(ms,stage='query' AND result='accepted') OVER (PARTITION BY side,att) AS scanning,
+ minIf(ms,stage IN ('timeout','stop','release')) OVER (PARTITION BY side,att) AS done,
+ stage,result
+ FROM afterloss
+)
+, coverage AS (
+ SELECT scanner,turn,peers,instant,
+ instant>=early+if(scanner='join',4300,-3500)
+   AND instant<late+if(scanner='join',3500,-4300) AS inside
+ FROM observations CROSS JOIN offers
+ WHERE scanner!=host AND stage='requestPeers' AND result='received'
+   AND scanning>0 AND instant>=scanning AND instant<done
+)
+SELECT scanner, countIf(inside) AS snapshots, countIf(inside AND peers>0) AS populated,
+ uniqExactIf(turn,inside AND peers>0) AS turnsWithRaw FROM coverage
+GROUP BY scanner ORDER BY scanner

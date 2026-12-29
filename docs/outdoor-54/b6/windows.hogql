@@ -1,0 +1,34 @@
+WITH raw AS (
+SELECT properties.installation_id AS inst, properties.session_id AS sid,
+       properties.group_corr_id AS grp, toInt64OrZero(ifNull(toString(properties.trace_omitted),'0')) AS omitted,
+       arrayJoin(JSONExtractArrayRaw(ifNull(toString(properties.radio_trace_v2),'[]'))) AS row
+FROM events WHERE timestamp >= '2026-12-29 16:43:00'
+  AND timestamp < '2026-12-29 17:18:00'
+  AND event='cm_diag_p9_window'
+  AND toString(properties.version_code)='54'
+  AND toString(properties.build_commit)='0211d69415c87ea210d38f5401e336541ff8e6f4'
+  AND properties.transport='wifi_direct_p9'
+  AND properties.diag_channel='private_beta_auto'
+), traced AS (
+SELECT inst,sid,grp,omitted,
+       JSONExtractInt(row,1) AS ms,JSONExtractInt(row,2) AS mono,
+       JSONExtractInt(row,3) AS att, JSONExtractString(row,4) AS stage,
+       JSONExtractString(row,5) AS result,JSONExtractInt(row,6) AS val FROM raw
+), pair AS (
+SELECT inst,sid, minIf(ms, stage='linkDown') AS loss, anyIf(result,stage='mode') AS side
+FROM traced GROUP BY inst,sid
+HAVING countIf(stage='linkDown')=1
+  AND loss>1798564000000
+), afterloss AS (
+SELECT t.*,p.side AS side,p.loss AS loss
+FROM traced t INNER JOIN pair p ON p.inst=t.inst
+  AND p.sid=t.sid
+WHERE t.ms>p.loss
+)
+SELECT side, att,
+ maxIf(ms-1798564283000,stage='query' AND result='accepted') AS scan,
+ maxIf(ms-1798564283000,stage='advertisement' AND result='accepted') AS ad,
+ minIf(ms-1798564283000,stage='socket' AND result='ready') AS ready,
+ minIf(ms-1798564283000,stage IN ('timeout','stop','release')) AS cutoff,
+ countIf(stage='requestPeers' AND result='received') AS snapshots
+FROM afterloss GROUP BY side,att HAVING scan+ad>0 ORDER BY side,att

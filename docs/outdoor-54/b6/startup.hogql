@@ -1,0 +1,38 @@
+WITH raw AS (
+SELECT properties.installation_id AS inst, properties.session_id AS sid,
+       properties.group_corr_id AS grp, toInt64OrZero(ifNull(toString(properties.trace_omitted),'0')) AS omitted,
+       arrayJoin(JSONExtractArrayRaw(ifNull(toString(properties.radio_trace_v2),'[]'))) AS row
+FROM events WHERE timestamp >= '2026-12-29 16:43:00'
+  AND timestamp < '2026-12-29 17:18:00'
+  AND event='cm_diag_p9_window'
+  AND toString(properties.version_code)='54'
+  AND toString(properties.build_commit)='0211d69415c87ea210d38f5401e336541ff8e6f4'
+  AND properties.transport='wifi_direct_p9'
+  AND properties.diag_channel='private_beta_auto'
+), traced AS (
+SELECT inst,sid,grp,omitted,
+       JSONExtractInt(row,1) AS ms,JSONExtractInt(row,2) AS mono,
+       JSONExtractInt(row,3) AS att, JSONExtractString(row,4) AS stage,
+       JSONExtractString(row,5) AS result,JSONExtractInt(row,6) AS val FROM raw
+), errors AS (
+SELECT inst,sid,
+ countIf(notEmpty(ifNull(toString(grp),''))) AS tagged,
+ maxIf(val,stage='environment') AS mask, maxIf(val,stage='androidApi') AS api,
+ countIf(stage='mode' AND result='create') AS creates,
+ minIf(mono,stage='startError')-minIf(mono,stage='mode') AS delay,
+ min(ms) AS loTime, max(ms) AS hiTime,
+ countIf(stage='confirmed') AS approvals,countIf(stage='rejected') AS refusals,
+ countIf(stage='linkUp') AS successful, countIf(stage='dnsTxt' AND result='match') AS matches,
+ countIf(stage='startError') AS errors, countIf(stage='radio' AND result='blocked') AS blocks,
+ countIf(stage='mode' AND result='join') AS joins,
+ countIf(stage='attempt') AS attempts
+FROM traced WHERE inst IN (SELECT DISTINCT inst FROM traced WHERE stage='startError')
+GROUP BY inst,sid
+)
+SELECT uniqExact(inst) AS devices,count() AS sessions,sum(errors) AS errorsN,
+ countIf(errors=1 AND tagged=0 AND mask=255 AND api=37 AND creates=1 AND attempts=0) AS affected,
+ minIf(delay,errors=1) AS lo,maxIf(delay,errors=1) AS hi,
+ sumIf(blocks,mask=239) AS offBlocks,
+ countIf(joins=1 AND approvals=1 AND refusals=1 AND matches=1 AND successful=0 AND tagged=0) AS refusedAfterApproval,
+ countIf(creates=1 AND errors=0 AND loTime>=1798563172000) AS laterSuccess
+FROM errors
