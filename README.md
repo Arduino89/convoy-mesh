@@ -2,7 +2,11 @@
 
 App Android/Flutter per camminate e trekking di gruppo in aree con scarsa connettività: scambio offline di posizioni GNSS via BLE e sperimentazione Wi-Fi Direct. Nessun adattamento alle strade o ipotesi automobilistica. Non è uno strumento di soccorso certificato.
 
-## Stato operativo — 28 dicembre 2026
+## Stato operativo — 29 dicembre 2026
+
+**Outdoor +54 pubblicata privatamente, ma collaudo fisico P0 NON superato.** [Consegna firmata/HTTP verificata](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8177995985) · [diagnosi PostHog EU del test a tre telefoni e del recupero](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8193970402) · [CONTINUITY.md](CONTINUITY.md). La +54 include la correzione di retry testata su banco/CI, ma sul campo l'accoppiamento è instabile e dopo perdita radio i peer risultano grezzi/non associati via DNS-SD TXT. Registrati anche errori d'avvio prima della radio e indisponibilità locale della Posizione, non ancora attribuiti con certezza. B6 OPEN; non presentare il replay sintetico come prova di riuscita RF. **Nessuna nuova APK in preparazione**. +53 e +52 ancora conservate; non disinstallare/downgradare senza backup e gate appropriato. Prossimo gate: diagnosi mirata del problema su source +54 `0211d694` e correlazione telemetrica del telefono mancante, prima di nuove modifiche.
+
+### Checkpoint precedente — 28 dicembre 2026
 
 **Outdoor +53 · beta diagnostica privata consegnata e verificata.** [Download autenticato](https://convoy-outdoor-beta-23.arduino89.chatgpt.site/) · [ricevuta finale](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8146935361) · [CONTINUITY.md](CONTINUITY.md), unica mappa di ripartenza sul ramo operativo `experiment/wifi-direct-offline-lab-20261121`, PR #10 ancora draft/non integrata.
 
