@@ -5,6 +5,9 @@ umask 077
 export CANDIDATE_EGRESS_PROBE="$PWD/tools/wifi39_api35_probe.sh"
 sha256sum --check candidate-pre-smoke.sha256
 timeout 60 bash "$CANDIDATE_EGRESS_PROBE" listeners
+# Finish Android startup before installing on a new guest.
+timeout 45 adb shell am wait-for-broadcast-idle > "$RUNNER_TEMP/idle-$1.txt"
+timeout 15 adb shell pm list packages permissioncontroller | grep -q 'permissioncontroller'
 timeout 15 adb shell am force-stop com.google.android.googlesdksetup
 pkg=com.example.convoy_mesh.outdoor
 installed=$(timeout 10 adb shell pm list packages "$pkg")
@@ -20,6 +23,7 @@ case "$mode" in
   *) exit 2 ;;
 esac
 test ! -e "$out"
+trap 'if [[ -d "$out" ]]; then mv "$out" "$RUNNER_TEMP/$mode"; fi' EXIT
 # Hold the actual map tap in transit only in the two fault-injection arms.
 # The APK, the GPS stream, the four console commands and the verdict are untouched.
 python3 - "$smoke" "$prefix" "$mode" <<'PY'
@@ -53,11 +57,13 @@ def read(name):
     p = pathlib.Path("emulator-artifacts", name)
     return p.read_text(errors="replace") if p.is_file() else ""
 log = pathlib.Path(sys.argv[1]).read_text(errors="replace")
+import re
+print("checkpoints", {p:bool(read(p)) for p in ("install.txt","ui-location-first-run.xml","location-permission.txt","ui-test-log-version.xml","ui-start-preview.xml")})
+print("taps",read("readiness.txt").count("TAP:"),"failed_lines", [int(n) for n in re.findall(r"Smoke failed at line (\d{1,4}):", log)], "permission_timeout", "Location permission request not shown" in log, "permission_overlay", "permissioncontroller" in read("after"), "setup_overlay","googlesdksetup" in read("after"), "app_ui","com.example.convoy_mesh.outdoor" in read("after"))
 print("lab_checks", log.count("PASS:"), "preview_assertion", "Preview did not acquire" in log,
       "enabled", read("enabled").strip()=="true", "fine", "ACCESS_FINE_LOCATION: granted=true" in read("location-permission.txt"),
       "unattached_ui", "Posizione non agganciata" in read("after"), "ui_observed", bool(read("after")),
       "accepted", read("gps-injection.txt").splitlines().count("OK"))
-import re
 for line in log.splitlines():
     if re.fullmatch(r"(Preview before injection: )?requests=\d+ fixes=\d+ fresh=\d+ ready=\d+ acquiring=\d+ errors=\d+",line):
         print(line)
@@ -77,4 +83,3 @@ if [[ "$mode" == old-lag && "$rc" != 0 ]]; then
 else
   test "$rc" = 0
 fi
-mv "$out" "$RUNNER_TEMP/$mode"

@@ -8,7 +8,7 @@ permissions:
 
 jobs:
   outdoor:
-    if: github.repository == 'Arduino89/convoy-mesh' && github.event.before == '9d2515784273cf5fbb20467aa6ee3569431ee67e' && github.run_attempt == 1
+    if: github.repository == 'Arduino89/convoy-mesh' && github.event.before == '34039512e7bcfd43d5e6fa35701698bacc4df88a' && github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 32
     env:
@@ -74,6 +74,7 @@ jobs:
           bash ../../tools/wifi40_release_build.sh private-p9-cloud-off
           bash android/gradlew --project-dir android --stop
       - name: Prepare disposable emulator
+        id: prepare
         run: |
           set -euo pipefail
           test -c /dev/kvm
@@ -86,7 +87,8 @@ jobs:
           echo "$sdk/platform-tools" >> "$GITHUB_PATH"
           sha256sum candidate-source/ConvoyMeshApp/build/app/outputs/flutter-apk/app-release.apk > candidate-pre-smoke.sha256
       - name: Preview fixed
-        timeout-minutes: 18
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        timeout-minutes: 9
         uses: ReactiveCircus/android-emulator-runner@v2
         with:
           avd-name: gps55-fixed
@@ -98,7 +100,8 @@ jobs:
           disable-animations: true
           script: bash experiments/gps55/preview.sh fixed
       - name: Preview old-lag
-        timeout-minutes: 18
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        timeout-minutes: 9
         uses: ReactiveCircus/android-emulator-runner@v2
         with:
           avd-name: gps55-old-lag
@@ -110,7 +113,8 @@ jobs:
           disable-animations: true
           script: bash experiments/gps55/preview.sh old-lag
       - name: Preview fixed-lag
-        timeout-minutes: 18
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        timeout-minutes: 9
         uses: ReactiveCircus/android-emulator-runner@v2
         with:
           avd-name: gps55-fixed-lag
