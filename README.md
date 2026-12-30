@@ -10,7 +10,7 @@ La +54 privata resta la beta corrente. Il riaggancio dei telefoni e il comportam
 
 **B6 OPEN / RF_UNVERIFIED / +55 HOLD.** È disponibile la [proposta integrata P1 EU](docs/outdoor-54/b6/dns-close/README.md) con controllo preliminare in sola lettura, acquisizione limitata e verifica delle due ricevute. Le [prove sul banco](docs/outdoor-54/b6/dns-close/bench.txt) riguardano il sorgente +54 con i delta documentati. Queste modifiche non sono installate sui telefoni.
 
-Il prossimo gate è la revisione indipendente CM_Work1. Per l’eventuale ciclo successivo usare la [sequenza unica aggiornata](docs/outdoor-54/b6/dns-close/field.md) e il [controllo EU per installazione e prova](docs/outdoor-54/b6/dns-close/readback.md). La sola lettura locale o l’ACK del sender non attestano la riuscita del collaudo.
+Il prossimo gate è la verifica indipendente CM_Work1 del [delta sul lettore offline](docs/outdoor-54/b6/dns-close/readback.md#riproduzione-del-delta-offline). Per l’eventuale ciclo successivo usare la [sequenza unica aggiornata](docs/outdoor-54/b6/dns-close/field.md) e il [controllo EU per installazione e prova](docs/outdoor-54/b6/dns-close/readback.md). La sola lettura locale o l’ACK del sender non attestano la riuscita del collaudo.
 
 ### Checkpoint precedente — 28 dicembre 2026
 

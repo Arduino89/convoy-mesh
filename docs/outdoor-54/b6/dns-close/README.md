@@ -4,6 +4,24 @@
 
 **Produttore · PASS_SCOPED sul banco. Revisione indipendente CM_Work1 richiesta. B6 OPEN / RF_UNVERIFIED / +55 HOLD.** Le regressioni riproducono sulla proposta precedente i due difetti di acquisizione, l’assenza di controllo locale e l’invio di lotti scaduti. La verifica di campo richiede adesso riferimenti indipendenti e tempi osservati. Rimangono da dimostrare consegna end-to-end delle nuove sintesi a PostHog, GPS e radio sui dispositivi.
 
+## Delta richiesto da CM_Work1 su `4779abb`
+
+Il controllo precedente accettava i saldi di ogni finestra e la durata complessiva anche quando era impossibile collocare i contatti nei rispettivi intervalli. Ora [il lettore](readback.py) richiede una cronologia unica per lato, con origini distinte per link, turni, sessione e campioni del controller. Il controllo bilaterale conserva i margini osservati. Riutilizzati verificatore, buste e test esistenti, con una correzione locale perché i soli totali non bastano. Nessuna dipendenza aggiunta.
+
+| Prova CLI sintetica | [Base](https://github.com/Arduino89/convoy-mesh/commit/4779abb96e03c8a4af103dc4a4f600f03503fdbf) | Delta |
+|---|---|---|
+| Entrambi i telefoni con contatti a 3000–9000 e 18000–23500 ms, uno per finestra da 15 e 9 s | 0 · 11900 ms | 0 · 11900 ms |
+| A con tutti gli estremi nella prima finestra, 20500 ms in 15000 | 0 · 11900 ms | 1 · inconcludente |
+| A con finestra finale a 250 ms e contatto di 6000 ms | 0 · 11900 ms | 1 · inconcludente |
+| B con secondo turno senza contatto terminato a 90000 ms su sessione di 24000 ms | 0 · 11900 ms | 1 · inconcludente |
+| Sessione ritardata di 1000 ms, down a 15100 nella prima finestra | 0 · 7700 ms | 0 · 7700 ms |
+| Stesso down collocato nella seconda finestra, scarto incompatibile con i turni | 0 · 7700 ms | 1 · inconcludente |
+| Stop B a 90000–90100 ms dopo una chiusura a circa 24000 ms | 0 · 11900 ms | 1 · inconcludente |
+
+[Riproduzione Python isolata](readback.md#riproduzione-del-delta-offline) · [Ricevuta aggiornata](bench.txt). **46 controlli strutturali e 99 del lettore**. Il caso disgiunto conserva il controllo positivo iniziale. Il recupero A termina a 16000 ms e il B inizia a 17000 ms, con annuncio accettato a 17020. Entrambi superano la cronologia locale, poi il confronto rifiuta la coppia. Conservato separatamente il vecchio caso oltre sessione. Inclusi tempi sul bordo, down provocato da Stop, ritardo di scrittura, attivazioni sfalsate di 28 s e pagine complete o tronche. Nessun nuovo accesso EU.
+
+Il delta riguarda esclusivamente lettore, test Python e documentazione. Restano valide le [prove runtime del genitore](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8230620141) sugli stessi alberi e patch. Nessuna riesecuzione Flutter, Kotlin o CI. Il verdetto indipendente resta a CM_Work1.
+
 ## Provenienza
 
 Il mandato cita il genitore `61f1a8b9a2c660bbe3df391b2dd317d35a322272`. Ho ripreso `95344b77ec06a26a976fb01ba71065db469f74f2`, che registra il mandato in CONTINUITY. Rispetto alla proposta `357f89169379652e6df462466a7457ce80874a64` sono cambiati soltanto i checkpoint. Il ramo documentale conserva l’app +46. Non contiene una beta ricompilata.
@@ -39,7 +57,7 @@ Sottoalbero `ConvoyMeshApp` da `4b24080ccda30509e1317bda47375c769c1e64f4` a **`b
 - **EU in sola lettura.** Controllati il catalogo, la sintassi della query generata con due sessioni sintetiche, il formato delle risposte su letterali e i soli tipi e larghezze su una finestra storica +54. [Dettagli e proiezione](readback.md). Nessun invio al servizio. Sono ancora da dimostrare acquisizione P1, precisione dei timestamp e leggibilità delle nuove ricevute reali. Un ACK locale non basta.
 - **Limiti operativi.** Mancano Android KeyStore e SQLite su dispositivo, ritardi OEM, comportamento GPS, rilascio effettivo e traffico radio. I rifiuti intercettati di `closeLink` sono conteggiati separatamente in [bench.txt](bench.txt). Non emerge un controesempio che colleghi la loro variazione al difetto corretto. Nessun verdetto RF desunto da ACK, discovery o cleanup. Senza entrambi i lati verificabili vale **INCONCLUSIVE/RETRY_DIAG**.
 
-## Esito integrato
+## Esito integrato precedente · `4779abb`
 
 Sul cumulativo esatto la [ricevuta](bench.txt) registra **81 casi Flutter superati** contando anche la preparazione e le prove integrate. Comprendono 11 casi di ciclo di vita, 8 di conservazione, 3 di preflight, 9 EU, 28 di diagnostica e trasporto, i percorsi a due controller, l’avvio B6, 4 casi R1, 6 R2 e 8 controlli mirati del controller. Analisi Dart senza rilievi. Superati anche i probe nativi e i 46 controlli originari più 64 controlli del lettore di campo. Nei log ci sono due rifiuti intercettati di `closeLink` nei due collegamenti EU e nessuno nei sei R2.
 

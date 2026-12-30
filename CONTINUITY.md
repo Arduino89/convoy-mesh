@@ -2,15 +2,17 @@
 
 ## STATUS
 
-### 30 dicembre 2026 · Outdoor +54 · B6-DNS-P1 EU · Chiusura tecnica del produttore · B6 OPEN / RF_UNVERIFIED / +55 HOLD
+### 30 dicembre 2026 · Outdoor +54 · B6-DNS-P1 EU · Delta per CM_Work1 · B6 OPEN / RF_UNVERIFIED / +55 HOLD
 
 [Mandato unico](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8229173011) · [HOLD Work](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8228845330) · [Rapporto](docs/outdoor-54/b6/dns-close/README.md) · [Diff](docs/outdoor-54/b6/dns-close/closure.patch) · [Ricevuta e hash](docs/outdoor-54/b6/dns-close/bench.txt) · [Replay](docs/outdoor-54/b6/dns-close/replay.sh)
 
-**PASS_SCOPED sul banco.** Genitore documentale `95344b77ec06a26a976fb01ba71065db469f74f2`. Sorgente +54 `0211d69415c87ea210d38f5401e336541ff8e6f4` con B6, R1, R2, P1 locale ed EU. Il delta porta `dacdce248371300dd751ab635c95f6f43e6ad25b` a `4a2e42e9c89414073e5344fa1a5a32084789aabd`, app risultante `bb424d6efbe7f040ab2df56e5c9839ba7cff36e0`. Ramo e PR invariati, nessun cambio all’app documentale +46 o alle beta private.
+**Delta del produttore sulla [base esaminata](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8230620141) `4779abb96e03c8a4af103dc4a4f600f03503fdbf`.** Solo lettore offline, regressioni Python e documentazione. Cinque cronologie impossibili accettate prima sono ora inconcludenti, inclusi i tre casi Work. Conservati i due controlli CLI positivi e il rifiuto bilaterale di turni disgiunti individualmente plausibili. [Riproduzione isolata e formato nativo senza `--json`](docs/outdoor-54/b6/dns-close/readback.md#riproduzione-del-delta-offline). 46 + 99 controlli. Nessun accesso aggiuntivo al servizio.
+
+**Runtime riusato.** Sorgente +54 `0211d69415c87ea210d38f5401e336541ff8e6f4` con B6, R1, R2, P1 locale ed EU. La patch di chiusura porta `dacdce248371300dd751ab635c95f6f43e6ad25b` a `4a2e42e9c89414073e5344fa1a5a32084789aabd`, app risultante `bb424d6efbe7f040ab2df56e5c9839ba7cff36e0`. Ramo e PR invariati, nessun cambio all’app documentale +46 o alle beta private.
 
 Riprodotti e corretti i limiti di raccolta, la perdita di turni allo Stop, il disallineamento tra pannello e ricevuta e la scadenza del lotto durante le attese. Verificati pannello in sola lettura, journal, continuità con riferimento anteriore e stato della coppia. La [procedura di campo aggiornata](docs/outdoor-54/b6/dns-close/field.md) sostituisce la modalità solo locale per il collaudo. Il [lettore EU](docs/outdoor-54/b6/dns-close/readback.md) richiede due installazioni e sessioni attese, tutte le pagine e tempi indipendenti. Su EU 330212 controllati solo schema e formato in lettura. Nessuna ingestione P1 reale. Se manca un prerequisito, HOLD. Se mancano evidenze di entrambi i lati, INCONCLUSIVE/RETRY_DIAG.
 
-**Prossimo gate — revisione finale indipendente CM_Work1.** Eventuali correzioni pertinenti sono già comprese nello stesso mandato. Restano da verificare sul campo radio, GPS, piattaforma Android e leggibilità EU reale. Soglia delle 20 uscite invariata. Nessuna Candidate, firma, pubblicazione o prova fisica autorizzata da questo checkpoint.
+**Prossimo gate — verifica del delta e verdetto consolidato indipendente di CM_Work1.** Restano da verificare sul campo radio, GPS, piattaforma Android e leggibilità EU reale. Soglia delle 20 uscite invariata. Nessuna Candidate, firma, pubblicazione o prova fisica autorizzata da questo checkpoint.
 
 ### 30 dicembre 2026 · Outdoor +54 · B6-DNS-P1 EU · chiusura tecnica integrata autorizzata · B6 OPEN / RF_UNVERIFIED / +55 HOLD
 

@@ -43,17 +43,29 @@ Su un supporto privato compilare il piano con quanto osservato localmente, indip
 Solo con l’eventuale successiva autorizzazione, verificare nel servizio la regione EU, il progetto **330212** e l’accesso in sola lettura. Il codice controlla il numero dichiarato nel piano. La provenienza effettiva dei dati deve essere controllata dall’operatore. Non depositare piano, identificatori, query compilate, risposte o screenshot in PR.
 
 1. In questa directory, in ambiente privato con Python 3, generare la proiezione HogQL con `python3 -IB readback.py piano.json --query 0`. Eseguire la sola SELECT nell’editor del progetto verificato, senza altri filtri o campionamento. Il filtro usa soltanto gli UUID delle sessioni annotate. Include start, finestre, turni, manifesti intermedi e finale anche senza tag. La query proietta solo i campi previsti. Per i campi privati esplicitamente proibiti verifica la presenza senza restituirne il contenuto.
-2. Conservare il solo valore `results` di ogni pagina. Usare la matrice JSON senza intestazione oppure la stringa originale del connettore con l’intera intestazione e tutte le righe. Richiedere `truncate: false`, senza riparare una risposta già troncata. Le otto colonne in ordine sono posizione, totale, UUID evento, istante UTC, evento, pseudonimo P9, presenza di campi proibiti e array di scalari JSON della proiezione. La stringa vuota in una cella significa proprietà assente. I tipi sono conservati. Il verificatore rimette il pseudonimo dell’evento in `properties.distinct_id` e interpreta l’istante UTC esplicitato dalla query.
+2. Con il connettore usare **testo nativo senza `--json`, con `truncate: false`**. Conservare il solo valore `results` di ciascuna pagina come stringa JSON, con intestazione completa e tutte le righe inalterate. Se il servizio fornisce direttamente una matrice JSON integrale senza intestazione, il lettore accetta anche quella. Le otto colonne in ordine sono posizione, totale, UUID evento, istante UTC, evento, pseudonimo P9, presenza di campi proibiti e array di scalari JSON della proiezione. La stringa vuota in una cella significa proprietà assente. I tipi sono conservati. Il verificatore rimette il pseudonimo dell’evento in `properties.distinct_id` e interpreta l’istante UTC esplicitato dalla query.
 3. Per pagine successive usare `--query 32`, poi `--query 64` e così via fino all’ultima posizione uguale al totale. Tenere i valori di pagina in un array JSON, ad esempio `[prima_matrice, seconda_matrice]`, senza concatenarle in un’unica pagina. Anche per una sola pagina usare l’array esterno. I dati devono essere stabili. Con conteggi cambiati, posizione mancante, pagine sovrapposte o risposta tagliata sospendere il giudizio. Il programma limita l’input a 16 MiB e 8192 righe.
 4. Verificare con `python3 -IB readback.py piano.json < pagine.json`. Il programma non stampa identificatori. Mostra le righe uniche e i turni per lato dopo il controllo dei riferimenti, anche senza primo handshake se le righe sono disponibili. Con input insufficiente emette `INCONCLUSIVE/RETRY_DIAG` e termina con codice 1. I totali da soli non autorizzano interpretazioni. Una conferma HTTP può precedere o mascherare una lettura parziale. Tenere separati stato locale, coda, ACK e dati effettivamente interrogabili.
 
-La sintassi HogQL, il rendering di UTC con millisecondi, l’UUID, il trattamento di `distinct_id` e la fedeltà dei tipi nella nuova P1 richiedono ancora una verifica sul servizio. L’eventuale rimozione dei due flag di instradamento è già gestita dal verificatore originale. Se la proiezione non è disponibile o non conserva i dati attesi, interrompere con esito inconcludente. Non aggiungere valori predefiniti e non estrarre proprietà grezze per aggirare il problema.
+**Riscontro CM_Work1 su soli letterali sintetici in EU 330212.** A parità di proiezione di 152 campi e `truncate: false`, con `--json` sono arrivate 15 delle prime 32 righe. In testo nativo sono arrivate 32 + 8 righe su 40, incluse le repliche esatte. Conservare anche le repliche. In caso di taglio scartare la lettura incompleta e acquisire nuovamente pagine intere da offset 0. Mai riempire, ricucire o rinumerare i frammenti. Il delta del produttore verifica questi due formati localmente senza altra interrogazione del servizio.
+
+Il rendering di UTC con millisecondi, l’UUID, il trattamento di `distinct_id` e la fedeltà dei tipi nella nuova P1 richiedono ancora una verifica sul servizio. L’eventuale rimozione dei due flag di instradamento è già gestita dal verificatore originale. Se la proiezione non è disponibile o non conserva i dati attesi, interrompere con esito inconcludente. Non aggiungere valori predefiniti e non estrarre proprietà grezze per aggirare il problema.
 
 ## Interpretazione
 
-- `STRUCTURE_MATCHED` richiede entrambi i lati attesi, versione, codice, SHA, periodo, sessioni e prova attesa, controlli originari di duplicati, catena, sequenze e copertura. Sono verificati anche progressione locale, up prima di down, accettazione DNS, coerenza degli istanti nei turni e compatibilità di un unico scarto locale con il margine di armamento. Turni e manifesto finale devono avere lo stesso tempo di sessione e l’intervallo osservato tra il primo up e l’ultimo down deve poter rientrare nella durata della sessione. Transizioni multiple non ordinabili nel medesimo turno o tempi civili regressivi restano inconcludenti.
+- `STRUCTURE_MATCHED` richiede entrambi i lati attesi, versione, codice, SHA, periodo, sessioni e prova attesa, controlli originari di duplicati, catena, sequenze e copertura. Ogni telefono deve superare il controllo temporale locale descritto sotto. Transizioni multiple non ordinabili nel medesimo turno o tempi civili regressivi restano inconcludenti.
 - `OVERLAP_CONDITIONAL` richiede controllo positivo simultaneo entro i margini, perdita su entrambi prima del rientro, e una prima coppia di turni complementari di recupero attribuibile con certezza entro i margini. Per ogni lato l’inizio è l’accettazione dell’annuncio o della query e la fine è la chiusura del turno. Il programma limita l’intervallo al periodo dopo il rientro e prima dei due Stop. Usa gli inizi più tardivi e le fini più precoci. Se il primo intervallo possibile è incerto non ne sceglie un altro più favorevole. I numeri di turno sono locali. La durata minima è condizionata alla correttezza degli intervalli forniti.
 - `EVIDENCE_COMPLETE` e codice 0 indicano che le righe fornite e i riscontri temporali superano questi controlli. Restano da verificare provenienza EU, riscontri di campo, esiti di cleanup e interpretazione degli ingressi e degli scarti. Nessuna attestazione automatica di ingestione integrale o successo RF. La catena P9 controlla ordine e identità degli eventi. Non autentica ogni valore di un client compromesso. Se manca un riscontro necessario vale `INCONCLUSIVE/RETRY_DIAG`.
+
+### Cronologia di un telefono
+
+Il lettore cerca una sola assegnazione delle origini per tutta la sessione. Ogni orologio conserva lo stesso scarto in tutti i turni e le finestre. Le origini effettive Dart e Android includono il margine di misura e di deriva annotato. Come prima, lo scarto fra le due può avere entrambi i segni entro quella fascia. La fattibilità locale non riduce i margini usati per il confronto bilaterale.
+
+1. I tempi dei contatti Dart e dei turni Android partono nell’intervallo di armamento. La sessione Beta può cominciare più tardi. Ogni turno, anche senza contatti, deve rientrare fra avvio della sessione e campione finale P9. L’accettazione DNS precede il contatto e la fine del turno segue il relativo distacco.
+2. Il controller osserva l’inizio della prima finestra prima dell’avvio del cronometro Beta. Sommare i `windowMs` individua i tagli sul primo orologio. La scrittura di ciascuna finestra registra `elapsed_ms` sul secondo, anche con ritardo. Il saldo e i conteggi progressivi assegnano in ordine ogni up e down alla sua finestra. Ciascuna transizione deve rispettare sia i tagli sia gli istanti di scrittura. Il valore `linked`, se presente, deve concordare col saldo. Un manifesto intermedio non apre una nuova finestra.
+3. Stop può causare un down e precedere il rilascio radio. Il campione finale deve poter seguire Stop, senza imporre un ritardo massimo arbitrario. Turni e manifesto finale portano lo stesso tempo congelato. I 1700 ms di attesa prima della lettura differita non estendono la sessione.
+
+Il controllo confronta le differenze fra origini. Per i campioni troncati al millisecondo usa intervalli semiaperti, così una transizione sul bordo può ricadere su uno dei due lati compatibili. Se i vincoli formano un ciclo incompatibile il lettore restituisce codice 1 prima di calcolare la sovrapposizione. Nessuna correzione dei dati e nessuna sincronizzazione degli orologi civili.
 
 ## Verifiche di compatibilità effettuate il 30 dicembre 2026
 
@@ -83,8 +95,26 @@ utc_width|uuid_width|distinct_width|session_json_width|install_json_width|no_p1_
 26|36|64|38|66|1|1|Array(String)
 ```
 
-Resta simulata la proiezione completa di una coppia P1 su più pagine. Nessuna operazione di scrittura, ingestione o modifica dello storico.
+Resta simulata la coppia P1 su più pagine. Nessuna operazione di scrittura, ingestione o modifica dello storico.
 
-## Riproduzione
+## Riproduzione del delta offline
+
+Dalla radice della PR, con Python 3.10+ e la base indicata nel repository locale. Lo stesso [test](test_readback.py) usa prima il lettore esatto sottoposto a review e poi quello corretto. Nessun SDK, servizio o dump necessario.
+
+```bash
+set -euo pipefail
+base=4779abb96e03c8a4af103dc4a4f600f03503fdbf
+d=docs/outdoor-54/b6/dns-close
+tmp=$(mktemp -d)
+git archive "$base" "$d/readback.py" docs/outdoor-54/b6/dns-eu/verify.py | tar -x -C "$tmp"
+cp "$d/test_readback.py" "$tmp/$d/"
+python3 -IB "$tmp/$d/test_readback.py" --synthetic --time-red
+python3 -IB "$d/test_readback.py" --synthetic
+git diff "$base" HEAD -- "$d/readback.py" "$d/test_readback.py"
+```
+
+`--time-red` richiede che il vecchio eseguibile accetti i cinque casi impossibili e i due controlli validi. Il comando successivo esige il rifiuto dei cinque prima di `STRUCTURE_MATCHED`, conserva entrambi i positivi e verifica separatamente la disgiunzione. Il [resoconto](bench.txt) contiene codici e hash. Per ripetere sul campione del sender finto già disponibile, sostituire `--synthetic` con il percorso privato del campione in entrambi i comandi.
+
+## Confronto con il verificatore strutturale originario
 
 Sul solo file sintetico temporaneo del sender finto usare `python3 -IB test_readback.py fixture.json --baseline` per riprodurre le tre accettazioni del controllo precedente e `python3 -IB test_readback.py fixture.json` per il nuovo controllo. Il primo comando termina con successo se riproduce il difetto. Il [test](test_readback.py) mantiene la forma delle buste e assegna tempi espliciti ai due turni simulati, ricalcolando le catene. Per le pagine simulate il test verifica entrambe le forme del risultato. I casi includono lati con orologi civili diversi, un disallineamento monotono di 28 s correggibile con osservazioni indipendenti, intervalli realmente disgiunti, attivazioni prive di primo collegamento, conflitti, pagine mancanti e ripetute.

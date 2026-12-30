@@ -132,11 +132,80 @@ def pinned(rows, plan):
             for items in by_session.values()]
 
 
+def timeline(rows, side, turns):
+    """Find one set of origins per phone. Never narrow the margins used by overlap()."""
+    watch, dart, native, session, bucket = range(5)
+    origins = [0] * 5
+    scale = len(origins) + 1
+    limits = []
+
+    def before(a, t, b, u, *, rounded=False):
+        # origin[a]+t <= origin[b]+u. For independently floored samples,
+        # the bound is strict < u-t+1 ms. Integer ticks suffice: a simple
+        # cycle has at most len(origins) edges, so this preserves its sign.
+        limits.append((a, b, (u - t) * scale + (scale - 1 if rounded else 0)))
+
+    lo, hi = bounds(side['arm_ms'])
+    for clock in (dart, native):
+        before(watch, lo, clock, 0)
+        before(clock, 0, watch, hi)
+        before(clock, 0, session, 0)
+        before(clock, 0, bucket, 0, rounded=True)
+    # P9.begin samples the controller before starting BetaDiagnostics.
+    before(bucket, 0, session, 0)
+    start = rows[0]['properties']['elapsed_ms']
+    before(session, start, native, turns[0]['p1_begin'], rounded=True)
+    links = []
+    for p in turns:
+        if p['p1_up']:
+            up, down = p['p1_up_ms'], p['p1_down_ms']
+            before(native, accepted(p), dart, up)
+            before(dart, down, native, p['p1_end'])
+            links.extend((up, down))
+
+    # Ordered contacts alternate up/down. Prefix counts and the checked
+    # balance select exactly which transitions belong to each bucket.
+    previous = elapsed = start
+    edge = cursor = 0
+    for r in rows:
+        if r['event'] == TURN:
+            break
+        p = r['properties']
+        if r['event'] == WINDOW:
+            cut = edge + integer(p['windowMs'])
+            before(session, previous, bucket, cut, rounded=True)
+            before(bucket, cut, session, p['elapsed_ms'], rounded=True)
+            count = p.get('linkUp', 0) + p.get('linkDown', 0)
+            for stamp in links[cursor:cursor + count]:
+                before(session, elapsed, dart, stamp, rounded=True)
+                before(dart, stamp, session, p['elapsed_ms'], rounded=True)
+                before(bucket, edge, dart, stamp, rounded=True)
+                before(dart, stamp, bucket, cut, rounded=True)
+            cursor += count
+            edge, elapsed = cut, p['elapsed_ms']
+        previous = p['elapsed_ms']  # intermediate manifests do not reset the bucket
+    require(cursor == len(links))
+    # Ordered native turns (including empty ones) must fit before the
+    # final sample. Stop can initiate a delayed down, release and cleanup.
+    for clock, stamp in ((native, turns[-1]['p1_end']), (watch, bounds(side['stop_ms'])[0])):
+        before(clock, stamp, bucket, edge, rounded=True)
+        # Also compare directly so rounding doesn't accumulate across clocks.
+        before(clock, stamp, session, elapsed, rounded=True)
+
+    # Difference constraints, Bellman-Ford from a common zero. A negative
+    # cycle means the required offsets cannot all hold on this phone.
+    for _ in origins:
+        changed = False
+        for a, b, limit in limits:
+            if origins[a] > origins[b] + limit:
+                origins[a] = origins[b] + limit
+                changed = True
+        if not changed:
+            return
+    raise ValueError()
+
+
 def local(rows, side):
-    # Dart link timing and Android DNS timing have independent arming instants.
-    # A single offset within the observed uncertainty must fit every turn.
-    arm_lo, arm_hi = bounds(side['arm_ms'])
-    offset_lo, offset_hi = arm_lo - arm_hi, arm_hi - arm_lo
     turns, previous_link, balance = [], 0, 0
     previous_stamp = None
     for r in rows:
@@ -148,6 +217,8 @@ def local(rows, side):
             require(p.get('finishError', 0) == 0)
             balance += p.get('linkUp', 0) - p.get('linkDown', 0)
             require(balance in (0, 1))
+            if 'linked' in p:
+                require(p['linked'] == balance)
         if r['event'] != TURN:
             require(not turns or (r['event'] == SUMMARY and p['final']))
             continue
@@ -162,20 +233,16 @@ def local(rows, side):
             up, down = p['p1_up_ms'], p['p1_down_ms']
             require(previous_link <= up < down)
             previous_link = down
-            # DNS acceptance has to precede each authenticated contact.
-            offset_lo = max(offset_lo, accepted(p) - up)
-            offset_hi = min(offset_hi, end - down)
-            require(offset_lo <= offset_hi)
         else:
             require(p['p1_up_ms'] == p['p1_down_ms'] == 0)
     require(balance == 0)
     i = next(i for i, t in enumerate(turns) if t['p1_up'])
     positive = turns[i]
     # The detached BetaDiagnostics tail captures one immutable session time.
-    # Link stamps use another stopwatch armed earlier, so compare spans only.
     duration = rows[-1]['properties']['elapsed_ms']
     require(all(t['elapsed_ms'] == duration for t in turns))
     require(previous_link - positive['p1_up_ms'] <= duration + 1)
+    timeline(rows, side, turns)
     return positive, turns[i + 1:]
 
 

@@ -2,7 +2,7 @@
   "schemaVersion": 4,
   "gateResults": {
     "decision": "HOLD_INDEPENDENT_REVIEW",
-    "scope": "B6_DNS_P1_EU_CLOSURE_54",
+    "scope": "B6_DNS_P1_EU_READBACK_DELTA",
     "baseField": "+54 with B6, R1, R2, P1 local and EU",
     "replay": "PASS_SCOPED",
     "hardware": "RF_UNVERIFIED",
@@ -10,14 +10,14 @@
     "candidate": "NOT_STARTED",
     "signature": "HOLD",
     "delivery": "HOLD",
-    "EU": "READ_ONLY_SCHEMA_AND_SHAPE",
+    "EU": "OFFLINE_ONLY",
     "runs": [],
     "jobs": []
   },
   "enterpriseMain": "c474402c0cde18133ed4d1226e7186fbf2371748",
   "mandate": "https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8229173011",
   "technicalParent": "0211d69415c87ea210d38f5401e336541ff8e6f4",
-  "operationalParent": "95344b77ec06a26a976fb01ba71065db469f74f2",
+  "operationalParent": "4779abb96e03c8a4af103dc4a4f600f03503fdbf",
   "source": "0211d69415c87ea210d38f5401e336541ff8e6f4",
   "sourceTree": "2ede813f8284ded231a8ce859e401f5e227212ae",
   "appTree": "fd9b4d45f379e327be68fc8324416a35978ac1b4",
@@ -36,9 +36,12 @@
   "patchTree": "4a2e42e9c89414073e5344fa1a5a32084789aabd",
   "patchAppTree": "bb424d6efbe7f040ab2df56e5c9839ba7cff36e0",
   "producer": {
-    "sender": "FAKE_AND_IPV4_LOOPBACK_ONLY",
-    "EU_readback": "P1_SYNTHETIC_ONLY_PLUS_LIVE_SCHEMA_SHAPE_READ_ONLY",
-    "next": "CM_Work1_INDEPENDENT_REVIEW"
+    "sender": "REUSED_FAKE_FIXTURE",
+    "EU_readback": "OFFLINE_ONLY",
+    "next": "CM_Work1_INDEPENDENT_REVIEW",
+    "runtimeEvidence": "4779abb96e03c8a4af103dc4a4f600f03503fdbf",
+    "structuralChecks": 46,
+    "fieldChecks": 99
   },
   "contextProfile": "docs/outdoor-53/profile.json at technicalParent (reused, no release authorization)",
   "contextReceipts": {
@@ -127,7 +130,7 @@
     }
   },
   "learningSweep": {
-    "reason": "Correzione locale dei limiti P1, dei prerequisiti e delle verifiche bilaterali. Nessun invio al servizio.",
+    "reason": "Correzione locale del lettore offline richiesta da CM_Work1. Nessuna modifica applicativa.",
     "dispositions": [
       "LOCAL_FIX"
     ],
@@ -135,27 +138,27 @@
       {
         "trigger": "QA_CRITICAL_ESCAPE",
         "disposition": "LOCAL_FIX",
-        "reason": "La lettura differita poteva perdere dati validi, acquisire fuori limite o divergere dalla ricevuta. Le regressioni sul ciclo di vita, i limiti del sender e la verifica indipendente dei riferimenti coprono i controesempi Work.",
+        "reason": "I saldi P9 e la durata complessiva lasciavano passare cronologie impossibili. Verificata una sola assegnazione temporale per telefono con regressioni locali e confronto bilaterale separato.",
         "evidence": [
           {
             "path": "docs/outdoor-54/b6/dns-close/README.md",
-            "sha256": "d99a9bd69141fb4a871b75bb8bb44bb0397c940b9bb56fa8b60f32cf49c844f6"
+            "sha256": "2e575767347bdca7bf72af1494b48ab0b313d692502ed04318a7f2844f4634ab"
           },
           {
             "path": "docs/outdoor-54/b6/dns-close/bench.txt",
-            "sha256": "f3ac8de678d06b5c668e99c3d50510312c5174d17700fe6822f3c7b28314c9dd"
-          },
-          {
-            "path": "docs/outdoor-54/b6/dns-close/closure.patch",
-            "sha256": "14349192f5443007813a071f6a02beda06274067767bfff52c54d47d0607dbd8"
+            "sha256": "a4ad001630c69d3c23101d1b1828f7f837c8ec5fb4326a202a390fbb05e50760"
           },
           {
             "path": "docs/outdoor-54/b6/dns-close/readback.py",
-            "sha256": "821387ff488ab7bc9e5fa7529015ce78a99346409b1c81186483099a06988ea2"
+            "sha256": "e79976ab7ef3ac44fa17bbb44aa9a423014b3eb94c50952f257a5280deac9bd6"
           },
           {
-            "path": "docs/outdoor-54/b6/dns-close/replay.sh",
-            "sha256": "4007f2d537482abaec33d9bb8b0cbc16f1047f844b9a3539d74cafdb23ca90e4"
+            "path": "docs/outdoor-54/b6/dns-close/test_readback.py",
+            "sha256": "a90b796c94d4a98028eeb4dfd3ad4930967bec1f997820c324f73d31e2bbc4ad"
+          },
+          {
+            "path": "docs/outdoor-54/b6/dns-close/readback.md",
+            "sha256": "b75760baa1393eba50f565e19ff8260ac6edb26dcbb158136c0716dbad000873"
           }
         ]
       }
@@ -164,6 +167,6 @@
   "operationalLessons": [],
   "learningSignals": [],
   "qaCriticalEscapes": [
-    "La lettura differita poteva perdere dati validi, acquisire fuori limite o divergere dalla ricevuta. Le regressioni sul ciclo di vita, i limiti del sender e la verifica indipendente dei riferimenti coprono i controesempi Work."
+    "I saldi P9 e la durata complessiva lasciavano passare cronologie impossibili. Verificata una sola assegnazione temporale per telefono con regressioni locali e confronto bilaterale separato."
   ]
 }
