@@ -2,7 +2,7 @@
 
 ## STATUS
 
-### 30 dicembre 2026 · Outdoor +55 · CANDIDATE_REQUESTED · B6 OPEN / RF_UNVERIFIED
+### 30 dicembre 2026 · Outdoor +55 · CANDIDATE_WAITING_OWNER · B6 OPEN / RF_UNVERIFIED
 
 [Mandato unico](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8229173011) · [HOLD precedente](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8228845330) · [Rapporto](docs/outdoor-54/b6/dns-close/README.md) · [Diff](docs/outdoor-54/b6/dns-close/closure.patch) · [Ricevuta e hash](docs/outdoor-54/b6/dns-close/bench.txt) · [Replay](docs/outdoor-54/b6/dns-close/replay.sh)
 
@@ -16,7 +16,7 @@ Riprodotti e corretti i limiti di raccolta, la perdita di turni allo Stop, il di
 
 **Sorgente eseguibile +55:** [`10d36cbd6c4c1c69fb075f6f48cc5c43f9d93f75`](https://github.com/Arduino89/convoy-mesh/commit/10d36cbd6c4c1c69fb075f6f48cc5c43f9d93f75), genitore integrato revisionato `cb4b5eb78a805d22359b3f3132c7a91826db7bf3`. Rispetto al cumulativo Work cambia soltanto `ConvoyMeshApp/pubspec.yaml` da +54 a +55. Albero `1a87126144ffe79321439c98c04fe87f96e4130e`, app `20d0b5964c4f51ebc626a411a7524d9229d085ae`. Profilo `private-p9-eu-330212`, package `com.example.convoy_mesh.outdoor`. Il lettore offline corretto resta fissato alla consegna `53b1db4ce2597f2a140a6555a35ac5f7bf7a1ff2`.
 
-**Prossimo gate — esecuzione della Candidate +55 dai sorgenti esatti.** Richiesta preparata nella pipeline Lean Candidate esistente; verificare il run effettivo e i due job prima di usare la ricevuta per firma/upgrade. Baseline +54 validata `52461198139/1`, artefatto cifrato `18121011113` disponibile; SHA APK `bf29f8b5077e9a7be2e7e70ded3ce78b1283d6825b72bbb7d380496f0d5bf020`. La +54 resta la versione privata installabile finché la +55 non supera tutti i gate e il readback di consegna. Firma, upgrade e consegna +55 non ancora eseguiti. RF, GPS e ingestione/rilettura delle nuove ricevute P1 sui telefoni restano da verificare. Soglia delle 20 uscite invariata.
+**Prossimo gate — approvazione protetta della Candidate +55.** [Run `52829872032`, tentativo 1](https://github.com/Arduino89/convoy-mesh/actions/runs/52829872032), attivato dal commit di controllo `2dac9a3cf5b3d4ca85f3d6f40b0068c0f9842bf0` sul sorgente eseguibile +55 indicato sopra. Osservato `release-candidate` in `waiting`: ambiente `convoy-beta-signing`, reviewer richiesto `Arduino89`; `invite-methodchannel-api35` avviato. Approvare il deployment del run esistente, senza rilanciare la richiesta. Dopo l’approvazione verificare entrambi i job e la ricevuta effettiva prima della firma/upgrade. Preflight locale canonico superato: request SHA-256 `901177d9c4b6528c10b318c11c8a155dd173de0e200ffc6701f00f651578b7a2`; checkout sorgente e disponibilità cache saranno verificati dal runner. Nessuna APK +55 prodotta o firma attestata a questo checkpoint. Baseline +54 validata `52461198139/1`, artefatto cifrato `18121011113` disponibile; SHA APK `bf29f8b5077e9a7be2e7e70ded3ce78b1283d6825b72bbb7d380496f0d5bf020`. La +54 resta la versione privata installabile finché la +55 non supera tutti i gate e il readback di consegna. Firma, upgrade e consegna +55 non ancora eseguiti. RF, GPS e ingestione/rilettura delle nuove ricevute P1 sui telefoni restano da verificare. Soglia delle 20 uscite invariata.
 
 ### 30 dicembre 2026 · Outdoor +54 · B6-DNS-P1 EU · chiusura tecnica integrata autorizzata · B6 OPEN / RF_UNVERIFIED / +55 HOLD
 
