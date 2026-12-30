@@ -1,6 +1,6 @@
 # Outdoor +55 — scheda di rilascio del pilota
 
-**PASS_SCOPED GPS preview · ingresso per la prossima Candidate** sul solo sorgente [`e4c0c1180edacc68e1e7bb5b409873008a500a7d`](https://github.com/Arduino89/convoy-mesh/commit/e4c0c1180edacc68e1e7bb5b409873008a500a7d). Il ramo di controllo resta +46. La [richiesta preparata](candidate-request.prepared.json) è inattiva. La richiesta attiva punta ancora a `7a3e1f78…` e la Candidate 52846406386/1 resta fallita. La +54 resta la beta privata installabile. [Stato](../../CONTINUITY.md#status) · [Procedura pilota](../delivery/wifi42-private.md#pilota-55--flusso-unico-dal-sorgente-alla-consegna-privata).
+**PASS_SCOPED GPS preview · terza Candidate avviata** sul solo sorgente [`e4c0c1180edacc68e1e7bb5b409873008a500a7d`](https://github.com/Arduino89/convoy-mesh/commit/e4c0c1180edacc68e1e7bb5b409873008a500a7d). Il ramo di controllo resta +46. La [richiesta preparata](candidate-request.prepared.json) è attiva nella [Candidate EU 52857040052/1](https://github.com/Arduino89/convoy-mesh/actions/runs/52857040052). Il secondo tentativo 52846406386/1 resta fallito. La +54 resta la beta privata installabile. [Stato](../../CONTINUITY.md#status) · [Procedura pilota](../delivery/wifi42-private.md#pilota-55--flusso-unico-dal-sorgente-alla-consegna-privata).
 
 ## Mandato e risultato atteso
 
@@ -108,7 +108,9 @@ Alla ripresa, compilare queste righe con riferimenti effettivi: Candidate run/at
 
 ## 6. Perimetro e prossimo passo
 
-**Prossimo gate** · Ricontrollare SHA, versione, cache esatte e certificato di trasporto con almeno 24 ore residue. Attivare separatamente il solo input preparato per `e4c0c118…` nel flusso Lean Candidate EU. Occorrono entrambi i job verdi sul nuovo run, smoke completo inclusa promozione, sigillo, artifact e ricevuta coerente prima di firma e upgrade +54→+55. Nessun riuso di Invite come certificazione del nuovo run.
+**Terzo tentativo** · [Candidate EU 52857040052/1](https://github.com/Arduino89/convoy-mesh/actions/runs/52857040052) sul [commit di controllo `e53430353114acfa94d2018d3bb18e5c69971620`](https://github.com/Arduino89/convoy-mesh/commit/e53430353114acfa94d2018d3bb18e5c69971620). Cambia soltanto `source_sha` nel file trigger. Input attivo e preparato identici, blob `244145efb7adf4a019f0627d40a613887623b40c`. Preflight locale riuscito, certificato con oltre 24 ore residue. All’avvio il [job Release](https://github.com/Arduino89/convoy-mesh/actions/runs/52857040052/job/163628848238) richiede l’approvazione personale di Arduino89 su `convoy-beta-signing`. [Invite](https://github.com/Arduino89/convoy-mesh/actions/runs/52857040052/job/163628848892) indipendente, preflight superato. Riprendere da questo run senza riattivare il trigger.
+
+**Prossimo gate** · Verificare l’esito di questa Candidate. Occorrono entrambi i job verdi sul nuovo run, smoke completo inclusa promozione, sigillo, artifact e ricevuta coerente prima di firma e upgrade +54→+55. Nessun riuso di Invite come certificazione del nuovo run.
 
 **B6 OPEN / RF_UNVERIFIED.** La consegna software non certifica radio, GPS o ingestione/rilettura delle nuove ricevute P1 sui telefoni. Restano separati consenso, raccolta locale, invio, ACK e dati realmente presenti su PostHog. Il test fisico userà il [protocollo già definito](../outdoor-54/b6/dns-close/field.md) e il [lettore EU](../outdoor-54/b6/dns-close/readback.md); nessun test duplicato introdotto dal pilota.
 
