@@ -1,6 +1,6 @@
 # Outdoor +55 — scheda di rilascio del pilota
 
-**PILOTA APERTO · review indipendente del delta Stop pendente · nessuna APK +55 disponibile.** La +54 resta la beta privata installabile. Questa scheda raccoglie gli ingressi e collega le prove; le ricevute dei workflow restano l'evidenza dei passaggi eseguiti. [Stato corrente](../../CONTINUITY.md#status) · [Procedura pilota](../delivery/wifi42-private.md#pilota-55--flusso-unico-dal-sorgente-alla-consegna-privata).
+**PILOTA APERTO · PASS_SCOPED sul delta Stop · nessuna APK +55 disponibile.** La +54 resta la beta privata installabile. Questa scheda raccoglie gli ingressi e collega le prove; le ricevute dei workflow restano l'evidenza dei passaggi eseguiti. [Stato corrente](../../CONTINUITY.md#status) · [Procedura pilota](../delivery/wifi42-private.md#pilota-55--flusso-unico-dal-sorgente-alla-consegna-privata).
 
 ## Mandato e risultato atteso
 
@@ -8,7 +8,7 @@ Cama ha chiesto il 30 dicembre 2026 di definire un flusso ripetibile, provarlo s
 
 Il pilota termina con la stessa APK candidata, firmata una sola volta nel percorso riuscito, verificata in aggiornamento e riletta dal download privato. Fino a quel momento non certifica un flusso completo e non diventa una nuova regola del progetto.
 
-## 1. Sorgente completo pronto per la review
+## 1. Sorgente completo revisionato
 
 | Elemento | Identità verificata |
 |---|---|
@@ -38,9 +38,9 @@ Il ramo di controllo contiene ancora un'app documentale **+46**: il workflow usa
 | Analyzer del produttore | Exit 0 con il comando previsto dalla Candidate; 5 warning e 16 info in altri file. Il successivo exit 1 del logout della shell è separato dall'esito del comando e documentato nel rapporto. |
 | Banco nativo del produttore | **12/12** Kotlin/JVM, adapter compilato con SDK 36 e API/manager/timer Android simulati; non prova telefoni o test Gradle della futura Candidate. |
 | Integrità del pacchetto di prova | Jarvis ha verificato il delta GitHub e le impronte di rapporto, patch, controlli, probe e runner contro `bench.txt`; nessuna nuova attestazione runtime. |
-| Review del solo nuovo delta Stop | **PENDING**. [Handoff completo già pronto per CM_Work1](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8234477771). Il browser disponibile a Jarvis restituisce accesso negato alla chat autentica; avvio non attestato. |
+| Review del solo nuovo delta Stop | [PASS_SCOPED CM_Work1](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8235563392) su `7a3e1f78d854e95f60bfab2a7dc65f41f43e20fa`. Verificati log, diff, asserzioni e tracce. Le prove Flutter e Kotlin restano del produttore. |
 
-Il solo test aggiunge verifiche di ordine, listener con diagnostica accesa/spenta, completamento e conferma della reale assenza del gruppo. La review finale deve esaminare questo delta e le prove, riusando la review del codice produttivo invariato. Un supporto locale alla lettura non viene presentato come verdetto della chat autentica.
+Il test verifica sul testo Kotlin l’ordine delle chiamate, il listener condizionale e il requisito di conferma dell’assenza del gruppo. La review ha riusato il verdetto precedente sul codice produttivo invariato.
 
 ## 3. Ingresso Candidate preparato, ancora inerte
 
@@ -73,7 +73,7 @@ Il [run `52829872032/1`](https://github.com/Arduino89/convoy-mesh/actions/runs/5
 | Fase sulla sorgente corretta | Stato |
 |---|---|
 | Sorgente completo, prove del produttore, request e baseline ordinati | Preparati; riferimenti verificati |
-| Review indipendente del delta | PENDING — prossimo gate unico |
+| Review indipendente del delta | [PASS_SCOPED CM_Work1](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8235563392) |
 | Nuova Candidate, due job e ricevuta | NON ESEGUITA |
 | Firma e upgrade +54→+55 API35 | NON ESEGUITI |
 | Promozione privata, deploy e HTTP della +55 | NON ESEGUITI |
@@ -85,7 +85,7 @@ Alla ripresa, compilare queste righe con riferimenti effettivi: Candidate run/at
 
 ## 6. Perimetro e prossimo passo
 
-**Prossimo passo:** ottenere il verdetto CM_Work1 sul solo delta `7a3e1f78…`; dopo il PASS, attivare la nuova Candidate con la request preparata sotto il GO già concesso. Eventuali difetti pertinenti si correggono e si verificano nello stesso mandato. Nessuna riapertura indistinta di B6 e nessun nuovo consenso conversazionale alle singole fasi.
+**Prossimo passo** · Jarvis può ricontrollare i prerequisiti e attivare la nuova Candidate con la request preparata per `7a3e1f78…` sotto il GO già concesso. Eventuali difetti pertinenti si correggono e si verificano nello stesso mandato. Nessuna riapertura indistinta di B6 e nessun nuovo consenso conversazionale alle singole fasi.
 
 **B6 OPEN / RF_UNVERIFIED.** La consegna software non certifica radio, GPS o ingestione/rilettura delle nuove ricevute P1 sui telefoni. Restano separati consenso, raccolta locale, invio, ACK e dati realmente presenti su PostHog. Il test fisico userà il [protocollo già definito](../outdoor-54/b6/dns-close/field.md) e il [lettore EU](../outdoor-54/b6/dns-close/readback.md); nessun test duplicato introdotto dal pilota.
 

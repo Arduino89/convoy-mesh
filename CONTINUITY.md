@@ -2,14 +2,15 @@
 
 ## STATUS
 
-### 30 dicembre 2026 · Outdoor +55 · PILOT_OPEN / STOP_TEST_REVIEW_PENDING · B6 OPEN / RF_UNVERIFIED
+### 30 dicembre 2026 · Outdoor +55 · PILOT_OPEN / STOP_TEST_PASS_SCOPED · B6 OPEN / RF_UNVERIFIED
 
 **Punto di ripresa unico: [scheda di rilascio +55](docs/outdoor-55/README.md).** Contiene sorgente completo, prove, baseline +54, richiesta Candidate preparata, controlli locali e passaggi ancora mancanti. [Procedura pilota](docs/delivery/wifi42-private.md#pilota-55--flusso-unico-dal-sorgente-alla-consegna-privata): Cama ne ha chiesto la prova sulla nuova APK prima di adottarla come regola; il pilota non è concluso.
 
 - **Sorgente eseguibile:** `7a3e1f78d854e95f60bfab2a7dc65f41f43e20fa`, versione `0.7.7-outdoor+55`, solo delta al test Stop rispetto a `10d36cbd…`. Codice produttivo B6/R1/R2/P1 invariato. Il ramo documentale contiene ancora +46: non compilarne l'app. Il workflow usa il checkout esplicito della request.
 - **Prove disponibili:** [consegna Codex](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8234429914), 587/587 Flutter, 6/6 nel file Stop, sei mutazioni respinte, 12/12 Kotlin/JVM simulata; analyzer exit 0 con warning/info dichiarati. [Review pregressa CM_Work1](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8231973796) riusata per il codice invariato. Jarvis ha verificato identità/diff/hash, baseline cifrata e preflight locale; non ha rieseguito i test Flutter/Kotlin.
 - **Primo tentativo:** [Candidate 52829872032/1](https://github.com/Arduino89/convoy-mesh/actions/runs/52829872032) sul sorgente precedente fallita 586/587 prima della build; nessuna APK/artefatto. Il fallimento resta tale. La request attiva non è stata cambiata.
-- **Prossimo gate:** [CM_Work1, solo delta Stop](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8234477771). Il browser di Jarvis nega accesso alla chat autentica; avvio non attestato. È stato richiesto a Cama il solo inoltro del pacchetto già pronto, non un nuovo GO al rilascio. Dopo il PASS, attivare la [request preparata](docs/outdoor-55/candidate-request.prepared.json), SHA-256 `0498c906dfced7b9995eb7be6bba48059dd04921bf509252eb5dcee87d447f23`, con ricontrollo dei prerequisiti; seguire Candidate → firma/upgrade → consegna privata dalla stessa APK.
+- **Review del solo delta Stop conclusa** · [PASS_SCOPED CM_Work1](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8235563392) su `7a3e1f78d854e95f60bfab2a7dc65f41f43e20fa`. Work ha verificato il log del fallimento, la patch, le asserzioni e le tracce del banco. I runtime Flutter e Kotlin restano prove del produttore.
+- **Prossimo gate** · Jarvis può ricontrollare i prerequisiti e attivare la [request preparata](docs/outdoor-55/candidate-request.prepared.json), SHA-256 `0498c906dfced7b9995eb7be6bba48059dd04921bf509252eb5dcee87d447f23`. Seguire Candidate → firma/upgrade → consegna privata dalla stessa APK.
 - **Autorizzazione e limite:** [GO completo +55 già concesso](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8232854730), con i gesti personali tecnici richiesti dalla pipeline. +54 rimane la beta privata installabile. Nuova Candidate, firma, upgrade, consegna +55 e collaudo RF/GPS/P1 sui telefoni non ancora eseguiti. Nessuna richiesta di build, firma o consegna attivata dal deposito del pilota; nessuna norma definitiva introdotta. Soglia delle 20 uscite invariata.
 
 ### 30 dicembre 2026 · Outdoor +54 · B6-DNS-P1 EU · chiusura tecnica integrata autorizzata · B6 OPEN / RF_UNVERIFIED / +55 HOLD
