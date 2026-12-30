@@ -2,6 +2,14 @@
 
 ## STATUS
 
+### 30 dicembre 2026 · Outdoor +54 · B6-R2 PASS_SCOPED sul banco · B6 OPEN / RF_UNVERIFIED / +55 HOLD
+
+[Mandato](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8211752026) · [rapporto](docs/outdoor-54/b6/r2/README.md) · [prove](docs/outdoor-54/b6/r2/bench.txt) · [solo delta R2](docs/outdoor-54/b6/r2/fix.patch)
+
+Proposta documentale sulla +54 `0211d69415c87ea210d38f5401e336541ff8e6f4` dopo `startup.patch` e `r1/fix.patch`. Albero cumulativo `a55b39c5b9a2653c34cccf0e0d8fdf2b5c0850a4`. Sei fallimenti riprodotti su R1 e risolti sul controller proposto. Stop durante la notifica non lascia timer o pulse a 15 s simulati. L'errore tardivo di A non ferma B. La creazione rifiutata ha una sola finestra con il proprio errore e Stop, senza gruppo o conteggi precedenti. Confermati i quattro casi R1 a 20 uscite, compresa la persistenza della ricevuta di ritiro.
+
+**Prossimo gate — revisione indipendente Work del solo delta R2.** Prove Flutter/JVM e SQLite su host. Nessuna verifica su telefoni o decisione radio. App del ramo e versioni private invariate.
+
 ### 29 dicembre 2026 · Outdoor +54 · B6-R1 HOLD sul controller · B6 OPEN / +55 HOLD
 
 [Mandato](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8198579578) · [diagnosi e riproduzione](docs/outdoor-54/b6/r1/README.md) · [prove](docs/outdoor-54/b6/r1/bench.txt) · [solo delta R1](docs/outdoor-54/b6/r1/fix.patch)
