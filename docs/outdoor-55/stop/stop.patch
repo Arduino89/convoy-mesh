@@ -1,0 +1,66 @@
+diff --git a/ConvoyMeshApp/test/wifi_direct_android_sequence_test.dart b/ConvoyMeshApp/test/wifi_direct_android_sequence_test.dart
+index b64ea8cd02f1e2502cc52af542ac483adeed6129..38a135df07e94735d24ee6de00fc3e964c19d69d 100644
+--- a/ConvoyMeshApp/test/wifi_direct_android_sequence_test.dart
++++ b/ConvoyMeshApp/test/wifi_direct_android_sequence_test.dart
+@@ -78,30 +78,52 @@ void main() {
+         'cancelPendingP2pActions()',
+         'app.unregisterReceiver(receiver)',
+         'WifiDirectLabService.stop(app, sessionId)',
+-        'releaseP2p(manager, channel',
++        'val cleanupProbe = local?.cleanup()',
++        'releaseP2p(manager, channel, observer, cleanupProbe, { !settled })',
++        'channel.close()',
++        'if (!cleared) finish(false)',
+         'pendingCleanup = cleanup',
+         'cleanup.run(::reply)',
+       ]),
+     );
+     expect(stop, contains('radioReleased && leaseReleased'));
+     expect(stop, contains('P2P_CLEANUP_INCOMPLETE'));
+-    expect(stop, contains('if (!cleared) finish(false)'));
+     expect(
+       stop,
+       contains('val hadP2pSession = p2pSession != null || p2pChannel != null'),
+     );
+     final release = _method(adapter, 'releaseP2p');
++    // P1 observes these requests. With no live probe the same calls must
++    // still be sent, using Android's null listener.
++    const requests = [
++      'clearLocalServices',
++      'clearServiceRequests',
++      'stopPeerDiscovery',
++      'cancelConnect',
++    ];
+     expect(
+-      release,
++      release.replaceAll(RegExp(r'\s+'), ' '),
+       stringContainsInOrder([
+-        'manager.stopPeerDiscovery(channel, null)',
+-        'manager.cancelConnect(channel, null)',
+-        'onBusyRetry = {}',
+-        'manager.removeGroup(channel, it)',
+-        'manager.requestGroupInfo(channel)',
++        'val reply = local?.takeIf { it.enabled }?.request(name)',
++        'send(if (reply == null) null else object : WifiP2pManager.ActionListener',
++        'onSuccess() = reply("ack")',
++        'onFailure(reason: Int) = reply("rejected")',
++        'reply?.invoke("error")',
++        for (final op in requests)
++          'request("$op") { manager.$op(channel, it) }',
++        'runP2pAction(current, onBusyRetry = {}',
++        'start = { manager.removeGroup(channel, it) }',
++        'if (outcome == "absent") complete(true)',
++        'else if (remaining > 0) handler.postDelayed({ checkAbsent(remaining - 1) }',
++        'else complete(false)',
++        'manager.requestGroupInfo(channel) { group ->',
++        'val result = if (group == null) "absent" else "present"',
++        'reply.finish(result)',
++        'checkAbsent(3)',
+       ]),
+     );
+-    expect(release, contains('if (group == null) "absent"'));
++    // A removeGroup acknowledgement alone cannot certify release.
++    expect(RegExp(r'complete\(true\)').allMatches(release), hasLength(1));
+     expect(
+       _method(adapter, 'cancelPendingP2pActions'),
+       stringContainsInOrder([
