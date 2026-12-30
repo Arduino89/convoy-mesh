@@ -1,6 +1,6 @@
 # Outdoor +55 — scheda di rilascio del pilota
 
-**PASS_SCOPED GPS preview · terza Candidate avviata** sul solo sorgente [`e4c0c1180edacc68e1e7bb5b409873008a500a7d`](https://github.com/Arduino89/convoy-mesh/commit/e4c0c1180edacc68e1e7bb5b409873008a500a7d). Il ramo di controllo resta +46. La [richiesta preparata](candidate-request.prepared.json) è attiva nella [Candidate EU 52857040052/1](https://github.com/Arduino89/convoy-mesh/actions/runs/52857040052). Il secondo tentativo 52846406386/1 resta fallito. La +54 resta la beta privata installabile. [Stato](../../CONTINUITY.md#status) · [Procedura pilota](../delivery/wifi42-private.md#pilota-55--flusso-unico-dal-sorgente-alla-consegna-privata).
+**PASS_SCOPED GPS preview · terza Candidate PASS · firma in attesa** sul solo sorgente [`e4c0c1180edacc68e1e7bb5b409873008a500a7d`](https://github.com/Arduino89/convoy-mesh/commit/e4c0c1180edacc68e1e7bb5b409873008a500a7d). Il ramo di controllo resta +46. La [richiesta preparata](candidate-request.prepared.json) è attiva nella [Candidate EU 52857040052/1](https://github.com/Arduino89/convoy-mesh/actions/runs/52857040052). Il secondo tentativo 52846406386/1 resta fallito. La +54 resta la beta privata installabile. [Stato](../../CONTINUITY.md#status) · [Procedura pilota](../delivery/wifi42-private.md#pilota-55--flusso-unico-dal-sorgente-alla-consegna-privata).
 
 ## Mandato e risultato atteso
 
@@ -97,7 +97,8 @@ Il [run `52829872032/1`](https://github.com/Arduino89/convoy-mesh/actions/runs/5
 | Sorgente completo, prove del produttore, request e baseline ordinati | Preparati; riferimenti verificati |
 | Review indipendente del delta | [PASS_SCOPED CM_Work1](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8235563392) |
 | Review GPS `e4c0c118…` | PASS_SCOPED · [API35 52853652880/1 · job 163617311711](https://github.com/Arduino89/convoy-mesh/actions/runs/52853652880/job/163617311711) |
-| Nuova Candidate, due job e ricevuta | [Run 52846406386/1](https://github.com/Arduino89/convoy-mesh/actions/runs/52846406386) FAILURE: Release smoke GPS preview senza fix fresco; Invite SUCCESS, nessun artifact né ricevuta |
+| Seconda Candidate | [Run 52846406386/1](https://github.com/Arduino89/convoy-mesh/actions/runs/52846406386) FAILURE: Release smoke GPS preview senza fix fresco; Invite SUCCESS, nessun artifact né ricevuta |
+| Terza Candidate | [Candidate EU 52857040052/1](https://github.com/Arduino89/convoy-mesh/actions/runs/52857040052) PASS · ricevuta verificata |
 | Firma e upgrade +54→+55 API35 | NON ESEGUITI |
 | Promozione privata, deploy e HTTP della +55 | NON ESEGUITI |
 | Esito completo del pilota | NON CERTIFICATO |
@@ -108,9 +109,22 @@ Alla ripresa, compilare queste righe con riferimenti effettivi: Candidate run/at
 
 ## 6. Perimetro e prossimo passo
 
-**Terzo tentativo** · [Candidate EU 52857040052/1](https://github.com/Arduino89/convoy-mesh/actions/runs/52857040052) sul [commit di controllo `e53430353114acfa94d2018d3bb18e5c69971620`](https://github.com/Arduino89/convoy-mesh/commit/e53430353114acfa94d2018d3bb18e5c69971620). Cambia soltanto `source_sha` nel file trigger. Input attivo e preparato identici, blob `244145efb7adf4a019f0627d40a613887623b40c`. Preflight locale riuscito, certificato con oltre 24 ore residue. All’avvio il [job Release](https://github.com/Arduino89/convoy-mesh/actions/runs/52857040052/job/163628848238) richiede l’approvazione personale di Arduino89 su `convoy-beta-signing`. [Invite](https://github.com/Arduino89/convoy-mesh/actions/runs/52857040052/job/163628848892) indipendente, preflight superato. Riprendere da questo run senza riattivare il trigger.
+### Terzo tentativo · PASS
 
-**Prossimo gate** · Verificare l’esito di questa Candidate. Occorrono entrambi i job verdi sul nuovo run, smoke completo inclusa promozione, sigillo, artifact e ricevuta coerente prima di firma e upgrade +54→+55. Nessun riuso di Invite come certificazione del nuovo run.
+[Candidate EU 52857040052/1](https://github.com/Arduino89/convoy-mesh/actions/runs/52857040052) · controllo [`e53430353114acfa94d2018d3bb18e5c69971620`](https://github.com/Arduino89/convoy-mesh/commit/e53430353114acfa94d2018d3bb18e5c69971620) · sorgente `e4c0c1180edacc68e1e7bb5b409873008a500a7d`. [Release](https://github.com/Arduino89/convoy-mesh/actions/runs/52857040052/job/163628848238) e [Invite](https://github.com/Arduino89/convoy-mesh/actions/runs/52857040052/job/163628848892) SUCCESS al primo tentativo, nessun recupero. Suite Flutter, analyzer, build, Kotlin e smoke API35 riusciti. Una richiesta prima degli invii, quattro fix, due freschi e pronti. Promozione a Uscita senza traccia anticipata, ritorno a Mappa e Stop P9 superati.
+
+| Riscontro | Valore |
+|---|---|
+| Artifact cifrato | `18284399614` · `convoy-beta55-candidate-encrypted` · 61.215.434 byte |
+| SHA-256 ZIP verificato | `6fc40b4bdf681c22d9c5f390ffdcd15461bb504ca16bb0ee5e2d76b1083c984d` |
+| SHA-256 CMS verificato | `62f034504f6f15d398dbdbc5d2a2d6c8fa39a012cc382aafa0b19f325e39c901` |
+| APK Release da ricevuta | 61.213.549 byte · `326352e584f01a7546f9657683c30778edbc3590a878fe6772d6beccf2f52e45` |
+| Payload da ricevuta | `ddc879f29759aa47bec7cfb9e3c573b68282748d0a33b8447a84983dc73331a4` |
+| Identità | `com.example.convoy_mesh.outdoor` · `0.7.7-outdoor+55` · `private-p9-eu-330212` |
+
+Ricevuta `candidate_tested` verificata contro la request. Cifrato verificato senza decrittazione locale. APK non firmata dal titolare, upgrade non verificato, distribuzione vietata.
+
+**Prossimo gate** · Commento personale di Arduino89 nella PR #10 con la riga generata da `print-approval` sulla ricevuta verificata. Usare il suo ID in `sign-and-upgrade`, baseline +54 validata `18121011113` del run `52461198139/1`. Controllare nuovamente disponibilità, destinatario e hash prima della firma. Nessuna ricompilazione. Consegna privata solo dopo upgrade verificato.
 
 **B6 OPEN / RF_UNVERIFIED.** La consegna software non certifica radio, GPS o ingestione/rilettura delle nuove ricevute P1 sui telefoni. Restano separati consenso, raccolta locale, invio, ACK e dati realmente presenti su PostHog. Il test fisico userà il [protocollo già definito](../outdoor-54/b6/dns-close/field.md) e il [lettore EU](../outdoor-54/b6/dns-close/readback.md); nessun test duplicato introdotto dal pilota.
 
