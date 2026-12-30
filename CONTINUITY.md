@@ -2,7 +2,7 @@
 
 ## STATUS
 
-### 30 dicembre 2026 · Outdoor +54 · B6-DNS-P1 EU · HOLD Work · B6 OPEN / RF_UNVERIFIED / +55 HOLD
+### 30 dicembre 2026 · Outdoor +54 · B6-DNS-P1 EU · chiusura tecnica integrata autorizzata · B6 OPEN / RF_UNVERIFIED / +55 HOLD
 
 [Mandato](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8220455201) · [Rapporto e verifica EU proposta](docs/outdoor-54/b6/dns-eu/README.md) · [Delta integrativo](docs/outdoor-54/b6/dns-eu/eu.patch) · [Prove](docs/outdoor-54/b6/dns-eu/bench.txt) · [Replay](docs/outdoor-54/b6/dns-eu/replay.sh)
 
@@ -12,7 +12,9 @@ La proposta aggiunge il consenso per una prova e la sincronizzazione differita d
 
 [Review indipendente Work di `357f8916`](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8228845330) · **HOLD.** Alberi riprodotti e 46/46 controlli Python su dati sintetici. App `STATIC_ONLY`. Un primo riferimento può nascere oltre 4 minuti o 12 tentativi. Con Stop a 239 s la lettura differita può perdere le sintesi dei turni già raccolti. Manca una verifica locale attendibile di continuità, uscita comune con i due membri e capienza effettiva del journal.
 
-**Prossimo gate — decisione di gestione su una correzione minima prima della Candidate.** Limitare la raccolta P1, conservare le evidenze ammesse e valutare un controllo preliminare in sola lettura su ciascun telefono. Soglia delle 20 uscite invariata. Restano sospesi Candidate, prova fisica e readback EU reale.
+**Decisione Cama del 30 dicembre — [mandato unico di chiusura tecnica Codex + Work](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8229173011).** Codex è incaricato di analizzare, correggere e verificare insieme ciclo di vita P1, preservazione dei dati ammessi, retention durante le attese, preflight locale in sola lettura e attendibilità del readback. Le correzioni pertinenti emerse dalla review sono già comprese nello stesso mandato. Riutilizzare P9, journal, banchi e verificatore; soglia delle 20 uscite invariata.
+
+**Prossimo gate — consegna integrata Codex e review finale indipendente CM_Work1 già autorizzata.** Chiudere i controesempi con prove eseguibili e consegnare SHA/albero, regressioni e procedura di campo praticabile. Work verifica la soluzione finale e gli eventuali delta correttivi senza una nuova decisione di gestione per ogni problema. Mandato depositato; avvio dell'esecutore non verificato in questo checkpoint. Restano sospesi Candidate +55, firma, prova fisica e nuovi invii reali. L'ingestione della nuova P1 e il risultato RF non sono ancora dimostrati.
 
 ### 30 dicembre 2026 · Outdoor +54 · B6-DNS-P1 PASS_SCOPED sul banco · B6 OPEN / RF_UNVERIFIED / +55 HOLD
 
