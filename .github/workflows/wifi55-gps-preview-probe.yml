@@ -1,4 +1,4 @@
-name: Outdoor +55 isolated GPS preview
+name: Outdoor +55 GPS preview regression
 on:
   push:
     branches: [experiment/wifi-direct-offline-lab-20261121]
@@ -8,11 +8,11 @@ permissions:
 
 jobs:
   outdoor:
-    if: github.repository == 'Arduino89/convoy-mesh' && github.event.before == 'f750b7f18f80ae5f4ae0a7424107c0723a0d8126' && github.run_attempt == 1
+    if: github.repository == 'Arduino89/convoy-mesh' && github.event.before == '9d2515784273cf5fbb20467aa6ee3569431ee67e' && github.run_attempt == 1
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 32
     env:
-      SOURCE_COMMIT: 7a3e1f78d854e95f60bfab2a7dc65f41f43e20fa
+      SOURCE_COMMIT: e4c0c1180edacc68e1e7bb5b409873008a500a7d
       APK: candidate-source/ConvoyMeshApp/build/app/outputs/flutter-apk/app-release.apk
       GRADLE_CACHE_KEY: setup-java-Linux-x64-gradle-02bcd05eaad84ee987d7a87bccc3875dcb1dac3a807ee435b04be3a3fd788b52
       GRADLE_WRAPPER_CACHE_KEY: setup-java-Linux-x64-gradle-wrapper-fbf071ce82cad004b581d08622861b1e904a10cbf4c44b65a3f525e54d0e5390
@@ -23,6 +23,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ env.SOURCE_COMMIT }}
+          fetch-depth: 2
           path: candidate-source
           persist-credentials: false
       - uses: actions/setup-java@v5
@@ -63,7 +64,11 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$SOURCE_COMMIT"
-          test "$(git rev-parse HEAD:tools/android_smoke.sh)" = 0cca03d0e6a84fc78f103bf3d747f89541d1899e
+          test "$(git rev-parse HEAD:tools/android_smoke.sh)" = 4d874f8a02e954887a4298f0e970f4a3fcad0e94
+          test "$(git rev-parse HEAD^)" = 7a3e1f78d854e95f60bfab2a7dc65f41f43e20fa
+          test "$(git rev-parse HEAD:ConvoyMeshApp)" = 6b9cd5a5c96e64719b1081484f7f7578126db375
+          git show HEAD^:tools/android_smoke.sh > ../tools/old-preview.sh
+          CANDIDATE_SOURCE_DIR="$PWD/.." bash ../../tools/convoy_lean_delivery.sh preflight-candidate ../../docs/outdoor-55/candidate-request.prepared.json
           export EXPECTED_VERSION_CODE=55
           flutter pub get --enforce-lockfile
           bash ../../tools/wifi40_release_build.sh private-p9-cloud-off
@@ -80,14 +85,39 @@ jobs:
           "$sdk/platform-tools/adb" start-server
           echo "$sdk/platform-tools" >> "$GITHUB_PATH"
           sha256sum candidate-source/ConvoyMeshApp/build/app/outputs/flutter-apk/app-release.apk > candidate-pre-smoke.sha256
-      - name: Observe preview through original assertion
+      - name: Preview fixed
         timeout-minutes: 18
         uses: ReactiveCircus/android-emulator-runner@v2
         with:
+          avd-name: gps55-fixed
           api-level: 35
           target: google_apis
           arch: x86_64
           emulator-boot-timeout: 360
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -memory 2304 -cores 2
           disable-animations: true
-          script: bash experiments/gps55/preview.sh
+          script: bash experiments/gps55/preview.sh fixed
+      - name: Preview old-lag
+        timeout-minutes: 18
+        uses: ReactiveCircus/android-emulator-runner@v2
+        with:
+          avd-name: gps55-old-lag
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          emulator-boot-timeout: 360
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -memory 2304 -cores 2
+          disable-animations: true
+          script: bash experiments/gps55/preview.sh old-lag
+      - name: Preview fixed-lag
+        timeout-minutes: 18
+        uses: ReactiveCircus/android-emulator-runner@v2
+        with:
+          avd-name: gps55-fixed-lag
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          emulator-boot-timeout: 360
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -memory 2304 -cores 2
+          disable-animations: true
+          script: bash experiments/gps55/preview.sh fixed-lag
