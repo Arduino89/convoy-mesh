@@ -1,0 +1,159 @@
+B6-DNS-P1-EU | 2026-12-30 | producer | host only | RF_UNVERIFIED
+PR parent fc7871d3fab6ee34074c873aecf0f4b226e9f239
+Proposal dacdce248371300dd751ab635c95f6f43e6ad25b
+Flutter 3.47.4 / Dart 3.13.3 / JVM 17 / Kotlin 2.2.20 / SDK 36 / SQLite 3.53.4
+bash docs/outdoor-54/b6/dns-eu/replay.sh
+Final clean replay. Times stripped. Only local doubles and loopback. No device, CI or cloud telemetry.
+CASE=p0Rotation only selects fixture roles as in R1. Separate state per case.
+
+androidx-core.jar: OK
+../startup.patch tree=e9cd9717161153e1bc342bc262baeaf8a4657fa2
+../r1/fix.patch tree=e2c28d558fc4b507dc2a988e0a390f66050c3140
+../r2/fix.patch tree=a55b39c5b9a2653c34cccf0e0d8fdf2b5c0850a4
+../dns-p1/local.patch tree=6e116051a78f4e45085e2466c67e880dc120ecc7
+eu.patch tree=dacdce248371300dd751ab635c95f6f43e6ad25b
+source=0211d69415c87ea210d38f5401e336541ff8e6f4 app=4b24080ccda30509e1317bda47375c769c1e64f4
+ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/SharedOutingBridge.kt
+ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/SharedOutingLink.kt
+ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/SharedOutingWire.kt
+ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+ConvoyMeshApp/lib/pages/diagnostic_page.dart
+ConvoyMeshApp/lib/services/beta_diagnostics.dart
+ConvoyMeshApp/lib/services/p1_receipt.dart
+ConvoyMeshApp/lib/services/p9_diagnostics.dart
+PASS in-place revision, obsolete listener, Stop, new expected code, stale peer rejected
+PASS baseline, disabled, BUSY/retry/absent, same phase, complementary roles both ways
+PASS identical normalized native traces: none vs obsolete TXT, none vs query-clear exception
+PASS current different TXT excluded, matching TXT alone => filtered=1, consented connect, client in both directions
+PASS codec, consent, no peers, late info, filter, match, late connect, wrong role, client, release, busy, role swap, timeout, retry
+PASS API29: zero, service/TXT revision, discovery off, formed, late origin, STARTED/STOPPED
+PASS raw and mismatch excluded, one consented dial after match, no stale TXT access
+PASS API28 fallback, unknown/error/timeout and late state, ordered cleanup, ACK/error/refusal/missing/late, Stop unchanged
+PASS closed sink, native budget, no P9 emission when off, bounded integer-only private read, expiry and clear
+Analyzing shared_outing_controller.dart, diagnostic_page.dart, beta_diagnostics.dart, p9_diagnostics.dart, p1_receipt.dart, wifi_direct_lab_transport.dart, p1_test.dart, path_test.dart, eu_test.dart, eu_pair_test.dart...
+No issues found!
+test=private
++16: All tests passed!
+test=paired
++1: All tests passed!
+P1 SAS=1 linkUpBoth=1 stopBoth=1 readBoth=1 txtKept=1 extraExports=0 sends=0
+test=eu
++9: All tests passed!
+EVIDENCE_COMPLETE
+PASS 46 offline checks including two individually complete trials, mixed retries rejected
+test=eu-pair
++1: All tests passed!
+EU_PAIR SAS=1 coldResume=1 sameGroup=1 sameMembers=1 trialPairs=2 crossedMatch=0 offlineSends=0 immutableRetry=1 fakeAckBoth=1
+test=seed
++1: All tests passed!
+seed rows=20 activePair=true stored=true
+test=stop
++1: All tests passed!
+R2 stop timersAt15=0 pulses=0 listening=false starts=2 stops=2 errors=1 sessions=2 windows=2 tagged=false oldCounts=false staleView=false nativeStarts=2 resumable=false AerrorEscaped=false Bactive=false
+test=late-error
++1: All tests passed!
+R2 late-error timersAt15=1 pulses=1 listening=true starts=2 stops=2 errors=0 sessions=2 windows=3 tagged=false oldCounts=false staleView=false nativeStarts=2 resumable=false AerrorEscaped=false Bactive=true
+test=late-success
++1: All tests passed!
+R2 late-success timersAt15=0 pulses=0 listening=false starts=2 stops=2 errors=1 sessions=2 windows=2 tagged=false oldCounts=false staleView=false nativeStarts=2 resumable=false AerrorEscaped=false Bactive=false
+test=cancel
++1: All tests passed!
+R2 cancel timersAt15=0 pulses=0 listening=false starts=1 stops=1 errors=0 sessions=1 windows=1 tagged=false oldCounts=false staleView=false nativeStarts=1 resumable=true AerrorEscaped=false Bactive=false
+test=dispose
++1: All tests passed!
+R2 dispose timersAt15=0 pulses=0 listening=false starts=1 stops=1 errors=0 sessions=1 windows=1 tagged=false oldCounts=false staleView=false nativeStarts=1 resumable=false AerrorEscaped=false Bactive=false
+test=view
++1: All tests passed!
+R2 view timersAt15=0 pulses=0 listening=false starts=1 stops=1 errors=1 sessions=1 windows=1 tagged=false oldCounts=false staleView=false nativeStarts=1 resumable=true AerrorEscaped=false Bactive=false
+test=resume-full
++1: All tests passed!
+R1 pending=false fault=full visible=true tagged=false oldGauges=false rowsSame=1 pointsSame=1 consentSame=1 addedKeys=0 radio=0 sends=0
+R1 resumed=1 sameMember=1 pair=1 stored=1
+R1 explicitJoin=1 sameScope=1 other19Same=1 rows=20 SAS=1
+test=resume-read
++1: All tests passed!
+R1 pending=false fault=read visible=true tagged=false oldGauges=false rowsSame=1 pointsSame=1 consentSame=1 addedKeys=0 radio=0 sends=0
+R1 resumed=1 sameMember=1 pair=1 stored=1
+test=withdraw-full
++1: All tests passed!
+R1 pending=true fault=full visible=true tagged=false oldGauges=false rowsSame=1 pointsSame=1 consentSame=1 addedKeys=0 radio=0 sends=0
+R1 withdrawalReceipt=1 acknowledged=1 pendingAfterReopen=0
+test=withdraw-read
++1: All tests passed!
+R1 pending=true fault=read visible=true tagged=false oldGauges=false rowsSame=1 pointsSame=1 consentSame=1 addedKeys=0 radio=0 sends=0
+R1 withdrawalReceipt=1 acknowledged=1 pendingAfterReopen=0
+full cold=false extraIdentities=0 explicit=true unchanged=true
+full cold=true extraIdentities=0 explicit=true unchanged=true
+ownerLost env=255 mode=true error=true group=false radio=0
+before env=255 mode=false error=true group=false radio=0
+after env=255 mode=true error=true group=true radio=0
+refusedCreates=2 extraIdentities=0
+guest=20 approvals=2 receiveFailed=1 linked=0 unchanged=true
++1: All tests passed!
+test=focused
++8: All tests passed!
+B6-DNS-P1-EU PASS_SCOPED host
+
+Private selection: p1_test, outdoor53_diagnostics_test, p9_diagnostics_test, diagnostic_page_test
+P1 assertions: 120 inputs at Dart -> 63 TXT kept + 57 omitted. Native: 161 admissions, one absent sink, budget drop = 160 minus submitted. Synthetic inputs only.
+P1 EU host checks. Isolated synthetic stamps, no live EU data.
+P1 EU: two offline queues, restart, exact retry, no private fields, per-session ACK
+P9 alone never opts a phone into P1 EU; revocation wins during closing
+Restarted spool revocation before reconnect deletes pending EU receipts
+Missing channel, startError, native truncation and no control yield explicit gaps
+Local loss and ACK cannot mask a missing start or a missing TXT reading
+Malformed restored events and missing P1 authority never reach the sender
+Existing HTTP loopback: quota pause, durable retry and ACK of the same P1 envelopes
+Single rejected row is never reported as ACK
+EU requires a second, explicit choice before the outing
+The two-controller run checks tag pairing, not full coverage. EVIDENCE_COMPLETE above uses a separate simulated two-turn stream.
+Focused selection
+P9 pairing Stop releases a pending Android connect before its reply
+P9 pairing Stop cancels pending owner creation and ignores a late group
+P9 pairing live withdrawal finishes safely with receipt
+P9 pairing live withdrawal finishes safely with stop
+P9 pairing two restored members use the scoped role for the initial rendezvous only
+hidden maps defer geometry copies until the projection is visible
+P9 traces a completed empty scan before Stop without a dial
+an isolated withdrawal resumes as one bounded contact window
+
+Caught closeLink refusals, by log. Not a measurement of native purge.
+seed.log 1
+paired.log 1
+eu-pair.log 2
+stop.log 0
+late-error.log 0
+late-success.log 0
+cancel.log 0
+dispose.log 0
+view.log 0
+resume-full.log 2
+resume-read.log 2
+withdraw-full.log 2
+withdraw-read.log 2
+startup.log 0
+focused.log 0
+
+sha256
+fb1403f10f603d69141e59bb86bd236953aa46a985ca0145b7d0f2fe67a212ee  ../startup.patch
+e9c5912aa5ad82c3147aa55a9b27047c60a61b206396b56cc895d934b9cb0aa3  ../r1/fix.patch
+1703cb7608bcff7cff76d19ceaae5218f080a568c0d0088bf8665b5fc5d2b38d  ../r2/fix.patch
+03f26c36252dca11e83da0182a260b93a7b0dba0d2979531356c54417f0b5b72  ../DnsGenerationProbe.java
+5f3fde76d6c747410e9d8e4b3fa46173276f7b6d75618b506351a46d592e4f26  ../startup.sh
+094ce466f177b0f0ce79af39d9851281ee4653e1e686fbfba9c2e867ccb5652f  ../startup_test.dart
+cfcfffcfae361e9ea25e852ca65312d30cfcf9617e273d479821abc5950eb9f0  ../r1/prepare.sh
+2d9875e048dd5de7d54620397444cd08dfd5f849c3bdf3a2648de597a9682ccf  ../r1/seed_test.dart
+93c3bac27434f35a21473321410094d04577d7d60287dd274f0dbff23791f304  ../r1/controller_test.dart
+f22178243484d21a62225973e425fb4da095dd7769aacd2f34e224aced6d2e42  ../r2/isolation_test.dart
+b073833f064c3ecb751363cf3a411b5f6ca5114c35a280580661966b43ba4ce2  ../dns-p1/local.patch
+a3aff3774cd8a9e3d2e09c0aba428e10f676446df38a024864f71552d3bb1ef9  ../dns-p1/P1Probe.java
+40874af7e6fe62e11f26b6a5f806647ee030023b836dbd76e80eda2b30dcd9fe  ../dns-p1/probe.sh
+ae2e37142f5c3596f0cebb81e87bb8a8b22932a1e6ce2991dd2ba68452a5f1d0  ../dns-p1/p1_test.dart
+81c6658729103d9d66185814df1d5e59382599c57f10309c0dea984e1c96a1c3  ../dns-p1/path_test.dart
+167561faa95cb966ca4ff1cd8a9e9a162d9042e40f9c5cf1b8c97deef3d96617  ../dns-p1/field.md
+5ee0a1f68f695254c8c7dc6eba8524c174009865165c2f11cbd0310c406cba75  eu.patch
+c71b227d14a4c529f468c7a5191fdc6e7722c1afd6d8f6c34843083443d2424c  eu_test.dart
+4cec625f5a37b01c2e3a21a856f342e00f25a4ee8a18f9d12305956ca79344e4  eu_pair_test.dart
+4972538f1d863744fbd8247b9404c54eb3f6aea72b706acb46ff3fde1d606eae  replay.sh
+f664fd72435eeeccbc7470ef02bde6a8d3edbd66e2708ed8795ec78c326a1937  verify.py
+560f9819f5bcffff06f924832456349f6df6fe949645f5f5e3c1597f65b23fb5  test_verify.py

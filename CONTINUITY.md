@@ -2,6 +2,16 @@
 
 ## STATUS
 
+### 30 dicembre 2026 · Outdoor +54 · B6-DNS-P1 EU · PASS_SCOPED host · B6 OPEN / RF_UNVERIFIED / +55 HOLD
+
+[Mandato](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8220455201) · [Rapporto e verifica EU proposta](docs/outdoor-54/b6/dns-eu/README.md) · [Delta integrativo](docs/outdoor-54/b6/dns-eu/eu.patch) · [Prove](docs/outdoor-54/b6/dns-eu/bench.txt) · [Replay](docs/outdoor-54/b6/dns-eu/replay.sh)
+
+La proposta aggiunge il consenso per una prova e la sincronizzazione differita delle sintesi P1 sul canale P9 EU esistente. Base tecnica +54 `0211d69415c87ea210d38f5401e336541ff8e6f4` con B6, R1, R2 e P1 locale. Da `6e116051a78f4e45085e2466c67e880dc120ecc7` ad albero integrato `dacdce248371300dd751ab635c95f6f43e6ad25b`. App del ramo e versioni private invariate.
+
+Due controller sul banco hanno prodotto riferimenti condivisi distinti per due collegamenti delle stesse installazioni allo stesso gruppo. Il verificatore richiede anche il riferimento atteso della prova. Respinti gli incroci tra retry vecchi e prove nuove e la coppia vecchia completa con riferimento nuovo. Verificati coda, revoca, limiti, quota e regressioni mirate con sender finto e loopback. Nessun accesso EU o test su telefoni. ACK locale e copertura bilaterale restano distinti. Senza readback valido di entrambi i lati, **INCONCLUSIVE/RETRY_DIAG**.
+
+**Prossimo gate — revisione indipendente Work di P1 integrata.** La sola lettura locale non soddisfa più il requisito di collaudo. Per eventuale Candidate e singola prova fisica servono decisioni separate. Restano da verificare identità delle installazioni, capienza, allineamento e acquisizione EU reale. Soglia delle 20 uscite invariata.
+
 ### 30 dicembre 2026 · Outdoor +54 · B6-DNS-P1 PASS_SCOPED sul banco · B6 OPEN / RF_UNVERIFIED / +55 HOLD
 
 [Mandato Jarvis](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8219173910) · [rapporto](docs/outdoor-54/b6/dns-p1/README.md) · [delta P1](docs/outdoor-54/b6/dns-p1/local.patch) · [prove](docs/outdoor-54/b6/dns-p1/bench.txt) · [protocollo proposto](docs/outdoor-54/b6/dns-p1/field.md)

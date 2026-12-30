@@ -1,0 +1,967 @@
+diff --git a/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/SharedOutingBridge.kt b/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/SharedOutingBridge.kt
+index 350dd7395873c4c552ffb64cb346df8b31a86d9f..7f50790a811d7fd2f7b99196ce80cb50ec721273 100644
+--- a/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/SharedOutingBridge.kt
++++ b/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/SharedOutingBridge.kt
+@@ -149,7 +149,7 @@ internal class SharedOutingBridge(context: Context, private val ownerRunning: ()
+         // A Stop arriving while SQLite was working invalidates any queued
+         // reply. Once committed, eligible rows remain available offline.
+         check(ownerRunning())
+-        return reply(frames)
++        return reply(frames, call.argument<Boolean>("p1Witness") == true)
+     }
+
+     private fun closeLink() {
+@@ -159,10 +159,11 @@ internal class SharedOutingBridge(context: Context, private val ownerRunning: ()
+         lastInviteAttempt = 0
+     }
+
+-    private fun reply(frames: List<SharedOutingRoom.Write> = emptyList()): Map<String, Any?> {
++    private fun reply(frames: List<SharedOutingRoom.Write> = emptyList(), witness: Boolean = false): Map<String, Any?> {
+         val links = room?.links.orEmpty()
+         val active = links.filter { it.authenticated }
+         val now = clock.elapsedMillis()
++        val tag = if (witness) active.singleOrNull()?.trialTag() else null
+         return mapOf(
+             "frames" to frames.map { it.frame },
+             "slots" to frames.map { it.slot },
+@@ -202,7 +203,7 @@ internal class SharedOutingBridge(context: Context, private val ownerRunning: ()
+             "sent" to links.sumOf { it.dataSent },
+             "volatileAck" to links.sumOf { it.volatileReceipts },
+             "durableAck" to links.sumOf { it.durableReceipts },
+-        )
++        ).let { if (tag == null) it else it + ("p1Trial" to tag) }
+     }
+
+     private fun view(author: String): LongArray {
+diff --git a/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/SharedOutingLink.kt b/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/SharedOutingLink.kt
+index 36023fe2a74c45d32b55924a9cf78c38d5e6c1f2..e47f89579e04c98c2a63483ecbc6b46fa69c2ea8 100644
+--- a/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/SharedOutingLink.kt
++++ b/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/SharedOutingLink.kt
+@@ -92,6 +92,8 @@ internal class SharedOutingLink(
+
+     private data class Page(val author: String, val refs: List<SharedPointRef>)
+
++    fun trialTag() = if (authenticated) cipher?.trialTag() else null
++
+     fun start() = raw(commit, handshake.commitment)
+
+     // Evaluated only on an authenticated pulse. Never enter the journal,
+diff --git a/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/SharedOutingWire.kt b/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/SharedOutingWire.kt
+index 920ca1fe11035bd380595db5211914c26c9b0bdd..bd9b174f11074f94883f76529df502da38ea2f24 100644
+--- a/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/SharedOutingWire.kt
++++ b/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/SharedOutingWire.kt
+@@ -175,6 +175,11 @@ internal class SharedOutingCipher(
+ ) {
+     private var sent = 0L
+     private var received = 0L
++    // Domain-separated diagnostic reference to the fresh public transcript.
++    // No change to protocol, proofs, session keys or SAS.
++    fun trialTag() = SharedOutingWire.hex(SharedOutingWire.hash(
++        "Convoy P1 EU trial v1".encodeToByteArray() + binding))
++
+     fun verifiesPeer(signature: ByteArray) = SharedOutingWire.verifies(peer,
+         SharedOutingHandshake.proofBody(binding, !host), signature)
+     fun groupProof(secret: ByteArray, outgoing: Boolean) = SharedOutingWire.hmac(secret,
+diff --git a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+index 0ca9805659e03649b9c9a7c81f65464d88d0d50a..d882f24ff577487d7a17a868484c20ec5ef7d38b 100644
+--- a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
++++ b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+@@ -1797,6 +1797,7 @@ class SharedOutingController extends ChangeNotifier {
+       await _channel.invokeMapMethod<String, Object?>(method, {
+         'generation': generation ?? _generation,
+         'contact': contact,
++        if (contact != null && diagnostics?.needsWitness == true) 'p1Witness': true,
+         ...args,
+       }) ??
+       {};
+@@ -1971,6 +1972,7 @@ class SharedOutingController extends ChangeNotifier {
+       sas = result['sas'] as String?;
+       if (connected && !wasConnected) {
+         final now = _elapsed;
++        diagnostics?.firstContact(result['p1Trial']);
+         diagnostics?.count(P9Metric.linkUp);
+         if (_admission) _recordAdmission();
+         if (_lostAt != null) {
+diff --git a/ConvoyMeshApp/lib/pages/diagnostic_page.dart b/ConvoyMeshApp/lib/pages/diagnostic_page.dart
+index 4cc80411dd3ef37e2acb3470aff80efd438e10d8..4d77a7c61cbdf1e6576f6dbfa697858c7071acad 100644
+--- a/ConvoyMeshApp/lib/pages/diagnostic_page.dart
++++ b/ConvoyMeshApp/lib/pages/diagnostic_page.dart
+@@ -227,8 +227,38 @@ class _DiagnosticPageState extends State<DiagnosticPage> {
+               ),
+             ),
+         ],
++        if (beta.p1Status case final state?) ...[
++          Text('Ultima prova P1 EU · $state. ACK indica solo la risposta del server.'),
++          if (beta.p1Reference case final ref?)
++            SelectableText('Riferimento privato della prova · $ref'),
++        ],
+         if (beta.collecting) ...[
+           if (beta.p9Allowed) ...[
++            if (beta.canArmEu && !beta.p1.armed) ...[
++              const Text(
++                'Prova P1 EU facoltativa · Una sola uscita, fino a 4 minuti o 12 tentativi. '
++                'PostHog EU riceverà anche i contatori DNS, i tempi e gli esiti, '
++                'con riferimenti pseudonimi per abbinare i due telefoni. '
++                'Niente nomi, TXT o posizioni nelle sintesi. Coda locale fino a 7 giorni, '
++                'invio automatico con Internet verificato. Per bloccarlo usa Revoca. '
++                'Senza entrambe le ricevute la prova è inconcludente.',
++              ),
++              OutlinedButton(
++                onPressed: () async {
++                  final ok = await beta.p1.arm(eu: true);
++                  if (!mounted) return;
++                  setState(() {});
++                  if (!ok) message('P1 EU non attivata. Verifica consenso e spazio disponibile.');
++                },
++                child: const Text('Acconsento alla prova DNS e all’invio P1 EU'),
++              ),
++            ],
++            if (beta.p1.euEnabled)
++              const Text(
++                'P1 EU attiva per una prova. Dopo Stop attendi il riepilogo. '
++                'Svuotare i contatori non cancella la coda.',
++              )
++            else
+             const Text(
+               'Prova DNS locale facoltativa · Solo contatori e tempi in memoria. '
+               'Una uscita, massimo 4 minuti o 12 tentativi. Nessun invio aggiuntivo.',
+diff --git a/ConvoyMeshApp/lib/services/beta_diagnostics.dart b/ConvoyMeshApp/lib/services/beta_diagnostics.dart
+index ba64400681ad4212f0801e3fc07c42657b3ea236..e46239040a953ff9b7997c26bd9cf7bd8cf91847 100644
+--- a/ConvoyMeshApp/lib/services/beta_diagnostics.dart
++++ b/ConvoyMeshApp/lib/services/beta_diagnostics.dart
+@@ -14,9 +14,11 @@ import 'manual_ping_service.dart';
+ import 'diagnostic_recorder.dart';
+
+ part 'p9_diagnostics.dart';
++part 'p1_receipt.dart';
+
+ enum BetaDiagnosticEvent {
+   p9Window('p9_window'),
++  p1Turn('p1_turn'),
+   sessionStart('session_start'),
+   sessionSummary('session_summary'),
+   lifecycle('lifecycle'),
+@@ -115,6 +117,8 @@ class BetaDiagnostics extends ChangeNotifier {
+   Directory? _directory;
+   String? _installation;
+   String? _installationTag;
++  bool _disposed = false;
++  final _p1Sessions = <String>{};
+   P1Local? _p1;
+   P1Local get p1 => _p1 ??= P1Local._(this);
+   String? _generation;
+@@ -279,6 +283,14 @@ class BetaDiagnostics extends ChangeNotifier {
+                     saved['p9_eu_330212_v1'] == true &&
+                     saved['upload'] == false
+               : saved['upload'] == true;
++          if (_dedicated && saved['p1_sessions'] is List) {
++            final approved = saved['p1_sessions'] as List;
++            if (approved.length > 32 ||
++                approved.any((v) => v is! String || !_uuidFormat.hasMatch(v))) {
++              throw const FormatException('P1 grants');
++            }
++            _p1Sessions.addAll(approved.cast<String>());
++          }
+           final alias = saved['radio_alias_v2'];
+           if (_dedicated &&
+               _p9Consent &&
+@@ -492,6 +504,109 @@ class BetaDiagnostics extends ChangeNotifier {
+     }
+   }
+
++  // Persist the grant before opening the specific session. Generic P9 EU consent
++  // alone cannot authorize a P1 row restored from a slab.
++  bool get canArmEu =>
++      _dedicated &&
++      p9Allowed &&
++      _session == null &&
++      _P1Receipt.build.hasMatch(DiagnosticRecorder.buildCommit) &&
++      _P1Receipt.version.hasMatch(DiagnosticRecorder.appVersion);
++
++  String? _grantP1() {
++    if (!canArmEu) return null;
++    try {
++      final saved = jsonDecode(_file('consent.json').readAsStringSync()) as Map;
++      if (saved['generation'] != _generation ||
++          saved['p9_eu_330212_v1'] != true) {
++        return null;
++      }
++      final kept = _rows.map((r) => _properties(r)['session_id']).toSet();
++      _p1Sessions.removeWhere((s) => !kept.contains(s));
++      if (_p1Sessions.length >= 32) return null;
++      final id = _uuid();
++      _authority({
++        ...saved.cast<String, Object?>(),
++        'p1_sessions': [..._p1Sessions, id],
++      });
++      _p1Sessions.add(id);
++      return id;
++    } catch (_) {
++      return null;
++    }
++  }
++
++  bool _validReceipt(_DiagnosticRow row) {
++    final p = _properties(row), event = row.$2;
++    final app = p['app_version'],
++        source = p['build_commit'],
++        t = event['timestamp'];
++    final elapsed = p['elapsed_ms'], seq = p['seq_no'];
++    if (!_dedicated ||
++        !_p9Consent ||
++        utf8.encode(row.$3).length > 4096 ||
++        p.containsKey('group_corr_id') ||
++        p['diag_channel'] != 'private_beta_auto' ||
++        p['schema_version'] != 2 ||
++        app is! String ||
++        !_P1Receipt.version.hasMatch(app) ||
++        p['version_code'] != int.tryParse(app.split('+').last) ||
++        source is! String ||
++        !_P1Receipt.build.hasMatch(source) ||
++        elapsed is! int ||
++        elapsed < 0 ||
++        seq is! int ||
++        seq < 0 ||
++        event['uuid'] is! String ||
++        !_uuidFormat.hasMatch(event['uuid'] as String) ||
++        t is! String ||
++        DateTime.tryParse(t)?.toUtc().toIso8601String() != t ||
++        event['event'] is! String) {
++      return false;
++    }
++    return _P1Receipt.valid(p, event['event'] as String);
++  }
++
++  // Local transport status, never a claim about EU readback or the peer.
++  String? get p1Status {
++    if (_p1Sessions.isEmpty) return null;
++    if (_storageError) return 'failed';
++    final id = _p1Sessions.last;
++    final rows = _rows
++        .where((r) => _properties(r)['session_id'] == id)
++        .toList();
++    if (rows.isEmpty) return _p1?._reserved == id ? 'armed' : 'partial';
++    if (_session == id) return 'collected';
++    final last = _properties(rows.last);
++    final loss = _lossBySession[id];
++    if ((loss?.rejected ?? 0) > 0) return 'failed · partial';
++    final partial =
++        _lossDetailsPartial ||
++        _partialWriteRecovered ||
++        loss != null ||
++        last['final'] != true ||
++        last['total_seq_events'] != rows.length ||
++        last['p1_partial'] != false ||
++        last['dropped_unsent'] != 0;
++    final state = rows.last.$1 > _acked
++        ? (_sendPaused != null ? 'failed · pending' : 'pending')
++        : partial
++        ? 'partial'
++        : 'sent (ACK)';
++    return partial && state != 'partial' ? '$state · partial' : state;
++  }
++
++  String? get p1Reference {
++    if (_p1Sessions.isEmpty || !collecting) return null;
++    final id = _p1Sessions.last;
++    final latest = _rows
++        .where((r) => _properties(r)['session_id'] == id)
++        .lastOrNull;
++    if (latest == null) return null;
++    final tag = _properties(latest)['p1_trial_id'];
++    return tag is String && _P1Receipt.tag.hasMatch(tag) ? tag : null;
++  }
++
+   /// Extend only an existing EU consent, and only for future sessions.
+   /// Existing queued events and UUIDs are left intact.
+   bool get canExtend =>
+@@ -523,6 +638,7 @@ class BetaDiagnostics extends ChangeNotifier {
+   Future<bool> revoke() async {
+     if (_directory == null || _loading || _revocationPending) return false;
+     _revocationPending = true;
++    _p1Sessions.clear();
+     unawaited(_p1?.clear());
+     _timer?.cancel();
+     // In-memory gate closes before any await, including a request in DNS/TLS.
+@@ -689,7 +805,9 @@ class BetaDiagnostics extends ChangeNotifier {
+   }
+
+   void _begin() {
+-    _session = _uuid();
++    _session = _transport == 'wifi_direct_p9'
++        ? _p1?._takeSession() ?? _uuid()
++        : _uuid();
+     _elapsed
+       ..reset()
+       ..start();
+@@ -707,7 +825,15 @@ class BetaDiagnostics extends ChangeNotifier {
+   }
+
+   void endSession() {
+-    if (_session != null && collecting) {
++    if (_session != null && collecting && _p1Sessions.contains(_session)) {
++      final tail = _P1Tail(
++        _session!,
++        _seq,
++        _identityChain,
++        _elapsed.elapsedMilliseconds,
++      );
++      _p1!._settled = _p1!._finish(tail);
++    } else if (_session != null && collecting) {
+       _append(BetaDiagnosticEvent.sessionSummary, {
+         'final': true,
+         'total_seq_events': _seq + 1,
+@@ -726,7 +852,8 @@ class BetaDiagnostics extends ChangeNotifier {
+   /// Call sites must construct observations explicitly; raw diagnostic logs
+   /// from the LAB or legacy collector never cross this boundary.
+   void record(BetaDiagnosticEvent event, Map<String, Object?> fields) {
+-    if (_dedicated ||
++    if (event == BetaDiagnosticEvent.p1Turn ||
++        _dedicated ||
+         !collecting ||
+         _transport == 'wifi_direct_p9' &&
+             event != BetaDiagnosticEvent.lifecycle) {
+@@ -802,32 +929,43 @@ class BetaDiagnostics extends ChangeNotifier {
+     Map<String, Object?> fields, {
+     List<List<Object>>? trace,
+     int omitted = 0,
++    _P1Tail? tail,
++    Map<String, Object?>? receipt,
+   }) {
+-    if (_dedicated && (_transport != 'wifi_direct_p9' || !canUpload)) return;
++    final transport = tail == null ? _transport : 'wifi_direct_p9';
++    if (_dedicated && (transport != 'wifi_direct_p9' || !canUpload)) return;
++    final session = tail?.id ?? _session;
++    final eu = _p1Sessions.contains(session);
+     final properties = <String, Object?>{
+       r'$process_person_profile': false,
+       r'$geoip_disable': true,
+       'schema_version': 2,
+       'diag_channel': 'private_beta_auto',
+-      if (_transport == 'wifi_direct_p9')
++      if (transport == 'wifi_direct_p9')
+         'protocol_version': 9
+       else
+         'tester_id': _tester,
+       'distinct_id': _distinct,
+       'consent_gen': _generation,
+-      'session_id': _session,
+-      'seq_no': _seq++,
++      'session_id': session,
++      'seq_no': tail == null ? _seq++ : tail.seq++,
++      if (eu) ...{
++        'p1_schema': 1,
++        if (event == BetaDiagnosticEvent.p9Window) 'trace_omitted': omitted,
++        ...?receipt,
++      },
+       'app_version': DiagnosticRecorder.appVersion,
+       'version_code': int.tryParse(
+         DiagnosticRecorder.appVersion.split('+').last,
+       ),
+       'installation_id': _installationTag,
+       'build_commit': DiagnosticRecorder.buildCommit,
+-      'transport': _transport,
++      'transport': transport,
+       if (!_dedicated) 'role': _role,
+-      if (_group != null) 'group_corr_id': _group,
+-      'elapsed_ms': _elapsed.elapsedMilliseconds,
+-      if (_dedicated &&
++      if (!eu && _group != null) 'group_corr_id': _group,
++      'elapsed_ms': tail?.ms ?? _elapsed.elapsedMilliseconds,
++      if (!eu &&
++          _dedicated &&
+           _traceAlias != null &&
+           event == BetaDiagnosticEvent.p9Window) ...{
+         'tester_alias': _traceAlias,
+@@ -851,21 +989,48 @@ class BetaDiagnostics extends ChangeNotifier {
+             : value;
+       }
+     }
++    // Match the UTC precision available to a millisecond readback.
++    final now = _now().toUtc();
+     final eventRow = <String, Object?>{
+       'event': 'cm_diag_${event.wireName}',
+       'uuid': _uuid(),
+-      'timestamp': _now().toUtc().toIso8601String(),
++      'timestamp':
++          (eu
++                  ? DateTime.fromMillisecondsSinceEpoch(
++                      now.millisecondsSinceEpoch,
++                      isUtc: true,
++                    )
++                  : now)
++              .toIso8601String(),
+       'properties': properties,
+     };
+-    _identityChain = sha256
++    final prior = tail?.chain ?? _identityChain;
++    final chain = sha256
+         .convert(
+-          utf8.encode(
+-            '$_identityChain|${eventRow['uuid']}|${eventRow['timestamp']}',
+-          ),
++          utf8.encode('$prior|${eventRow['uuid']}|${eventRow['timestamp']}'),
+         )
+         .toString();
++    if (tail == null) {
++      _identityChain = chain;
++    } else {
++      tail.chain = chain;
++    }
+     final index = _nextIndex++;
+-    final line = jsonEncode([index, eventRow]);
++    var line = jsonEncode([index, eventRow]);
++    // Account for losses caused by the final receipt itself before sealing it.
++    if (tail != null && event == BetaDiagnosticEvent.sessionSummary) {
++      while (_rows.isNotEmpty &&
++          (_rows.length >= maxRows ||
++              _bytesRetained + line.length + 1 > _maxBytes)) {
++        _evict(_LossKind.capacity);
++        final loss = _lossBySession[session];
++        if (loss != null) {
++          properties['dropped_unsent'] = loss.capacity + loss.expired;
++          properties['p1_partial'] = true;
++          line = jsonEncode([index, eventRow]);
++        }
++      }
++    }
+     final row = (index, eventRow, line);
+     _rows.add(row);
+     _unflushed.add(row);
+@@ -1068,7 +1233,10 @@ class BetaDiagnostics extends ChangeNotifier {
+   bool _admissibleP9(_DiagnosticRow row) {
+     final event = row.$2;
+     final props = _properties(row);
++    final eu = _p1Sessions.contains(props['session_id']);
++    if (eu && !_validReceipt(row)) return false;
+     final allowed = switch (event['event']) {
++      'cm_diag_p1_turn' when eu => const <String>{},
+       'cm_diag_session_start' => const <String>{},
+       'cm_diag_session_summary' =>
+         _allowlist[BetaDiagnosticEvent.sessionSummary]!,
+@@ -1094,6 +1262,7 @@ class BetaDiagnostics extends ChangeNotifier {
+       'elapsed_ms',
+     };
+     final traced =
++        !eu &&
+         event['event'] == 'cm_diag_p9_window' &&
+         _traceAlias != null &&
+         props['tester_alias'] == _traceAlias;
+@@ -1111,6 +1280,12 @@ class BetaDiagnostics extends ChangeNotifier {
+         props.entries.every(
+           (e) =>
+               meta.contains(e.key) ||
++              eu &&
++                  (e.key.startsWith('p1_') ||
++                      event['event'] == 'cm_diag_p9_window' &&
++                          e.key == 'trace_omitted' &&
++                          e.value is int &&
++                          (e.value as int) >= 0) ||
+               traced &&
+                   (e.key == 'tester_alias' ||
+                       e.key == 'radio_trace_v2' &&
+@@ -1160,7 +1335,13 @@ class BetaDiagnostics extends ChangeNotifier {
+             .take(limit)
+             .toList();
+         if (batch.isEmpty) return;
+-        if (_dedicated && !batch.every(_admissibleP9)) {
++        if (_dedicated
++            ? !batch.every(_admissibleP9)
++            : batch.any(
++                (r) =>
++                    r.$2['event'] == 'cm_diag_p1_turn' ||
++                    _properties(r).keys.any((k) => k.startsWith('p1_')),
++              )) {
+           _storageError = true;
+           notifyListeners();
+           return;
+@@ -1283,6 +1464,7 @@ class BetaDiagnostics extends ChangeNotifier {
+
+   @override
+   void dispose() {
++    _disposed = true;
+     unawaited(_p1?.clear());
+     _timer?.cancel();
+     super.dispose();
+diff --git a/ConvoyMeshApp/lib/services/p1_receipt.dart b/ConvoyMeshApp/lib/services/p1_receipt.dart
+new file mode 100644
+index 0000000000000000000000000000000000000000..6e3da019df7c275577d89eaf328ff36a057aefc0
+--- /dev/null
++++ b/ConvoyMeshApp/lib/services/p1_receipt.dart
+@@ -0,0 +1,248 @@
++part of 'beta_diagnostics.dart';
++
++// Detached end of one consented P9 stream. Later observations cannot be
++// appended to a newly started outing. No timers run in the radio path.
++class _P1Tail {
++  _P1Tail(this.id, this.seq, this.chain, this.ms);
++  final String id;
++  int seq;
++  String chain;
++  final int ms;
++}
++
++class _P1Receipt {
++  static final tag = RegExp(r'^[0-9a-f]{64}$');
++  static final build = RegExp(r'^[0-9a-f]{40}$');
++  static final version = RegExp(
++    r'^\d{1,3}\.\d{1,3}\.\d{1,3}-outdoor\+[1-9]\d{0,6}$',
++  );
++  static const flags = {
++    'session_inactive',
++    'revision_stale',
++    'discovery_off',
++    'group_formed',
++    'unknown',
++    'sent',
++    'sink',
++    'budget',
++    'off',
++  };
++  static const states = [
++    'started',
++    'stopped',
++    'unknown',
++    'error',
++    'timeout',
++    'pending',
++    'unsupported',
++    'unavailable',
++  ];
++  static const outcomes = ['ack', 'rejected', 'error', 'timeout', 'pending'];
++  static const cleanup = {
++    'local': 'clearLocalServices',
++    'requests': 'clearServiceRequests',
++    'stop_scan': 'stopPeerDiscovery',
++    'cancel': 'cancelConnect',
++  };
++  static final keys = {
++    'owner',
++    'begin',
++    'end',
++    'up',
++    'down',
++    'adv',
++    'query',
++    'txt_in',
++    'txt_ok',
++    'gap',
++    'listeners',
++    'state',
++    'final_state',
++    ...cleanup.keys,
++    'remove',
++    'absent',
++    'closed',
++    'query_calls',
++    'query_ms',
++    'adv_ms',
++    'up_ms',
++    'down_ms',
++    'svc_in',
++    'svc_ok',
++    for (final k in flags) 'txt_$k',
++    'kept',
++    'omitted',
++    'late',
++    'remove_ack',
++    'remove_rejected',
++    'remove_timeout',
++    'present',
++    'checks',
++    'channel_lost',
++  };
++
++  // Only project named counters, never a native map, trace, arbitrary key or text.
++  static Map<String, int> project(Map<String, int> raw, int turn) {
++    final t = 'T$turn.';
++    int get(String k) => raw['$t$k'] ?? 0;
++    final listeners = <String>[], releases = <String>[];
++    final listener = RegExp(r'^L[1-9][0-9]*\.installed$');
++    final cleanupCall = RegExp(r'^C[1-9][0-9]*\.clearLocalServices\.call$');
++    for (final key in raw.keys.where((k) => k.startsWith(t))) {
++      if (listener.hasMatch(key.substring(t.length)) && raw[key] == 1) {
++        listeners.add(key.substring(0, key.length - 9));
++      }
++      if (cleanupCall.hasMatch(key.substring(t.length))) {
++        releases.add(
++          key.substring(0, key.length - 'clearLocalServices.call'.length),
++        );
++      }
++    }
++    int sum(List<String> prefixes, String k) =>
++        prefixes.fold(0, (v, p) => v + (raw['$p$k'] ?? 0));
++    int dns(String k) => sum(listeners, k);
++    int ingress(String key) =>
++        listeners.isEmpty || listeners.any((p) => !raw.containsKey('$p$key'))
++        ? -1
++        : dns(key);
++    int bits(List<String> prefixes, String key, List<String> names) {
++      var mask = 0;
++      for (var i = 0; i < names.length; i++) {
++        if (sum(prefixes, '$key.${names[i]}') > 0) mask |= 1 << i;
++        if (sum(prefixes, '$key.late_${names[i]}') > 0) mask |= 1 << (i + 8);
++      }
++      return mask;
++    }
++
++    final values = <String, int>{
++      'owner': get('dart.owner'),
++      'begin': get('begin'),
++      'end': get('end'),
++      'up': get('dart.linkUp'),
++      'down': get('dart.linkDown'),
++      'up_ms': get('dart.linkUpMs'),
++      'down_ms': get('dart.linkDownMs'),
++      'listeners': listeners.length,
++      'adv': get('advertisement.accepted'),
++      'adv_ms': get('advertisedMs'),
++      'query': dns('query.accepted'),
++      'query_calls': dns('query.call'),
++      'query_ms': listeners.isEmpty
++          ? 0
++          : raw['${listeners.last}query.replyMs'] ?? 0,
++      'txt_in': ingress('txt.in'),
++      'txt_ok': dns('txt.ok'),
++      for (final k in flags) 'txt_$k': dns('txt.$k'),
++      'svc_in': ingress('svc.in'),
++      'svc_ok': dns('svc.ok'),
++      'kept': get('dart.txt.kept'),
++      'omitted': get('dart.txt.budget'),
++      'gap':
++          (dns('txt.ok') - get('dart.txt.kept')).abs() +
++          (dns('svc.ok') - get('dart.svc.kept')).abs(),
++      'late': raw.entries
++          .where((e) => e.key.startsWith(t) && e.key.contains('.txt.lateT'))
++          .fold<int>(0, (n, e) => n + e.value),
++      'state': bits(listeners, 'state', states),
++      'final_state': bits([t], 'final', states),
++      for (final e in cleanup.entries) e.key: bits(releases, e.value, outcomes),
++      'remove': get('removeGroup.call'),
++      'remove_ack': get('removeGroup.accepted'),
++      'remove_rejected': get('removeGroup.rejected'),
++      'remove_timeout': get('removeGroup.timed_out'),
++      'checks': get('cleanupCheck.call'),
++      'present': get('cleanupCheck.present'),
++      'absent': get('cleanupCheck.absent'),
++      'closed': sum(releases, 'closed'),
++      'channel_lost': get('channelLost'),
++    };
++    return {for (final e in values.entries) 'p1_${e.key}': e.value};
++  }
++
++  static bool covered(Map<String, int> row) {
++    int v(String k) => row['p1_$k']!;
++    bool known(int value) => value == 1 || value == 2;
++    return v('end') >= v('begin') &&
++        v('gap') == 0 &&
++        v('txt_unknown') + v('txt_budget') + v('txt_off') + v('txt_sink') ==
++            0 &&
++        v('txt_ok') == v('txt_sent') &&
++        (v('listeners') == 0 ||
++            (v('txt_in') >= 0 && v('svc_in') >= v('svc_ok'))) &&
++        v('omitted') == 0 &&
++        v('channel_lost') == 0 &&
++        known(v('final_state')) &&
++        v('remove') > 0 &&
++        v('absent') > 0 &&
++        v('closed') > 0 &&
++        cleanup.keys.every((k) => v(k) > 0 && v(k) & 16 == 0) &&
++        (v('owner') == 1
++            ? v('adv') > 0
++            : v('listeners') == 1 &&
++                  v('query') == 1 &&
++                  known(v('state')) &&
++                  v('txt_in') ==
++                      v('txt_ok') +
++                          v('txt_session_inactive') +
++                          v('txt_revision_stale') +
++                          v('txt_discovery_off') +
++                          v('txt_group_formed'));
++  }
++
++  static bool valid(Map<String, Object?> props, String event) {
++    final isTurn = event == 'cm_diag_p1_turn';
++    final finalRow =
++        event == 'cm_diag_session_summary' && props['final'] == true;
++    final extra = props.keys.where((k) => k.startsWith('p1_')).toSet();
++    if (extra.remove('p1_schema') == false ||
++        props['p1_schema'] is! int ||
++        props['p1_schema'] != 1) {
++      return false;
++    }
++    if (event == 'cm_diag_p9_window') {
++      final omitted = props['trace_omitted'];
++      if (omitted is! int || omitted < 0 || omitted > 0x7fffffff) return false;
++    }
++    if (!isTurn && !finalRow) return extra.isEmpty;
++    if (!extra.remove('p1_turns') ||
++        !extra.remove('p1_partial') ||
++        props['p1_partial'] is! bool ||
++        props['p1_turns'] is! int) {
++      return false;
++    }
++    final n = props['p1_turns'] as int;
++    if (n < 0 || n > 12 || (n == 0 && props['p1_partial'] != true)) {
++      return false;
++    }
++    if (extra.remove('p1_trial_id')) {
++      if (props['p1_trial_id'] is! String ||
++          !tag.hasMatch(props['p1_trial_id'] as String)) {
++        return false;
++      }
++    } else if (props['p1_partial'] != true) {
++      return false;
++    }
++    if (!isTurn) return extra.isEmpty;
++    final i = props['p1_turn'];
++    if (!extra.remove('p1_turn') || i is! int || i < 1 || i > n) return false;
++    return extra.length == keys.length && validValues(props);
++  }
++
++  static bool validValues(Map<String, Object?> props) {
++    for (final k in keys) {
++      final v = props['p1_$k'];
++      if (v is! int) return false;
++      if (v < 0 && !(v == -1 && (k == 'txt_in' || k == 'svc_in'))) return false;
++      if (k == 'owner' && v > 1 ||
++          k == 'listeners' && v > 480 ||
++          cleanup.containsKey(k) && (v & ~0x1f1f) != 0 ||
++          v >
++              (k.endsWith('_ms') || k == 'begin' || k == 'end'
++                  ? 240000
++                  : 65535)) {
++        return false;
++      }
++    }
++    return true;
++  }
++}
+diff --git a/ConvoyMeshApp/lib/services/p9_diagnostics.dart b/ConvoyMeshApp/lib/services/p9_diagnostics.dart
+index edc59bfeee209d9c42531650335b2154ea8a76b4..ca3148e80d1ab4e14c9f141fbc4046e9f942783c 100644
+--- a/ConvoyMeshApp/lib/services/p9_diagnostics.dart
++++ b/ConvoyMeshApp/lib/services/p9_diagnostics.dart
+@@ -93,6 +93,15 @@ class P9Diagnostics {
+   P9Diagnostics(this.beta, this.manual);
+   final BetaDiagnostics beta;
+   int? get localTurn => beta._p1?.turn;
++  bool get needsWitness => _enabled && beta._p1?._wantsTag == true;
++  void firstContact(Object? tag) {
++    if (!needsWitness) return;
++    final local = beta._p1!;
++    local._first =
++        true; // An ambiguous first contact cannot be replaced by a retry.
++    if (tag is String && _P1Receipt.tag.hasMatch(tag)) local._tag = tag;
++  }
++
+   final DiagnosticRecorder manual;
+   final _bucket = <P9Metric, int>{};
+   final _last = <P9Metric, int>{};
+@@ -114,7 +123,10 @@ class P9Diagnostics {
+   int _omitted = 0;
+   int _attempt = 0;
+   String? _contact;
+-  bool get tracing => _enabled && beta._dedicated && beta.traceAlias != null;
++  bool get tracing =>
++      _enabled &&
++      beta._dedicated &&
++      (beta.traceAlias != null || beta._p1Sessions.contains(_session));
+
+   static const _nativeStages = {
+     'state',
+@@ -268,6 +280,11 @@ class P9Diagnostics {
+     if (values.any((v) => v is! int || v < -1 || v > 0x7fffffff)) return;
+     final before = _trace.length;
+     _record(step, result, values.cast<int>());
++    if (result == 'truncated' &&
++        _trace.length > before &&
++        beta._p1Sessions.contains(_session)) {
++      _omitted++; // Explicit native truncation is at least one omission.
++    }
+     if (result != 'truncated' && (step == 'dnsTxt' || step == 'dnsService')) {
+       final kind = step == 'dnsTxt' ? 'txt' : 'svc';
+       beta._p1?._add('$kind.${_trace.length == before ? "budget" : "kept"}');
+@@ -330,6 +347,9 @@ class P9Diagnostics {
+
+   void count(P9Metric key, [int delta = 1]) {
+     if (!recording) return;
++    if (key == P9Metric.startError && _session == beta._p1?._trialSession) {
++      beta._p1?._failed = true;
++    }
+     if (key == P9Metric.linkUp || key == P9Metric.linkDown) {
+       beta._p1?._add(key.name);
+     }
+@@ -429,6 +449,9 @@ class P9Diagnostics {
+     gauge(P9Metric.windowMs, now - since);
+     final data = {for (final e in _bucket.entries) e.key.name: e.value};
+     if (_enabled) {
++      if (_omitted > 0 && _session == beta._p1?._trialSession) {
++        beta._p1?._failed = true;
++      }
+       if (scope != null && RegExp(r'^[0-9a-f]{32}$').hasMatch(scope)) {
+         beta.associateGroup('p9:$scope');
+       }
+@@ -461,7 +484,7 @@ class P9Diagnostics {
+   }
+ }
+
+-// Explicit, one-outing view. No diagnostic events, files, alias or handles.
++// Local-only by default. EU receipts require a separate one-session grant.
+ class P1Local {
+   P1Local._(this._beta);
+   final BetaDiagnostics _beta;
+@@ -471,6 +494,7 @@ class P1Local {
+   int _epoch = 0, _turn = 0;
+   bool _armed = false, _ended = false;
+   bool get armed => _armed && _beta.p9Allowed;
++  bool get euEnabled => armed && (_reserved != null || _trialSession != null);
+   bool get _expired => _clock.elapsedMilliseconds > 240000;
+   int? get turn =>
+       armed && !_ended && !_expired && _turn > 0 && _turn <= 12 ? _turn : null;
+@@ -484,7 +508,8 @@ class P1Local {
+     }
+   }
+
+-  Future<bool> arm() async {
++  Future<bool> arm({bool eu = false}) async {
++    if (eu && !_beta.canArmEu) return false;
+     if (!_beta.p9Allowed || _beta._session != null || _armed) return false;
+     final epoch = ++_epoch;
+     final ok = await _call<bool>('p1Arm');
+@@ -495,8 +520,14 @@ class P1Local {
+       if (epoch == _epoch) await clear();
+       return false;
+     }
++    final session = eu ? _beta._grantP1() : null;
++    if (eu && session == null) {
++      await clear();
++      return false;
++    }
++    _reserved = session;
+     _armed = true;
+-    _ended = false;
++    _ended = _failed = _first = false;
+     _clock
+       ..reset()
+       ..start();
+@@ -512,6 +543,7 @@ class P1Local {
+     ++_epoch;
+     if (_armed) _beta.removeListener(_checkConsent);
+     _armed = false;
++    _reserved = _trialSession = _tag = null;
+     _turn = 0;
+     _clock.stop();
+     _counts.clear();
+@@ -519,6 +551,96 @@ class P1Local {
+     await _call<bool>('p1Clear');
+   }
+
++  String? _reserved, _trialSession, _tag;
++  bool _failed = false, _first = false;
++  bool get _wantsTag =>
++      armed &&
++      !_ended &&
++      !_first &&
++      _trialSession != null &&
++      _trialSession == _beta._session;
++  Future<void> _settled = Future.value();
++  Future<void> get settled => _settled;
++  String? _takeSession() {
++    if (!armed || _ended || _reserved == null) return null;
++    _trialSession = _reserved;
++    _reserved = null;
++    return _trialSession;
++  }
++
++  Future<void> _finish(_P1Tail tail) async {
++    final epoch = _epoch, consent = _beta.captureGeneration;
++    bool valid() =>
++        !_beta._disposed &&
++        consent != null &&
++        consent == _beta.captureGeneration &&
++        _beta._dedicated &&
++        _beta.p9Allowed &&
++        _beta._p1Sessions.contains(tail.id);
++    bool same() => armed && epoch == _epoch && _trialSession == tail.id;
++    final turns = same() ? min(_turn, 12) : 0;
++    final tag = same() ? _tag : null;
++    // Existing passive cleanup threshold is 1500 ms. Never delay Stop/retry.
++    await Future<void>.delayed(const Duration(milliseconds: 1700));
++    if (!valid()) return;
++    Map<String, int>? data;
++    if (same()) {
++      try {
++        data = await read().timeout(const Duration(seconds: 2));
++      } on Exception {
++        data = null;
++      }
++    }
++    if (!valid()) return;
++    final rows = <Map<String, int>>[];
++    if (data != null && same()) {
++      for (var n = 1; n <= turns; n++) {
++        final row = _P1Receipt.project(data, n);
++        if (!_P1Receipt.validValues(row)) break;
++        rows.add(row);
++      }
++    }
++    final loss = _beta._lossBySession[tail.id];
++    final partial =
++        !same() ||
++        tag == null ||
++        _failed ||
++        data?['partial'] != 0 ||
++        rows.length != turns ||
++        turns == 0 ||
++        loss != null ||
++        _beta._lossDetailsPartial ||
++        _beta._partialWriteRecovered ||
++        rows.any((r) => !_P1Receipt.covered(r));
++    final common = <String, Object?>{
++      if (tag != null) 'p1_trial_id': tag,
++      'p1_partial': partial,
++      'p1_turns': turns,
++    };
++    for (var i = 0; i < rows.length; i++) {
++      _beta._append(
++        BetaDiagnosticEvent.p1Turn,
++        const {},
++        tail: tail,
++        receipt: {...common, 'p1_turn': i + 1, ...rows[i]},
++      );
++    }
++    final dropped = _beta._lossBySession[tail.id];
++    _beta._append(
++      BetaDiagnosticEvent.sessionSummary,
++      {
++        'final': true,
++        'total_seq_events': tail.seq + 1,
++        'dropped_unsent': (dropped?.capacity ?? 0) + (dropped?.expired ?? 0),
++        'prior_identity_sha256': tail.chain,
++      },
++      tail: tail,
++      receipt: {...common, if (dropped != null) 'p1_partial': true},
++    );
++    await _beta.flush();
++    if (valid()) await _beta.sync();
++  }
++
+   void _attempt(bool host) {
+     if (!armed || _ended || _expired || _turn > 12) return;
+     _turn++;
+@@ -552,6 +674,15 @@ class P1Local {
+         rows['partial'] != 0 && rows['partial'] != 1) {
+       return null;
+     }
++    if (euEnabled &&
++        rows.entries.any(
++          (e) =>
++              (e.key as String).contains('.dart.') ||
++              (e.value as int) < 0 ||
++              (e.value as int) > 240000,
++        )) {
++      return null;
++    }
+     final data = <String, int>{...rows.cast<String, int>(), ..._counts};
+     if (_expired || _turn == 0 || _turn > 12 || data.containsKey('overflow')) {
+       data['partial'] = 1;
