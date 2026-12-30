@@ -1,0 +1,96 @@
+# Outdoor +55 — scheda di rilascio del pilota
+
+**PILOTA APERTO · review indipendente del delta Stop pendente · nessuna APK +55 disponibile.** La +54 resta la beta privata installabile. Questa scheda raccoglie gli ingressi e collega le prove; le ricevute dei workflow restano l'evidenza dei passaggi eseguiti. [Stato corrente](../../CONTINUITY.md#status) · [Procedura pilota](../delivery/wifi42-private.md#pilota-55--flusso-unico-dal-sorgente-alla-consegna-privata).
+
+## Mandato e risultato atteso
+
+Cama ha chiesto il 30 dicembre 2026 di definire un flusso ripetibile, provarlo sulla nuova APK e valutarne soltanto dopo l'adozione stabile. Il [GO per il percorso completo +55](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8232854730) copre già compilazione, firma permanente, upgrade +54→+55 e consegna sul Site privato esistente, subordinati ai gate. Si riusa il [mandato unico di correzione e review](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8229173011), senza nuovi incarichi per ogni scambio pertinente.
+
+Il pilota termina con la stessa APK candidata, firmata una sola volta nel percorso riuscito, verificata in aggiornamento e riletta dal download privato. Fino a quel momento non certifica un flusso completo e non diventa una nuova regola del progetto.
+
+## 1. Sorgente completo pronto per la review
+
+| Elemento | Identità verificata |
+|---|---|
+| Repository / PR / ramo di controllo | `Arduino89/convoy-mesh` · [PR #10](https://github.com/Arduino89/convoy-mesh/pull/10), draft · `experiment/wifi-direct-offline-lab-20261121` |
+| Sorgente eseguibile +55 | [`7a3e1f78d854e95f60bfab2a7dc65f41f43e20fa`](https://github.com/Arduino89/convoy-mesh/commit/7a3e1f78d854e95f60bfab2a7dc65f41f43e20fa) |
+| Albero repository / app inclusi test | `f3df1cb7a18129a1182ebc7a7328aa0ab8fbc2c9` / `6b9cd5a5c96e64719b1081484f7f7578126db375` |
+| Versione / package | `0.7.7-outdoor+55` / `com.example.convoy_mesh.outdoor` |
+| Profilo / modalità cloud | `private-p9-eu-330212` / `p9-eu-330212` |
+| Base reale già distribuita | +54, sorgente `0211d69415c87ea210d38f5401e336541ff8e6f4` |
+| Integrazione B6/R1/R2/P1 revisionata | Albero `4a2e42e9c89414073e5344fa1a5a32084789aabd`, materializzato nel commit `cb4b5eb78a805d22359b3f3132c7a91826db7bf3` |
+| Incremento versione | `10d36cbd6c4c1c69fb075f6f48cc5c43f9d93f75`, solo `pubspec.yaml` +54→+55 rispetto al sorgente integrato |
+| Ultimo delta | Da `10d36cbd…` a `7a3e1f78…`: solo `test/wifi_direct_android_sequence_test.dart`, +31/−9; nessun file produttivo cambiato |
+| Rapporto Codex / commit documentale | [Consegna](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8234429914) / `d32abb9ea2b402366398312b4b319edbda0d8fed` |
+| Controllo GitHub osservato all'avvio del pilota | HEAD `5573297ff33297178ee262749dc9a75dc1cdc151`; non è lo SHA da compilare |
+
+Il sorgente completo e i suoi file sono recuperabili da GitHub per lo SHA indicato. Codex ne ha attestato anche il recupero Git nel proprio ambiente; Jarvis ha letto commit, alberi e diff via API. Non occorre applicare nuovamente le sei patch. Non è stato creato un nuovo ramo o tag di rilascio; nessun ramo con HEAD esattamente `7a3e1f78…` è emerso dalla verifica dedicata. Prima della Candidate il checkout esatto deve riuscire e passare il controllo del workflow.
+
+Il ramo di controllo contiene ancora un'app documentale **+46**: il workflow usa `source_sha` dalla request e compila `candidate-source`. README, rapporto e HEAD del ramo non sostituiscono questo riferimento. Le sole modifiche documentali al pilota non cambiano il sorgente applicativo.
+
+## 2. Prove disponibili e review
+
+| Prova | Risultato e limite |
+|---|---|
+| Review indipendente integrazione B6/R1/R2/P1 | [CM_Work1, PASS_SCOPED](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8231973796). Prove Python/SQLite e revisione statica dell'app; limiti dichiarati conservati. |
+| Riproduzione e correzione del test Stop | Codex ha riprodotto il rosso precedente e ottenuto 6/6 nel file; sei controprove di mutazione rifiutate. [Rapporto e comandi](stop/README.md), [ricevuta](stop/bench.txt). |
+| Suite Flutter completa sul sorgente corretto | **587/587**, produttore, Flutter 3.47.4 / Dart 3.13.3. La suite non è stata rieseguita da Jarvis. |
+| Analyzer del produttore | Exit 0 con il comando previsto dalla Candidate; 5 warning e 16 info in altri file. Il successivo exit 1 del logout della shell è separato dall'esito del comando e documentato nel rapporto. |
+| Banco nativo del produttore | **12/12** Kotlin/JVM, adapter compilato con SDK 36 e API/manager/timer Android simulati; non prova telefoni o test Gradle della futura Candidate. |
+| Integrità del pacchetto di prova | Jarvis ha verificato il delta GitHub e le impronte di rapporto, patch, controlli, probe e runner contro `bench.txt`; nessuna nuova attestazione runtime. |
+| Review del solo nuovo delta Stop | **PENDING**. [Handoff completo già pronto per CM_Work1](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8234477771). Il browser disponibile a Jarvis restituisce accesso negato alla chat autentica; avvio non attestato. |
+
+Il solo test aggiunge verifiche di ordine, listener con diagnostica accesa/spenta, completamento e conferma della reale assenza del gruppo. La review finale deve esaminare questo delta e le prove, riusando la review del codice produttivo invariato. Un supporto locale alla lettura non viene presentato come verdetto della chat autentica.
+
+## 3. Ingresso Candidate preparato, ancora inerte
+
+La [request preparata](candidate-request.prepared.json) contiene il sorgente `7a3e1f78…` e riusa profilo, destinatario e cache già previsti. SHA-256 dei suoi byte:
+
+`0498c906dfced7b9995eb7be6bba48059dd04921bf509252eb5dcee87d447f23`
+
+Il preflight canonico locale è riuscito. Questo controllo non attesta la disponibilità delle cache remote, il checkout del runner o una build. Il certificato pubblico di trasporto è valido al controllo e scade il **7 gennaio 2027, ore 16:05:25 CET**; il gate esige almeno 24 ore residue. Le dipendenze devono superare anche il preflight remoto della Candidate.
+
+La request **attiva** in `.github/convoy-beta-candidate-request.json` resta quella del tentativo fallito, source `10d36cbd…`, SHA-256 `901177d9c4b6528c10b318c11c8a155dd173de0e200ffc6701f00f651578b7a2`. Il file preparato in questa cartella non attiva workflow. Dopo il PASS sul delta esatto e il ricontrollo dei prerequisiti, copiarlo byte per byte nel percorso attivo e registrare il commit di controllo. Se cambia un ingresso, rigenerare esplicitamente la request e la sua impronta; non usare un vecchio rerun per cambiare sorgente.
+
+Non viene predisposta una richiesta di firma con hash inventati: `print-approval` e `prepare-delivery` useranno la ricevuta Candidate effettivamente prodotta. Il commento personale richiesto dal gate si riusa nelle fasi successive quando source, versione, profilo e payload coincidono.
+
+## 4. Baseline +54 già pronta
+
+| Elemento | Valore |
+|---|---|
+| Run / tentativo / artifact validato | [`52461198139/1`](https://github.com/Arduino89/convoy-mesh/actions/runs/52461198139) / `18121011113`, `convoy-beta54-validated-encrypted` |
+| Custodia | Artifact disponibile, scadenza dichiarata `2027-03-29T06:03:19Z`; `base_source: artifact`, `base_version_code: 54` |
+| APK firmata | 60.907.944 byte, SHA-256 `bf29f8b5077e9a7be2e7e70ded3ce78b1283d6825b72bbb7d380496f0d5bf020` |
+| Certificato permanente | `dd058e998369d9e3b46ae91e60177b95a31aa096a6ed04b9f7ba29142480f965` |
+| Busta cifrata | SHA-256 `cfc8011ef5ba49df6381e061681c28a90fa344a9d4244f38c983d31acc3000e6`, verificato sul contenuto scaricato contro `signed-54-receipt.json` |
+
+Si riusa questa baseline per l'upgrade senza recuperarla dal Site e senza disinstallare l'app. Disponibilità e identità si ricontrollano all'uso. La retention dell'artifact non estende la validità del certificato di trasporto.
+
+## 5. Tentativo precedente e avanzamento del pilota
+
+Il [run `52829872032/1`](https://github.com/Arduino89/convoy-mesh/actions/runs/52829872032), controllo `2dac9a3cf5b3d4ca85f3d6f40b0068c0f9842bf0` e sorgente `10d36cbd…`, rimane **FAILURE**: job Release `163536572869`, 586/587 test, fermato prima della build; job Invite API35 `163536573380` riuscito. **Zero artifact, zero APK Release, zero firme permanenti.** Il solo job Invite non certifica la Candidate. Il gesto owner già richiesto per questo tentativo resta uno scostamento del pilota: la preparazione con suite completa deve precedere il prossimo gesto Candidate.
+
+| Fase sulla sorgente corretta | Stato |
+|---|---|
+| Sorgente completo, prove del produttore, request e baseline ordinati | Preparati; riferimenti verificati |
+| Review indipendente del delta | PENDING — prossimo gate unico |
+| Nuova Candidate, due job e ricevuta | NON ESEGUITA |
+| Firma e upgrade +54→+55 API35 | NON ESEGUITI |
+| Promozione privata, deploy e HTTP della +55 | NON ESEGUITI |
+| Esito completo del pilota | NON CERTIFICATO |
+
+I [controlli preliminari del pilota](preparation-checks.json) includono il preflight locale riuscito sulla request preparata e il rifiuto del vecchio run fallito con il predicato già presente in `gate-delivery`. Quest'ultimo ha restituito `false`, exit 1, usando i dati reali del run; non è l'esecuzione dell'intero gate. Il controllo negativo con un checkout reale +46 non è stato eseguito: il confronto HEAD/versione è presente nel workflow e resta da osservare sul checkout della nuova Candidate. Ogni esito riguarda soltanto la verifica dichiarata; non sostituisce un job o una ricevuta reale.
+
+Alla ripresa, compilare queste righe con riferimenti effettivi: Candidate run/attempt/job/artifact e hash; ID commento personale; run firma/upgrade e APK firmata con dimensioni/certificato; run di promozione, commit privato, deployment, audience e readback +55/+54. Riportare conteggio reale di tentativi, build, firme e gesti personali. Non copiare token, lease in chiaro o log privati.
+
+## 6. Perimetro e prossimo passo
+
+**Prossimo passo:** ottenere il verdetto CM_Work1 sul solo delta `7a3e1f78…`; dopo il PASS, attivare la nuova Candidate con la request preparata sotto il GO già concesso. Eventuali difetti pertinenti si correggono e si verificano nello stesso mandato. Nessuna riapertura indistinta di B6 e nessun nuovo consenso conversazionale alle singole fasi.
+
+**B6 OPEN / RF_UNVERIFIED.** La consegna software non certifica radio, GPS o ingestione/rilettura delle nuove ricevute P1 sui telefoni. Restano separati consenso, raccolta locale, invio, ACK e dati realmente presenti su PostHog. Il test fisico userà il [protocollo già definito](../outdoor-54/b6/dns-close/field.md) e il [lettore EU](../outdoor-54/b6/dns-close/readback.md); nessun test duplicato introdotto dal pilota.
+
+### Contesto e riuso
+
+Consultati i riferimenti centrali Enterprise su `main` al commit `c474402c0cde18133ed4d1226e7186fbf2371748`: AGENTS, indice delle fonti, principi, operating model, continuità, Pattern Registry, Quick Index/nota sulle prove CI e note pertinenti su identità, scritture GitHub e recupero dei checkpoint. Consultazione diretta dei canonici, non esecuzione del resolver Enterprise. La routing memory resta consultiva.
+
+Primo livello sufficiente del Principio 11: **riuso della capacità esistente**. Si compongono contratto Lean Delivery, CLI, workflow, request e prove già disponibili; si aggiungono soltanto questa scheda per versione e l'input preparato, senza nuovo registro globale, servizio, script o meccanismo di approvazione. La conclusione richiesta comprende una release reale: esige le prove eseguibili fino ai byte distribuiti (EP-004/EP-009). Si applicano identità delle fonti, caso sentinella della +46 e del run fallito, recupero limitato e autorità esatta (EP-001/003/005/007/010). Il caso rimane locale e in prova; nessuna promozione automatica a norma Enterprise.

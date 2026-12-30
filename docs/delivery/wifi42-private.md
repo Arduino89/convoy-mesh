@@ -1,4 +1,110 @@
-# Convoy Outdoor +42 per collaudo privato
+# Convoy Mesh — consegna delle beta private
+
+Questo documento conserva il contratto Lean Delivery già operativo e il riferimento storico +42. Per la versione corrente partire da [CONTINUITY.md](../../CONTINUITY.md#status). La procedura aggiunta qui sotto è un pilota locale autorizzato da Cama il 30 dicembre 2026, da valutare dopo la prova completa sulla +55.
+
+## Pilota +55 — flusso unico dal sorgente alla consegna privata
+
+**PILOTA, non norma definitiva.** Si prova questo flusso con la +55 già autorizzata; diventa riferimento stabile solo dopo la consegna verificata e il bilancio del pilota.
+Questa sezione precede lo storico +42. Si riusano CLI, workflow, checkpoint, PR #10 e Site privato esistenti.
+La scheda della versione è [docs/outdoor-55/README.md](../outdoor-55/README.md); CONTINUITY rimanda alla scheda e indica soltanto stato, sorgente corrente e prossimo gate.
+Il mandato vigente copre i passaggi autorizzati e le correzioni pertinenti: nessun nuovo consenso conversazionale per ogni scambio Codex–Work.
+
+### Il passaggio da rendere esplicito
+
+La request contiene già `source_sha`, ma non certifica che il sorgente integrato sia stato consegnato, provato con la suite completa e revisionato.
+Il produttore consegna quindi un **commit eseguibile recuperabile da GitHub**, distinto da HEAD documentale e dal commit del rapporto.
+Patch e banchi rimangono prove e strumenti di riproduzione; prima della review finale il loro risultato è già presente nel commit eseguibile.
+L'app +46 eventualmente presente nel ramo documentale non è il sorgente della beta: la Candidate compila il checkout esplicito `candidate-source`.
+Si usano campi nella scheda della versione, senza estendere gli schemi JSON o aggiungere registri, workflow o servizi.
+
+### Fasi, ingressi e uscite
+
+| Fase | Ingresso e lavoro | Uscita richiesta prima di proseguire |
+|---|---|---|
+| 1. Codex: consegna eseguibile | Base reale, mandato e rilievi; integrazione completa, versione/package/profilo fissati. | SHA sorgente, alberi, delta e ricevuta delle prove nella scheda. |
+| 2. Preparazione prima della Candidate | Sullo stesso sorgente eseguire **tutta la suite Flutter** e analyzer già previsti dal workflow, oltre alle regressioni pertinenti e verifiche Kotlin disponibili. | Comandi, ambiente, SHA e risultati effettivi. Limiti Kotlin/Android espliciti. Questo avviene **prima di chiedere l'approvazione Candidate**; la build Release resta nella pipeline. |
+| 3. CM_Work1 autentica | Stesso sorgente e rapporto. Review del delta, riuso delle prove pregresse applicabili, controlli nuovi per i rischi cambiati. | Verdetto depositato con SHA/perimetro, prove eseguite o riusate e limiti. Un rilievo nel mandato torna a Codex e poi a Work sul solo delta pertinente. |
+| 4. Candidate | Verdetto ammissibile, sorgente/ambiente fermi, baseline disponibile. Preparare la request con `prepare-candidate`, eseguire il preflight e controllare il JSON fuori dal percorso che attiva il workflow. | Dopo il push: run/tentativo e **due job verdi**, ricevuta e unico artefatto `candidate_tested` valido. Non distribuibile. |
+| 5. Firma e upgrade | Ricevuta reale, commento personale generato con `print-approval`, baseline +54 validata. Usare `prepare-delivery --operation sign-and-upgrade`. | Firma del candidato esatto, checkpoint `signed_unvalidated`, quindi upgrade API35 riuscito e `validated_distributable` custodito con provenienza. |
+| 6. Promozione privata | Stesso artefatto validato e commento; request `deliver-sites` con hash APK firmata e run/tentativo esatti. Verifica audience, lease fresco vincolato al run. | `SOURCE_PREPARED`, SHA Git privato e baseline conservata. Firma e upgrade restano separati da Sites. |
+| 7. Deploy e rilettura | Sorgente privata preparata, deploy nativo sul Site esistente e audience owner-only confermata. | Deployment riuscito e `HTTP_VERIFIED` per +55 e +54; metadati, dimensioni e SHA-256 dei byte consegnati coincidono con le ricevute fidate. |
+| 8. Chiusura del pilota | Catena completa, link privato utilizzabile dal proprietario, esiti e scostamenti registrati. | Ricevuta finale nella scheda e bilancio misurabile. Soltanto ora il flusso può essere consolidato come regola. |
+
+Se la chat autentica CM_Work1 non è accessibile, la fase 3 resta bloccata: preparare un solo pacchetto completo per il ripristino dell'accesso.
+Una revisione locale di supporto non assume il nome o il verdetto di Work. Nessun PASS è dedotto dal solo successo del produttore.
+Ogni modifica successiva conserva un nuovo SHA e un delta esplicito; si aggiornano prove e review pertinenti prima della request successiva.
+Il push dei file request è un trigger: si pubblicano solo richieste complete e controllate, non bozze.
+Per +55 si può custodire `docs/outdoor-55/candidate-request.prepared.json`, inerte rispetto al workflow Candidate che osserva solo `.github/convoy-beta-candidate-request.json`.
+La scheda indica percorso e SHA-256 della richiesta preparata, distinguendola da quella attiva e dal commit di controllo.
+Solo dopo il verdetto ammissibile Work sul medesimo sorgente e il preflight, copiarne i byte invariati nel percorso attivo; se cambiano sorgente o prerequisiti, rigenerare e registrare il nuovo hash.
+Questo file è l'input preparato della versione, non una seconda autorizzazione. La richiesta di firma si prepara soltanto dalla ricevuta Candidate reale.
+
+### Scheda per versione: campi minimi
+
+| Gruppo | Campi essenziali in `docs/outdoor-55/README.md` |
+|---|---|
+| Stato e mandato | Decisione autorizzante, fase corrente, blocco reale, prossimo passo e riferimento temporale delle osservazioni. |
+| Sorgente | `source_sha` eseguibile; tree repository/app; versione, package, profilo; base reale e delta; SHA del rapporto distinto dal sorgente. |
+| Prove e review | Comandi, ambiente e risultati associati al sorgente; suite completa e analyzer; regressioni; limiti; verdetto autentico Work, SHA valutato e prove pregresse riusate. |
+| Baseline | Versione/source; run/tentativo e artifact; SHA-256, byte e certificato dell'APK firmata. |
+| Candidate | Request preparata/percorso/hash e request attiva/commit di controllo, distinti da `source_sha`; run/tentativo, job, artifact e ricevuta; hash APK CI, payload e ciphertext distinti dal digest ZIP. |
+| Firma e upgrade | ID commento personale; run/tentativo; checkpoint disponibili e scadenze; package/versione, byte, SHA-256 APK firmata e certificato; esito API35 e ricevuta validated. |
+| Consegna | Run/tentativo di promozione, SHA Git privato, Site/versione/deployment, audience, URL stabile, esito readback +55/+54 e negazione accesso anonimo. |
+| Bilancio | Tentativi falliti e causa/correzione; checkpoint riusato; conteggio reale build/firme/gesti owner; limiti residui e prossimo gate. Nessun token o dump privato. |
+
+La scheda collega le prove già esistenti, senza copiarne i log. CONTINUITY non diventa un secondo registro di rilascio.
+Il rapporto Codex riporta lo stato reale delle prove: host, Gradle/Kotlin, emulatore e telefoni sono evidenze diverse.
+La suite completa della preparazione non sostituisce quella della Candidate; serve a intercettare incoerenze ordinarie prima del gesto protetto.
+
+### Recupero dal checkpoint effettivamente ottenuto
+
+| Stato osservato | Ripresa consentita dal contratto esistente |
+|---|---|
+| Candidate fallita, nessun candidato ammissibile | Conservare il fallimento, correggere la causa, verificare il delta e avviare la nuova Candidate necessaria. Non inventare una ricevuta. |
+| Candidate valida, richiesta di firma incompleta | Correggere e verificare la request usando la medesima ricevuta; conservare candidato e approvazione personale ancora corrispondenti. |
+| `signed_unvalidated` custodito, upgrade fallito | `upgrade-only` sul run/tentativo e sull'APK firmata del checkpoint, quando i gate lo ammettono. Nessuna nuova firma o build. |
+| `validated_distributable` disponibile, Sites non pronto | Conservare il checkpoint e riprendere `deliver-sites` con credenziale fresca e riferimenti esatti. |
+| `SOURCE_PREPARED`, manca deploy o HTTP | Riprendere deploy/rilettura dalla stessa sorgente; evitare un altro push se la ricevuta è già promossa. |
+| Artifact assente/scaduto, baseline divergente o identità errata | Arresto del passaggio; applicare solo il recupero già previsto dal contratto, dopo verifica della baseline. Nessuna sostituzione implicita. |
+
+La ripetizione automatica dell'emulatore resta quella esistente, una sola volta su perdita ADB dimostrata; un errore applicativo conserva il rosso.
+Ogni recupero usa il run **e il tentativo** verificati. Il CLI non importa automaticamente `candidate_attempt` dalla ricevuta: specificarlo.
+Il ripristino della vecchia APK conservata non promette downgrade in-place; prima di una disinstallazione necessaria si conserva quanto esportabile.
+
+### Gesti personali ridotti a quelli necessari
+
+Nel percorso ordinario attuale sono previsti **quattro gesti GitHub**:
+
+1. Approvare l'ambiente della Candidate pronta.
+2. Pubblicare personalmente nella PR #10 la riga esatta prodotta da `print-approval` dalla ricevuta reale.
+3. Approvare un solo run `sign-and-upgrade` per ottenere firma e validazione insieme.
+4. Approvare il run separato `deliver-sites` dopo che il lease fresco è disponibile.
+
+Il commento deve essere di `Arduino89`, personale (`performed_via_github_app` presente e nullo), con source e payload esatti; si riusa nella consegna.
+`deliver_sites` resta `false`: il CLI richiede l'operazione separata e non offre una combinazione firma+Sites da attivare qui.
+Verificare accesso al Site prima, ma creare il lease solo per il run di consegna effettivo, con validità residua oltre 150 secondi prima dell'approvazione.
+Se il connettore non fornisce la credenziale compatibile col trasporto già previsto, risolvere il blocco prima di spendere quel gesto owner.
+Eventuali approvazioni native dello strumento Sites e il ripristino di accesso a Work restano espliciti; non si promette di eliminarli.
+Contare anche i gesti aggiuntivi realmente richiesti e la loro causa; nessun nuovo ambiente, segreto o bypass nel pilota.
+
+### Quando il pilota può dirsi concluso
+
+- La scheda dimostra una catena continua: sorgente consegnato/provato → review autentica → Candidate → firma/upgrade → byte distribuiti.
+- Il sorgente della Candidate corrisponde alla consegna revisionata; ogni delta successivo è esplicito e verificato, con zero ricostruzioni implicite dopo la review.
+- La +55 firmata supera l'upgrade +54→+55 API35 e conserva identità/firma previste; ricevute e checkpoint sono recuperabili.
+- Il Site owner-only distribuisce la stessa APK validata: readback autenticato, conteggio, byte e hash corretti; +54 verificata e conservata; anonimo negato sui contenuti protetti.
+- Si riportano numeri reali di tentativi, build Release, firme permanenti e gesti owner; il percorso finale riusa una sola APK candidata fino alla consegna.
+- Gli scostamenti sono chiusi o diventano un blocco esplicito. Un run verde, un `SOURCE_PREPARED` o un link da solo non chiudono il pilota.
+- La ricevuta finale distingue la consegna software da RF/GPS e ingestione P1 reali, che rimangono da verificare sui telefoni.
+
+### Punto di partenza +55 del pilota
+
+Il run `52829872032/1` sul sorgente `10d36cbd6c4c1c69fb075f6f48cc5c43f9d93f75` è fallito nel test statico: nessuna APK prodotta; il fallimento e il gesto owner già sostenuto restano visibili nel bilancio.
+La correzione Codex conosciuta è `7a3e1f78d854e95f60bfab2a7dc65f41f43e20fa`, solo test. Verificare la consegna finale prima di fissare il prossimo `source_sha`; manca il nuovo verdetto autentico CM_Work1.
+La baseline è la +54 validata nel run `52461198139/1`, artifact `18121011113`, APK `bf29f8b5077e9a7be2e7e70ded3ce78b1283d6825b72bbb7d380496f0d5bf020`, 60.907.944 byte.
+Finché la review autentica non è conclusa, preparazione completabile e pilota aperto; nessuna nuova Candidate approvata o consegna +55 dichiarata.
+
+## Riferimento storico +42 — collaudo privato
 
 Il profilo Release `private-42` usa il package `com.example.convoy_mesh.outdoor` e la firma permanente. Il selettore **Avvia uscita** offre Outdoor con BLE e Uscita condivisa offline. Il flag P9 è attivo in questo profilo, spento nel default generale. La condivisione richiede una scelta esplicita. La diagnostica è raccolta ed esportata soltanto in locale. La cancellazione PostHog precedente resta PENDING.
 

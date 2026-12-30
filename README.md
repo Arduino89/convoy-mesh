@@ -12,6 +12,8 @@ La +54 privata resta la beta corrente. Il riaggancio dei telefoni e il comportam
 
 La [revisione indipendente CM_Work1](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8231973796) è conclusa con **PASS_SCOPED sul banco**. Il prossimo gate è indicato in [CONTINUITY.md](CONTINUITY.md#status). Per l’eventuale ciclo successivo usare la [sequenza unica aggiornata](docs/outdoor-54/b6/dns-close/field.md) e il [controllo EU per installazione e prova](docs/outdoor-54/b6/dns-close/readback.md). La sola lettura locale o l’ACK del sender non attestano la riuscita del collaudo.
 
+**Pilota del flusso APK +55.** La [scheda unica di rilascio](docs/outdoor-55/README.md) raccoglie sorgente eseguibile, prove, review, baseline e richiesta preparata. Seguire la [procedura pilota](docs/delivery/wifi42-private.md#pilota-55--flusso-unico-dal-sorgente-alla-consegna-privata); resta da provare fino alla consegna prima dell'eventuale adozione come regola.
+
 ### Checkpoint precedente — 28 dicembre 2026
 
 **Outdoor +53 · beta diagnostica privata consegnata e verificata.** [Download autenticato](https://convoy-outdoor-beta-23.arduino89.chatgpt.site/) · [ricevuta finale](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8146935361) · [CONTINUITY.md](CONTINUITY.md), unica mappa di ripartenza sul ramo operativo `experiment/wifi-direct-offline-lab-20261121`, PR #10 ancora draft/non integrata.
