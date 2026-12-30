@@ -2,9 +2,15 @@
 
 App Android/Flutter per camminate e trekking di gruppo in aree con scarsa connettività: scambio offline di posizioni GNSS via BLE e sperimentazione Wi-Fi Direct. Nessun adattamento alle strade o ipotesi automobilistica. Non è uno strumento di soccorso certificato.
 
-## Stato operativo — 29 dicembre 2026
+## Stato operativo — 30 dicembre 2026
 
-**Outdoor +54 pubblicata privatamente, ma collaudo fisico P0 NON superato.** [Consegna firmata/HTTP verificata](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8177995985) · [diagnosi PostHog EU del test a tre telefoni e del recupero](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8193970402) · [CONTINUITY.md](CONTINUITY.md). La +54 include la correzione di retry testata su banco/CI, ma sul campo l'accoppiamento è instabile e dopo perdita radio i peer risultano grezzi/non associati via DNS-SD TXT. Registrati anche errori d'avvio prima della radio e indisponibilità locale della Posizione, non ancora attribuiti con certezza. B6 OPEN; non presentare il replay sintetico come prova di riuscita RF. **Nessuna nuova APK in preparazione**. +53 e +52 ancora conservate; non disinstallare/downgradare senza backup e gate appropriato. Prossimo gate — revisione indipendente Work della [diagnosi B6 e della patch locale su +54](docs/outdoor-54/b6/README.md). Restano da verificare la capienza del registro sul telefono e la consegna radio del TXT.
+**Outdoor +54 pubblicata privatamente, ma collaudo fisico P0 NON superato.** [Consegna firmata/HTTP verificata](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8177995985) · [diagnosi PostHog EU del test a tre telefoni e del recupero](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8193970402) · [CONTINUITY.md](CONTINUITY.md).
+
+La +54 privata resta la beta corrente. Il riaggancio dei telefoni e il comportamento GPS richiedono ancora evidenza fisica. La +53 e la +52 restano conservate. Evitare disinstallazioni, downgrade o cancellazioni dei dati.
+
+**B6 OPEN / RF_UNVERIFIED / +55 HOLD.** È disponibile la [proposta integrata P1 EU](docs/outdoor-54/b6/dns-close/README.md) con controllo preliminare in sola lettura, acquisizione limitata e verifica delle due ricevute. Le [prove sul banco](docs/outdoor-54/b6/dns-close/bench.txt) riguardano il sorgente +54 con i delta documentati. Queste modifiche non sono installate sui telefoni.
+
+Il prossimo gate è la revisione indipendente CM_Work1. Per l’eventuale ciclo successivo usare la [sequenza unica aggiornata](docs/outdoor-54/b6/dns-close/field.md) e il [controllo EU per installazione e prova](docs/outdoor-54/b6/dns-close/readback.md). La sola lettura locale o l’ACK del sender non attestano la riuscita del collaudo.
 
 ### Checkpoint precedente — 28 dicembre 2026
 

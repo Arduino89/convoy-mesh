@@ -1,0 +1,169 @@
+{
+  "schemaVersion": 4,
+  "gateResults": {
+    "decision": "HOLD_INDEPENDENT_REVIEW",
+    "scope": "B6_DNS_P1_EU_CLOSURE_54",
+    "baseField": "+54 with B6, R1, R2, P1 local and EU",
+    "replay": "PASS_SCOPED",
+    "hardware": "RF_UNVERIFIED",
+    "B6": "OPEN",
+    "candidate": "NOT_STARTED",
+    "signature": "HOLD",
+    "delivery": "HOLD",
+    "EU": "READ_ONLY_SCHEMA_AND_SHAPE",
+    "runs": [],
+    "jobs": []
+  },
+  "enterpriseMain": "c474402c0cde18133ed4d1226e7186fbf2371748",
+  "mandate": "https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8229173011",
+  "technicalParent": "0211d69415c87ea210d38f5401e336541ff8e6f4",
+  "operationalParent": "95344b77ec06a26a976fb01ba71065db469f74f2",
+  "source": "0211d69415c87ea210d38f5401e336541ff8e6f4",
+  "sourceTree": "2ede813f8284ded231a8ce859e401f5e227212ae",
+  "appTree": "fd9b4d45f379e327be68fc8324416a35978ac1b4",
+  "appChanged": false,
+  "prAppUnchanged": true,
+  "proposalOnly": true,
+  "b6Tree": "e9cd9717161153e1bc342bc262baeaf8a4657fa2",
+  "r1Tree": "e2c28d558fc4b507dc2a988e0a390f66050c3140",
+  "r1AppTree": "437121aa9c4f2011beb65de1d478790cf96d7e1a",
+  "r2Tree": "a55b39c5b9a2653c34cccf0e0d8fdf2b5c0850a4",
+  "r2AppTree": "e51a1405f26bfa0cd200bfdf8ad827885f0e5489",
+  "p1Tree": "6e116051a78f4e45085e2466c67e880dc120ecc7",
+  "p1AppTree": "b7ae5dddfff962471dd86860214716506076d942",
+  "previousEU": "dacdce248371300dd751ab635c95f6f43e6ad25b",
+  "previousEUApp": "4b24080ccda30509e1317bda47375c769c1e64f4",
+  "patchTree": "4a2e42e9c89414073e5344fa1a5a32084789aabd",
+  "patchAppTree": "bb424d6efbe7f040ab2df56e5c9839ba7cff36e0",
+  "producer": {
+    "sender": "FAKE_AND_IPV4_LOOPBACK_ONLY",
+    "EU_readback": "P1_SYNTHETIC_ONLY_PLUS_LIVE_SCHEMA_SHAPE_READ_ONLY",
+    "next": "CM_Work1_INDEPENDENT_REVIEW"
+  },
+  "contextProfile": "docs/outdoor-53/profile.json at technicalParent (reused, no release authorization)",
+  "contextReceipts": {
+    "PLANNING": {
+      "contextFingerprint": "9856ac058fbaca15fa846fa8747b5d14f845b91ef54eb02ef3928c9920245a2a",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-001-canonical-source-and-artifact-roles",
+        "EP-003-human-sentinel-and-regression",
+        "EP-004-end-to-end-reality-check",
+        "EP-005-bounded-recovery-and-reversibility",
+        "EP-006-diminishing-returns-stop-gate",
+        "EP-007-minimal-context-and-reuse-first",
+        "EP-009-executable-proof-escalation",
+        "EP-010-exact-authority-and-fresh-permit"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012",
+        "JON-2026-09-08-001"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    },
+    "EXECUTION": {
+      "contextFingerprint": "03ce4da3b1e75ea48136e9b952ef82eaf8a5bcd2e89d2064a9783f62d1996d1f",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-005-bounded-recovery-and-reversibility",
+        "EP-006-diminishing-returns-stop-gate",
+        "EP-007-minimal-context-and-reuse-first",
+        "EP-009-executable-proof-escalation",
+        "EP-010-exact-authority-and-fresh-permit"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012",
+        "JON-2026-09-08-001"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    },
+    "VALIDATION": {
+      "contextFingerprint": "048faaee018971dfde342143c0779ca77c63a84ad051925e71be1cf16af8bdf6",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-001-canonical-source-and-artifact-roles",
+        "EP-002-evidence-state-and-absence-gate",
+        "EP-003-human-sentinel-and-regression",
+        "EP-004-end-to-end-reality-check",
+        "EP-009-executable-proof-escalation"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012",
+        "JON-2026-09-08-001"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    },
+    "POST_RUN": {
+      "contextFingerprint": "7428bf478ddaa1a9df5c01cfecefe96db3d06f5dbb9f86c069f04728ed9d2b1f",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-008-local-first-global-after-transfer"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012",
+        "JON-2026-09-08-001"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    }
+  },
+  "learningSweep": {
+    "reason": "Correzione locale dei limiti P1, dei prerequisiti e delle verifiche bilaterali. Nessun invio al servizio.",
+    "dispositions": [
+      "LOCAL_FIX"
+    ],
+    "triggerDecisions": [
+      {
+        "trigger": "QA_CRITICAL_ESCAPE",
+        "disposition": "LOCAL_FIX",
+        "reason": "La lettura differita poteva perdere dati validi, acquisire fuori limite o divergere dalla ricevuta. Le regressioni sul ciclo di vita, i limiti del sender e la verifica indipendente dei riferimenti coprono i controesempi Work.",
+        "evidence": [
+          {
+            "path": "docs/outdoor-54/b6/dns-close/README.md",
+            "sha256": "d99a9bd69141fb4a871b75bb8bb44bb0397c940b9bb56fa8b60f32cf49c844f6"
+          },
+          {
+            "path": "docs/outdoor-54/b6/dns-close/bench.txt",
+            "sha256": "f3ac8de678d06b5c668e99c3d50510312c5174d17700fe6822f3c7b28314c9dd"
+          },
+          {
+            "path": "docs/outdoor-54/b6/dns-close/closure.patch",
+            "sha256": "14349192f5443007813a071f6a02beda06274067767bfff52c54d47d0607dbd8"
+          },
+          {
+            "path": "docs/outdoor-54/b6/dns-close/readback.py",
+            "sha256": "821387ff488ab7bc9e5fa7529015ce78a99346409b1c81186483099a06988ea2"
+          },
+          {
+            "path": "docs/outdoor-54/b6/dns-close/replay.sh",
+            "sha256": "4007f2d537482abaec33d9bb8b0cbc16f1047f844b9a3539d74cafdb23ca90e4"
+          }
+        ]
+      }
+    ]
+  },
+  "operationalLessons": [],
+  "learningSignals": [],
+  "qaCriticalEscapes": [
+    "La lettura differita poteva perdere dati validi, acquisire fuori limite o divergere dalla ricevuta. Le regressioni sul ciclo di vita, i limiti del sender e la verifica indipendente dei riferimenti coprono i controesempi Work."
+  ]
+}

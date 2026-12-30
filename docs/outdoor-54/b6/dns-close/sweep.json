@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "status": "REVIEWED",
+  "sweepRequired": true,
+  "triggers": [
+    "QA_CRITICAL_ESCAPE"
+  ],
+  "dispositions": [
+    "LOCAL_FIX"
+  ]
+}

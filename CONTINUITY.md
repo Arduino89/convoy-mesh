@@ -2,6 +2,16 @@
 
 ## STATUS
 
+### 30 dicembre 2026 · Outdoor +54 · B6-DNS-P1 EU · Chiusura tecnica del produttore · B6 OPEN / RF_UNVERIFIED / +55 HOLD
+
+[Mandato unico](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8229173011) · [HOLD Work](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8228845330) · [Rapporto](docs/outdoor-54/b6/dns-close/README.md) · [Diff](docs/outdoor-54/b6/dns-close/closure.patch) · [Ricevuta e hash](docs/outdoor-54/b6/dns-close/bench.txt) · [Replay](docs/outdoor-54/b6/dns-close/replay.sh)
+
+**PASS_SCOPED sul banco.** Genitore documentale `95344b77ec06a26a976fb01ba71065db469f74f2`. Sorgente +54 `0211d69415c87ea210d38f5401e336541ff8e6f4` con B6, R1, R2, P1 locale ed EU. Il delta porta `dacdce248371300dd751ab635c95f6f43e6ad25b` a `4a2e42e9c89414073e5344fa1a5a32084789aabd`, app risultante `bb424d6efbe7f040ab2df56e5c9839ba7cff36e0`. Ramo e PR invariati, nessun cambio all’app documentale +46 o alle beta private.
+
+Riprodotti e corretti i limiti di raccolta, la perdita di turni allo Stop, il disallineamento tra pannello e ricevuta e la scadenza del lotto durante le attese. Verificati pannello in sola lettura, journal, continuità con riferimento anteriore e stato della coppia. La [procedura di campo aggiornata](docs/outdoor-54/b6/dns-close/field.md) sostituisce la modalità solo locale per il collaudo. Il [lettore EU](docs/outdoor-54/b6/dns-close/readback.md) richiede due installazioni e sessioni attese, tutte le pagine e tempi indipendenti. Su EU 330212 controllati solo schema e formato in lettura. Nessuna ingestione P1 reale. Se manca un prerequisito, HOLD. Se mancano evidenze di entrambi i lati, INCONCLUSIVE/RETRY_DIAG.
+
+**Prossimo gate — revisione finale indipendente CM_Work1.** Eventuali correzioni pertinenti sono già comprese nello stesso mandato. Restano da verificare sul campo radio, GPS, piattaforma Android e leggibilità EU reale. Soglia delle 20 uscite invariata. Nessuna Candidate, firma, pubblicazione o prova fisica autorizzata da questo checkpoint.
+
 ### 30 dicembre 2026 · Outdoor +54 · B6-DNS-P1 EU · chiusura tecnica integrata autorizzata · B6 OPEN / RF_UNVERIFIED / +55 HOLD
 
 [Mandato](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8220455201) · [Rapporto e verifica EU proposta](docs/outdoor-54/b6/dns-eu/README.md) · [Delta integrativo](docs/outdoor-54/b6/dns-eu/eu.patch) · [Prove](docs/outdoor-54/b6/dns-eu/bench.txt) · [Replay](docs/outdoor-54/b6/dns-eu/replay.sh)
@@ -14,7 +24,7 @@ La proposta aggiunge il consenso per una prova e la sincronizzazione differita d
 
 **Decisione Cama del 30 dicembre — [mandato unico di chiusura tecnica Codex + Work](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8229173011).** Codex è incaricato di analizzare, correggere e verificare insieme ciclo di vita P1, preservazione dei dati ammessi, retention durante le attese, preflight locale in sola lettura e attendibilità del readback. Le correzioni pertinenti emerse dalla review sono già comprese nello stesso mandato. Riutilizzare P9, journal, banchi e verificatore; soglia delle 20 uscite invariata.
 
-**Prossimo gate — consegna integrata Codex e review finale indipendente CM_Work1 già autorizzata.** Chiudere i controesempi con prove eseguibili e consegnare SHA/albero, regressioni e procedura di campo praticabile. Work verifica la soluzione finale e gli eventuali delta correttivi senza una nuova decisione di gestione per ogni problema. Mandato depositato; avvio dell'esecutore non verificato in questo checkpoint. Restano sospesi Candidate +55, firma, prova fisica e nuovi invii reali. L'ingestione della nuova P1 e il risultato RF non sono ancora dimostrati.
+**Gate al momento del mandato — consegna integrata Codex e review finale indipendente CM_Work1 già autorizzata.** Chiudere i controesempi con prove eseguibili e consegnare SHA/albero, regressioni e procedura di campo praticabile. Work verifica la soluzione finale e gli eventuali delta correttivi senza una nuova decisione di gestione per ogni problema. Mandato depositato; avvio dell'esecutore non verificato in questo checkpoint. Restano sospesi Candidate +55, firma, prova fisica e nuovi invii reali. L'ingestione della nuova P1 e il risultato RF non sono ancora dimostrati.
 
 ### 30 dicembre 2026 · Outdoor +54 · B6-DNS-P1 PASS_SCOPED sul banco · B6 OPEN / RF_UNVERIFIED / +55 HOLD
 
