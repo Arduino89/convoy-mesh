@@ -2,6 +2,14 @@
 
 ## STATUS
 
+### 30 dicembre 2026 · Outdoor +54 · B6-DNS-P1 PASS_SCOPED sul banco · B6 OPEN / RF_UNVERIFIED / +55 HOLD
+
+[Mandato Jarvis](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8219173910) · [rapporto](docs/outdoor-54/b6/dns-p1/README.md) · [delta P1](docs/outdoor-54/b6/dns-p1/local.patch) · [prove](docs/outdoor-54/b6/dns-p1/bench.txt) · [protocollo proposto](docs/outdoor-54/b6/dns-p1/field.md)
+
+Proposta documentale sulla +54 `0211d69415c87ea210d38f5401e336541ff8e6f4` dopo B6, R1 e R2. Da `a55b39c5b9a2653c34cccf0e0d8fdf2b5c0850a4` ad albero `6e116051a78f4e45085e2466c67e880dc120ecc7`. Con consenso P9 e attivazione separata, i contatori locali distinguono gli ingressi DNS-SD prima della guardia, gli scarti per listener, le omissioni della traccia, lo stato Android e le risposte di pulizia. Nessun nuovo evento cloud. Verifiche su host con doppi Android, due controller, SAS e lettura dopo Stop. Controlli mirati B6, R1 e R2 superati. Nessuna prova RF o modifica alla +54 privata.
+
+**Prossimo gate — revisione indipendente Work di questa proposta.** Candidate, aggiornamento e singola prova bilaterale richiedono decisioni distinte. Prima del campo verificare localmente identità delle installazioni e capienza effettiva del journal. Se non verificabili, HOLD. Soglia di 20 invariata.
+
 ### 30 dicembre 2026 · Outdoor +54 · B6-R2 PASS_SCOPED · review Work STATIC_ONLY · B6 OPEN / RF_UNVERIFIED / +55 HOLD
 
 [Mandato](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8211752026) · [rapporto](docs/outdoor-54/b6/r2/README.md) · [prove](docs/outdoor-54/b6/r2/bench.txt) · [solo delta R2](docs/outdoor-54/b6/r2/fix.patch)
