@@ -3,7 +3,7 @@
   "version_code": 55,
   "version_name": "0.7.7-outdoor",
   "package": "com.example.convoy_mesh.outdoor",
-  "source_sha": "7a3e1f78d854e95f60bfab2a7dc65f41f43e20fa",
+  "source_sha": "e4c0c1180edacc68e1e7bb5b409873008a500a7d",
   "profile": "private-p9-eu-330212",
   "cloud_mode": "p9-eu-330212",
   "transport_recipient_sha256": "7f4441ae6dea4a2821c8b03d41ddcdad8bf19d7b543352155048fab39bb95921",
