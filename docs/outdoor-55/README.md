@@ -1,6 +1,6 @@
 # Outdoor +55 — scheda di rilascio del pilota
 
-**PILOTA APERTO · review Stop PASS_SCOPED · Candidate 52846406386/1 FAIL nello smoke GPS preview API35 · nessuna APK +55 disponibile.** La +54 resta la beta privata installabile. Questa scheda raccoglie gli ingressi e collega le prove; le ricevute dei workflow restano l'evidenza dei passaggi eseguiti. [Stato corrente](../../CONTINUITY.md#status) · [Procedura pilota](../delivery/wifi42-private.md#pilota-55--flusso-unico-dal-sorgente-alla-consegna-privata).
+**PASS_SCOPED GPS preview · ingresso per la prossima Candidate** sul solo sorgente [`e4c0c1180edacc68e1e7bb5b409873008a500a7d`](https://github.com/Arduino89/convoy-mesh/commit/e4c0c1180edacc68e1e7bb5b409873008a500a7d). Il ramo di controllo resta +46. La [richiesta preparata](candidate-request.prepared.json) è inattiva. La richiesta attiva punta ancora a `7a3e1f78…` e la Candidate 52846406386/1 resta fallita. La +54 resta la beta privata installabile. [Stato](../../CONTINUITY.md#status) · [Procedura pilota](../delivery/wifi42-private.md#pilota-55--flusso-unico-dal-sorgente-alla-consegna-privata).
 
 ## Mandato e risultato atteso
 
@@ -8,19 +8,19 @@ Cama ha chiesto il 30 dicembre 2026 di definire un flusso ripetibile, provarlo s
 
 Il pilota termina con la stessa APK candidata, firmata una sola volta nel percorso riuscito, verificata in aggiornamento e riletta dal download privato. Fino a quel momento non certifica un flusso completo e non diventa una nuova regola del progetto.
 
-## 1. Sorgente completo revisionato
+## 1. Sorgente del secondo tentativo prima della correzione GPS
 
 | Elemento | Identità verificata |
 |---|---|
 | Repository / PR / ramo di controllo | `Arduino89/convoy-mesh` · [PR #10](https://github.com/Arduino89/convoy-mesh/pull/10), draft · `experiment/wifi-direct-offline-lab-20261121` |
-| Sorgente eseguibile +55 | [`7a3e1f78d854e95f60bfab2a7dc65f41f43e20fa`](https://github.com/Arduino89/convoy-mesh/commit/7a3e1f78d854e95f60bfab2a7dc65f41f43e20fa) |
+| Sorgente storico del secondo tentativo | [`7a3e1f78d854e95f60bfab2a7dc65f41f43e20fa`](https://github.com/Arduino89/convoy-mesh/commit/7a3e1f78d854e95f60bfab2a7dc65f41f43e20fa) |
 | Albero repository / app inclusi test | `f3df1cb7a18129a1182ebc7a7328aa0ab8fbc2c9` / `6b9cd5a5c96e64719b1081484f7f7578126db375` |
 | Versione / package | `0.7.7-outdoor+55` / `com.example.convoy_mesh.outdoor` |
 | Profilo / modalità cloud | `private-p9-eu-330212` / `p9-eu-330212` |
 | Base reale già distribuita | +54, sorgente `0211d69415c87ea210d38f5401e336541ff8e6f4` |
 | Integrazione B6/R1/R2/P1 revisionata | Albero `4a2e42e9c89414073e5344fa1a5a32084789aabd`, materializzato nel commit `cb4b5eb78a805d22359b3f3132c7a91826db7bf3` |
 | Incremento versione | `10d36cbd6c4c1c69fb075f6f48cc5c43f9d93f75`, solo `pubspec.yaml` +54→+55 rispetto al sorgente integrato |
-| Ultimo delta | Da `10d36cbd…` a `7a3e1f78…`: solo `test/wifi_direct_android_sequence_test.dart`, +31/−9; nessun file produttivo cambiato |
+| Delta Stop | Da `10d36cbd…` a `7a3e1f78…`: solo `test/wifi_direct_android_sequence_test.dart`, +31/−9; nessun file produttivo cambiato |
 | Rapporto Codex / commit documentale | [Consegna](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8234429914) / `d32abb9ea2b402366398312b4b319edbda0d8fed` |
 | Controllo GitHub osservato all'avvio del pilota | HEAD `5573297ff33297178ee262749dc9a75dc1cdc151`; non è lo SHA da compilare |
 
@@ -46,11 +46,25 @@ Il test verifica sul testo Kotlin l’ordine delle chiamate, il listener condizi
 
 [`e4c0c1180edacc68e1e7bb5b409873008a500a7d`](https://github.com/Arduino89/convoy-mesh/commit/e4c0c1180edacc68e1e7bb5b409873008a500a7d) deriva da `7a3e1f78…`. Cambia solo `tools/android_smoke.sh` (+48/−0). Albero `3400cfe827c377e3d456cfe9784581857e4a5f6d`, app identica `6b9cd5a5c96e64719b1081484f7f7578126db375`. [Rapporto](gps/README.md) · [Patch](gps/preview.patch) · [Esiti](gps/bench.txt) · [Replay](gps/replay.sh).
 
-Il controesempio host della richiesta tardiva passa sincronizzando i quattro invii con la richiesta di preview registrata. `fix.fresh` e promozione restano invariati. [Il controllo isolato API 35](https://github.com/Arduino89/convoy-mesh/actions/runs/52850625930/job/163607069111) ha superato il prefisso **sul genitore**. La causa esatta della Candidate fallita resta indeterminata. Banco Android del delta e verdetto a CM_Work1.
+Il controesempio host della richiesta tardiva passa sincronizzando i quattro invii con la richiesta di preview registrata. `fix.fresh` e promozione restano invariati. [Il controllo isolato API 35](https://github.com/Arduino89/convoy-mesh/actions/runs/52850625930/job/163607069111) ha superato il prefisso **sul genitore**. La causa esatta della Candidate fallita resta indeterminata.
 
 [Preparazione separata del banco e dell'input inattivo](https://github.com/Arduino89/convoy-mesh/commit/9ab5b86e82ebdd2c5dc194b5cbe4955e8be670d8) per `e4c0c118…`, SHA-256 dell'input `786cd5b311d3b63fcaf8e19c6cf99fae06049762cb7749817084d99d397c3617`. Il deposito della patch non modifica né attiva alcuna request. La sezione seguente documenta la richiesta storica del secondo tentativo.
 
-## 3. Ingresso Candidate attivato sul sorgente verificato
+### Verifica indipendente CM_Work1 · PASS_SCOPED GPS preview
+
+[API35 52853652880/1 · job 163617311711](https://github.com/Arduino89/convoy-mesh/actions/runs/52853652880/job/163617311711) · SUCCESS. Controllo `cceabc0de95808d0758ecbdf9de5aa19ad0e7435`. Preflight sulla request preparata e checkout del figlio, app invariata. Un solo APK temporaneo `private-p9-cloud-off`, uscita di rete bloccata, tre emulatori puliti e separati. Percorso fino all’asserzione preview inclusi LAB, Home/resume, Vicini, Test log e Mappa. Posizione e permesso preciso attivi, quattro comandi accettati per prova.
+
+| Script e condizione | Richieste | Fix | Freschi / pronti | Esito del prefisso |
+|---|---:|---:|---:|---|
+| Figlio ordinario | 1 | 4 | 2 / 2 | PASS |
+| Genitore con tap ritardato di 7 s | 1 | 2 | 0 / 0 | FAIL atteso sulla stessa asserzione |
+| Figlio con identico ritardo | 1 | 4 | 2 / 2 | PASS |
+
+Il ritardo è introdotto dal banco sulla consegna del tap. Dimostra la gara fra invii e richiesta. Il JSONL storico manca e impedisce l’attribuzione retrospettiva. [Prima verifica del figlio](https://github.com/Arduino89/convoy-mesh/actions/runs/52852300899/job/163612720676) fallita prima dei due riscontri LAB, zero invii. Nel banco successivo controllati avvio e disponibilità del gestore permessi, con esiti distinti. Nessun log grezzo o APK archiviato. Il profilo EU e il seguito dello smoke restano al prossimo gate.
+
+[Prove Codex](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8236559232) riusate. Work ha verificato applicazione e inversione byte per byte, 7+11 esiti del replay shell con fixture sintetiche e altri 14 casi controllati, di cui 13 negativi. I test Flutter restano del produttore.
+
+## 3. Ingresso Candidate del secondo tentativo
 
 La [request preparata per il secondo tentativo](https://github.com/Arduino89/convoy-mesh/blob/b82b593b3b3900f003a167f4cca64cd71ab12aea/docs/outdoor-55/candidate-request.prepared.json) conteneva il sorgente `7a3e1f78…` e riusava profilo, destinatario e cache già previsti. SHA-256 dei suoi byte:
 
@@ -82,6 +96,7 @@ Il [run `52829872032/1`](https://github.com/Arduino89/convoy-mesh/actions/runs/5
 |---|---|
 | Sorgente completo, prove del produttore, request e baseline ordinati | Preparati; riferimenti verificati |
 | Review indipendente del delta | [PASS_SCOPED CM_Work1](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8235563392) |
+| Review GPS `e4c0c118…` | PASS_SCOPED · [API35 52853652880/1 · job 163617311711](https://github.com/Arduino89/convoy-mesh/actions/runs/52853652880/job/163617311711) |
 | Nuova Candidate, due job e ricevuta | [Run 52846406386/1](https://github.com/Arduino89/convoy-mesh/actions/runs/52846406386) FAILURE: Release smoke GPS preview senza fix fresco; Invite SUCCESS, nessun artifact né ricevuta |
 | Firma e upgrade +54→+55 API35 | NON ESEGUITI |
 | Promozione privata, deploy e HTTP della +55 | NON ESEGUITI |
@@ -93,7 +108,7 @@ Alla ripresa, compilare queste righe con riferimenti effettivi: Candidate run/at
 
 ## 6. Perimetro e prossimo passo
 
-**Prossimo passo** · Diagnosi circoscritta del [mancato fix GPS preview API35](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8235933718): confrontare sintesi e percorso +54/+55, riprodurre, isolare la causa e correggerla senza ridurre il controllo GPS. Servono prove proporzionate e, se cambia sorgente, nuova review del delta prima di qualsiasi nuova Candidate. Non rilanciare il run rosso per tentativi. Nessuna firma o upgrade prima di Candidate PASS con ricevuta. Eventuali difetti pertinenti si correggono e si verificano nello stesso mandato. Nessuna riapertura indistinta di B6 e nessun nuovo consenso conversazionale alle singole fasi.
+**Prossimo gate** · Ricontrollare SHA, versione, cache esatte e certificato di trasporto con almeno 24 ore residue. Attivare separatamente il solo input preparato per `e4c0c118…` nel flusso Lean Candidate EU. Occorrono entrambi i job verdi sul nuovo run, smoke completo inclusa promozione, sigillo, artifact e ricevuta coerente prima di firma e upgrade +54→+55. Nessun riuso di Invite come certificazione del nuovo run.
 
 **B6 OPEN / RF_UNVERIFIED.** La consegna software non certifica radio, GPS o ingestione/rilettura delle nuove ricevute P1 sui telefoni. Restano separati consenso, raccolta locale, invio, ACK e dati realmente presenti su PostHog. Il test fisico userà il [protocollo già definito](../outdoor-54/b6/dns-close/field.md) e il [lettore EU](../outdoor-54/b6/dns-close/readback.md); nessun test duplicato introdotto dal pilota.
 
