@@ -1,0 +1,75 @@
+Outdoor +55 preview GPS | producer host checks | 2026-12-30
+Candidate 52846406386/1 release 163592743498 FAILURE, Invite 163592743868 SUCCESS
+2026-12-30T21:57:21.7369955Z AssertionError: Preview did not acquire a real provider fix
+Independent original-prefix control 52850625930/1 job 163607069111 SUCCESS cloud-off
+4 commands accepted, final request/fix/fresh/ready 1/4/2/2 on parent only
+Parent 7a3e1f78d854e95f60bfab2a7dc65f41f43e20fa
+Child e4c0c1180edacc68e1e7bb5b409873008a500a7d
+GitHub object readback + git fetch by SHA, exact tree 3400cfe827c377e3d456cfe9784581857e4a5f6d
+App 6b9cd5a5c96e64719b1081484f7f7578126db375 identical
+48	0	tools/android_smoke.sh
+Child smoke 4d874f8a02e954887a4298f0e970f4a3fcad0e94
+Unchanged original lines 447–452 (four injections and capture), 453–EOF (assertions and remaining smoke)
+bash -n full, prefix 1–518, capture_diag 222–243 OK
+Baseline +54 and original +55 identical git objects:
+0cca03d0e6a84fc78f103bf3d747f89541d1899e  tools/android_smoke.sh
+cf84426f423f42a51a7f9cf486b0b9e1aa2d3cf3  ConvoyMeshApp/lib/pages/map_page.dart
+abd9f970650951c4fc735dd051ec67fbc3b93d8c  ConvoyMeshApp/lib/services/location_fusion_service.dart
+981938b6064862b050b5593e91e12d0196db93f8  ConvoyMeshApp/lib/services/diagnostic_recorder.dart
+0af960276db1201626fdbf7a936d18ec87e51b19  ConvoyMeshApp/lib/location/pedestrian_position_estimator.dart
+88ade33cd6fad2015149fd22e06eeca49128874a  ConvoyMeshApp/pubspec.lock
+
+Flutter 3.47.4 / Dart 3.13.3 host | synthetic positions | no network sender
+Existing +55 selection: location_service_contract, diagnostic_recorder, gps_pedestrian_filter
+00:04 +56: All tests passed!
+Replay stdout (expected negatives are assertions, no real ADB)
+Source 0211d69415c87ea210d38f5401e336541ff8e6f4
+Analyzing gps_preview_record_test.dart, gps_preview_widget_test.dart...
+No issues found!
+00:00 +5: All tests passed!
+preview: burst=false requests=1 fixes=4 fresh=2 no-track active-read
+00:26 +1: All tests passed!
+preview: burst=true requests=1 fixes=4 fresh=0 no-track active-read
+00:06 +1: All tests passed!
+normal injections [0, 5, 10, 15] callbacks 4 exit 0
+late injections [0, 5, 10, 15] callbacks 2 exit 1
+drop injections [0, 5, 10, 15] callbacks 3 exit 0
+missing injections [0, 5, 10, 15] callbacks 0 exit 1
+silent injections [0, 5, 10, 15] callbacks 0 exit 1
+stale injections [0, 5, 10, 15] callbacks 4 exit 1
+trail injections [0, 5, 10, 15] callbacks 4 exit 1
+Source 7a3e1f78d854e95f60bfab2a7dc65f41f43e20fa
+Analyzing gps_preview_record_test.dart, gps_preview_widget_test.dart...
+No issues found!
+00:00 +5: All tests passed!
+preview: burst=false requests=1 fixes=4 fresh=2 no-track active-read
+00:26 +1: All tests passed!
+preview: burst=true requests=1 fixes=4 fresh=0 no-track active-read
+00:06 +1: All tests passed!
+normal injections [0, 5, 10, 15] callbacks 4 exit 0
+late injections [0, 5, 10, 15] callbacks 2 exit 1
+drop injections [0, 5, 10, 15] callbacks 3 exit 0
+missing injections [0, 5, 10, 15] callbacks 0 exit 1
+silent injections [0, 5, 10, 15] callbacks 0 exit 1
+stale injections [0, 5, 10, 15] callbacks 4 exit 1
+trail injections [0, 5, 10, 15] callbacks 4 exit 1
+normal injections [1, 6, 11, 16] callbacks 4 exit 0
+late injections [7, 12, 17, 22] callbacks 4 exit 0
+drop injections [1, 6, 11, 16] callbacks 3 exit 0
+missing injections [] callbacks 0 exit 1
+silent injections [1, 6, 11, 16] callbacks 0 exit 1
+stale injections [1, 6, 11, 16] callbacks 4 exit 1
+trail injections [1, 6, 11, 16] callbacks 4 exit 1
+record injections [] callbacks 0 exit 1
+duplicate injections [] callbacks 0 exit 1
+stopped injections [] callbacks 0 exit 1
+switched injections [1, 6, 11, 16] callbacks 4 exit 1
+Patch reversed OK
+Child Git object: 11 shell cases independently matched patched replay output
+sha256
+963a843947236cc2072f48fd79a43844d8540c1c71e924bc49ff59725ea38bb3  README.md
+17e97369c91e917086b537c178322721eeb89681d63d377f9e8b707dd30b5691  preview.patch
+254fef3aa2a69ea58330fda11905a4437f97f85888c0a92897c3e97556ef7170  replay.sh
+1923fb8a4c790bd565837af1f93b22e6d28e38c7961bb576d362d10905d24108  gps_preview_widget_test.dart
+eca0fa04857291d198e1938f935b28bfeb462d365283c1fde3327a3803990ed2  gps_preview_record_test.dart
+a9c62bc2433b2a9ae5c1dcfdd34d239887d1c822114987d9626cabe83a2401e0  smoke_host.py

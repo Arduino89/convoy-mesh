@@ -1,0 +1,72 @@
+diff --git a/tools/android_smoke.sh b/tools/android_smoke.sh
+index 0cca03d0e6a84fc78f103bf3d747f89541d1899e..4d874f8a02e954887a4298f0e970f4a3fcad0e94 100644
+--- a/tools/android_smoke.sh
++++ b/tools/android_smoke.sh
+@@ -235,6 +235,7 @@ capture_diag() {
+   if [[ "${OUTDOOR_RELEASE_SMOKE:-}" == true ]]; then
+     [[ "$path" == "/data/user/0/$PACKAGE/files/"* ]]
+     timeout 15 adb shell cat "$path" > "$OUT/diag-$name.jsonl"
++    release_diag_path=$path
+   else
+     timeout 15 adb shell run-as "$PACKAGE" cat "$path" > "$OUT/diag-$name.jsonl"
+   fi
+@@ -444,12 +445,59 @@ fi
+ # These are synthetic emulator coordinates, never a person's field recording.
+ wait_and_tap_text 'Mappa' open-map
+ wait_and_tap_text 'Posizione non agganciata • tocca per localizzarti' start-preview
++# The tap starts asynchronous permission and provider checks. Don't spend the
++# four samples before the stream is requested. This is not a callback or a fix.
++preview_counts() {
++  python3 - "$OUT/diag-nearby-test.jsonl" "$OUT/diag-preview.jsonl" "$1" <<'PY'
++import json, sys
++before, rows = [[json.loads(s) for s in open(path) if s.strip()] for path in sys.argv[1:3]]
++if (not before or rows[:len(before)] != before or
++        any(r['session_id'] != before[0]['session_id'] or r['event_index'] != i
++            for i, r in enumerate(rows)) or
++        [r['event'] for r in rows if r['category'] == 'session'] != ['start']):
++    sys.exit('Preview diagnostic session changed or stopped')
++gps = [r for r in rows if r['category'] == 'gps']
++requests = [r for r in gps if r['event'] == 'position_request']
++fixes = [r for r in gps if r['event'] == 'fix']
++print('requests=%d fixes=%d fresh=%d ready=%d acquiring=%d errors=%d' % (
++    len(requests), len(fixes), sum(r['data']['fresh'] is True for r in fixes),
++    sum(r['data']['gps_ready'] is True for r in fixes),
++    sum(r['data']['decision'] == 'acquiring' for r in fixes),
++    sum(r['event'].endswith('_error') for r in gps)))
++if not requests and not fixes and sys.argv[3] == 'waiting':
++    sys.exit(0)
++if (len(requests) != 1 or requests[0]['data']['record_track'] is not False or
++        requests[0]['event_index'] < len(before) or
++        (fixes and fixes[0]['event_index'] < requests[0]['event_index'])):
++    sys.exit('Invalid preview request sequence')
++PY
++}
++sync_preview=false
++if [[ "$PACKAGE" == com.example.convoy_mesh.outdoor && "${OUTDOOR_RELEASE_SMOKE:-}" == true && "${EXPECTED_SHARED_OUTING:-}" == true ]]; then
++  sync_preview=true
++  # One bounded wait on the log already read above, including the ADB reads.
++  deadline=$((SECONDS + 10))
++  counts='no sample'
++  for try in {1..10}; do
++    sleep 1
++    remaining=$((deadline - SECONDS))
++    if (( remaining <= 0 )); then break; fi
++    timeout "$remaining" adb shell cat "$release_diag_path" > "$OUT/diag-preview.jsonl"
++    counts=$(preview_counts waiting)
++    if [[ "$counts" == 'requests=1 '* ]]; then break; fi
++  done
++  echo "Preview before injection: $counts"
++  [[ "$counts" == 'requests=1 '* ]] || { echo 'No preview position request' >&2; exit 1; }
++fi
+ for i in 1 2 3 4; do
+   timeout 10 adb emu geo fix 10.0 45.0 >> "$OUT/gps-injection.txt" 2>&1
+   sleep 5
+ done
+ assert_no_runtime preview
+ capture_diag preview
++if [[ "$sync_preview" == true ]]; then
++  preview_counts final
++fi
+ python3 - "$OUT/diag-preview.jsonl" "${EXPECTED_BUILD_COMMIT:-}" "$PACKAGE" "${EXPECTED_OUTDOOR_VERSION:-}" <<'PY'
+ import json, sys
+ rows = [json.loads(line) for line in open(sys.argv[1]) if line.strip()]
