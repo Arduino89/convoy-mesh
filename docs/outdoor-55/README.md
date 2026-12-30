@@ -1,6 +1,6 @@
 # Outdoor +55 — scheda di rilascio del pilota
 
-**PILOTA APERTO · review Stop PASS_SCOPED · nuova Candidate #52846406386/1 in attesa dell'approvazione GitHub · nessuna APK +55 disponibile.** La +54 resta la beta privata installabile. Questa scheda raccoglie gli ingressi e collega le prove; le ricevute dei workflow restano l'evidenza dei passaggi eseguiti. [Stato corrente](../../CONTINUITY.md#status) · [Procedura pilota](../delivery/wifi42-private.md#pilota-55--flusso-unico-dal-sorgente-alla-consegna-privata).
+**PILOTA APERTO · review Stop PASS_SCOPED · Candidate 52846406386/1 FAIL nello smoke GPS preview API35 · nessuna APK +55 disponibile.** La +54 resta la beta privata installabile. Questa scheda raccoglie gli ingressi e collega le prove; le ricevute dei workflow restano l'evidenza dei passaggi eseguiti. [Stato corrente](../../CONTINUITY.md#status) · [Procedura pilota](../delivery/wifi42-private.md#pilota-55--flusso-unico-dal-sorgente-alla-consegna-privata).
 
 ## Mandato e risultato atteso
 
@@ -50,7 +50,7 @@ La [request preparata](candidate-request.prepared.json) contiene il sorgente `7a
 
 Il preflight canonico locale è riuscito. Questo controllo non attesta la disponibilità delle cache remote, il checkout del runner o una build. Il certificato pubblico di trasporto è valido al controllo e scade il **7 gennaio 2027, ore 16:05:25 CET**; il gate esige almeno 24 ore residue. Le dipendenze devono superare anche il preflight remoto della Candidate.
 
-La request **attiva** in `.github/convoy-beta-candidate-request.json` ora contiene il file preparato, byte per byte, source `7a3e1f78…` e blob `54004fb43d24c982a2d552601d425b664add60b8`. Il [commit di controllo `b82b593b`](https://github.com/Arduino89/convoy-mesh/commit/b82b593b3b3900f003a167f4cca64cd71ab12aea) cambia soltanto `source_sha` e ha avviato [Candidate `52846406386/1`](https://github.com/Arduino89/convoy-mesh/actions/runs/52846406386). Al controllo, Release è in attesa dell'approvazione tecnica GitHub e Invite API35 è in esecuzione. Il precedente run resta FAILURE, zero artifact; nessuna nuova APK o ricevuta Candidate attestata.
+La request **attiva** in `.github/convoy-beta-candidate-request.json` ora contiene il file preparato, byte per byte, source `7a3e1f78…` e blob `54004fb43d24c982a2d552601d425b664add60b8`. Il [commit di controllo `b82b593b`](https://github.com/Arduino89/convoy-mesh/commit/b82b593b3b3900f003a167f4cca64cd71ab12aea) cambia soltanto `source_sha` e ha avviato [Candidate `52846406386/1`](https://github.com/Arduino89/convoy-mesh/actions/runs/52846406386). Esito definitivo: job Invite API35 [163592743868](https://github.com/Arduino89/convoy-mesh/actions/runs/52846406386) SUCCESS; job Release [163592743498](https://github.com/Arduino89/convoy-mesh/actions/runs/52846406386/job/163592743498) FAILURE dopo suite Flutter, analisi, build universale e Kotlin superati. Lo smoke Android ha fallito per assenza di fix GPS provider fresco nel preview, **non** per perdita ADB confermata; classificatore di recovery FAIL chiuso, nessun recupero automatico, sigillo e upload saltati. **Zero artefatti Candidate +55** e nessuna ricevuta. [Diagnosi e mandato circoscritto](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8235933718). Il vecchio run resta FAILURE.
 
 Non viene predisposta una richiesta di firma con hash inventati: `print-approval` e `prepare-delivery` useranno la ricevuta Candidate effettivamente prodotta. Il commento personale richiesto dal gate si riusa nelle fasi successive quando source, versione, profilo e payload coincidono.
 
@@ -74,7 +74,7 @@ Il [run `52829872032/1`](https://github.com/Arduino89/convoy-mesh/actions/runs/5
 |---|---|
 | Sorgente completo, prove del produttore, request e baseline ordinati | Preparati; riferimenti verificati |
 | Review indipendente del delta | [PASS_SCOPED CM_Work1](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8235563392) |
-| Nuova Candidate, due job e ricevuta | [Run 52846406386/1](https://github.com/Arduino89/convoy-mesh/actions/runs/52846406386) WAITING per approvazione owner, nessuna ricevuta finale |
+| Nuova Candidate, due job e ricevuta | [Run 52846406386/1](https://github.com/Arduino89/convoy-mesh/actions/runs/52846406386) FAILURE: Release smoke GPS preview senza fix fresco; Invite SUCCESS, nessun artifact né ricevuta |
 | Firma e upgrade +54→+55 API35 | NON ESEGUITI |
 | Promozione privata, deploy e HTTP della +55 | NON ESEGUITI |
 | Esito completo del pilota | NON CERTIFICATO |
@@ -85,7 +85,7 @@ Alla ripresa, compilare queste righe con riferimenti effettivi: Candidate run/at
 
 ## 6. Perimetro e prossimo passo
 
-**Prossimo passo** · L'owner approva tecnicamente l'ambiente `convoy-beta-signing` nel [run Candidate 52846406386](https://github.com/Arduino89/convoy-mesh/actions/runs/52846406386); quindi verificare entrambi i job, l'artefatto cifrato e la ricevuta esatta prima di preparare la firma. Eventuali difetti pertinenti si correggono e si verificano nello stesso mandato. Nessuna riapertura indistinta di B6 e nessun nuovo consenso conversazionale alle singole fasi.
+**Prossimo passo** · Diagnosi circoscritta del [mancato fix GPS preview API35](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8235933718): confrontare sintesi e percorso +54/+55, riprodurre, isolare la causa e correggerla senza ridurre il controllo GPS. Servono prove proporzionate e, se cambia sorgente, nuova review del delta prima di qualsiasi nuova Candidate. Non rilanciare il run rosso per tentativi. Nessuna firma o upgrade prima di Candidate PASS con ricevuta. Eventuali difetti pertinenti si correggono e si verificano nello stesso mandato. Nessuna riapertura indistinta di B6 e nessun nuovo consenso conversazionale alle singole fasi.
 
 **B6 OPEN / RF_UNVERIFIED.** La consegna software non certifica radio, GPS o ingestione/rilettura delle nuove ricevute P1 sui telefoni. Restano separati consenso, raccolta locale, invio, ACK e dati realmente presenti su PostHog. Il test fisico userà il [protocollo già definito](../outdoor-54/b6/dns-close/field.md) e il [lettore EU](../outdoor-54/b6/dns-close/readback.md); nessun test duplicato introdotto dal pilota.
 
