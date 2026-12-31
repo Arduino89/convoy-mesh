@@ -2,11 +2,9 @@
 
 ## STATUS
 
-### 31 dicembre 2026 · Outdoor +55 · PILOT_OPEN / SIGN_AND_UPGRADE_PASS / DELIVERY_REQUESTED · B6 OPEN / RF_UNVERIFIED
+### 31 dicembre 2026 · Outdoor +55 · PRIVATE_DELIVERY_PASS / B6 OPEN / RF_UNVERIFIED
 
-[Unica scheda di rilascio](docs/outdoor-55/README.md) · [Candidate EU 52857040052/1](https://github.com/Arduino89/convoy-mesh/actions/runs/52857040052) PASS su `e4c0c1180edacc68e1e7bb5b409873008a500a7d`, entrambi i job verdi, ricevuta e archivio cifrato `18284399614` verificati. La +54 resta la beta privata installabile. Firma e upgrade API35 superati. GPS e radio fisici da verificare.
-
-[Commento personale verificato](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8245059450). [Firma e upgrade 52907348547/1](https://github.com/Arduino89/convoy-mesh/actions/runs/52907348547) PASS. Artifact validato `18307441694`. [Consegna privata 52910737941/1](https://github.com/Arduino89/convoy-mesh/actions/runs/52910737941) richiesta sullo stesso APK. Verificare accesso temporaneo prima dell’approvazione GitHub, poi sorgente privata, deploy e HTTP. Nessuna ricompilazione o rifirma.
+[Beta privata +55](https://convoy-outdoor-beta-23.arduino89.chatgpt.site/) pubblicata e verificata. [Scheda di rilascio](docs/outdoor-55/README.md) con sorgente, firma, upgrade, consegna e controlli HTTP. +54 e +53 conservate sul sito. Prossimo gate di campo a tre telefoni con riscontro PostHog EU per ciascuno. Nessuna nuova firma.
 
 ### 30 dicembre 2026 · Outdoor +54 · B6-DNS-P1 EU · chiusura tecnica integrata autorizzata · B6 OPEN / RF_UNVERIFIED / +55 HOLD
 

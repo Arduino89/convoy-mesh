@@ -1,6 +1,6 @@
 # Outdoor +55 — scheda di rilascio del pilota
 
-**PASS_SCOPED GPS preview · terza Candidate PASS · firma e upgrade PASS** sul solo sorgente [`e4c0c1180edacc68e1e7bb5b409873008a500a7d`](https://github.com/Arduino89/convoy-mesh/commit/e4c0c1180edacc68e1e7bb5b409873008a500a7d). Il ramo di controllo resta +46. La [richiesta preparata](candidate-request.prepared.json) è attiva nella [Candidate EU 52857040052/1](https://github.com/Arduino89/convoy-mesh/actions/runs/52857040052). Il secondo tentativo 52846406386/1 resta fallito. La +54 resta la beta privata installabile. [Stato](../../CONTINUITY.md#status) · [Procedura pilota](../delivery/wifi42-private.md#pilota-55--flusso-unico-dal-sorgente-alla-consegna-privata).
+**PASS_SCOPED GPS preview · terza Candidate PASS · firma e upgrade PASS** sul solo sorgente [`e4c0c1180edacc68e1e7bb5b409873008a500a7d`](https://github.com/Arduino89/convoy-mesh/commit/e4c0c1180edacc68e1e7bb5b409873008a500a7d). Il ramo di controllo resta +46. La [richiesta preparata](candidate-request.prepared.json) è attiva nella [Candidate EU 52857040052/1](https://github.com/Arduino89/convoy-mesh/actions/runs/52857040052). Il secondo tentativo 52846406386/1 resta fallito. La +55 è disponibile privatamente. [Stato](../../CONTINUITY.md#status) · [Procedura pilota](../delivery/wifi42-private.md#pilota-55--flusso-unico-dal-sorgente-alla-consegna-privata).
 
 ## Mandato e risultato atteso
 
@@ -100,8 +100,8 @@ Il [run `52829872032/1`](https://github.com/Arduino89/convoy-mesh/actions/runs/5
 | Seconda Candidate | [Run 52846406386/1](https://github.com/Arduino89/convoy-mesh/actions/runs/52846406386) FAILURE: Release smoke GPS preview senza fix fresco; Invite SUCCESS, nessun artifact né ricevuta |
 | Terza Candidate | [Candidate EU 52857040052/1](https://github.com/Arduino89/convoy-mesh/actions/runs/52857040052) PASS · ricevuta verificata |
 | Firma e upgrade +54→+55 API35 | [Firma e upgrade 52907348547/1](https://github.com/Arduino89/convoy-mesh/actions/runs/52907348547) · PASS |
-| Promozione privata, deploy e HTTP della +55 | NON ESEGUITI |
-| Esito completo del pilota | NON CERTIFICATO |
+| Promozione privata, deploy e HTTP della +55 | PASS |
+| Esito completo del pilota | Consegna verificata, adozione da valutare |
 
 I [controlli preliminari del pilota](preparation-checks.json) includono il preflight locale riuscito sulla request preparata e il rifiuto del vecchio run fallito con il predicato già presente in `gate-delivery`. Quest'ultimo ha restituito `false`, exit 1, usando i dati reali del run; non è l'esecuzione dell'intero gate. Il controllo negativo con un checkout reale +46 non è stato eseguito: il confronto HEAD/versione è presente nel workflow e resta da osservare sul checkout della nuova Candidate. Ogni esito riguarda soltanto la verifica dichiarata; non sostituisce un job o una ricevuta reale.
 
@@ -141,7 +141,15 @@ Ricevuta `candidate_tested` verificata contro la request. Cifrato verificato sen
 
 Verificati digest dei due ZIP e dei cifrati, ricevuta `validated_distributable`, payload identico alla Candidate e riferimento alla +54. [Consegna privata 52910737941/1](https://github.com/Arduino89/convoy-mesh/actions/runs/52910737941) avviata dal [trigger](https://github.com/Arduino89/convoy-mesh/commit/da51d461bfbdaa24a5a0fdb73ba24eb7fc7b2d65) per la sola promozione. Accesso Site riservato al proprietario.
 
-**Prossimo gate** · Verificare finestra di accesso prima dell’approvazione GitHub, poi SOURCE_PREPARED, deploy privato e riscontro HTTP. Nessuna nuova firma.
+## Outdoor +55 · consegna privata verificata · 31 dicembre 2026
+
+[Convoy Outdoor](https://convoy-outdoor-beta-23.arduino89.chatgpt.site/) · Sites v33 · `appgdep_6b35f3a0484c819185b606a56f3bbbf0` SUCCEEDED · accesso al solo proprietario. [Consegna 52910737941/1](https://github.com/Arduino89/convoy-mesh/actions/runs/52910737941) PASS, sorgente privata `56a050c635677614a1795e8333e54abfcbcd1ab3` uguale a SOURCE_PREPARED.
+
+Sorgente app `e4c0c1180edacc68e1e7bb5b409873008a500a7d`, `com.example.convoy_mesh.outdoor` 0.7.7-outdoor+55, Candidate 52857040052/1, firma e upgrade API35 52907348547/1, artifact validato 18307441694. 61.252.008 byte, SHA-256 `9f7f2f347aad686594ea12f372fe797b423df0f773b4f2894259efc928f944e8`. Firma permanente unica. Nessuna ricompilazione per la consegna.
+
+L’archivio completo superava il limite di caricamento. Due tentativi remoti hanno dato errore Cloudflare 500. Il pacchetto pubblicato contiene solo +55, +54 e +53 dallo stesso commit. Storico Git intatto. HTTP autenticato su tre versioni, 33 file identici (24 parti APK, ricevute, script e worker). Le tre pagine canoniche contengono integralmente l’HTML originale con 1.114 byte aggiuntivi ciascuna. Le richieste anonime hanno restituito 401. Verificata la ricomposizione e corrispondenza dei digest delle tre APK.
+
+Pilota completato fino alla consegna. Per le prossime versioni conviene limitare il pacchetto alle tre beta servite e conservare lo storico in Git. Adozione stabile da valutare. Prossimo gate su tre telefoni con aggiornamento in posto, riaggancio, uscita di un partecipante, freschezza GPS e verifica delle ricevute PostHog EU per ciascun telefono. B6 OPEN / RF_UNVERIFIED.
 
 **B6 OPEN / RF_UNVERIFIED.** La consegna software non certifica radio, GPS o ingestione/rilettura delle nuove ricevute P1 sui telefoni. Restano separati consenso, raccolta locale, invio, ACK e dati realmente presenti su PostHog. Il test fisico userà il [protocollo già definito](../outdoor-54/b6/dns-close/field.md) e il [lettore EU](../outdoor-54/b6/dns-close/readback.md); nessun test duplicato introdotto dal pilota.
 
