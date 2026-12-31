@@ -1,6 +1,6 @@
 # Outdoor +55 — scheda di rilascio del pilota
 
-**PASS_SCOPED GPS preview · terza Candidate PASS · firma richiesta** sul solo sorgente [`e4c0c1180edacc68e1e7bb5b409873008a500a7d`](https://github.com/Arduino89/convoy-mesh/commit/e4c0c1180edacc68e1e7bb5b409873008a500a7d). Il ramo di controllo resta +46. La [richiesta preparata](candidate-request.prepared.json) è attiva nella [Candidate EU 52857040052/1](https://github.com/Arduino89/convoy-mesh/actions/runs/52857040052). Il secondo tentativo 52846406386/1 resta fallito. La +54 resta la beta privata installabile. [Stato](../../CONTINUITY.md#status) · [Procedura pilota](../delivery/wifi42-private.md#pilota-55--flusso-unico-dal-sorgente-alla-consegna-privata).
+**PASS_SCOPED GPS preview · terza Candidate PASS · firma e upgrade PASS** sul solo sorgente [`e4c0c1180edacc68e1e7bb5b409873008a500a7d`](https://github.com/Arduino89/convoy-mesh/commit/e4c0c1180edacc68e1e7bb5b409873008a500a7d). Il ramo di controllo resta +46. La [richiesta preparata](candidate-request.prepared.json) è attiva nella [Candidate EU 52857040052/1](https://github.com/Arduino89/convoy-mesh/actions/runs/52857040052). Il secondo tentativo 52846406386/1 resta fallito. La +54 resta la beta privata installabile. [Stato](../../CONTINUITY.md#status) · [Procedura pilota](../delivery/wifi42-private.md#pilota-55--flusso-unico-dal-sorgente-alla-consegna-privata).
 
 ## Mandato e risultato atteso
 
@@ -99,7 +99,7 @@ Il [run `52829872032/1`](https://github.com/Arduino89/convoy-mesh/actions/runs/5
 | Review GPS `e4c0c118…` | PASS_SCOPED · [API35 52853652880/1 · job 163617311711](https://github.com/Arduino89/convoy-mesh/actions/runs/52853652880/job/163617311711) |
 | Seconda Candidate | [Run 52846406386/1](https://github.com/Arduino89/convoy-mesh/actions/runs/52846406386) FAILURE: Release smoke GPS preview senza fix fresco; Invite SUCCESS, nessun artifact né ricevuta |
 | Terza Candidate | [Candidate EU 52857040052/1](https://github.com/Arduino89/convoy-mesh/actions/runs/52857040052) PASS · ricevuta verificata |
-| Firma e upgrade +54→+55 API35 | [Firma e upgrade 52907348547/1](https://github.com/Arduino89/convoy-mesh/actions/runs/52907348547) · richiesti |
+| Firma e upgrade +54→+55 API35 | [Firma e upgrade 52907348547/1](https://github.com/Arduino89/convoy-mesh/actions/runs/52907348547) · PASS |
 | Promozione privata, deploy e HTTP della +55 | NON ESEGUITI |
 | Esito completo del pilota | NON CERTIFICATO |
 
@@ -130,7 +130,18 @@ Ricevuta `candidate_tested` verificata contro la request. Cifrato verificato sen
 
 [Firma e upgrade 52907348547/1](https://github.com/Arduino89/convoy-mesh/actions/runs/52907348547) · [request](https://github.com/Arduino89/convoy-mesh/commit/526e76f9ad601be0d297c4df0bcdab95ad9e83de) `sign-and-upgrade` sullo stesso payload, con baseline +54 validata `18121011113` del run `52461198139/1`. All’avvio GitHub richiede la revisione personale dell’ambiente `convoy-beta-signing`. Nessuna consegna in questo run.
 
-**Prossimo gate** · Riprendere dal run esistente. Verificare firma, custodia, aggiornamento in-place e ricevuta. Se la firma è già custodita e l’upgrade fallisce, usare `upgrade-only`. Consegna separata dopo validazione.
+**PASS** · [Job 163796221662](https://github.com/Arduino89/convoy-mesh/actions/runs/52907348547/job/163796221662) al primo tentativo. Firma permanente una volta. Aggiornamento in-place API35, avvio, permessi, preferenze e diagnostica sintetica conservati. Downgrade respinto. Uscita condivisa solo su scelta esplicita e Stop verificato. Egress bloccato.
+
+| Prova | Valore |
+|---|---|
+| Custodia prima dell’upgrade / validata | `18307511701` / `18307441694` |
+| APK firmata +55 | 61.252.008 byte · `9f7f2f347aad686594ea12f372fe797b423df0f773b4f2894259efc928f944e8` |
+| Certificato | `dd058e998369d9e3b46ae91e60177b95a31aa096a6ed04b9f7ba29142480f965` |
+| CMS validato | `6e18e84f86c0a1c10585829400f708dd901764faa150da6637bb7e425596b4d5` |
+
+Verificati digest dei due ZIP e dei cifrati, ricevuta `validated_distributable`, payload identico alla Candidate e riferimento alla +54. [Consegna privata 52910737941/1](https://github.com/Arduino89/convoy-mesh/actions/runs/52910737941) avviata dal [trigger](https://github.com/Arduino89/convoy-mesh/commit/da51d461bfbdaa24a5a0fdb73ba24eb7fc7b2d65) per la sola promozione. Accesso Site riservato al proprietario.
+
+**Prossimo gate** · Verificare finestra di accesso prima dell’approvazione GitHub, poi SOURCE_PREPARED, deploy privato e riscontro HTTP. Nessuna nuova firma.
 
 **B6 OPEN / RF_UNVERIFIED.** La consegna software non certifica radio, GPS o ingestione/rilettura delle nuove ricevute P1 sui telefoni. Restano separati consenso, raccolta locale, invio, ACK e dati realmente presenti su PostHog. Il test fisico userà il [protocollo già definito](../outdoor-54/b6/dns-close/field.md) e il [lettore EU](../outdoor-54/b6/dns-close/readback.md); nessun test duplicato introdotto dal pilota.
 
