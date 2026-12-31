@@ -1,6 +1,6 @@
 # Outdoor +55 — scheda di rilascio del pilota
 
-**PASS_SCOPED GPS preview · terza Candidate PASS · firma in attesa** sul solo sorgente [`e4c0c1180edacc68e1e7bb5b409873008a500a7d`](https://github.com/Arduino89/convoy-mesh/commit/e4c0c1180edacc68e1e7bb5b409873008a500a7d). Il ramo di controllo resta +46. La [richiesta preparata](candidate-request.prepared.json) è attiva nella [Candidate EU 52857040052/1](https://github.com/Arduino89/convoy-mesh/actions/runs/52857040052). Il secondo tentativo 52846406386/1 resta fallito. La +54 resta la beta privata installabile. [Stato](../../CONTINUITY.md#status) · [Procedura pilota](../delivery/wifi42-private.md#pilota-55--flusso-unico-dal-sorgente-alla-consegna-privata).
+**PASS_SCOPED GPS preview · terza Candidate PASS · firma richiesta** sul solo sorgente [`e4c0c1180edacc68e1e7bb5b409873008a500a7d`](https://github.com/Arduino89/convoy-mesh/commit/e4c0c1180edacc68e1e7bb5b409873008a500a7d). Il ramo di controllo resta +46. La [richiesta preparata](candidate-request.prepared.json) è attiva nella [Candidate EU 52857040052/1](https://github.com/Arduino89/convoy-mesh/actions/runs/52857040052). Il secondo tentativo 52846406386/1 resta fallito. La +54 resta la beta privata installabile. [Stato](../../CONTINUITY.md#status) · [Procedura pilota](../delivery/wifi42-private.md#pilota-55--flusso-unico-dal-sorgente-alla-consegna-privata).
 
 ## Mandato e risultato atteso
 
@@ -99,7 +99,7 @@ Il [run `52829872032/1`](https://github.com/Arduino89/convoy-mesh/actions/runs/5
 | Review GPS `e4c0c118…` | PASS_SCOPED · [API35 52853652880/1 · job 163617311711](https://github.com/Arduino89/convoy-mesh/actions/runs/52853652880/job/163617311711) |
 | Seconda Candidate | [Run 52846406386/1](https://github.com/Arduino89/convoy-mesh/actions/runs/52846406386) FAILURE: Release smoke GPS preview senza fix fresco; Invite SUCCESS, nessun artifact né ricevuta |
 | Terza Candidate | [Candidate EU 52857040052/1](https://github.com/Arduino89/convoy-mesh/actions/runs/52857040052) PASS · ricevuta verificata |
-| Firma e upgrade +54→+55 API35 | NON ESEGUITI |
+| Firma e upgrade +54→+55 API35 | [Firma e upgrade 52907348547/1](https://github.com/Arduino89/convoy-mesh/actions/runs/52907348547) · richiesti |
 | Promozione privata, deploy e HTTP della +55 | NON ESEGUITI |
 | Esito completo del pilota | NON CERTIFICATO |
 
@@ -124,7 +124,13 @@ Alla ripresa, compilare queste righe con riferimenti effettivi: Candidate run/at
 
 Ricevuta `candidate_tested` verificata contro la request. Cifrato verificato senza decrittazione locale. APK non firmata dal titolare, upgrade non verificato, distribuzione vietata.
 
-**Prossimo gate** · Commento personale di Arduino89 nella PR #10 con la riga generata da `print-approval` sulla ricevuta verificata. Usare il suo ID in `sign-and-upgrade`, baseline +54 validata `18121011113` del run `52461198139/1`. Controllare nuovamente disponibilità, destinatario e hash prima della firma. Nessuna ricompilazione. Consegna privata solo dopo upgrade verificato.
+### Firma e upgrade · 31 dicembre 2026
+
+[Approvazione personale Arduino89](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8245059450) verificata con `print-approval`. Archivio Candidate e baseline +54 scaricati e ricontrollati contro i digest GitHub e le rispettive ricevute CMS. Certificato di trasporto valido oltre 24 ore. Accesso Site verificato per il solo proprietario.
+
+[Firma e upgrade 52907348547/1](https://github.com/Arduino89/convoy-mesh/actions/runs/52907348547) · [request](https://github.com/Arduino89/convoy-mesh/commit/526e76f9ad601be0d297c4df0bcdab95ad9e83de) `sign-and-upgrade` sullo stesso payload, con baseline +54 validata `18121011113` del run `52461198139/1`. All’avvio GitHub richiede la revisione personale dell’ambiente `convoy-beta-signing`. Nessuna consegna in questo run.
+
+**Prossimo gate** · Riprendere dal run esistente. Verificare firma, custodia, aggiornamento in-place e ricevuta. Se la firma è già custodita e l’upgrade fallisce, usare `upgrade-only`. Consegna separata dopo validazione.
 
 **B6 OPEN / RF_UNVERIFIED.** La consegna software non certifica radio, GPS o ingestione/rilettura delle nuove ricevute P1 sui telefoni. Restano separati consenso, raccolta locale, invio, ACK e dati realmente presenti su PostHog. Il test fisico userà il [protocollo già definito](../outdoor-54/b6/dns-close/field.md) e il [lettore EU](../outdoor-54/b6/dns-close/readback.md); nessun test duplicato introdotto dal pilota.
 

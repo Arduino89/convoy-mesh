@@ -2,11 +2,11 @@
 
 ## STATUS
 
-### 30 dicembre 2026 · Outdoor +55 · PILOT_OPEN / CANDIDATE_PASS / OWNER_APPROVAL_PENDING · B6 OPEN / RF_UNVERIFIED
+### 31 dicembre 2026 · Outdoor +55 · PILOT_OPEN / CANDIDATE_PASS / SIGN_AND_UPGRADE_REQUESTED · B6 OPEN / RF_UNVERIFIED
 
 [Unica scheda di rilascio](docs/outdoor-55/README.md) · [Candidate EU 52857040052/1](https://github.com/Arduino89/convoy-mesh/actions/runs/52857040052) PASS su `e4c0c1180edacc68e1e7bb5b409873008a500a7d`, entrambi i job verdi, ricevuta e archivio cifrato `18284399614` verificati. La +54 resta la beta privata installabile. Nessuna firma permanente +55, upgrade o consegna. GPS e radio fisici da verificare.
 
-**Prossimo gate** · Commento personale di Arduino89 nella PR #10 con la riga generata da `print-approval` sulla ricevuta verificata. Usare il suo ID in `sign-and-upgrade`, baseline +54 validata `18121011113` del run `52461198139/1`. Controllare nuovamente disponibilità, destinatario e hash prima della firma. Nessuna ricompilazione. Consegna privata solo dopo upgrade verificato.
+[Commento personale verificato](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8245059450). [Firma e upgrade 52907348547/1](https://github.com/Arduino89/convoy-mesh/actions/runs/52907348547) richiesti, all’avvio GitHub attende Arduino89 per l’ambiente protetto. Proseguire sullo stesso run senza nuova firma. Verificare ricevuta e upgrade prima della consegna privata separata.
 
 ### 30 dicembre 2026 · Outdoor +54 · B6-DNS-P1 EU · chiusura tecnica integrata autorizzata · B6 OPEN / RF_UNVERIFIED / +55 HOLD
 
