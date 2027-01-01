@@ -2,6 +2,14 @@
 
 ## STATUS
 
+### 1 gennaio 2027 · Outdoor dopo +55 · sorgente completo pronto per CM_Work1
+
+**Ripartire da [`be266cc32d920e586efa0e5477b1a44b0530f6cd`](https://github.com/Arduino89/convoy-mesh/commit/be266cc32d920e586efa0e5477b1a44b0530f6cd)**, albero `d2f0928f49dfee66c20e1e45c317fa3ed4de6c7f`, app `908c27ebd806111d0a217a78efbaf126be1613e3`. Il checkout documentale conserva l'app +46. [Mandato](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8285493212) · [Consegna A](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8286834924) · [Mappa dei commit, riscontri e comandi di verifica](docs/outdoor-after-55/README.md) · [Prove](docs/outdoor-after-55/bench.txt).
+
+Dalla +55 effettiva `e4c0c1180edacc68e1e7bb5b409873008a500a7d`, in ordine A ritiro LAB `2a369385` e prove TCP `d7aefab0`, B1 tracciati `bb5fb09d`, B2 sfondo facoltativo `87ff722f`, B3 bussola e rotazione `be266cc3`. Tutti i commit sono stati recuperati insieme in un repository vuoto. P9 e BLE restano le due uscite ordinarie. La mappa parte offline, richiede una conferma per lo sfondo e limita il sensore alla visita in primo piano. Nessuna attribuzione individuale del tratteggio riferito da Franui né del coinvolgimento radio del LAB.
+
+Produttore su host con 571/571 Flutter, 57/57 Kotlin, 10/10 immagini home e comandi identiche, GPS preview e banchi sintetici di rete e orientamento superati. Nessun emulatore o telefono. **Prossimo gate** — review indipendente CM_Work1 della sequenza completa e degli helper nel checkpoint operativo `d41bff8a`. Nessuna autoapprovazione. +55 LIVE UNCHANGED · B6 OPEN · RF_UNVERIFIED. Nessuna nuova APK, Candidate, firma, pubblicazione o merge. Le voci successive descrivono i checkpoint precedenti.
+
 ### 1 gennaio 2027 · Outdoor dopo +55 · A verificata su host, B da completare
 
 [Mandato](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8285493212) · [Inventario e prove riproducibili A](docs/outdoor-after-55/a/README.md). Dal sorgente consegnato `e4c0c1180edacc68e1e7bb5b409873008a500a7d` deriva la rimozione dell'uscita LAB `2a36938527f50eb472b7f7cb2481da97bfd88546`. Il figlio `d7aefab081e1ec225068091a4adad2163f82298f` recupera tre prove TCP e costituisce la base eseguibile di B. Il ramo documentale conserva la +46. Selettore e BLE invariati, P9 e diagnostica mantenuti. Confronto PNG 10/10 identico, Flutter 534 più 3 TCP, JUnit 49 e Stop 12/12 su host. Nessuna prova del coinvolgimento del LAB sul campo. Segue mappa, poi bussola. +55 LIVE UNCHANGED · B6 OPEN · RF_UNVERIFIED · CM_Work1 REVIEW PENDING. Nessuna nuova APK o azione di rilascio.

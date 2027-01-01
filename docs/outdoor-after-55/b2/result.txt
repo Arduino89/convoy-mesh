@@ -1,0 +1,1 @@
+PASS requested=12, synthetic DNS=2 (1 mobile, 1 Wi-Fi), sockets=0

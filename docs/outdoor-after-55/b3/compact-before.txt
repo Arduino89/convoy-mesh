@@ -1,0 +1,4 @@
+  Actual: FlutterError:<A RenderFlex overflowed by 68 pixels on the bottom.>
+00:01 +0 -1: compass with P9 online, short landscape viewport and offline return • premium=false [E]
+  Actual: _HitTestableWidgetFinder:<Found 0 widgets with text "© OpenStreetMap contributors"
+00:02 +0 -2: compass with P9 online, short landscape viewport and offline return • premium=true [E]

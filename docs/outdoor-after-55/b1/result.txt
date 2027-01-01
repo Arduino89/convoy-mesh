@@ -1,0 +1,3 @@
+PASS history both authors, both perspectives, adjacency=[0, 1, 0, 1, 1, 0, 0, 1]
+PASS restore both authors, both perspectives, adjacency=[0, 1, 0, 1, 1, 0, 0, 1]
+PASS new points after restart both authors, both perspectives, adjacency=[0, 1, 0, 1, 1, 0, 0, 1, 0, 1]

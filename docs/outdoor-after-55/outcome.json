@@ -1,0 +1,217 @@
+{
+  "schemaVersion": 4,
+  "enterpriseMain": "d81aece3d75d63d3119c98730a4f81e6c55f5129",
+  "operationalStart": "8115d7b2989334d86af936d02c7690df515dd05a",
+  "operationalParent": "d41bff8a35f2d8b8c75d21be6e83435e50d995ec",
+  "technicalParent": "e4c0c1180edacc68e1e7bb5b409873008a500a7d",
+  "source": "be266cc32d920e586efa0e5477b1a44b0530f6cd",
+  "sourceTree": "d2f0928f49dfee66c20e1e45c317fa3ed4de6c7f",
+  "appTree": "908c27ebd806111d0a217a78efbaf126be1613e3",
+  "commits": {
+    "lab": "2a36938527f50eb472b7f7cb2481da97bfd88546",
+    "retainedTcpTests": "d7aefab081e1ec225068091a4adad2163f82298f",
+    "traces": "bb5fb09d8230fcd8e393830900fc1a5f47334b7b",
+    "online": "87ff722f3031da770e4f86069b722cc02e4a30a5",
+    "compass": "be266cc32d920e586efa0e5477b1a44b0530f6cd"
+  },
+  "productionChanged": true,
+  "prAppUnchanged": true,
+  "gateResults": {
+    "scope": "OUTDOOR_AFTER_55_LAB_THEN_MAP",
+    "decision": "READY_FOR_CM_WORK1_REVIEW",
+    "producer": "PASS_HOST_SCOPED",
+    "hardware": "RF_UNVERIFIED",
+    "B6": "OPEN",
+    "delivery55": "LIVE_UNCHANGED",
+    "producerRuns": [],
+    "newApk": false,
+    "flutterHost": 571,
+    "kotlinHost": 57,
+    "unchangedPng": 10,
+    "realServiceCalls": 0,
+    "androidDeviceRun": false,
+    "independentReview": "PENDING"
+  },
+  "contextProfile": "docs/outdoor-after-55/profile.json",
+  "contextReceipts": {
+    "PLANNING": {
+      "contextFingerprint": "c9004a32dd6f89fc776653cb73acf6b449e31e9bc919cdb7deb90747bda24354",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-001-canonical-source-and-artifact-roles",
+        "EP-003-human-sentinel-and-regression",
+        "EP-004-end-to-end-reality-check",
+        "EP-005-bounded-recovery-and-reversibility",
+        "EP-006-diminishing-returns-stop-gate",
+        "EP-007-minimal-context-and-reuse-first",
+        "EP-009-executable-proof-escalation",
+        "EP-010-exact-authority-and-fresh-permit"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012",
+        "JON-2026-09-08-001"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    },
+    "EXECUTION": {
+      "contextFingerprint": "7f4c46cef2bf21f6ed069bff5580092495b722ac53cf8a90bc80129c8bb62eaa",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-005-bounded-recovery-and-reversibility",
+        "EP-006-diminishing-returns-stop-gate",
+        "EP-007-minimal-context-and-reuse-first",
+        "EP-009-executable-proof-escalation",
+        "EP-010-exact-authority-and-fresh-permit"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012",
+        "JON-2026-09-08-001"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    },
+    "VALIDATION": {
+      "contextFingerprint": "e2b0401499f7be3a3f62066e17027ab174be59b43a104847332c6a2a9c9d9f37",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-001-canonical-source-and-artifact-roles",
+        "EP-002-evidence-state-and-absence-gate",
+        "EP-003-human-sentinel-and-regression",
+        "EP-004-end-to-end-reality-check",
+        "EP-009-executable-proof-escalation"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012",
+        "JON-2026-09-08-001"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    },
+    "POST_RUN": {
+      "contextFingerprint": "896f151d1a62e0ce2a3ed417fb238657919621abdbc8a003730e30093337a35a",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-008-local-first-global-after-transfer"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012",
+        "JON-2026-09-08-001"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    }
+  },
+  "camaCorrections": [
+    "Cama mantiene invariati home e selettore. Il LAB va distinto dal trasporto di gruppo e rimosso prima della mappa. Controllo degli ingressi, confronto grafico e prove radio su doppi locali."
+  ],
+  "qaCriticalEscapes": [
+    "In +55 il tratteggio remoto e la legenda si contraddicono. La mappa privata non permette la scelta, la vista ordinaria nascosta tenta il caricamento. Prove negative e positive locali. Il caso del proprio tratto riferito sul secondo telefono resta senza attribuzione."
+  ],
+  "discoveredCapabilityGaps": [
+    "Assenti emulatore e KVM. I banchi sovrappongono UI Flutter, API Android compilate e servizi simulati. Rete reale con P2P, schermo spento e qualità magnetica restano da provare su dispositivo."
+  ],
+  "learningSweep": {
+    "reason": "Correzioni e casi negativi legati alle uscite, alla proiezione e ai vincoli di Convoy. Nessuna regola globale dedotta da un singolo prodotto o promozione automatica.",
+    "dispositions": [
+      "LOCAL_FIX"
+    ],
+    "triggerDecisions": [
+      {
+        "trigger": "CAMA_CORRECTION",
+        "reason": "Cama mantiene invariati home e selettore. Il LAB va distinto dal trasporto di gruppo e rimosso prima della mappa. Controllo degli ingressi, confronto grafico e prove radio su doppi locali.",
+        "disposition": "LOCAL_FIX",
+        "evidence": [
+          {
+            "path": "docs/outdoor-after-55/plan.md",
+            "sha256": "73915c87cb4ef4e7d6ee917241fb123a7b5ef43d69d7602162072270dfc3145d"
+          },
+          {
+            "path": "docs/outdoor-after-55/a/README.md",
+            "sha256": "5a479815070dd941b60fe2c641ac5dfd811f449108f8db18d894b769569236a3"
+          },
+          {
+            "path": "docs/outdoor-after-55/a/home.sha256",
+            "sha256": "9e937edf239b417739287f1c421999e09c9f66f9b4a517910165b2ba2fc9c98f"
+          },
+          {
+            "path": "docs/outdoor-after-55/a/stop/result.txt",
+            "sha256": "1185e961d754d9ce563d1a024e49814d6cc8a9a94738b4c92f5f27fdc8261da0"
+          },
+          {
+            "path": "docs/outdoor-after-55/verify.py",
+            "sha256": "02180b791bea4d82bca4d303abc873c2d67018b7e173e5ec036ba15d9fb695fe"
+          }
+        ]
+      },
+      {
+        "trigger": "QA_CRITICAL_ESCAPE",
+        "reason": "In +55 il tratteggio remoto e la legenda si contraddicono. La mappa privata non permette la scelta, la vista ordinaria nascosta tenta il caricamento. Prove negative e positive locali. Il caso del proprio tratto riferito sul secondo telefono resta senza attribuzione.",
+        "disposition": "LOCAL_FIX",
+        "evidence": [
+          {
+            "path": "docs/outdoor-after-55/b1/before.txt",
+            "sha256": "8902da7518f157a39cd18e827e092ebf99afa858bafc29651385981b35ef86f5"
+          },
+          {
+            "path": "docs/outdoor-after-55/b1/result.txt",
+            "sha256": "cc3eb655a1a5464d9bb373af1b31e0dc0c83be8e4641502d933e9d3bb8acfcce"
+          },
+          {
+            "path": "docs/outdoor-after-55/b2/choice.txt",
+            "sha256": "7feb61474ab649ccf33d208fb7afba4b936b83ed4d0dd9b3eacc1ef7cd2ab638"
+          },
+          {
+            "path": "docs/outdoor-after-55/controls.txt",
+            "sha256": "563d7c903a1658df3c71b65cf8f257163afa2d8bee3616d0135995ecf8450e30"
+          },
+          {
+            "path": "docs/outdoor-after-55/bench.txt",
+            "sha256": "189b8453a6ca902322318445609362275ba4525de6efa7b00bfd92ce0cc9892b"
+          }
+        ]
+      },
+      {
+        "trigger": "DISCOVERED_CAPABILITY_GAP",
+        "reason": "Assenti emulatore e KVM. I banchi sovrappongono UI Flutter, API Android compilate e servizi simulati. Rete reale con P2P, schermo spento e qualità magnetica restano da provare su dispositivo.",
+        "disposition": "LOCAL_FIX",
+        "evidence": [
+          {
+            "path": "docs/outdoor-after-55/README.md",
+            "sha256": "dfbbfe3b4f45dab1d8771fe5d6e1524396cc44b8aa21fe52cdd51a6b51ebedb5"
+          },
+          {
+            "path": "docs/outdoor-after-55/b2/result.txt",
+            "sha256": "f7ec5d44b20ce5c8de0b3ddce97f723e4477c141cf94281b25ce1b8e1a434cd5"
+          },
+          {
+            "path": "docs/outdoor-after-55/b3/result.txt",
+            "sha256": "77c1f56864a0e651984c6e7fdeb54b1c0286b4278cd967070bf4227345b9e0eb"
+          },
+          {
+            "path": "docs/outdoor-after-55/bench.txt",
+            "sha256": "189b8453a6ca902322318445609362275ba4525de6efa7b00bfd92ce0cc9892b"
+          }
+        ]
+      }
+    ]
+  },
+  "operationalLessons": [],
+  "learningSignals": []
+}

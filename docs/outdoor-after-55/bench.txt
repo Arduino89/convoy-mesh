@@ -1,0 +1,70 @@
+Outdoor after +55 | producer, localhost | 2027-01-01 UTC | not a release
+Git fetch --no-tags --depth=7 from origin to an empty repository. Commit and root tree
+be266cc32d920e586efa0e5477b1a44b0530f6cd d2f0928f49dfee66c20e1e45c317fa3ed4de6c7f
+87ff722f3031da770e4f86069b722cc02e4a30a5 ddce81468542c81985ce787bc982d435aff2b8ae
+bb5fb09d8230fcd8e393830900fc1a5f47334b7b 521bcbea9d38dae157b26025d998e2a291ae4b37
+d7aefab081e1ec225068091a4adad2163f82298f 1c3aacd461d676564bd1256a26386097996254e6
+2a36938527f50eb472b7f7cb2481da97bfd88546 28593cd8c1645e9342bfd9b54662369e1e5f6f11
+e4c0c1180edacc68e1e7bb5b409873008a500a7d 3400cfe827c377e3d456cfe9784581857e4a5f6d
+Final app 908c27ebd806111d0a217a78efbaf126be1613e3
+PR control parent d41bff8a35f2d8b8c75d21be6e83435e50d995ec | historical app cd65d6d34287ab3bac2c300baaff99018f91db5e
+PASS parents, trees, retained TCP checks, chooser/controller, shared native core, releaseP2p, P9, BLE, design and package
+PASS delivered +55 -> A -> TCP -> B1 -> B2 -> B3, parents, full and app trees
+PASS B scope, only a new local scope predicate in the controller, preserved group controls, bridge, service, versions, workflow files
+PASS selected AOT markers for ordinary P9, map and compass. Retired entries and direct tile template absent.
+PASS control flags for delivered and current trees
+PASS upgrade selector 7/7 source
+PASS upgrade selector 7/7 control
+
+Negative controls with offline Flutter mocks
+A + B1 tests: 5 expected failures including inverted authors
+B1 + B2 sentinel: unexpected TileLayer. Flutter mock rejections=35
+B3 with sidebar disabled: 2 expected failures, classic overflow and premium attribution covered
+B1 RED 2/2. Private switch disabled in classic, absent in Outdoor
+B3 GREEN 2/2. Both private switches OFF and enabled
+
+Flutter 3.47.4 / Dart 3.13.3. Overlapping sets, not additive.
+B1 trails + related  00:14 +39: All tests passed!
+B2 targeted during development  00:22 +205: All tests passed!
+B2 full privacy file  00:04 +14: All tests passed!
+B3 integrated map, compass, BLE history and UI  00:16 +68: All tests passed!
+B3 all Flutter tests  01:06 +571: All tests passed!
+Analyzing map_page.dart, map_compass.dart, online_basemap.dart, designed_map_chrome.dart, trail_legend.dart, shared_trail_map_test.dart, map_compass_test.dart, map_privacy_test.dart, outdoor_residual_regression_test.dart...
+No issues found!
+Whole app: 0 errors, 5 warnings, 15 info. All 13 reported files unchanged vs +55.
+10/10 home, chooser, create and join PNGs match a/home.sha256
+b3/preview.sh additional synthetic harness 1/1. Render hashes in b3/preview.sha256.
+
+GPS preview, integrated B3. Same cases as A. Fake provider, real recorder, fake ADB
+Analyzing gps_preview_record_test.dart, gps_preview_widget_test.dart...
+No issues found!
+00:00 +5: All tests passed!
+preview: burst=false requests=1 fixes=4 fresh=2 no-track active-read
+00:24 +1: All tests passed!
+preview: burst=true requests=1 fixes=4 fresh=0 no-track active-read
+00:04 +1: All tests passed!
+normal injections [1, 6, 11, 16] callbacks 4 exit 0
+late injections [7, 12, 17, 22] callbacks 4 exit 0
+drop injections [1, 6, 11, 16] callbacks 3 exit 0
+missing injections [] callbacks 0 exit 1
+silent injections [1, 6, 11, 16] callbacks 0 exit 1
+stale injections [1, 6, 11, 16] callbacks 4 exit 1
+trail injections [1, 6, 11, 16] callbacks 4 exit 1
+record injections [] callbacks 0 exit 1
+duplicate injections [] callbacks 0 exit 1
+stopped injections [] callbacks 0 exit 1
+switched injections [1, 6, 11, 16] callbacks 4 exit 1
+
+Android SDK 36 APIs / Flutter engine / JVM 17 / field50 checked dependencies
+Main 97 main class files 711096 bytes
+JUnit OK (57 tests)
+Instrumented copy (host compile only) 100 main class files 727311 bytes
+PASS requested=12, synthetic DNS=2 (1 mobile, 1 Wi-Fi), sockets=0
+PASS missing/game, denied, refused, rotation, calibration, invalid vector, pause, late callback, restart, stop. Registers=3 unregisters=3
+
+ARM64 AOT on same host and fixed base stamp, P9 cloud-off. Bytes and SHA-256 of app.so
+0  11301664  52eb6d9976e9693e41edd8589d8149ad6a31d4d1be68b8022326310b3d47b119
+A  10415904  d4357222a5eaf24a81173d51a3be9a668b98e754564432517419d2357e976ba7
+B  10131008  f1302392160fb48f3936ebf78abcbd3ed1051d36bcceffa5bd365260d08ad9fa
+
+No APK, new Actions run by producer, delivery, upload of private telemetry, real network tile or hardware exercise.
