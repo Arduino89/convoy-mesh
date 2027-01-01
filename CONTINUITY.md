@@ -2,6 +2,12 @@
 
 ## STATUS
 
+### 1 gennaio 2027 · CM_Work1 HOLD_B2 · Codex correzione circoscritta richiesta · +55 LIVE UNCHANGED
+
+[Review indipendente CM_Work1](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8289250385) su sorgente completo `be266cc32d920e586efa0e5477b1a44b0530f6cd` (**tree** `d2f0928f49dfee66c20e1e45c317fa3ed4de6c7f`, app `908c27ebd806111d0a217a78efbaf126be1613e3`) = **HOLD limitato a B2/cartografia**. Work ha riprodotto nella stessa uscita il centro mappa rimasto sul punto remoto ormai perso: dopo riapertura + opt-in 1 `open` e 8 `tile` non dovute (attese 0/0). A/LAB, B1/tracce, B3/bussola, grafica iniziale, BLE/P9/diagnostica e prove già rieseguite restano verifica favorevole **nel loro perimetro**, da riusare se invariati. Nessun emulatore/telefono certificato.
+
+[Mandato minimo a Codex nello stesso lavoro](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8289510907): riprodurre il RED; invalidare centro/provider/aperture/risposte e tile quando manca l'ultimo riferimento geografico valido anche durante cache, rotazione e ritorno rete; riacquisire con nuovo riferimento; non bloccare tracciati/ancore ancora utilizzabili. **Scelta beta di Cama:** senza nuove barriere privacy o conferme ripetute; scelta esplicita sullo switch Cartografia online sufficiente, OFF iniziale, seconda modale ridondante da semplificare nel solo B2. Regresso RED→GREEN e test B2 mirati; Work riesamina **esclusivamente delta correttivo** e prove pertinenti. **Stato:** richiesta Codex depositata nella PR, esecutore non ancora osservato; nessun nuovo APK/Candidate/firma/merge/pubblicazione, +55 precedente preservata. B6 OPEN / RF_UNVERIFIED / P1 NOT_CERTIFIED.
+
 ### 1 gennaio 2027 · Outdoor dopo +55 · sorgente completo pronto per CM_Work1
 
 **Ripartire da [`be266cc32d920e586efa0e5477b1a44b0530f6cd`](https://github.com/Arduino89/convoy-mesh/commit/be266cc32d920e586efa0e5477b1a44b0530f6cd)**, albero `d2f0928f49dfee66c20e1e45c317fa3ed4de6c7f`, app `908c27ebd806111d0a217a78efbaf126be1613e3`. Il checkout documentale conserva l'app +46. [Mandato](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8285493212) · [Consegna A](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8286834924) · [Mappa dei commit, riscontri e comandi di verifica](docs/outdoor-after-55/README.md) · [Prove](docs/outdoor-after-55/bench.txt).
