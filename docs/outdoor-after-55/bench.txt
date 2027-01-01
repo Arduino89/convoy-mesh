@@ -1,3 +1,88 @@
+B2 correction | 2027-01-01 UTC | producer host checks | CM_Work1 review pending
+Mandate #8289510907 | Work #8289250385 | PR #10 | control parent ab946897237466d45fc74262a0c41728bebf50fa
+Executable source fetched directly from GitHub in an empty repository with --no-tags --depth=8.
+c50fb625abb7c25a83e3a329372c20ca170a6b0a tree 54dd46e6947cfb9d9d956cbaacac2a54df825563 app c808d6642b697e8163e98441701337695a1fa666
+Single parent be266cc32d920e586efa0e5477b1a44b0530f6cd tree d2f0928f49dfee66c20e1e45c317fa3ed4de6c7f app 908c27ebd806111d0a217a78efbaf126be1613e3
+Git 2.56.1 diff --binary --full-index --no-ext-diff --no-color PARENT SOURCE | sha256sum
+a62f3e1358c35fd31399fe22f1bf05ab96479ed30b949d5dad62d8b3306f982d
+git diff --check PASS. Only the following files changed. Insertions, deletions, name
+3	0	ConvoyMeshApp/lib/design/map/designed_map_chrome.dart
+95	30	ConvoyMeshApp/lib/pages/map_page.dart
+4	31	ConvoyMeshApp/lib/pages/online_basemap.dart
+2	2	ConvoyMeshApp/test/map_compass_test.dart
+289	25	ConvoyMeshApp/test/map_privacy_test.dart
+97	1	ConvoyMeshApp/test/shared_outing_controller_test.dart
+
+Same Git objects in parent and child under ConvoyMeshApp
+9b57c3797112a29cebaeef743723b04f0618873f android
+fb08249ca78c82fbea2b512b782d5d57e936e481 lib/main.dart
+7b2c9effbc97a89deb98b2d8f124f023b79ffe66 lib/ledger/shared_outing_controller.dart
+e6ec346cc704d50c55d954e3e5a21e589104233f lib/pages/map_compass.dart
+a6239d4ec268638dd823108ecee2cb6ff36d25f4 lib/services/convoy_mesh_service.dart
+84a91bde5e0578e7f8b36460116c62936ae517fa pubspec.yaml
+88ade33cd6fad2015149fd22e06eeca49128874a pubspec.lock
+
+Environment Flutter 3.47.4 (9584c6713b), Dart 3.13.3, pub get --offline --enforce-lockfile.
+No app edits for the entry replay. Same SHA-256 for both temporary copies
+4bd896b156bb95386a82256f179e085a99b0079bbc2146bcde0fe01885335cec  b2/entry_test.dart
+Real AppShell() + default P9 controller, ordinary entry UI, real Dart transport logic.
+Mock Android services, permissions, P9 replies, motion, no GPS samples, socket stream in memory,
+synthetic PNG, 412 x 918 logical pixels. No real OSM, PostHog, P2P, sensor, radio or APK.
+B2_BASE_WITH_CONFIRMATION=true only on parent. See README for the two commands.
+
+RED on parent, entry test exit 1. Hidden 8 E, one direct, empty receive, same scope, open tab, opt in
+B2 empty after ON: open=1 tile=8
+Expected: [0, 0]
+  Actual: [1, 8]
+GREEN on source, entry test exit 0. No second modal, 13 E recovery, pause/resume clears direct, Stop
+B2 empty after ON: open=0 tile=0
+B2 13E: open=1 tile=12 close=1 / resume and ON: extra open=0 tile=0 prompts=0
+00:04 +1: All tests passed!
+
+Additional focused controls
+- Work snippet on unmodified production, parent test/map_privacy_test.dart, exit 1
+Expected: [0, 0]
+  Actual: [1, 8]
+- Parent with the pairing fixture, real SharedOutingController and hidden IndexedStack / TickerMode
+Expected: empty
+  Actual: ['open', 'tile', 'tile', 'tile', 'tile', 'tile', 'tile', 'tile', 'tile']
+- Parent rotation after loss (8 -> 16), final test requires zero additional tiles (8 -> 8).
+- Two notifications in a frame left the camera at 8 E. The fixed path and the queued
+  post-frame move both require 13 E tile columns. Only a drawn trace or marker keeps the view.
+- Resolved ImageProvider, control PNG / late reply / old provider on parent, exit 1
+Expected: [2, 1, 1]
+  Actual: [2, 2, 2]
+  Final widths [2, 1, 1] with two requests, including the control. No third request.
+- Before deleting the modal, 10/10 focused cases passed after the camera fix, including
+  loss while the old dialog was open. The final switch has no confirm action.
+- During development an old touch could finish after Stop. A first guard also cancelled
+  a pending OFF on loss (ON, 8 more tiles). The final switch rejects old ON and honors
+  OFF in both styles. A stale direct at 29 s is marked as such. Once its age exceeds
+  30 s before the next pulse, the final test rejects even an open followed by close.
+
+Checks executed on final tree, expanded Flutter reporter
+Four files for map, compass route, shared markers and UI
+00:13 +49: All tests passed!
+Six selected tests for pairing, both map layouts, shell, camera and BLE rendering
+00:06 +6: All tests passed!
+Dart analyze, six changed files and separate entry replay
+Analyzing map_page.dart, online_basemap.dart, designed_map_chrome.dart, map_privacy_test.dart, map_compass_test.dart, shared_outing_controller_test.dart...
+No issues found!
+Analyzing b2_entry_test.dart...
+No issues found!
+Separate existing synthetic map render test on final source
+00:02 +1: All tests passed!
+Final SHA-256 and RGBA bounding box vs b3/ at 780 x 1688, right and bottom exclusive
+34e1024a37d4c80abf33ee06796afe605a01d6f78cf370afebf063b9caaf673f tracks.png (86, 1363, 441, 1389)
+84862e7ffdd8430558dc41cdf43d8b43c51ff3f2cabe9194b5cff407200f9ca2 compass.png (86, 1363, 441, 1389)
+2d125efb7df36858e396c062ca3737bfe1fa61e833ed973aa3f79a1758d3be30 legend.png None
+
+Only the switch subtitle differs. The legend PNG is byte-identical.
+The historical 571 Flutter, 57 JVM, 12 Stop and 10 home image results from the parent were
+not re-executed as full suites. Reuse applies only to unaffected paths.
+HOLD_B2 pending CM_Work1. +55 LIVE UNCHANGED. B6 OPEN. RF_UNVERIFIED. P1 NOT_CERTIFIED.
+
+-------- Historical delivery through be266cc3 --------
 Outdoor after +55 | producer, localhost | 2027-01-01 UTC | not a release
 Git fetch --no-tags --depth=7 from origin to an empty repository. Commit and root tree
 be266cc32d920e586efa0e5477b1a44b0530f6cd d2f0928f49dfee66c20e1e45c317fa3ed4de6c7f

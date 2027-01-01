@@ -1,5 +1,5 @@
 """Verify the Outdoor source history, from any repo containing the fetched objects.
-Optional argument is the final ARM64 app.so from a/aot.sh, never an APK.
+Optional argument is the historical B3 ARM64 app.so from a/aot.sh.
 """
 import subprocess as sp
 import sys
@@ -17,6 +17,7 @@ a = 'd7aefab081e1ec225068091a4adad2163f82298f'
 b1 = 'bb5fb09d8230fcd8e393830900fc1a5f47334b7b'
 b2 = '87ff722f3031da770e4f86069b722cc02e4a30a5'
 b3 = 'be266cc32d920e586efa0e5477b1a44b0530f6cd'
+correction = 'c50fb625abb7c25a83e3a329372c20ca170a6b0a'
 app = 'ConvoyMeshApp'
 k = 'android/app/src/main/kotlin/com/example/convoy_mesh/'
 j = k.replace('src/main', 'src/test')
@@ -28,12 +29,13 @@ for commit, tree, subtree in [
     (b1, '521bcbea9d38dae157b26025d998e2a291ae4b37', '43ca5f93b58e5d63a824f9650ab65b20b18a7de1'),
     (b2, 'ddce81468542c81985ce787bc982d435aff2b8ae', '88174380f3c06aae6fc1e216ebb814f08410476d'),
     (b3, 'd2f0928f49dfee66c20e1e45c317fa3ed4de6c7f', '908c27ebd806111d0a217a78efbaf126be1613e3'),
+    (correction, '54dd46e6947cfb9d9d956cbaacac2a54df825563', 'c808d6642b697e8163e98441701337695a1fa666'),
 ]:
     need(git('show','-s','--format=%P',commit)==parent,commit+' parent')
     need(git('rev-parse',commit+'^{tree}')==tree,commit+' tree')
     need(git('rev-parse',commit+':'+app)==subtree,commit+' app')
     parent=commit
-print('PASS delivered +55 -> A -> TCP -> B1 -> B2 -> B3, parents, full and app trees')
+print('PASS delivered +55 -> A -> TCP -> B1 -> B2 -> B3 -> B2 correction, parents, full and app trees')
 sp.run([sys.executable,'-IB',str(Path(__file__).parent/'a/verify.py')],check=True)
 scope = [
     k+'MainActivity.kt', k+'OutdoorBasemap.kt', k+'OutdoorCompass.kt',
@@ -60,6 +62,17 @@ need('isDotted: !own' in read(source,'lib/pages/map_page.dart'),'old style')
 need('isDotted: !own' not in read(b1,'lib/pages/map_page.dart'),'new style')
 need(not git('diff','--name-only',source,b3,'--','.github'),'workflow changes')
 print('PASS B scope, only a new local scope predicate in the controller, preserved group controls, bridge, service, versions, workflow files')
+delta = {
+    'lib/design/map/designed_map_chrome.dart',
+    'lib/pages/map_page.dart', 'lib/pages/online_basemap.dart',
+    'test/map_privacy_test.dart', 'test/map_compass_test.dart',
+    'test/shared_outing_controller_test.dart',
+}
+need(set(git('diff','--name-only',b3,correction).splitlines()) ==
+     {app+'/'+f for f in delta}, 'B2 correction scope')
+sp.run(['git','diff','--check',b3,correction],check=True)
+print('PASS B2 correction, only three map files and three tests. Android, P9 controller, compass, BLE, home, permissions, versions and workflows unchanged.')
+print(git('diff','--numstat',b3,correction))
 if len(sys.argv)>1:
     data=Path(sys.argv[1]).read_bytes()
     def found(key):

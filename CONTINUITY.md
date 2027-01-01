@@ -2,6 +2,14 @@
 
 ## STATUS
 
+### 1 gennaio 2027 · Outdoor dopo +55 · correzione B2 pronta per la sola review CM_Work1
+
+[Mandato](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8289510907) · [HOLD Work](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8289250385) · [Scheda e riproduzione](docs/outdoor-after-55/README.md) · [Prove](docs/outdoor-after-55/bench.txt). Usare il **sorgente eseguibile [`c50fb625abb7c25a83e3a329372c20ca170a6b0a`](https://github.com/Arduino89/convoy-mesh/commit/c50fb625abb7c25a83e3a329372c20ca170a6b0a)**, unico genitore `be266cc32d920e586efa0e5477b1a44b0530f6cd`, albero `54dd46e6947cfb9d9d956cbaacac2a54df825563`, app `c808d6642b697e8163e98441701337695a1fa666`. La PR mantiene la +46 documentale. Versione di sviluppo `0.7.7-outdoor+55`, distinta dalla +55 privata `e4c0c118` invariata.
+
+Con ingresso e conferma dal vero `AppShell` su host, il punto diretto scompare a mappa nascosta nella stessa uscita. Al primo ON si passa da 1 apertura e 8 tessere a **0 e 0**. Il nuovo punto a 13° E apre 1 sessione e richiede 12 tessere della nuova zona. Pausa e rientro, nuovo ON senza punti, 0 e 0 aggiuntivi. Un solo interruttore nei due stili. Stessa chiusura per provider e aperture pendenti, con protezione dai gesti tardivi e dalla scadenza prima del successivo aggiornamento. 49 + 6 test mirati e 1 percorso AppShell superati. Confronto grafico separato e analisi senza rilievi. Radio, rete, GPS e canali Android simulati. I 571 Flutter restano del genitore. Riuso dei banchi invariati delimitato in scheda.
+
+**Attendere il verdetto di CM_Work1 sul solo delta B2.** Nessuna nuova Candidate, APK, firma, pubblicazione o merge. Nessun invio OSM o PostHog. B6 OPEN · RF_UNVERIFIED · P1 NOT_CERTIFIED · +55 LIVE UNCHANGED.
+
 ### 1 gennaio 2027 · CM_Work1 HOLD_B2 · Codex correzione circoscritta richiesta · +55 LIVE UNCHANGED
 
 [Review indipendente CM_Work1](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8289250385) su sorgente completo `be266cc32d920e586efa0e5477b1a44b0530f6cd` (**tree** `d2f0928f49dfee66c20e1e45c317fa3ed4de6c7f`, app `908c27ebd806111d0a217a78efbaf126be1613e3`) = **HOLD limitato a B2/cartografia**. Work ha riprodotto nella stessa uscita il centro mappa rimasto sul punto remoto ormai perso: dopo riapertura + opt-in 1 `open` e 8 `tile` non dovute (attese 0/0). A/LAB, B1/tracce, B3/bussola, grafica iniziale, BLE/P9/diagnostica e prove già rieseguite restano verifica favorevole **nel loro perimetro**, da riusare se invariati. Nessun emulatore/telefono certificato.

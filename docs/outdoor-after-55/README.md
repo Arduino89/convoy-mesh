@@ -1,12 +1,12 @@
 # Outdoor dopo la +55 · consegna tecnica per CM_Work1
 
-**Sorgente da revisionare [`be266cc32d920e586efa0e5477b1a44b0530f6cd`](https://github.com/Arduino89/convoy-mesh/commit/be266cc32d920e586efa0e5477b1a44b0530f6cd).** Controlli del produttore superati sul banco host. Review indipendente ancora da svolgere. [Mandato](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8285493212) · [Piano](plan.md) · [Prima consegna](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8286834924) · [Esiti del banco](bench.txt) · [Continuità](../../CONTINUITY.md#status).
+**Solo B2 in attesa di CM_Work1.** Sorgente completo [`c50fb625abb7c25a83e3a329372c20ca170a6b0a`](https://github.com/Arduino89/convoy-mesh/commit/c50fb625abb7c25a83e3a329372c20ca170a6b0a), con genitore unico `be266cc3`. [Mandato correttivo](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8289510907) · [Review precedente](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8289250385) · [Piano](plan.md) · [Prove](bench.txt) · [Continuità](../../CONTINUITY.md#status).
 
 Il sorgente parte dalla [Outdoor +55 consegnata](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8246301088). Conserva versione `0.7.7-outdoor+55`, package `com.example.convoy_mesh.outdoor` e lockfile. Non è stato prodotto un pacchetto da installare. La +55 privata rimane invariata. B6 OPEN · RF_UNVERIFIED.
 
 ## Sequenza verificata
 
-Ogni riga è un commit completo con la precedente come unico genitore. Il recupero diretto dell'ultimo SHA da GitHub in un repository vuoto ha restituito l'intera sequenza. [Verifica dei genitori, alberi e perimetro](verify.py). Albero finale `d2f0928f49dfee66c20e1e45c317fa3ed4de6c7f`, sottostruttura `ConvoyMeshApp` `908c27ebd806111d0a217a78efbaf126be1613e3`.
+Ogni riga è un commit completo con la precedente come unico genitore. Il recupero diretto dell'ultimo SHA da GitHub in un repository vuoto ha restituito l'intera sequenza. [Verifica dei genitori, alberi e perimetro](verify.py). Albero finale `54dd46e6947cfb9d9d956cbaacac2a54df825563`, sottostruttura `ConvoyMeshApp` `c808d6642b697e8163e98441701337695a1fa666`.
 
 | Fase | Commit eseguibile | Oggetto della verifica |
 |---|---|---|
@@ -16,8 +16,33 @@ Ogni riga è un commit completo con la precedente come unico genitore. Il recupe
 | B1 | [`bb5fb09d8230fcd8e393830900fc1a5f47334b7b`](https://github.com/Arduino89/convoy-mesh/commit/bb5fb09d8230fcd8e393830900fc1a5f47334b7b) | Tracce, autori e legenda |
 | B2 | [`87ff722f3031da770e4f86069b722cc02e4a30a5`](https://github.com/Arduino89/convoy-mesh/commit/87ff722f3031da770e4f86069b722cc02e4a30a5) | Scelta cartografica e accesso alla rete |
 | B3 | [`be266cc32d920e586efa0e5477b1a44b0530f6cd`](https://github.com/Arduino89/convoy-mesh/commit/be266cc32d920e586efa0e5477b1a44b0530f6cd) | Bussola, controlli con schermo ruotato, integrazione con B2 |
+| B2 dopo HOLD | [`c50fb625abb7c25a83e3a329372c20ca170a6b0a`](https://github.com/Arduino89/convoy-mesh/commit/c50fb625abb7c25a83e3a329372c20ca170a6b0a) | Perdita del centro nella stessa uscita e attivazione con un solo interruttore |
 
 Il ramo `experiment/wifi-direct-offline-lab-20261121` della PR #10 è il ramo di controllo. L'app lì è ancora la +46 con albero `cd65d6d34287ab3bac2c300baaff99018f91db5e`. Il mandato indicava `ee6e6da`. Prima di A il ramo era avanzato a `8115d7b2989334d86af936d02c7690df515dd05a` con le precisazioni dell'owner. Il checkpoint A sul ramo è `d41bff8a35f2d8b8c75d21be6e83435e50d995ec`. B aggiunge al controllo la documentazione delle prove e aggiorna CONTINUITY. Nessuna riscrittura di storia, nuova PR, modifica YAML o richiesta a GitHub Actions.
+
+Alla [consegna precedente](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8287762222) è seguito il checkpoint di controllo `ab946897237466d45fc74262a0c41728bebf50fa`. La correzione riguarda solo la mappa. Le verifiche di A, B1 e B3 restano circoscritte alle parti invariate.
+
+## B2 dopo HOLD · cosa verificare
+
+Il [rilievo di Work](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8289250385) si riproduce sul genitore `be266cc3`. La scheda Mappa resta montata mentre è nascosta. In assenza di GPS proprio, un solo punto diretto può centrare la camera e poi sparire. Il controller aveva già tolto il punto. `_focused` restava vero e `watchMapScope` continuava correttamente a riconoscere la stessa uscita. Al primo ON la camera memorizzata bastava a chiedere tessere per l'area scomparsa.
+
+| Prova su Flutter host | Genitore | Correzione |
+|---|---|---|
+| Caso minimo in `map_privacy_test.dart` e percorso da `AppShell()`, primo ON senza marker, cerchi né linee | 1 apertura, 8 tessere | **0 aperture, 0 tessere** e attesa visibile |
+| Provider attivo, perdita e rotazione | da 8 a 16 richieste | da 8 a 8, livello rimosso |
+| Perdita e nuovo punto prima del prossimo fotogramma | camera ferma a 8° E | 13° E, nuova sessione, tutte le tessere nella nuova area |
+| Decodifica della tessera di controllo, della risposta in ritardo e di un nuovo tentativo sul vecchio provider | larghezze 2, 2, 2 px | 2, 1, 1 px, con fallback trasparente per gli ultimi due casi |
+| Nuovo punto a 13° E, pausa, rientro, secondo ON nell'uscita ancora attiva | prova interrotta al primo errore | 1 apertura, 12 tessere, 1 chiusura. Al rientro 0 aperture e 0 tessere aggiuntive |
+
+Le misure sono chiamate al canale Android simulato. Il conteggio delle tessere valide dipende dalla finestra del banco. Il controllo positivo richiede richieste nella nuova area e accerta zoom e coordinate. Gli zeri sono vincolanti. [Log ridotto e diff per file](bench.txt).
+
+- `MapPage` distingue centro assente, spostamento accodato e centro applicato. Alla perdita annulla anche lo spostamento in coda, azzera il precedente centraggio e usa la chiusura esistente per annullare timer, apertura e provider. Decide sui riferimenti effettivamente rappresentati prima di costruire il livello. In P9 intercetta anche un vuoto fra due notifiche nello stesso fotogramma e una scadenza prima del successivo aggiornamento, ai controlli di apertura, rete e consegna.
+- La scelta ON vale per la visita. In assenza di punti compare **In attesa di una posizione**. La mappa riparte dopo lo spostamento sul nuovo riferimento. Con un marcatore o una linea ancora visibili restano validi pan e zoom. Una posizione non fresca resta indicata come tale. Due campioni propri separati da un buco non creano una linea. Regole GPS e proiezione delle tracce invariate.
+- **Cartografia online** è spenta all'ingresso. Un solo tocco nei due stili, con `Offline · OSM via Internet` sul comando, senza finestra di conferma. L'attribuzione resta visibile con le tessere. Stop, nuova uscita, cambio scheda e perdita del primo piano revocano la scelta. Un tocco iniziato nella visita precedente non abilita la nuova. Un gesto di spegnimento in corso rimane efficace anche se sparisce l'ultimo punto. La prova della copertura con un'altra schermata ora usa la legenda, con gli stessi controlli di rilascio del sensore.
+
+**Eseguito su `c50fb625`.** 49/49 test dei quattro file di mappa e interfaccia, 6/6 casi selezionati su controller, componenti, ingresso e storico, 1/1 percorso aggiuntivo [AppShell](b2/entry_test.dart). Analisi Dart senza rilievi nei sei file e nel banco aggiuntivo. Il render separato con il banco visivo esistente cambia solo la riga sotto l'interruttore nei due esempi, con legenda identica. Le tre immagini più sotto documentano il genitore.
+
+**Riuso delimitato.** I 571/571 Flutter sono l'esito del genitore. Valgono come storico solo per superfici immutate. I 57/57 JVM e i 12/12 Stop riguardano il codice Android invariato. Le 10/10 immagini riguardano home e scelte di ingresso invariate. Nessuna nuova attestazione generale, AOT o di campo. Nessun dispositivo, API 35, cache HTTP reale, rete P2P/cellulare o servizio remoto sotto prova. La revoca non ritira dati eventualmente già trasmessi. B6 OPEN · RF_UNVERIFIED · P1 NOT_CERTIFIED. La +55 privata resta invariata.
 
 ## A · ritiro del laboratorio
 
@@ -39,15 +64,15 @@ Rimossi l'accesso, il controller sperimentale, il servizio dedicato, la discover
 |---|---|---|
 | [![Tracce](b3/tracks.png)](b3/tracks.png) | [![Legenda](b3/legend.png)](b3/legend.png) | [![Bussola](b3/compass.png)](b3/compass.png) |
 
-Viste generate dai widget effettivi con due tracciati sintetici, una lacuna intenzionale e una lettura magnetica simulata di 74°. L'etichetta segue il punto senza ruotare con la mappa. Il comando indica come tornare al Nord. [Script](b3/preview.sh) e [impronte dei render](b3/preview.sha256).
+Viste del genitore `be266cc3` generate dai widget effettivi con due tracciati sintetici, una lacuna intenzionale e una lettura magnetica simulata di 74°. L'etichetta segue il punto senza ruotare con la mappa. Il comando indica come tornare al Nord. [Script](b3/preview.sh) e [impronte dei render](b3/preview.sha256).
 
-## B2 · cartografia per scelta esplicita
+## B2 · accesso alle tessere e comportamento attuale
 
 Una [prova uguale su B1 e B3](b2/choice.sh) ha verificato il controllo in una sessione privata. Prima era disabilitato nello stile classico e assente in Outdoor. Ora è attivo come comando e spento come stato in entrambi. Nel vecchio percorso fuori dalla sessione privata, persino con la scheda nascosta e senza posizione, [compariva un TileLayer](b2/before.txt). Il finto client Flutter ha respinto 35 richieste. Nessuna chiamata a OpenStreetMap dal banco.
 
-- Per ogni visita si parte da **Solo posizioni e tracce (offline)**, anche nel percorso BLE. La scelta non viene memorizzata. **Cartografia online** richiede conferma esplicita di IP, area inquadrata, cache e possibile uso dati mobili. Il reticolo decorativo resta locale. In assenza di una posizione utilizzabile la camera interna iniziale non genera un marker né richieste. Centrare su una traccia o su un altro partecipante non attribuisce quel fix al telefono.
-- Il provider riprende cache, timeout, limiti e controlli di visibilità della vecchia mappa senza dipendere dal servizio LAB. La nuova verifica di sessione in `SharedOutingController.watchMapScope` osserva generazione, uscita e attività. Lo stesso test esclude consensi in ritardo, anche dopo Stop. Nessun identificativo di gruppo passato alla rete. Un cambio scheda o la perdita del primo piano revoca la scelta. Una finestra modale la sospende, con nuova verifica al ritorno nella stessa visita. Una risposta tardiva non può riattivare la mappa.
-- Solo rete validata. Le tessere usano il DNS e i socket della singola rete selezionata. Con Wi-Fi locale è ammessa la rete cellulare già disponibile e validata. Nessuna accensione dei dati mobili, associazione dell'intero processo o richiesta di una seconda rete. Senza default, in caso di captive portal o con VPN non validata si rinuncia allo sfondo. Il client verifica nuovamente il permesso prima di DNS, invio e consegna della risposta, annulla le chiamate quando si chiude e osserva le perdite di rete. Una richiesta già trasmessa non può essere ritirata. Lo stato visivo viene ricontrollato ogni 4 secondi solo durante la scelta attiva.
+- La mappa parte offline anche nel percorso BLE. L'attivazione volontaria vale per la visita corrente. La parte decorativa è locale. Il provider riceve l'indirizzo IP e le tessere richieste per l'area inquadrata. Il traffico può usare dati mobili. Il comando resta reversibile e il collegamento al copyright rimane sulla mappa attiva.
+- `SharedOutingController.watchMapScope` distingue generazione, uscita e attività. Una finestra sovrapposta sospende lo sfondo, con una nuova verifica al ritorno. Nessun identificativo di gruppo viene passato alla rete. Il codice Android delle tessere è invariato.
+- Solo rete validata. Le tessere usano il DNS e i socket della singola rete selezionata. Con Wi-Fi locale è ammessa la rete cellulare già disponibile e validata. Nessuna accensione dei dati mobili, associazione dell'intero processo o richiesta di una seconda rete. Senza default, in caso di captive portal o con VPN non validata si rinuncia allo sfondo. Il client verifica nuovamente il permesso prima di DNS, invio e consegna della risposta, annulla le chiamate quando si chiude e osserva le perdite di rete. Una richiesta già trasmessa non può essere ritirata. Con la scelta attiva, un centro applicato e la mappa visibile, la rete viene ricontrollata ogni 4 secondi.
 - GET HTTPS a `tile.openstreetmap.org` su indici validi agli zoom 0–19. Attribuzione visibile e collegamento al copyright. User-Agent dedicato, cache HTTP 16 MiB, nessun redirect o download di aree, `panBuffer=0`. Il fallimento delle tessere lascia visibili le informazioni locali. I due esempi storici in `lib/map` non sono importati da main. Il template diretto è assente dal codice Flutter AOT controllato.
 
 [Android host](b2/network.sh) usa il codice compilato, OkHttp e connettività simulata. Su 12 richieste solo le due ammesse raggiungono il DNS finto, una via mobile con Wi-Fi locale e una via Wi-Fi. Zero socket e zero risoluzioni reali. [Risultato](b2/result.txt). I widget ricevono tessere sintetiche o errori deterministici. Sono coperti anche attesa del primo punto, indirizzamento della camera, mancato consenso, cambio rete, stop, ritorno dalla scheda e indisponibilità del provider. Non è dimostrata la qualità dei dati mobili su un telefono con Wi-Fi Direct attivo.
@@ -64,9 +89,9 @@ La direzione è magnetica e approssimata, indipendente dal percorso GPS. Nessuna
 
 [Prova nativa del canale](b3/compass.sh) con codec Flutter, sensore e display simulati. Tre registrazioni e tre rimozioni. Verificati mancato sensore, rifiuto, revoca, riavvio e callback tardivo. [Esito](b3/result.txt). Nei widget a 640×320 con spazio riservato ai comandi esistenti, l'aggiunta degli strumenti lasciava [68 px di overflow nello stile classico e attribuzione coperta in Outdoor](b3/compact-before.txt). In presenza di poco spazio verticale e larghezza sufficiente si riusano lateralmente i controlli mappa. La stessa prova verifica ora l'attribuzione raggiungibile, lo spegnimento delle tessere durante la rotazione, il mantenimento della posizione e il ritorno al Nord. La disattivazione della disposizione laterale in una copia temporanea riproduce entrambi i fallimenti. Nessun cambio al selettore o alla navigazione della home.
 
-## Esiti e limiti di validazione
+## Riferimento storico A–B3 su `be266cc3`
 
-Le selezioni mirate si sovrappongono alla suite completa. Tutti i dati dei banchi sono sintetici. Nessuna osservazione su telefoni in questa fase.
+La tabella segue il [mandato iniziale](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8285493212) e descrive la consegna precedente al rilievo su B2. Le selezioni mirate si sovrappongono alla suite completa. Tutti i dati dei banchi sono sintetici. Nessuna osservazione su telefoni in questa fase.
 
 | Verifica | Esito |
 |---|---|
@@ -79,43 +104,61 @@ Le selezioni mirate si sovrappongono alla suite completa. Tutti i dati dei banch
 
 **Da verificare dopo la review e solo ai gate autorizzati.** La Cloud attuale non ha emulatore Android né KVM. Mancano Gradle con packaging, API 35 reale o emulata, prova di upgrade, radio fra telefoni, schermo spento su OEM, cambio rete reale con Wi-Fi Direct, resa della cartografia da server, calibrazione e disturbi magnetici. I test host coprono logica e confini simulati. Non certificano RF, GNSS, comportamento VPN degli OEM o precisione sul campo. Nessun download reale di tessere, dato di campo aggiuntivo, invio PostHog, Candidate, firma, pubblicazione, merge o spesa. La replica fra due telefoni della causa individuale riferita da Franui rimane una domanda aperta.
 
-## Riproduzione
+## Riproduzione del solo delta B2
 
-Usare un clone con accesso al repository. `CONTROL` indica il checkout documentale contenente questo rapporto. `OUT` è una directory temporanea vuota distinta dai checkout. Per prerequisiti e confronto +55/A vedere le [istruzioni A](a/README.md). Il fetch esplicito evita di eseguire la +46. I test mirati non richiedono credenziali applicative.
+Usare Bash nel clone che ha accesso al sorgente. `CONTROL` è il percorso assoluto del checkout documentale contenente questa scheda. Usare Flutter 3.47.4 con Dart 3.13.3, `FLUTTER_ROOT` impostato sullo SDK e cache dei pacchetti già disponibile. Il checkout +46 serve solo per leggere gli strumenti. I due alberi seguenti sono copie temporanee indipendenti. Nessuna credenziale dell'app.
 
 ```bash
+set -euo pipefail
 P="$CONTROL/docs/outdoor-after-55"
-S=be266cc32d920e586efa0e5477b1a44b0530f6cd
+S=c50fb625abb7c25a83e3a329372c20ca170a6b0a
+B=be266cc32d920e586efa0e5477b1a44b0530f6cd
+OUT=$(mktemp -d)
 git fetch --no-tags origin "$S"
-git worktree add --detach "$OUT/source" "$S"
-cd "$OUT/source"
 python3 -IB "$P/verify.py"
-(cd ConvoyMeshApp && flutter --no-version-check pub get --offline --enforce-lockfile)
-(cd ConvoyMeshApp && flutter --no-version-check test --no-pub -r expanded)
-(cd ConvoyMeshApp && flutter --no-version-check analyze --no-pub --no-fatal-warnings --no-fatal-infos)
-bash "$P/controls.sh"
-bash "$P/b2/choice.sh"
-bash "$P/a/native.sh" "$OUT/native"
-bash "$P/b1/projection.sh"
-bash "$P/b2/network.sh" "$OUT/native/main"
-bash "$P/b3/compass.sh" "$OUT/native/main"
-bash "$P/b3/preview.sh" "$OUT/screens"
-bash "$P/a/home.sh" "$OUT/home"
-(cd "$OUT/home" && sha256sum --check "$P/a/home.sha256")
-bash "$P/a/gps/replay.sh" "$OUT/gps" "$S"
-python3 -IB "$P/a/check_control.py" "$CONTROL"
-mkdir "$OUT/invite"
-git archive HEAD | tar -xf - -C "$OUT/invite"
-python3 tools/wifi_direct_invite_smoke/prepare.py "$OUT/invite"
-(cd "$OUT/invite" && bash "$P/a/native.sh" "$OUT/invite-classes" compile)
-bash "$P/a/aot.sh" "$OUT/aot" app
-python3 -IB "$P/verify.py" "$OUT/aot/arm64-v8a/app.so"
+git diff --binary --full-index --no-ext-diff --no-color "$B" "$S" | sha256sum
+export FLUTTER_SUPPRESS_ANALYTICS=true
+for rev in "$B" "$S"; do
+  git worktree add --detach "$OUT/$rev" "$rev"
+  (cd "$OUT/$rev/ConvoyMeshApp" && flutter --no-version-check pub get --offline --enforce-lockfile)
+done
+
+# Le due copie usano lo stesso test. Solo il genitore richiede il vecchio pulsante.
+entry() (
+  cd "$OUT/$1/ConvoyMeshApp" || exit 2
+  test ! -e test/b2_entry_test.dart || exit 2
+  cp "$P/b2/entry_test.dart" test/b2_entry_test.dart || exit 2
+  flutter --no-version-check test --no-pub -r expanded \
+    --dart-define=CONVOY_WIFI_DIRECT_POSITIONS=true --dart-define=CONVOY_SHARED_OUTING=true \
+    --dart-define=FLUTTER_SDK_ROOT="$FLUTTER_ROOT" --dart-define=B2_BASE_WITH_CONFIRMATION="$2" \
+    test/b2_entry_test.dart
+)
+if entry "$B" true >"$OUT/red.log" 2>&1; then exit 1; fi
+grep -F 'B2 empty after ON: open=1 tile=8' "$OUT/red.log"
+grep -F 'Expected: [0, 0]' "$OUT/red.log"
+grep -F 'Actual: [1, 8]' "$OUT/red.log"
+entry "$S" false >"$OUT/green.log" 2>&1
+grep -F 'B2 empty after ON: open=0 tile=0' "$OUT/green.log"
+grep -F 'extra open=0 tile=0 prompts=0' "$OUT/green.log"
+(
+  cd "$OUT/$S/ConvoyMeshApp"
+  dart analyze --fatal-infos lib/pages/{map_page,online_basemap}.dart lib/design/map/designed_map_chrome.dart \
+    test/{map_privacy_test,map_compass_test,shared_outing_controller_test,b2_entry_test}.dart
+  flutter --no-version-check test --no-pub -r expanded \
+    test/map_privacy_test.dart test/map_compass_test.dart test/shared_trail_map_test.dart test/segnavia_test.dart
+  flutter --no-version-check test --no-pub -r expanded \
+    test/shared_outing_controller_test.dart test/design_studio_test.dart \
+    test/outdoor_residual_regression_test.dart test/trail_catchup_test.dart \
+    --name 'Map loses its last direct|DesignedMapScaffold|D2 actual AppShell|D11 actual MapPage|ordinary map dashes'
+)
 ```
 
-Il banco registra i [controlli negativi](controls.txt), la [scelta privata prima e dopo](b2/choice.txt), i [risultati minimizzati](bench.txt) e gli hash locali. Il riferimento di build sintetico è identico nei tre AOT per isolare il confronto. Cambi di renderer, SDK e font possono dare hash differenti. Per un confronto grafico su un altro host rigenerare anche il riferimento +55 sullo stesso host.
+Il banco parte da `AppShell()`. Usa **Avvia uscita**, **Richiedi ingresso**, **Invia richiesta**, **Conferma partecipante** e **Mappa**. Il socket è uno stream in memoria. I canali simulano autorizzazioni, servizio, radio, risposte P9 e tessere. Il mock non restituisce alcun fix GPS proprio. Il passaggio attraverso il ramo del dialogo è abilitato solo per riprodurre il RED sul codice precedente. Il cambio di conferma non modifica le asserzioni di traffico. I due log, le copie temporanee e il test installato rimangono in `$OUT`.
+
+La [riproduzione storica A–B3](https://github.com/Arduino89/convoy-mesh/blob/88024f006dda23566e3e73637cb9862e6002b22e/docs/outdoor-after-55/README.md#riproduzione) resta disponibile. Il confronto visivo facoltativo di B2 usa lo stesso [banco Flutter](b3/preview.sh) dal checkout `$OUT/$S` con uscita in una cartella separata.
 
 ## Governo e passaggio di consegne
 
 Il manifest Enterprise punta al repository applicativo. La sua cronologia centrale si ferma a una versione precedente. Nessun registro locale `file_registry.json` o `FILE_REGISTRY.md` nei checkout. Per questo incarico la base, il mandato e il registro di consegna sono espliciti in PR #10 e nel CONTINUITY operativo. Il produttore ha scritto i commit sorgente e la documentazione della PR. Le immagini e i log derivano dai banchi indicati. [Esito schema 4](outcome.json) e [controllo del resoconto](sweep.json) senza modifica centrale.
 
-**Prossimo gate** — CM_Work1 verifica indipendentemente i delta a partire da `e4c0c118`, incluso il controllo operativo A rispetto a `8115d7b2`. Non è stato espresso un verdetto indipendente. Anche un esito favorevole lascia separata la decisione sui gate successivi. La versione privata consegnata resta il riferimento.
+**Prossimo gate** — CM_Work1 verifica indipendentemente il solo [delta B2](https://github.com/Arduino89/convoy-mesh/commit/c50fb625abb7c25a83e3a329372c20ca170a6b0a) a partire da `be266cc32d920e586efa0e5477b1a44b0530f6cd`. HOLD di Work in attesa del suo verdetto. Nessuna autorizzazione di rilascio, firma, pubblicazione o merge.

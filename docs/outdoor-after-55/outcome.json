@@ -1,41 +1,46 @@
 {
   "schemaVersion": 4,
   "enterpriseMain": "d81aece3d75d63d3119c98730a4f81e6c55f5129",
-  "operationalStart": "8115d7b2989334d86af936d02c7690df515dd05a",
-  "operationalParent": "d41bff8a35f2d8b8c75d21be6e83435e50d995ec",
-  "technicalParent": "e4c0c1180edacc68e1e7bb5b409873008a500a7d",
-  "source": "be266cc32d920e586efa0e5477b1a44b0530f6cd",
-  "sourceTree": "d2f0928f49dfee66c20e1e45c317fa3ed4de6c7f",
-  "appTree": "908c27ebd806111d0a217a78efbaf126be1613e3",
+  "operationalStart": "ab946897237466d45fc74262a0c41728bebf50fa",
+  "operationalParent": "ab946897237466d45fc74262a0c41728bebf50fa",
+  "technicalParent": "be266cc32d920e586efa0e5477b1a44b0530f6cd",
+  "source": "c50fb625abb7c25a83e3a329372c20ca170a6b0a",
+  "sourceTree": "54dd46e6947cfb9d9d956cbaacac2a54df825563",
+  "appTree": "c808d6642b697e8163e98441701337695a1fa666",
   "commits": {
     "lab": "2a36938527f50eb472b7f7cb2481da97bfd88546",
     "retainedTcpTests": "d7aefab081e1ec225068091a4adad2163f82298f",
     "traces": "bb5fb09d8230fcd8e393830900fc1a5f47334b7b",
     "online": "87ff722f3031da770e4f86069b722cc02e4a30a5",
-    "compass": "be266cc32d920e586efa0e5477b1a44b0530f6cd"
+    "compass": "be266cc32d920e586efa0e5477b1a44b0530f6cd",
+    "onlineCorrection": "c50fb625abb7c25a83e3a329372c20ca170a6b0a"
   },
   "productionChanged": true,
   "prAppUnchanged": true,
   "gateResults": {
-    "scope": "OUTDOOR_AFTER_55_LAB_THEN_MAP",
+    "scope": "OUTDOOR_AFTER_55_B2_ONLY",
     "decision": "READY_FOR_CM_WORK1_REVIEW",
     "producer": "PASS_HOST_SCOPED",
     "hardware": "RF_UNVERIFIED",
     "B6": "OPEN",
+    "P1": "NOT_CERTIFIED",
     "delivery55": "LIVE_UNCHANGED",
     "producerRuns": [],
     "newApk": false,
-    "flutterHost": 571,
-    "kotlinHost": 57,
-    "unchangedPng": 10,
+    "flutterHost": 56,
+    "mapUi": 49,
+    "integration": 6,
+    "appShell": 1,
+    "separateVisualProbe": 1,
     "realServiceCalls": 0,
     "androidDeviceRun": false,
-    "independentReview": "PENDING"
+    "independentReview": "PENDING_B2_DELTA",
+    "previousOutcomeAt": "ab946897237466d45fc74262a0c41728bebf50fa"
   },
   "contextProfile": "docs/outdoor-after-55/profile.json",
   "contextReceipts": {
     "PLANNING": {
-      "contextFingerprint": "c9004a32dd6f89fc776653cb73acf6b449e31e9bc919cdb7deb90747bda24354",
+      "contextFingerprint": "17f897e66e35c6018d79da3f9660611ebcaddf4a3da4c976c88a56a3a4a8610d",
       "status": "READY",
       "mode": "CONTROLLED",
       "selectedPatternIds": [
@@ -59,7 +64,7 @@
       "routingMemory": "EVIDENCE_AVAILABLE"
     },
     "EXECUTION": {
-      "contextFingerprint": "7f4c46cef2bf21f6ed069bff5580092495b722ac53cf8a90bc80129c8bb62eaa",
+      "contextFingerprint": "550629c91fb79e469f9e8fdac7802384362bf55b5404d708a195497115b6e83d",
       "status": "READY",
       "mode": "CONTROLLED",
       "selectedPatternIds": [
@@ -80,7 +85,7 @@
       "routingMemory": "EVIDENCE_AVAILABLE"
     },
     "VALIDATION": {
-      "contextFingerprint": "e2b0401499f7be3a3f62066e17027ab174be59b43a104847332c6a2a9c9d9f37",
+      "contextFingerprint": "67d34fe5957f8bcc14498fdbc3b4e4c24f4de95b7cd0e9626766133db6dc19e0",
       "status": "READY",
       "mode": "CONTROLLED",
       "selectedPatternIds": [
@@ -101,7 +106,7 @@
       "routingMemory": "EVIDENCE_AVAILABLE"
     },
     "POST_RUN": {
-      "contextFingerprint": "896f151d1a62e0ce2a3ed417fb238657919621abdbc8a003730e30093337a35a",
+      "contextFingerprint": "d6793e287eff5b73676604afb500c7809790190f1b146154e4f93aeffe19094f",
       "status": "READY",
       "mode": "CONTROLLED",
       "selectedPatternIds": [
@@ -119,94 +124,74 @@
     }
   },
   "camaCorrections": [
-    "Cama mantiene invariati home e selettore. Il LAB va distinto dal trasporto di gruppo e rimosso prima della mappa. Controllo degli ingressi, confronto grafico e prove radio su doppi locali."
+    "Per la cartografia volontaria basta l'interruttore. Un tocco, OSM e Internet indicati nel comando. OFF iniziale e revoca immediata."
   ],
   "qaCriticalEscapes": [
-    "In +55 il tratteggio remoto e la legenda si contraddicono. La mappa privata non permette la scelta, la vista ordinaria nascosta tenta il caricamento. Prove negative e positive locali. Il caso del proprio tratto riferito sul secondo telefono resta senza attribuzione."
+    "Il primo ON dopo la perdita dell'ultimo punto nella stessa uscita produceva 1 apertura e 8 richieste, con mappa vuota. Stessa sequenza a 0 e 0 dal vero AppShell. Controlli su risposte, scadenze, gesti tardivi e riacquisizione."
   ],
   "discoveredCapabilityGaps": [
-    "Assenti emulatore e KVM. I banchi sovrappongono UI Flutter, API Android compilate e servizi simulati. Rete reale con P2P, schermo spento e qualità magnetica restano da provare su dispositivo."
+    "Android e radio fisici non disponibili. Verificato il percorso di ingresso con AppShell e P9 reali su Flutter host, canali simulati e socket in memoria. Cache HTTP reale, RF, OEM e coesistenza di reti da verificare separatamente."
   ],
   "learningSweep": {
-    "reason": "Correzioni e casi negativi legati alle uscite, alla proiezione e ai vincoli di Convoy. Nessuna regola globale dedotta da un singolo prodotto o promozione automatica.",
     "dispositions": [
       "LOCAL_FIX"
     ],
+    "reason": "La perdita dell'ultimo punto cambia l'idoneità della camera anche senza cambio uscita. Verifica e correzione locali. Nessuna modifica al governo Enterprise.",
     "triggerDecisions": [
       {
         "trigger": "CAMA_CORRECTION",
-        "reason": "Cama mantiene invariati home e selettore. Il LAB va distinto dal trasporto di gruppo e rimosso prima della mappa. Controllo degli ingressi, confronto grafico e prove radio su doppi locali.",
+        "reason": "Per la cartografia volontaria basta l'interruttore. Un tocco, OSM e Internet indicati nel comando. OFF iniziale e revoca immediata.",
         "disposition": "LOCAL_FIX",
         "evidence": [
           {
             "path": "docs/outdoor-after-55/plan.md",
-            "sha256": "73915c87cb4ef4e7d6ee917241fb123a7b5ef43d69d7602162072270dfc3145d"
+            "sha256": "7980e597196f812c8fd76319120fecbc3ea0dc9345dc68e89c81ab51a0ae905a"
           },
           {
-            "path": "docs/outdoor-after-55/a/README.md",
-            "sha256": "5a479815070dd941b60fe2c641ac5dfd811f449108f8db18d894b769569236a3"
+            "path": "docs/outdoor-after-55/README.md",
+            "sha256": "0af90ee86cb5accd26540ca8e1434d8c20d20e3aef3867d5d75edba8b4515e9f"
           },
           {
-            "path": "docs/outdoor-after-55/a/home.sha256",
-            "sha256": "9e937edf239b417739287f1c421999e09c9f66f9b4a517910165b2ba2fc9c98f"
-          },
-          {
-            "path": "docs/outdoor-after-55/a/stop/result.txt",
-            "sha256": "1185e961d754d9ce563d1a024e49814d6cc8a9a94738b4c92f5f27fdc8261da0"
-          },
-          {
-            "path": "docs/outdoor-after-55/verify.py",
-            "sha256": "02180b791bea4d82bca4d303abc873c2d67018b7e173e5ec036ba15d9fb695fe"
+            "path": "docs/outdoor-after-55/bench.txt",
+            "sha256": "b5946b290df72f44fe92608b95a8ceaa2efdeb6dc469b18e891976cd424f57f9"
           }
         ]
       },
       {
         "trigger": "QA_CRITICAL_ESCAPE",
-        "reason": "In +55 il tratteggio remoto e la legenda si contraddicono. La mappa privata non permette la scelta, la vista ordinaria nascosta tenta il caricamento. Prove negative e positive locali. Il caso del proprio tratto riferito sul secondo telefono resta senza attribuzione.",
+        "reason": "Il primo ON dopo la perdita dell'ultimo punto nella stessa uscita produceva 1 apertura e 8 richieste, con mappa vuota. Stessa sequenza a 0 e 0 dal vero AppShell. Controlli su risposte, scadenze, gesti tardivi e riacquisizione.",
         "disposition": "LOCAL_FIX",
         "evidence": [
           {
-            "path": "docs/outdoor-after-55/b1/before.txt",
-            "sha256": "8902da7518f157a39cd18e827e092ebf99afa858bafc29651385981b35ef86f5"
-          },
-          {
-            "path": "docs/outdoor-after-55/b1/result.txt",
-            "sha256": "cc3eb655a1a5464d9bb373af1b31e0dc0c83be8e4641502d933e9d3bb8acfcce"
-          },
-          {
-            "path": "docs/outdoor-after-55/b2/choice.txt",
-            "sha256": "7feb61474ab649ccf33d208fb7afba4b936b83ed4d0dd9b3eacc1ef7cd2ab638"
-          },
-          {
-            "path": "docs/outdoor-after-55/controls.txt",
-            "sha256": "563d7c903a1658df3c71b65cf8f257163afa2d8bee3616d0135995ecf8450e30"
+            "path": "docs/outdoor-after-55/b2/entry_test.dart",
+            "sha256": "4bd896b156bb95386a82256f179e085a99b0079bbc2146bcde0fe01885335cec"
           },
           {
             "path": "docs/outdoor-after-55/bench.txt",
-            "sha256": "189b8453a6ca902322318445609362275ba4525de6efa7b00bfd92ce0cc9892b"
+            "sha256": "b5946b290df72f44fe92608b95a8ceaa2efdeb6dc469b18e891976cd424f57f9"
+          },
+          {
+            "path": "docs/outdoor-after-55/verify.py",
+            "sha256": "fc0080875750f0d2d236d59a0eea0ffa3328887659450edd87b5951362b37add"
           }
         ]
       },
       {
         "trigger": "DISCOVERED_CAPABILITY_GAP",
-        "reason": "Assenti emulatore e KVM. I banchi sovrappongono UI Flutter, API Android compilate e servizi simulati. Rete reale con P2P, schermo spento e qualità magnetica restano da provare su dispositivo.",
+        "reason": "Android e radio fisici non disponibili. Verificato il percorso di ingresso con AppShell e P9 reali su Flutter host, canali simulati e socket in memoria. Cache HTTP reale, RF, OEM e coesistenza di reti da verificare separatamente.",
         "disposition": "LOCAL_FIX",
         "evidence": [
           {
             "path": "docs/outdoor-after-55/README.md",
-            "sha256": "dfbbfe3b4f45dab1d8771fe5d6e1524396cc44b8aa21fe52cdd51a6b51ebedb5"
+            "sha256": "0af90ee86cb5accd26540ca8e1434d8c20d20e3aef3867d5d75edba8b4515e9f"
           },
           {
-            "path": "docs/outdoor-after-55/b2/result.txt",
-            "sha256": "f7ec5d44b20ce5c8de0b3ddce97f723e4477c141cf94281b25ce1b8e1a434cd5"
-          },
-          {
-            "path": "docs/outdoor-after-55/b3/result.txt",
-            "sha256": "77c1f56864a0e651984c6e7fdeb54b1c0286b4278cd967070bf4227345b9e0eb"
+            "path": "docs/outdoor-after-55/b2/entry_test.dart",
+            "sha256": "4bd896b156bb95386a82256f179e085a99b0079bbc2146bcde0fe01885335cec"
           },
           {
             "path": "docs/outdoor-after-55/bench.txt",
-            "sha256": "189b8453a6ca902322318445609362275ba4525de6efa7b00bfd92ce0cc9892b"
+            "sha256": "b5946b290df72f44fe92608b95a8ceaa2efdeb6dc469b18e891976cd424f57f9"
           }
         ]
       }
