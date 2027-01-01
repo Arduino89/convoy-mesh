@@ -2,6 +2,12 @@
 
 ## STATUS
 
+### 1 gennaio 2027 · GO_DEV_SCOPE · mappa/orientamento e semplificazione uscite · +55 LIVE UNCHANGED
+
+[Decisione e mandato di Cama nella PR #10](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8285493212) · [audit UI/telemetria](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8283522259) · [osservazione campo](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8283368223). **Due modalità ordinarie:** Wi-Fi Direct condiviso (Crea/Entra/Riprendi = azioni) e Outdoor Bluetooth BLE; il Wi-Fi LAB di Test log è una diagnostica, non una terza uscita. Si procede con un delta revisionabile su tracce/legenda, cartografia online a scelta esplicita anche nel gruppo e bussola locale facoltativa, senza sostituire né firmare la +55.
+
+**Base eseguibile:** `e4c0c1180edacc68e1e7bb5b409873008a500a7d`, non l'app documentale +46 in HEAD. **Stato:** mandato depositato, esecutore Codex non ancora avviato da questo canale, nessuna nuova Candidate o APK, nessun cambio radio/P1. **Prossimo gate:** esecuzione Codex, prove proporzionate e review indipendente CM_Work1 sul commit completo prima di valutare un nuovo rilascio. +55 privata resta disponibile; B6 OPEN / RF_UNVERIFIED.
+
 ### 31 dicembre 2026 · Outdoor +55 · PRIVATE_DELIVERY_PASS / B6 OPEN / RF_UNVERIFIED
 
 [Beta privata +55](https://convoy-outdoor-beta-23.arduino89.chatgpt.site/) pubblicata e verificata. [Scheda di rilascio](docs/outdoor-55/README.md) con sorgente, firma, upgrade, consegna e controlli HTTP. +54 e +53 conservate sul sito. Prossimo gate di campo a tre telefoni con riscontro PostHog EU per ciascuno. Nessuna nuova firma.
