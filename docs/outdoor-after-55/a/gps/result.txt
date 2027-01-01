@@ -1,0 +1,18 @@
+Analyzing gps_preview_record_test.dart, gps_preview_widget_test.dart...
+No issues found!
+00:00 +5: All tests passed!
+preview: burst=false requests=1 fixes=4 fresh=2 no-track active-read
+00:25 +1: All tests passed!
+preview: burst=true requests=1 fixes=4 fresh=0 no-track active-read
+00:04 +1: All tests passed!
+normal injections [1, 6, 11, 16] callbacks 4 exit 0
+late injections [7, 12, 17, 22] callbacks 4 exit 0
+drop injections [1, 6, 11, 16] callbacks 3 exit 0
+missing injections [] callbacks 0 exit 1
+silent injections [1, 6, 11, 16] callbacks 0 exit 1
+stale injections [1, 6, 11, 16] callbacks 4 exit 1
+trail injections [1, 6, 11, 16] callbacks 4 exit 1
+record injections [] callbacks 0 exit 1
+duplicate injections [] callbacks 0 exit 1
+stopped injections [] callbacks 0 exit 1
+switched injections [1, 6, 11, 16] callbacks 4 exit 1

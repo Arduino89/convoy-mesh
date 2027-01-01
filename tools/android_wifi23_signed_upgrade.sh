@@ -232,13 +232,26 @@ PYTHON
     fi
     sleep 1
   done
+  # Through +55 the old button indicated the positions define. Later
+  # builds expose the private diagnostics tile under that define instead.
+  flag_label='Apri gruppo Wi-Fi Direct con GPS'
+  if (( candidate_version > 55 )); then
+    flag_label='Diagnostica privata gruppo Wi-Fi'
+  fi
   for attempt in {1..5}; do
-    if dump_upgrade_ui && grep -Fq 'Apri gruppo Wi-Fi Direct con GPS' evidence/wifi-position-flag.xml; then
+    if dump_upgrade_ui && grep -Fq "$flag_label" evidence/wifi-position-flag.xml; then
       break
     fi
     sleep 1
   done
-  grep -Fq 'Apri gruppo Wi-Fi Direct con GPS' evidence/wifi-position-flag.xml
+  grep -Fq "$flag_label" evidence/wifi-position-flag.xml
+  if (( candidate_version > 55 )) && {
+    grep -Eq 'Apri gruppo Wi-Fi Direct con GPS|Wi-Fi Direct LAB' evidence/wifi-position-flag.xml ||
+    grep -Fq 'WifiDirectLabService' "evidence/package-$candidate_version.txt"
+  }; then
+    echo 'Retired Wi-Fi lab still present' >&2
+    exit 1
+  fi
   printf '%s\n' 'GPS_POSITION_FLAG=true' | tee evidence/wifi-position-flag.txt
 fi
 if [[ "${EXPECTED_PRIVATE_DIAGNOSTICS:-}" == true ]]; then
@@ -297,7 +310,7 @@ PYTHON
     if dump_upgrade_ui && grep -Fq "$diagnostics_label" evidence/wifi-position-flag.xml; then
       break
     fi
-    # Test log is scrollable and the diagnostic card is below the LAB header.
+    # Test log is scrollable and the diagnostic card is below the header.
     read -r width height < <(adb shell wm size | tail -1 | awk -F '[ x]+' '{print $(NF-1),$NF}')
     adb shell input swipe "$((width / 2))" "$((height * 3 / 4))" "$((width / 2))" "$((height / 3))" 350
   done

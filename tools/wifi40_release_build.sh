@@ -60,10 +60,14 @@ case "${1:?public-test or protected}" in
   *) exit 2 ;;
 esac
 unset CONVOY_LAB_POSTHOG_TOKEN
+# Preserve old profiles only for pinned sources which declare this flag.
+test -r lib/main.dart
+if grep -Fq 'CONVOY_WIFI_DIRECT_LAB_INTEGRATED' lib/main.dart; then
+  flags+=(--dart-define=CONVOY_WIFI_DIRECT_LAB_INTEGRATED=true)
+fi
 export ORG_GRADLE_PROJECT_convoyOutdoorLab=true
 flutter build apk --no-pub --release \
   --dart-define=BUILD_COMMIT="$source_commit" \
   --dart-define=CONVOY_APP_VERSION="$version" \
   --dart-define=CONVOY_DEFAULT_OUTDOOR=true \
-  --dart-define=CONVOY_WIFI_DIRECT_LAB_INTEGRATED=true \
   --dart-define=CONVOY_WIFI_DIRECT_POSITIONS=true "${flags[@]}"
