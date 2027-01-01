@@ -1,24 +1,25 @@
 {
   "schemaVersion": 4,
   "enterpriseMain": "d81aece3d75d63d3119c98730a4f81e6c55f5129",
-  "operationalStart": "ab946897237466d45fc74262a0c41728bebf50fa",
-  "operationalParent": "ab946897237466d45fc74262a0c41728bebf50fa",
-  "technicalParent": "be266cc32d920e586efa0e5477b1a44b0530f6cd",
-  "source": "c50fb625abb7c25a83e3a329372c20ca170a6b0a",
-  "sourceTree": "54dd46e6947cfb9d9d956cbaacac2a54df825563",
-  "appTree": "c808d6642b697e8163e98441701337695a1fa666",
+  "operationalStart": "0ee303913b017602b54c35ab1a068257f82a7f6e",
+  "operationalParent": "0ee303913b017602b54c35ab1a068257f82a7f6e",
+  "technicalParent": "c50fb625abb7c25a83e3a329372c20ca170a6b0a",
+  "source": "965a058f609c9519c81311ba188a5915076ef333",
+  "sourceTree": "94c6c46a3561fd4706a8d59f281161124e8cf1c3",
+  "appTree": "64612380dee5221885839559dc075b64ead91068",
   "commits": {
     "lab": "2a36938527f50eb472b7f7cb2481da97bfd88546",
     "retainedTcpTests": "d7aefab081e1ec225068091a4adad2163f82298f",
     "traces": "bb5fb09d8230fcd8e393830900fc1a5f47334b7b",
     "online": "87ff722f3031da770e4f86069b722cc02e4a30a5",
     "compass": "be266cc32d920e586efa0e5477b1a44b0530f6cd",
-    "onlineCorrection": "c50fb625abb7c25a83e3a329372c20ca170a6b0a"
+    "onlineCorrection": "c50fb625abb7c25a83e3a329372c20ca170a6b0a",
+    "onlineExpiry": "965a058f609c9519c81311ba188a5915076ef333"
   },
   "productionChanged": true,
   "prAppUnchanged": true,
   "gateResults": {
-    "scope": "OUTDOOR_AFTER_55_B2_ONLY",
+    "scope": "OUTDOOR_AFTER_55_B2_SILENT_EXPIRY_AND_DECODE",
     "decision": "READY_FOR_CM_WORK1_REVIEW",
     "producer": "PASS_HOST_SCOPED",
     "hardware": "RF_UNVERIFIED",
@@ -27,20 +28,19 @@
     "delivery55": "LIVE_UNCHANGED",
     "producerRuns": [],
     "newApk": false,
-    "flutterHost": 56,
-    "mapUi": 49,
-    "integration": 6,
-    "appShell": 1,
-    "separateVisualProbe": 1,
+    "flutterHost": 223,
+    "mapUi": 63,
+    "controller": 158,
+    "appShell": 2,
     "realServiceCalls": 0,
     "androidDeviceRun": false,
-    "independentReview": "PENDING_B2_DELTA",
-    "previousOutcomeAt": "ab946897237466d45fc74262a0c41728bebf50fa"
+    "independentReview": "PENDING_B2_EXPIRY_DELTA",
+    "previousOutcomeAt": "0ee303913b017602b54c35ab1a068257f82a7f6e"
   },
   "contextProfile": "docs/outdoor-after-55/profile.json",
   "contextReceipts": {
     "PLANNING": {
-      "contextFingerprint": "17f897e66e35c6018d79da3f9660611ebcaddf4a3da4c976c88a56a3a4a8610d",
+      "contextFingerprint": "32965f551e7085df7db11f4a7ca3b441346332984fc3b02fba98099217010401",
       "status": "READY",
       "mode": "CONTROLLED",
       "selectedPatternIds": [
@@ -64,7 +64,7 @@
       "routingMemory": "EVIDENCE_AVAILABLE"
     },
     "EXECUTION": {
-      "contextFingerprint": "550629c91fb79e469f9e8fdac7802384362bf55b5404d708a195497115b6e83d",
+      "contextFingerprint": "b0c3a2135fcca9c779ef02e965549b3aa4aa124a2a4f9fd51a95845235a189a4",
       "status": "READY",
       "mode": "CONTROLLED",
       "selectedPatternIds": [
@@ -85,7 +85,7 @@
       "routingMemory": "EVIDENCE_AVAILABLE"
     },
     "VALIDATION": {
-      "contextFingerprint": "67d34fe5957f8bcc14498fdbc3b4e4c24f4de95b7cd0e9626766133db6dc19e0",
+      "contextFingerprint": "af48d6d1c331efa4145880366abe5cf04ac81a2a32c3959911917fdf14691571",
       "status": "READY",
       "mode": "CONTROLLED",
       "selectedPatternIds": [
@@ -106,7 +106,7 @@
       "routingMemory": "EVIDENCE_AVAILABLE"
     },
     "POST_RUN": {
-      "contextFingerprint": "d6793e287eff5b73676604afb500c7809790190f1b146154e4f93aeffe19094f",
+      "contextFingerprint": "b7f5be74c8a174a353bc1db5ad11279b0a4a3e65f7f2ed0a523ce9a20548c07f",
       "status": "READY",
       "mode": "CONTROLLED",
       "selectedPatternIds": [
@@ -123,11 +123,9 @@
       "routingMemory": "EVIDENCE_AVAILABLE"
     }
   },
-  "camaCorrections": [
-    "Per la cartografia volontaria basta l'interruttore. Un tocco, OSM e Internet indicati nel comando. OFF iniziale e revoca immediata."
-  ],
+  "camaCorrections": [],
   "qaCriticalEscapes": [
-    "Il primo ON dopo la perdita dell'ultimo punto nella stessa uscita produceva 1 apertura e 8 richieste, con mappa vuota. Stessa sequenza a 0 e 0 dal vero AppShell. Controlli su risposte, scadenze, gesti tardivi e riacquisizione."
+    "Il primo ON dopo la scadenza silenziosa manteneva il centro a 8 gradi con otto richieste obsolete. Anche le immagini già in decodifica potevano apparire. Verificati orologio P9, gesto ON, decoder e cache sul figlio. Al primo ON sul nuovo punto si osservano zero richieste obsolete e dodici nella sola nuova area."
   ],
   "discoveredCapabilityGaps": [
     "Android e radio fisici non disponibili. Verificato il percorso di ingresso con AppShell e P9 reali su Flutter host, canali simulati e socket in memoria. Cache HTTP reale, RF, OEM e coesistenza di reti da verificare separatamente."
@@ -136,43 +134,24 @@
     "dispositions": [
       "LOCAL_FIX"
     ],
-    "reason": "La perdita dell'ultimo punto cambia l'idoneità della camera anche senza cambio uscita. Verifica e correzione locali. Nessuna modifica al governo Enterprise.",
+    "reason": "Il timer e le operazioni asincrone della mappa devono rispettare la stessa scadenza P9. Verifica e correzione locali. Nessuna modifica al governo Enterprise.",
     "triggerDecisions": [
       {
-        "trigger": "CAMA_CORRECTION",
-        "reason": "Per la cartografia volontaria basta l'interruttore. Un tocco, OSM e Internet indicati nel comando. OFF iniziale e revoca immediata.",
-        "disposition": "LOCAL_FIX",
-        "evidence": [
-          {
-            "path": "docs/outdoor-after-55/plan.md",
-            "sha256": "7980e597196f812c8fd76319120fecbc3ea0dc9345dc68e89c81ab51a0ae905a"
-          },
-          {
-            "path": "docs/outdoor-after-55/README.md",
-            "sha256": "0af90ee86cb5accd26540ca8e1434d8c20d20e3aef3867d5d75edba8b4515e9f"
-          },
-          {
-            "path": "docs/outdoor-after-55/bench.txt",
-            "sha256": "b5946b290df72f44fe92608b95a8ceaa2efdeb6dc469b18e891976cd424f57f9"
-          }
-        ]
-      },
-      {
         "trigger": "QA_CRITICAL_ESCAPE",
-        "reason": "Il primo ON dopo la perdita dell'ultimo punto nella stessa uscita produceva 1 apertura e 8 richieste, con mappa vuota. Stessa sequenza a 0 e 0 dal vero AppShell. Controlli su risposte, scadenze, gesti tardivi e riacquisizione.",
+        "reason": "Il primo ON dopo la scadenza silenziosa manteneva il centro a 8 gradi con otto richieste obsolete. Anche le immagini già in decodifica potevano apparire. Verificati orologio P9, gesto ON, decoder e cache sul figlio. Al primo ON sul nuovo punto si osservano zero richieste obsolete e dodici nella sola nuova area.",
         "disposition": "LOCAL_FIX",
         "evidence": [
           {
             "path": "docs/outdoor-after-55/b2/entry_test.dart",
-            "sha256": "4bd896b156bb95386a82256f179e085a99b0079bbc2146bcde0fe01885335cec"
+            "sha256": "d7c3fa1b91377548a771bb40867499d5a1cddf1ee59242e0e3cbbde514c437ab"
           },
           {
             "path": "docs/outdoor-after-55/bench.txt",
-            "sha256": "b5946b290df72f44fe92608b95a8ceaa2efdeb6dc469b18e891976cd424f57f9"
+            "sha256": "6badb99a33a22e15da8f62d6f31588c5219f1b9155cc4d4355f81825179e47e9"
           },
           {
             "path": "docs/outdoor-after-55/verify.py",
-            "sha256": "fc0080875750f0d2d236d59a0eea0ffa3328887659450edd87b5951362b37add"
+            "sha256": "9dd12fea66a56e74fdd4f24a2e44cf9a7e4c3f6a2b18ea90a13fbf0eaceadee1"
           }
         ]
       },
@@ -183,15 +162,15 @@
         "evidence": [
           {
             "path": "docs/outdoor-after-55/README.md",
-            "sha256": "0af90ee86cb5accd26540ca8e1434d8c20d20e3aef3867d5d75edba8b4515e9f"
+            "sha256": "6300e41695379fd0faf379ff5ad1f9c61d6f5286f3262ca8d9b2a47770c15d6c"
           },
           {
             "path": "docs/outdoor-after-55/b2/entry_test.dart",
-            "sha256": "4bd896b156bb95386a82256f179e085a99b0079bbc2146bcde0fe01885335cec"
+            "sha256": "d7c3fa1b91377548a771bb40867499d5a1cddf1ee59242e0e3cbbde514c437ab"
           },
           {
             "path": "docs/outdoor-after-55/bench.txt",
-            "sha256": "b5946b290df72f44fe92608b95a8ceaa2efdeb6dc469b18e891976cd424f57f9"
+            "sha256": "6badb99a33a22e15da8f62d6f31588c5219f1b9155cc4d4355f81825179e47e9"
           }
         ]
       }

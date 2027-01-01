@@ -18,6 +18,7 @@ b1 = 'bb5fb09d8230fcd8e393830900fc1a5f47334b7b'
 b2 = '87ff722f3031da770e4f86069b722cc02e4a30a5'
 b3 = 'be266cc32d920e586efa0e5477b1a44b0530f6cd'
 correction = 'c50fb625abb7c25a83e3a329372c20ca170a6b0a'
+expiry = '965a058f609c9519c81311ba188a5915076ef333'
 app = 'ConvoyMeshApp'
 k = 'android/app/src/main/kotlin/com/example/convoy_mesh/'
 j = k.replace('src/main', 'src/test')
@@ -30,12 +31,13 @@ for commit, tree, subtree in [
     (b2, 'ddce81468542c81985ce787bc982d435aff2b8ae', '88174380f3c06aae6fc1e216ebb814f08410476d'),
     (b3, 'd2f0928f49dfee66c20e1e45c317fa3ed4de6c7f', '908c27ebd806111d0a217a78efbaf126be1613e3'),
     (correction, '54dd46e6947cfb9d9d956cbaacac2a54df825563', 'c808d6642b697e8163e98441701337695a1fa666'),
+    (expiry, '94c6c46a3561fd4706a8d59f281161124e8cf1c3', '64612380dee5221885839559dc075b64ead91068'),
 ]:
     need(git('show','-s','--format=%P',commit)==parent,commit+' parent')
     need(git('rev-parse',commit+'^{tree}')==tree,commit+' tree')
     need(git('rev-parse',commit+':'+app)==subtree,commit+' app')
     parent=commit
-print('PASS delivered +55 -> A -> TCP -> B1 -> B2 -> B3 -> B2 correction, parents, full and app trees')
+print('PASS delivered +55 -> A -> TCP -> B1 -> B2 -> B3 -> B2 correction -> silent expiry, parents, full and app trees')
 sp.run([sys.executable,'-IB',str(Path(__file__).parent/'a/verify.py')],check=True)
 scope = [
     k+'MainActivity.kt', k+'OutdoorBasemap.kt', k+'OutdoorCompass.kt',
@@ -73,6 +75,16 @@ need(set(git('diff','--name-only',b3,correction).splitlines()) ==
 sp.run(['git','diff','--check',b3,correction],check=True)
 print('PASS B2 correction, only three map files and three tests. Android, P9 controller, compass, BLE, home, permissions, versions and workflows unchanged.')
 print(git('diff','--numstat',b3,correction))
+expiry_scope = {
+    'lib/ledger/shared_outing_controller.dart', 'lib/pages/map_page.dart',
+    'lib/pages/online_basemap.dart', 'test/map_decode_test.dart',
+    'test/map_privacy_test.dart', 'test/shared_outing_controller_test.dart',
+}
+need(set(git('diff','--name-only',correction,expiry).splitlines()) ==
+     {app+'/'+f for f in expiry_scope}, 'B2 expiry scope')
+sp.run(['git','diff','--check',correction,expiry],check=True)
+print('PASS silent expiry, only controller, map, tile provider and three tests. Android, home, BLE, compass, UI controls, diagnostic code, permissions, versions and workflows unchanged.')
+print(git('diff','--numstat',correction,expiry))
 if len(sys.argv)>1:
     data=Path(sys.argv[1]).read_bytes()
     def found(key):

@@ -1,12 +1,12 @@
 # Outdoor dopo la +55 · consegna tecnica per CM_Work1
 
-**Solo B2 in attesa di CM_Work1.** Sorgente completo [`c50fb625abb7c25a83e3a329372c20ca170a6b0a`](https://github.com/Arduino89/convoy-mesh/commit/c50fb625abb7c25a83e3a329372c20ca170a6b0a), con genitore unico `be266cc3`. [Mandato correttivo](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8289510907) · [Review precedente](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8289250385) · [Piano](plan.md) · [Prove](bench.txt) · [Continuità](../../CONTINUITY.md#status).
+**Secondo HOLD B2 in attesa di CM_Work1.** Sorgente completo [`965a058f609c9519c81311ba188a5915076ef333`](https://github.com/Arduino89/convoy-mesh/commit/965a058f609c9519c81311ba188a5915076ef333), con genitore unico `c50fb625abb7c25a83e3a329372c20ca170a6b0a`. [Mandato correttivo](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8293536814) · [Review precedente](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8293500266) · [Piano](plan.md) · [Prove](bench.txt) · [Continuità](../../CONTINUITY.md#status).
 
 Il sorgente parte dalla [Outdoor +55 consegnata](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8246301088). Conserva versione `0.7.7-outdoor+55`, package `com.example.convoy_mesh.outdoor` e lockfile. Non è stato prodotto un pacchetto da installare. La +55 privata rimane invariata. B6 OPEN · RF_UNVERIFIED.
 
 ## Sequenza verificata
 
-Ogni riga è un commit completo con la precedente come unico genitore. Il recupero diretto dell'ultimo SHA da GitHub in un repository vuoto ha restituito l'intera sequenza. [Verifica dei genitori, alberi e perimetro](verify.py). Albero finale `54dd46e6947cfb9d9d956cbaacac2a54df825563`, sottostruttura `ConvoyMeshApp` `c808d6642b697e8163e98441701337695a1fa666`.
+Ogni riga è un commit completo con la precedente come unico genitore. Il recupero diretto dell'ultimo SHA da GitHub in un repository vuoto ha restituito l'intera sequenza. [Verifica dei genitori, alberi e perimetro](verify.py). Albero finale `94c6c46a3561fd4706a8d59f281161124e8cf1c3`, sottostruttura `ConvoyMeshApp` `64612380dee5221885839559dc075b64ead91068`.
 
 | Fase | Commit eseguibile | Oggetto della verifica |
 |---|---|---|
@@ -17,12 +17,33 @@ Ogni riga è un commit completo con la precedente come unico genitore. Il recupe
 | B2 | [`87ff722f3031da770e4f86069b722cc02e4a30a5`](https://github.com/Arduino89/convoy-mesh/commit/87ff722f3031da770e4f86069b722cc02e4a30a5) | Scelta cartografica e accesso alla rete |
 | B3 | [`be266cc32d920e586efa0e5477b1a44b0530f6cd`](https://github.com/Arduino89/convoy-mesh/commit/be266cc32d920e586efa0e5477b1a44b0530f6cd) | Bussola, controlli con schermo ruotato, integrazione con B2 |
 | B2 dopo HOLD | [`c50fb625abb7c25a83e3a329372c20ca170a6b0a`](https://github.com/Arduino89/convoy-mesh/commit/c50fb625abb7c25a83e3a329372c20ca170a6b0a) | Perdita del centro nella stessa uscita e attivazione con un solo interruttore |
+| B2 secondo HOLD | [`965a058f609c9519c81311ba188a5915076ef333`](https://github.com/Arduino89/convoy-mesh/commit/965a058f609c9519c81311ba188a5915076ef333) | Scadenze, centro, gesti e decodifica tardiva |
 
 Il ramo `experiment/wifi-direct-offline-lab-20261121` della PR #10 è il ramo di controllo. L'app lì è ancora la +46 con albero `cd65d6d34287ab3bac2c300baaff99018f91db5e`. Il mandato indicava `ee6e6da`. Prima di A il ramo era avanzato a `8115d7b2989334d86af936d02c7690df515dd05a` con le precisazioni dell'owner. Il checkpoint A sul ramo è `d41bff8a35f2d8b8c75d21be6e83435e50d995ec`. B aggiunge al controllo la documentazione delle prove e aggiorna CONTINUITY. Nessuna riscrittura di storia, nuova PR, modifica YAML o richiesta a GitHub Actions.
 
 Alla [consegna precedente](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8287762222) è seguito il checkpoint di controllo `ab946897237466d45fc74262a0c41728bebf50fa`. La correzione riguarda solo la mappa. Le verifiche di A, B1 e B3 restano circoscritte alle parti invariate.
 
-## B2 dopo HOLD · cosa verificare
+## Secondo HOLD B2 · scadenza senza notifica e immagini tardive
+
+[Consegna precedente](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8290440241) · [Controprove CM_Work1](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8293500266) · [Mandato](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8293536814). La HEAD documentale è passata da `e5929b34` a `0ee303913b017602b54c35ab1a068257f82a7f6e` con il checkpoint del secondo HOLD. Le prove usano solo il sorgente eseguibile. [Banco e log essenziali](bench.txt) · [Comandi di riproduzione](#riproduzione-del-solo-delta-b2).
+
+| Caso sintetico | `c50fb625` | `965a058f` |
+|---|---|---|
+| Mappa nascosta in AppShell, stesso gruppo, A di 28 s scade, arriva solo B, poi Mappa e ON | 8° E, 1 apertura, 8 tessere A, 0 B | **13° E, 1 apertura, 0 A, 12 B** |
+| Stesso percorso con perdita esplicita e ON senza posizioni | 0 aperture, 0 tessere | 0 e 0. Dopo B solo tessere di B. Al rientro senza punti 0 e 0 aggiuntivi |
+| Controller reale, A di 29 s, clock iniettato, vuoto senza notifica | centro a 8° | centro a 13°, stesso esito se un duplicato anticipa la scadenza di 1 ms |
+| 8 decoder di A sospesi dopo la consegna dei byte, poi scadenza o sostituzione con B | 8 immagini A a opacità positiva, nessuna chiusura | **0 immagini A, 1 chiusura**. Con B 8 richieste sulla nuova sessione |
+| ON iniziato con A, rilascio dopo la scadenza, anche con B già arrivato | ON | OFF, 0 aperture. Un nuovo tocco è possibile |
+
+**Causa e correzione.** Il getter P9 calcola l'età sul tempo monotono locale. Il passaggio da 30.000 a 30.001 ms può avvenire senza messaggi. Se al primo aggiornamento successivo esiste già B, l'uscita e la lista corrente da sole non rivelano il vuoto. Ora la mappa conserva la scadenza dell'ultimo riferimento diretto, usa un solo timer per la scadenza più vicina e ricontrolla il riferimento precedente prima di sostituirlo. Funziona anche con scheda nascosta o timer in ritardo. Alla perdita revoca centro, spostamenti, gesto ON incompleto e sessione delle tessere. ON già scelto rimane in attesa. OFF resta efficace. Un altro punto valido, un marker storico o un tratto continuo preservano la navigazione. Nessuna modifica al calcolo GPS o alla storia.
+
+**Delta del controller.** `watchMapDirect` legge il medesimo orologio P9. La soglia inclusiva è condivisa e invariata. Un duplicato di età maggiore può anticipare l'istante di scadenza già calcolato da P9. La prima correzione lasciava il centro a 8° anche con il solo passaggio da 28.999 a 29.000 ms. Ora quel caso notifica gli osservatori senza contare una nuova posizione. Il resto della logica P9, inclusi radio e ammissione, è invariato. La suite del controller è stata rieseguita.
+
+**Decoder e cache.** Il banco trattiene `instantiateImageCodecWithSize` dopo il controllo dei byte, poi usa il decoder reale Flutter. A è un PNG 2×2, B usa il fallback trasparente 1×1. Il test conta i `RawImage` con opacità positiva sotto il `TileLayer` montato e verifica le chiusure per sessione. Ora il provider ricontrolla la sessione al ritorno del codec e libera quello scaduto. Il controllo vale anche quando il decoder precede il timer e non arriva B. Un 2×2 già mostrato in tempo può restare nella cache Flutter. La stessa chiave lo restituisce senza altre richieste, con **zero** immagini A nel nuovo livello. Nessuno svuotamento globale della cache. La prova non misura la cache HTTP Android.
+
+**Esiti sul figlio.** 63/63 mappa, decodifica, bussola e tracce, 158/158 controller condiviso, 2/2 AppShell. Analisi dei sei file e del banco senza rilievi. Inclusi `open` e `state` pendenti, pan e rotazione con cambio autore, spostamento in coda, due scadenze successive, rinnovo tempestivo e gesti. Riuso delle prove storiche sulle sole parti invariate di A, B1, B3, BLE, diagnostica e schermata principale. Le suite complete precedenti restano attribuite ai rispettivi SHA. Nessun telefono, API 35, GPS o RF fisici, rete reale, OSM o PostHog. Il verdetto spetta a CM_Work1.
+
+## Storico del primo HOLD B2 · da `be266cc3` a `c50fb625`
 
 Il [rilievo di Work](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8289250385) si riproduce sul genitore `be266cc3`. La scheda Mappa resta montata mentre è nascosta. In assenza di GPS proprio, un solo punto diretto può centrare la camera e poi sparire. Il controller aveva già tolto il punto. `_focused` restava vero e `watchMapScope` continuava correttamente a riconoscere la stessa uscita. Al primo ON la camera memorizzata bastava a chiedere tessere per l'area scomparsa.
 
@@ -106,13 +127,13 @@ La tabella segue il [mandato iniziale](https://github.com/Arduino89/convoy-mesh/
 
 ## Riproduzione del solo delta B2
 
-Usare Bash nel clone che ha accesso al sorgente. `CONTROL` è il percorso assoluto del checkout documentale contenente questa scheda. Usare Flutter 3.47.4 con Dart 3.13.3, `FLUTTER_ROOT` impostato sullo SDK e cache dei pacchetti già disponibile. Il checkout +46 serve solo per leggere gli strumenti. I due alberi seguenti sono copie temporanee indipendenti. Nessuna credenziale dell'app.
+Bash con Flutter 3.47.4, Dart 3.13.3, SDK in `FLUTTER_ROOT` e dipendenze in cache. `CONTROL` è il percorso assoluto del checkout documentale aggiornato. Eseguire dal clone con accesso al repository. I due worktree temporanei restano in `$OUT` per l'ispezione. Sul genitore si sovrappongono soltanto i tre test del figlio. Il banco esterno è identico su entrambi.
 
 ```bash
 set -euo pipefail
 P="$CONTROL/docs/outdoor-after-55"
-S=c50fb625abb7c25a83e3a329372c20ca170a6b0a
-B=be266cc32d920e586efa0e5477b1a44b0530f6cd
+S=965a058f609c9519c81311ba188a5915076ef333
+B=c50fb625abb7c25a83e3a329372c20ca170a6b0a
 OUT=$(mktemp -d)
 git fetch --no-tags origin "$S"
 python3 -IB "$P/verify.py"
@@ -121,44 +142,55 @@ export FLUTTER_SUPPRESS_ANALYTICS=true
 for rev in "$B" "$S"; do
   git worktree add --detach "$OUT/$rev" "$rev"
   (cd "$OUT/$rev/ConvoyMeshApp" && flutter --no-version-check pub get --offline --enforce-lockfile)
+  cp "$P/b2/entry_test.dart" "$OUT/$rev/ConvoyMeshApp/test/b2_entry_test.dart"
 done
-
-# Le due copie usano lo stesso test. Solo il genitore richiede il vecchio pulsante.
-entry() (
-  cd "$OUT/$1/ConvoyMeshApp" || exit 2
-  test ! -e test/b2_entry_test.dart || exit 2
-  cp "$P/b2/entry_test.dart" test/b2_entry_test.dart || exit 2
+cp "$OUT/$S/ConvoyMeshApp/test/"{map_privacy_test,map_decode_test,shared_outing_controller_test}.dart "$OUT/$B/ConvoyMeshApp/test/"
+entry() {
   flutter --no-version-check test --no-pub -r expanded \
     --dart-define=CONVOY_WIFI_DIRECT_POSITIONS=true --dart-define=CONVOY_SHARED_OUTING=true \
-    --dart-define=FLUTTER_SDK_ROOT="$FLUTTER_ROOT" --dart-define=B2_BASE_WITH_CONFIRMATION="$2" \
+    --dart-define=FLUTTER_SDK_ROOT="$FLUTTER_ROOT" --dart-define=B2_SILENT_EXPIRY="$1" \
     test/b2_entry_test.dart
+}
+red() {
+  local name=$1
+  shift
+  if "$@" >"$OUT/$name" 2>&1; then echo "Atteso errore in $name"; exit 1; fi
+}
+(
+  cd "$OUT/$B/ConvoyMeshApp"
+  red entry-red entry true
+  grep -F 'after ON center=8.0 open=1 A=8 B=0' "$OUT/entry-red"
+  grep -F 'Actual: <8.0>' "$OUT/entry-red"
+  red r1-red flutter --no-version-check test --no-pub -r expanded test/shared_outing_controller_test.dart \
+    --name 'Map reacquires|Map respects a shortened'
+  test "$(grep -Fc 'Actual: <8.0>' "$OUT/r1-red")" = 2
+  red r2-red flutter --no-version-check test --no-pub -r expanded test/map_decode_test.dart
+  grep -F 'B2 expired pending=8 cached=2 A=8 B=0 closed=0' "$OUT/r2-red"
+  grep -F 'B2 replaced pending=8 cached=2 A=8 B=0 closed=0' "$OUT/r2-red"
+  red r3-red flutter --no-version-check test --no-pub -r expanded test/map_privacy_test.dart \
+    --plain-name 'silent expiry during a real gesture • ON'
+  test "$(grep -Fc 'Actual: <true>' "$OUT/r3-red")" = 2
 )
-if entry "$B" true >"$OUT/red.log" 2>&1; then exit 1; fi
-grep -F 'B2 empty after ON: open=1 tile=8' "$OUT/red.log"
-grep -F 'Expected: [0, 0]' "$OUT/red.log"
-grep -F 'Actual: [1, 8]' "$OUT/red.log"
-entry "$S" false >"$OUT/green.log" 2>&1
-grep -F 'B2 empty after ON: open=0 tile=0' "$OUT/green.log"
-grep -F 'extra open=0 tile=0 prompts=0' "$OUT/green.log"
 (
   cd "$OUT/$S/ConvoyMeshApp"
-  dart analyze --fatal-infos lib/pages/{map_page,online_basemap}.dart lib/design/map/designed_map_chrome.dart \
-    test/{map_privacy_test,map_compass_test,shared_outing_controller_test,b2_entry_test}.dart
-  flutter --no-version-check test --no-pub -r expanded \
-    test/map_privacy_test.dart test/map_compass_test.dart test/shared_trail_map_test.dart test/segnavia_test.dart
-  flutter --no-version-check test --no-pub -r expanded \
-    test/shared_outing_controller_test.dart test/design_studio_test.dart \
-    test/outdoor_residual_regression_test.dart test/trail_catchup_test.dart \
-    --name 'Map loses its last direct|DesignedMapScaffold|D2 actual AppShell|D11 actual MapPage|ordinary map dashes'
+  dart analyze --fatal-infos lib/pages/{map_page,online_basemap}.dart lib/ledger/shared_outing_controller.dart \
+    test/{map_privacy_test,map_decode_test,shared_outing_controller_test,b2_entry_test}.dart
+  flutter --no-version-check test --no-pub -r expanded test/map_privacy_test.dart test/map_decode_test.dart \
+    test/map_compass_test.dart test/shared_trail_map_test.dart
+  flutter --no-version-check test --no-pub -r expanded test/shared_outing_controller_test.dart
+  entry true | tee "$OUT/app-true"
+  entry false | tee "$OUT/app-false"
+  grep -F 'after ON center=13.0 open=1 A=0 B=' "$OUT/app-true"
+  grep -F 'B2 empty after ON: open=0 tile=0' "$OUT/app-false"
 )
 ```
 
-Il banco parte da `AppShell()`. Usa **Avvia uscita**, **Richiedi ingresso**, **Invia richiesta**, **Conferma partecipante** e **Mappa**. Il socket è uno stream in memoria. I canali simulano autorizzazioni, servizio, radio, risposte P9 e tessere. Il mock non restituisce alcun fix GPS proprio. Il passaggio attraverso il ramo del dialogo è abilitato solo per riprodurre il RED sul codice precedente. Il cambio di conferma non modifica le asserzioni di traffico. I due log, le copie temporanee e il test installato rimangono in `$OUT`.
+Il [banco](b2/entry_test.dart) parte da `AppShell()` e attraversa **Avvia uscita**, **Richiedi ingresso**, **Invia richiesta**, **Conferma partecipante** e **Mappa**. Usa un socket in memoria e canali simulati, senza posizione propria. Nel caso silenzioso attende sul cronometro del controller che A scompaia senza un altro fotogramma, poi introduce B come unico punto nell'uscita invariata. Verifica che tutte le richieste siano in B, con quantità positiva. I conteggi esatti dei rossi si riferiscono alla finestra predefinita del banco.
 
-La [riproduzione storica A–B3](https://github.com/Arduino89/convoy-mesh/blob/88024f006dda23566e3e73637cb9862e6002b22e/docs/outdoor-after-55/README.md#riproduzione) resta disponibile. Il confronto visivo facoltativo di B2 usa lo stesso [banco Flutter](b3/preview.sh) dal checkout `$OUT/$S` con uscita in una cartella separata.
+[Riproduzione del primo HOLD](https://github.com/Arduino89/convoy-mesh/blob/e5929b34aa428fb6091441dfdf7a9d98e144ea6e/docs/outdoor-after-55/README.md#riproduzione-del-solo-delta-b2) · [Riproduzione storica A–B3](https://github.com/Arduino89/convoy-mesh/blob/88024f006dda23566e3e73637cb9862e6002b22e/docs/outdoor-after-55/README.md#riproduzione).
 
 ## Governo e passaggio di consegne
 
 Il manifest Enterprise punta al repository applicativo. La sua cronologia centrale si ferma a una versione precedente. Nessun registro locale `file_registry.json` o `FILE_REGISTRY.md` nei checkout. Per questo incarico la base, il mandato e il registro di consegna sono espliciti in PR #10 e nel CONTINUITY operativo. Il produttore ha scritto i commit sorgente e la documentazione della PR. Le immagini e i log derivano dai banchi indicati. [Esito schema 4](outcome.json) e [controllo del resoconto](sweep.json) senza modifica centrale.
 
-**Prossimo gate** — CM_Work1 verifica indipendentemente il solo [delta B2](https://github.com/Arduino89/convoy-mesh/commit/c50fb625abb7c25a83e3a329372c20ca170a6b0a) a partire da `be266cc32d920e586efa0e5477b1a44b0530f6cd`. HOLD di Work in attesa del suo verdetto. Nessuna autorizzazione di rilascio, firma, pubblicazione o merge.
+**Prossimo gate** — CM_Work1 verifica indipendentemente il solo [delta B2](https://github.com/Arduino89/convoy-mesh/commit/965a058f609c9519c81311ba188a5915076ef333) a partire da `c50fb625abb7c25a83e3a329372c20ca170a6b0a`. HOLD fino al suo verdetto. Nessuna autorizzazione di rilascio, firma, pubblicazione o merge.

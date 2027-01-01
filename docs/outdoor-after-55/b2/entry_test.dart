@@ -152,6 +152,7 @@ void main() {
           return null;
       }
     });
+    const silent = bool.fromEnvironment('B2_SILENT_EXPIRY');
     int? lon = 80000000;
     final calls = <String>[];
     mock('convoy_mesh/shared_outing', (c) async {
@@ -168,7 +169,7 @@ void main() {
           if (lon != null)
             'direct': {
               'author': 'aaaa1111',
-              'ageMs': 1000,
+              'ageMs': silent && lon == 80000000 ? 28000 : 1000,
               'accuracy': 50,
               'latitude': 420000000,
               'longitude': lon,
@@ -257,14 +258,35 @@ void main() {
             expect(outing.connected && same(), isTrue);
           }
 
-          await receive(null);
+          if (silent) {
+            // The real controller uses a Stopwatch. Let A age past 30 s
+            // without a frame, heartbeat, empty reply or change of outing.
+            final before = calls.length;
+            await t.runAsync(() async {
+              final wait = Stopwatch()..start();
+              while (outing.directs.isNotEmpty && wait.elapsed.inSeconds < 4) {
+                await Future<void>.delayed(const Duration(milliseconds: 20));
+              }
+            });
+            expect(calls, hasLength(before));
+          } else {
+            await receive(null);
+          }
           expect(outing.directs, isEmpty);
+          expect(outing.trails, isEmpty);
+          expect(outing.connected && same(), isTrue);
+          if (silent) {
+            await receive(130000000);
+            expect(outing.directs.values.single['longitude'], 130000000);
+            expect(outing.trails, isEmpty);
+            expect(TickerMode.valuesOf(t.element(hidden)).enabled, isFalse);
+          }
           final prompts = permissions.length;
           await tap('Mappa');
           expect(TickerMode.valuesOf(t.element(hidden)).enabled, isTrue);
           for (final type in [
-            CircleLayer,
-            MarkerLayer,
+            if (!silent) CircleLayer,
+            if (!silent) MarkerLayer,
             PolylineLayer,
             TileLayer,
           ]) {
@@ -284,10 +306,20 @@ void main() {
           }
 
           await activate();
-          debugPrint('B2 empty after ON: open=$opens tile=${tiles.length}');
-          expect([opens, tiles.length], [0, 0]);
-          expect(find.text('In attesa di una posizione'), findsWidgets);
-          await receive(130000000);
+          if (silent) {
+            int near(int x) =>
+                tiles.where((v) => ((v['x'] as int) - x).abs() <= 5).length;
+            debugPrint(
+              'B2 silent A→empty→B: before ON=0/0 after ON center=${map.camera.center.longitude} '
+              'open=$opens A=${near(17112)} B=${near(17567)}',
+            );
+            expect(find.byType(CircleLayer), findsOneWidget);
+          } else {
+            debugPrint('B2 empty after ON: open=$opens tile=${tiles.length}');
+            expect([opens, tiles.length], [0, 0]);
+            expect(find.text('In attesa di una posizione'), findsWidgets);
+            await receive(130000000);
+          }
           expect(map.camera.center.longitude, closeTo(13, 1e-6));
           expect(opens, 1);
           expect(tiles, isNotEmpty);
@@ -325,7 +357,7 @@ void main() {
               'start',
               'open',
               'approve',
-              'receive',
+              if (!silent) 'receive',
               'receive',
               'finish',
             ]),

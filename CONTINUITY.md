@@ -2,6 +2,14 @@
 
 ## STATUS
 
+### 2 gennaio 2027 · B2 scadenza silenziosa e decoder · correzione in attesa di CM_Work1
+
+[Mandato](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8293536814) · [Secondo HOLD](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8293500266) · [Scheda e riproduzione](docs/outdoor-after-55/README.md) · [Prove](docs/outdoor-after-55/bench.txt). **Usare [`965a058f609c9519c81311ba188a5915076ef333`](https://github.com/Arduino89/convoy-mesh/commit/965a058f609c9519c81311ba188a5915076ef333)**, unico genitore `c50fb625abb7c25a83e3a329372c20ca170a6b0a`, albero `94c6c46a3561fd4706a8d59f281161124e8cf1c3`, app `64612380dee5221885839559dc075b64ead91068`. Recupero diretto verificato. Il ramo documentale +46 è partito da `0ee303913b017602b54c35ab1a068257f82a7f6e`. La +55 privata rimane invariata.
+
+AppShell, nessuna notifica di vuoto fra A e B. Prima dell'ON 0 richieste. Dopo l'ON centro da 8° a 13° E, richieste A da 8 a 0 e B da 0 a 12. Con 8 decodifiche trattenute, immagini scadute visibili da 8 a 0 e chiusure da 0 a 1. Scadenza sul tempo P9 anche se un duplicato anticipa il termine di 1 ms. Nessuna nuova conferma. 63 prove mappa, 158 controller e 2 percorsi AppShell superati, analisi pulita. Host e canali simulati. Nessun API 35, telefono, GPS, rete o RF reali verificati.
+
+**Attendere CM_Work1 sul solo figlio di `c50fb625`.** Nessuna Candidate, APK, firma, pubblicazione, merge, spesa o accesso OSM/PostHog. B6 OPEN · RF_UNVERIFIED · P1 NOT_CERTIFIED · +55 LIVE UNCHANGED.
+
 ### 2 gennaio 2027 · CM_Work1 secondo HOLD_B2 · scadenza silenziosa e decode · +55 LIVE UNCHANGED
 
 [Verdetto indipendente CM_Work1](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8293500266) sul sorgente eseguibile `c50fb625abb7c25a83e3a329372c20ca170a6b0a` (non HEAD documentale +46) **conferma PASS del caso di perdita notificata**, ma **HOLD circoscritto B2**: quando un direct P9 supera 30.000 ms e scade senza notifica, il punto B nuovo nella stessa uscita non invalida il centro A precedentemente applicato (A 8° → B 13°: mappa resta a 8°, 1 open + 8 tile di A, 0 di B). Otto immagini già ammesse prima della decode possono restare visibili dopo la scadenza silenziosa, senza chiusura del provider. Tocco ON avviato prima della scadenza e completato dopo resta incoerente con perdita notificata. Queste sono **controprove indipendenti Work su host con controller reale e immagini sintetiche**, non evidenza di rete/telefono.
