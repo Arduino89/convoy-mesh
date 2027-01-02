@@ -2,6 +2,14 @@
 
 ## STATUS
 
+### 2 gennaio 2027 · Outdoor +56 privata consegnata · HTTP_VERIFIED
+
+[Download riservato al proprietario](https://convoy-outdoor-beta-23.arduino89.chatgpt.site/) · [Scheda e prove](docs/outdoor-after-55/README.md) · [Ricevuta dell’APK validata](docs/outdoor-after-55/signed-56-receipt.json). Sorgente `f864b6ed8df42d16bf477b9372adb303dbff9f9e`, separato dalla +46 storica del ramo di controllo. [Candidate 53272564970/1](https://github.com/Arduino89/convoy-mesh/actions/runs/53272564970), [firma e upgrade in posto +55→+56 53274108047/1](https://github.com/Arduino89/convoy-mesh/actions/runs/53274108047), [consegna 53274786685/1](https://github.com/Arduino89/convoy-mesh/actions/runs/53274786685) superati. Una build Release e una firma permanente. Nessun altro run richiesto.
+
+Sites v34, Git privato `38cddf84c973af031bce4d6f489c66219ba73f05`. APK +56 di 59.187.624 byte, SHA-256 `55649f918adb04954d78c6019341cc322df8cc4f4c93db28faaedf8a8b24b93a`. Ricomposte e verificate +56, +55 e +54 dal sito. Accesso anonimo negato. Mantenere i dati e aggiornare senza disinstallare. Il certificato di trasporto scade il 7 gennaio 2027 alle 15:05:25 UTC, con minimo richiesto di 24 ore residue per il riuso.
+
+**Prossimo gate su telefoni reali.** Upgrade verificato su emulatore Android 35. Restano da collaudare gruppo, GPS, mappa e bussola. [R2 accettato per la beta privata](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8302510713), possibile breve riaffioramento dello sfondo precedente alla scadenza dell’ultimo punto. B6 OPEN · RF_UNVERIFIED · P1_FIELD_NOT_CERTIFIED.
+
 ### 2 gennaio 2027 · Outdoor +56 · Candidate PASS · +55 privata conservata
 
 [Mandato](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8302634724) · [Scheda](docs/outdoor-after-55/README.md) · [Ricevuta verificata](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8303004619). Sorgente `f864b6ed8df42d16bf477b9372adb303dbff9f9e`, solo versione dal genitore `965a058f`. Host 603/603, analyzer exit 0 con 5 warning e 15 info. Attivazione `5a2ebc0a1e237ca6a95e11d326081587830beb5d`. [Candidate 53272564970/1](https://github.com/Arduino89/convoy-mesh/actions/runs/53272564970), due job API 35 superati, una Release, artifact cifrato `18454794256`. [Ricevuta originale](docs/outdoor-after-55/candidate-56-receipt.json) archiviata per il CLI.

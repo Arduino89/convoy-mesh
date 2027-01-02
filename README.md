@@ -2,11 +2,17 @@
 
 App Android/Flutter per camminate e trekking di gruppo in aree con scarsa connettività: scambio offline di posizioni GNSS via BLE e sperimentazione Wi-Fi Direct. Nessun adattamento alle strade o ipotesi automobilistica. Non è uno strumento di soccorso certificato.
 
-## Stato operativo — 31 dicembre 2026
+## Stato operativo — 2 gennaio 2027
+
+**[Outdoor +56 è la beta privata corrente](https://convoy-outdoor-beta-23.arduino89.chatgpt.site/)**. [Scheda di rilascio e ricevute](docs/outdoor-after-55/README.md) · [Prossimo gate](CONTINUITY.md#status). Aggiornamento dalla +55 verificato su emulatore Android 35. Aggiornare senza disinstallare o cancellare i dati. La +55 e la +54 rimangono disponibili sul sito privato.
+
+**Limite noto R2.** Alla scadenza dell’ultimo punto GPS può ricomparire brevemente lo sfondo online precedente. Lo sfondo da solo non indica una posizione aggiornata. Restano da verificare radio e GPS sui telefoni reali.
+
+### Checkpoint precedente — 31 dicembre 2026
 
 **Outdoor +54 pubblicata privatamente, ma collaudo fisico P0 NON superato.** [Consegna firmata/HTTP verificata](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8177995985) · [diagnosi PostHog EU del test a tre telefoni e del recupero](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8193970402) · [CONTINUITY.md](CONTINUITY.md).
 
-[La +55 è la beta privata corrente](https://convoy-outdoor-beta-23.arduino89.chatgpt.site/). Il riaggancio dei telefoni e il comportamento GPS richiedono ancora evidenza fisica. La +53 e la +52 restano conservate. Evitare disinstallazioni, downgrade o cancellazioni dei dati.
+[La +55 è conservata come riferimento](https://convoy-outdoor-beta-23.arduino89.chatgpt.site/beta55/index.html). Il riaggancio dei telefoni e il comportamento GPS richiedono ancora evidenza fisica. La +53 e la +52 restano conservate. Evitare disinstallazioni, downgrade o cancellazioni dei dati.
 
 **B6 OPEN / RF_UNVERIFIED / +55 Candidate PASS.** [Candidate EU 52857040052/1](https://github.com/Arduino89/convoy-mesh/actions/runs/52857040052) e [scheda di rilascio](docs/outdoor-55/README.md). Commento personale verificato. [Firma e upgrade 52907348547/1](https://github.com/Arduino89/convoy-mesh/actions/runs/52907348547) PASS. [Consegna privata 52910737941/1](https://github.com/Arduino89/convoy-mesh/actions/runs/52910737941) PASS. [PASS_SCOPED CM_Work1](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8235563392) sul solo delta Stop. La prima Candidate si è fermata prima della build Release. [Delta sul solo test e prove host](docs/outdoor-55/stop/README.md). [Cama ha autorizzato il percorso completo +55](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8232854730) con compilazione, firma, upgrade e consegna privata subordinati ai gate. La +55 è installabile. È disponibile la [proposta integrata P1 EU](docs/outdoor-54/b6/dns-close/README.md) con controllo preliminare in sola lettura, acquisizione limitata e verifica delle due ricevute. Le [prove sul banco](docs/outdoor-54/b6/dns-close/bench.txt) riguardano il sorgente +54 con i delta documentati. Queste modifiche non sono installate sui telefoni.
 
