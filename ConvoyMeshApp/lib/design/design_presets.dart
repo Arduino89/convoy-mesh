@@ -341,11 +341,11 @@ class DesignPresets {
   /// Default curated swatch grids offered in the Outdoor customiser across all
   /// eight semantic colour roles (including light and dark mode options).
   static const customCanvasSwatches = <Color>[
-    Color(0xFFF2EEE4), // Carta calda (default)
+    Color(0xFFF6F2E7), // Carta calda (default)
     Color(0xFFEFECE4), // Pietra alpina
     Color(0xFFF3ECE3), // Sabbia calda
     Color(0xFFF7F7F4), // Neve morbida
-    Color(0xFF0D1511), // Bosco notturno
+    Color(0xFF0E1E19), // Bosco notturno
   ];
 
   static const customSurfaceSwatches = <Color>[
@@ -357,15 +357,15 @@ class DesignPresets {
   ];
 
   static const customAccentSwatches = <Color>[
-    Color(0xFF24503F), // Pino profondo (default)
+    Color(0xFF174D3B), // Pino profondo (default)
     Color(0xFF1B4234), // Abete intenso
     Color(0xFF683722), // Terra & cuoio
     Color(0xFF234B6E), // Lago alpino
-    Color(0xFF76D1A1), // Pino chiaro (dark mode)
+    Color(0xFF89DFB6), // Pino chiaro (dark mode)
   ];
 
   static const customHighlightSwatches = <Color>[
-    Color(0xFFB06C14), // Ocra ambra (default)
+    Color(0xFF915014), // Ocra ambra (default)
     Color(0xFFA35D0A), // Rame carico
     Color(0xFF265743), // Salvia alpina
     Color(0xFFD06024), // Segnale sentiero
@@ -397,7 +397,7 @@ class DesignPresets {
   ];
 
   static const customCriticalSwatches = <Color>[
-    Color(0xFF9A2D24), // Rosso segnale (default)
+    Color(0xFF992F23), // Rosso segnale (default)
     Color(0xFF932720), // Cremisi rifugio
     Color(0xFF9E2A21), // Argilla rossa
     Color(0xFFF28579), // Corallo notte (dark mode)
@@ -408,25 +408,25 @@ class DesignPresets {
   static const _pinoECarta = ConvoyDesignTokens(
     direction: DesignDirection.outdoorPremium,
     brightness: Brightness.light,
-    canvas: Color(0xFFF2EEE4),
+    canvas: Color(0xFFF6F2E7),
     surface: Color(0xFFFFFCF5),
     surfaceRaised: Color(0xFFFFFFFF),
     outline: Color(0xFFDCD5C5),
-    ink: Color(0xFF1C2620),
+    ink: Color(0xFF172E25),
     inkMuted: Color(0xFF525E56),
-    inkOnCanvas: Color(0xFF1C2620),
+    inkOnCanvas: Color(0xFF172E25),
     inkMutedOnCanvas: Color(0xFF4B574F),
-    accent: Color(0xFF24503F),
+    accent: Color(0xFF174D3B),
     onAccent: Color(0xFFFFF8EA),
-    highlight: Color(0xFFB06C14),
+    highlight: Color(0xFF915014),
     positive: Color(0xFF265E42),
     warning: Color(0xFF854E08),
-    critical: Color(0xFF9A2D24),
+    critical: Color(0xFF992F23),
     onCritical: Color(0xFFFFFFFF),
     heroBackground: LinearGradient(
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
-      colors: [Color(0xFF173428), Color(0xFF214838), Color(0xFF2B5644)],
+      colors: [Color(0xFF113F33), Color(0xFF113F33)],
     ),
     heroInk: Color(0xFFF6EFDD),
     heroOfflineInk: Color(0xFFFFE7A8),
@@ -585,7 +585,7 @@ class DesignPresets {
   static const _abeteNotturno = ConvoyDesignTokens(
     direction: DesignDirection.outdoorPremium,
     brightness: Brightness.dark,
-    canvas: Color(0xFF0D1511),
+    canvas: Color(0xFF0E1E19),
     surface: Color(0xFF14201A),
     surfaceRaised: Color(0xFF1B2B23),
     outline: Color(0xFF2C4237),
@@ -593,7 +593,7 @@ class DesignPresets {
     inkMuted: Color(0xFF9EB0A4),
     inkOnCanvas: Color(0xFFECE7DB),
     inkMutedOnCanvas: Color(0xFF9EB0A4),
-    accent: Color(0xFF76D1A1),
+    accent: Color(0xFF89DFB6),
     onAccent: Color(0xFF071910),
     highlight: Color(0xFFEAB056),
     positive: Color(0xFF7ED8A6),

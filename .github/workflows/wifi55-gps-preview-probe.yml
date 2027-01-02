@@ -1,0 +1,127 @@
+name: Outdoor +55 GPS preview regression
+on:
+  push:
+    branches: [experiment/wifi-direct-offline-lab-20261121]
+    paths: ['.github/workflows/wifi55-gps-preview-probe.yml']
+permissions:
+  contents: read
+
+jobs:
+  outdoor:
+    if: github.repository == 'Arduino89/convoy-mesh' && github.event.before == '34039512e7bcfd43d5e6fa35701698bacc4df88a' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 32
+    env:
+      SOURCE_COMMIT: e4c0c1180edacc68e1e7bb5b409873008a500a7d
+      APK: candidate-source/ConvoyMeshApp/build/app/outputs/flutter-apk/app-release.apk
+      GRADLE_CACHE_KEY: setup-java-Linux-x64-gradle-02bcd05eaad84ee987d7a87bccc3875dcb1dac3a807ee435b04be3a3fd788b52
+      GRADLE_WRAPPER_CACHE_KEY: setup-java-Linux-x64-gradle-wrapper-fbf071ce82cad004b581d08622861b1e904a10cbf4c44b65a3f525e54d0e5390
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.SOURCE_COMMIT }}
+          fetch-depth: 2
+          path: candidate-source
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Restore reviewed Gradle dependencies
+        id: gradle-cache
+        uses: actions/cache/restore@668228422ae6a00e4ad889ee87cd7109ec5666a7 # v5.0.4
+        with:
+          # Match setup-java's absolute path in the archive version hash.
+          path: /home/runner/.gradle/caches
+          key: ${{ env.GRADLE_CACHE_KEY }}
+          fail-on-cache-miss: true
+      - name: Restore reviewed Gradle wrapper
+        id: gradle-wrapper-cache
+        uses: actions/cache/restore@668228422ae6a00e4ad889ee87cd7109ec5666a7 # v5.0.4
+        with:
+          path: /home/runner/.gradle/wrapper
+          key: ${{ env.GRADLE_WRAPPER_CACHE_KEY }}
+          fail-on-cache-miss: true
+      - name: Require both exact Gradle cache hits
+        env:
+          GRADLE_CACHE_HIT: ${{ steps.gradle-cache.outputs.cache-hit }}
+          GRADLE_WRAPPER_CACHE_HIT: ${{ steps.gradle-wrapper-cache.outputs.cache-hit }}
+        run: |
+          if [[ "$GRADLE_CACHE_HIT" != true || "$GRADLE_WRAPPER_CACHE_HIT" != true ]]; then
+            echo '::error::Both reviewed Gradle caches must restore with exact keys'
+            exit 1
+          fi
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.47.4'
+          cache: true
+      - name: Build exact private-p9-cloud-off Release
+        working-directory: candidate-source/ConvoyMeshApp
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE_COMMIT"
+          test "$(git rev-parse HEAD:tools/android_smoke.sh)" = 4d874f8a02e954887a4298f0e970f4a3fcad0e94
+          test "$(git rev-parse HEAD^)" = 7a3e1f78d854e95f60bfab2a7dc65f41f43e20fa
+          test "$(git rev-parse HEAD:ConvoyMeshApp)" = 6b9cd5a5c96e64719b1081484f7f7578126db375
+          git show HEAD^:tools/android_smoke.sh > ../tools/old-preview.sh
+          CANDIDATE_SOURCE_DIR="$PWD/.." bash ../../tools/convoy_lean_delivery.sh preflight-candidate ../../docs/outdoor-55/candidate-request.prepared.json
+          export EXPECTED_VERSION_CODE=55
+          flutter pub get --enforce-lockfile
+          bash ../../tools/wifi40_release_build.sh private-p9-cloud-off
+          bash android/gradlew --project-dir android --stop
+      - name: Prepare disposable emulator
+        id: prepare
+        run: |
+          set -euo pipefail
+          test -c /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          sdk=${ANDROID_HOME:-$ANDROID_SDK_ROOT}
+          if [[ ! -x "$sdk/platform-tools/adb" ]]; then
+            "$sdk/cmdline-tools/latest/bin/sdkmanager" --install platform-tools
+          fi
+          "$sdk/platform-tools/adb" start-server
+          echo "$sdk/platform-tools" >> "$GITHUB_PATH"
+          sha256sum candidate-source/ConvoyMeshApp/build/app/outputs/flutter-apk/app-release.apk > candidate-pre-smoke.sha256
+      - name: Preview fixed
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        timeout-minutes: 9
+        uses: ReactiveCircus/android-emulator-runner@v2
+        with:
+          avd-name: gps55-fixed
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          emulator-boot-timeout: 360
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -memory 2304 -cores 2
+          disable-animations: true
+          script: bash experiments/gps55/preview.sh fixed
+      - name: Preview old-lag
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        timeout-minutes: 9
+        uses: ReactiveCircus/android-emulator-runner@v2
+        with:
+          avd-name: gps55-old-lag
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          emulator-boot-timeout: 360
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -memory 2304 -cores 2
+          disable-animations: true
+          script: bash experiments/gps55/preview.sh old-lag
+      - name: Preview fixed-lag
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        timeout-minutes: 9
+        uses: ReactiveCircus/android-emulator-runner@v2
+        with:
+          avd-name: gps55-fixed-lag
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          emulator-boot-timeout: 360
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -memory 2304 -cores 2
+          disable-animations: true
+          script: bash experiments/gps55/preview.sh fixed-lag

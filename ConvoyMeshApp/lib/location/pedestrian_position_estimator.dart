@@ -17,11 +17,13 @@ class PositionEstimate {
     required this.supportedAt,
     required this.decision,
     required this.addToTrack,
+    this.acquisitionBranch,
   });
 
   final double? lat, lon, accuracyM;
   final DateTime? coordinateAt, supportedAt;
   final String decision;
+  final String? acquisitionBranch;
   final bool addToTrack;
 
   bool isFreshAt(DateTime now) {
@@ -36,6 +38,7 @@ class PositionEstimate {
 /// Reuses the existing geodesic helper; no GNSS/IMU double integration.
 class PedestrianPositionEstimator {
   static const maxAge = Duration(seconds: 15);
+  static const maxFutureSkew = Duration(seconds: 2);
   static const windowAge = Duration(seconds: 25);
   // Original five fixes at the requested 5 s cadence covered 20 s. Preserve
   // that motion horizon, while allowing faster/uneven delivery within it.
@@ -46,6 +49,7 @@ class PedestrianPositionEstimator {
   GpsObservation? _anchor;
   DateTime? _supportedAt, _lastInputAt;
   double? _displayAccuracy;
+  DateTime? _lastMovingSample;
 
   /// One representative per source-time second, over at most 25 seconds.
   /// Exposed for bounded-memory diagnostics; not a confidence score.
@@ -77,7 +81,7 @@ class PedestrianPositionEstimator {
     }
 
     final age = receivedAt.difference(sample.at);
-    if (age > maxAge || age < const Duration(seconds: -2)) {
+    if (age > maxAge || age < -maxFutureSkew) {
       return snapshot('stale_or_future_fix');
     }
     if (_lastInputAt != null && !sample.at.isAfter(_lastInputAt!)) {
@@ -85,6 +89,12 @@ class PedestrianPositionEstimator {
     }
     _lastInputAt = sample.at;
     if (sample.accuracyM > 120) return snapshot('poor_accuracy');
+
+    final previousMovingSample = _lastMovingSample;
+    _lastMovingSample = motionReliable && moving ? sample.at : null;
+    final sustainedMotion = _lastMovingSample != null &&
+        previousMovingSample != null &&
+        sample.at.difference(previousMovingSample) <= maxAge;
 
     final anchor = _anchor;
     final gap = _supportedAt == null
@@ -123,7 +133,8 @@ class PedestrianPositionEstimator {
     if (anchor == null || reacquiring) {
       // A static spatial cluster is not a prerequisite for a walking start.
       // Prefer the current supported endpoint to a lagging cluster centroid.
-      final consensus = _movingAcquisition() ?? _consensus();
+      final moving = _movingAcquisition();
+      final consensus = moving ?? _consensus();
       if (consensus == null) {
         return snapshot(anchor == null ? 'acquiring' : 'reacquiring');
       }
@@ -132,6 +143,7 @@ class PedestrianPositionEstimator {
         sample.at,
         anchor == null ? 'acquired' : 'reacquired',
         false,
+        acquisitionBranch: moving == null ? 'static_consensus' : 'moving_acquisition',
       );
     }
 
@@ -141,7 +153,11 @@ class PedestrianPositionEstimator {
         displacement <= max(12.0, anchor.accuracyM + sample.accuracyM);
     // Moving the phone is not proof that the person translated. IMU alone may
     // follow nearby fixes but cannot authorize a large unsupported innovation.
-    final imuWalking = motionReliable && moving && supportedDisplacement;
+    // A precise, already resolvable step can respond at the first callback.
+    // Inside the accuracy radius, require IMU agreement at successive fixes.
+    final resolvedStep = motionReliable && moving &&
+        displacement + 0.5 >= max(anchor.accuracyM, sample.accuracyM);
+    final imuWalking = supportedDisplacement && (resolvedStep || sustainedMotion);
 
     if (!imuWalking && !gpsWalking) {
       final consensus = _consensus();
@@ -336,8 +352,9 @@ class PedestrianPositionEstimator {
     GpsObservation point,
     DateTime support,
     String decision,
-    bool track,
-  ) {
+    bool track, {
+    String? acquisitionBranch,
+  }) {
     _anchor = point;
     _displayAccuracy = point.accuracyM;
     _supportedAt = support;
@@ -350,6 +367,7 @@ class PedestrianPositionEstimator {
       supportedAt: support,
       decision: decision,
       addToTrack: track && point.accuracyM <= 50,
+      acquisitionBranch: acquisitionBranch,
     );
   }
 

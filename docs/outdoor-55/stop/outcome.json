@@ -1,0 +1,151 @@
+{
+  "schemaVersion": 4,
+  "enterpriseMain": "c474402c0cde18133ed4d1226e7186fbf2371748",
+  "operationalParent": "ccf176cd54ef3fbdba74e365c55128edd64b534a",
+  "technicalParent": "10d36cbd6c4c1c69fb075f6f48cc5c43f9d93f75",
+  "source": "7a3e1f78d854e95f60bfab2a7dc65f41f43e20fa",
+  "sourceTree": "f3df1cb7a18129a1182ebc7a7328aa0ab8fbc2c9",
+  "appTree": "6b9cd5a5c96e64719b1081484f7f7578126db375",
+  "productionChanged": false,
+  "prAppUnchanged": true,
+  "gateResults": {
+    "scope": "OUTDOOR_55_STOP_TEST_ONLY",
+    "decision": "HOLD_INDEPENDENT_REVIEW",
+    "candidate": "FAILED",
+    "hardware": "RF_UNVERIFIED",
+    "B6": "OPEN",
+    "priorRun": 52829872032,
+    "priorAttempt": 1,
+    "failedJob": 163536572869,
+    "successfulJob": 163536573380,
+    "newRuns": [],
+    "flutterHost": 587,
+    "jvmHost": 12
+  },
+  "contextProfile": "docs/outdoor-53/profile.json at technicalParent",
+  "contextReceipts": {
+    "PLANNING": {
+      "contextFingerprint": "4dbc34f58058af66a404e1afeb59315615d8b33e46aa490acfc273a6ad319735",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-001-canonical-source-and-artifact-roles",
+        "EP-003-human-sentinel-and-regression",
+        "EP-004-end-to-end-reality-check",
+        "EP-005-bounded-recovery-and-reversibility",
+        "EP-006-diminishing-returns-stop-gate",
+        "EP-007-minimal-context-and-reuse-first",
+        "EP-009-executable-proof-escalation",
+        "EP-010-exact-authority-and-fresh-permit"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012",
+        "JON-2026-09-08-001"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    },
+    "EXECUTION": {
+      "contextFingerprint": "ef07ae116d7ebcebeff34766b12aad684dfc2f469cebbee3eebc4395ab785a52",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-005-bounded-recovery-and-reversibility",
+        "EP-006-diminishing-returns-stop-gate",
+        "EP-007-minimal-context-and-reuse-first",
+        "EP-009-executable-proof-escalation",
+        "EP-010-exact-authority-and-fresh-permit"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012",
+        "JON-2026-09-08-001"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    },
+    "VALIDATION": {
+      "contextFingerprint": "e7d7f52b3ae6e9b9e84b26674a70943a3d02f9141bff412b590c749bce3a6796",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-001-canonical-source-and-artifact-roles",
+        "EP-002-evidence-state-and-absence-gate",
+        "EP-003-human-sentinel-and-regression",
+        "EP-004-end-to-end-reality-check",
+        "EP-009-executable-proof-escalation"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012",
+        "JON-2026-09-08-001"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    },
+    "POST_RUN": {
+      "contextFingerprint": "f4df44d0a6a03490ca87c558a55468224f542497e9ac1b0074fdc9a92da8f377",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-008-local-first-global-after-transfer"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012",
+        "JON-2026-09-08-001"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    }
+  },
+  "qaCriticalEscapes": [
+    "La verifica statica rimasta alla +54 bloccava la suite integrata. Riprodotta e corretta la sola asserzione sui listener, con controprove e verifica del codice Kotlin su host."
+  ],
+  "learningSweep": {
+    "reason": "Rilievo locale sulla suite Candidate. Nessun cambio globale.",
+    "dispositions": [
+      "LOCAL_FIX"
+    ],
+    "triggerDecisions": [
+      {
+        "trigger": "QA_CRITICAL_ESCAPE",
+        "disposition": "LOCAL_FIX",
+        "reason": "La verifica statica rimasta alla +54 bloccava la suite integrata. Riprodotta e corretta la sola asserzione sui listener, con controprove e verifica del codice Kotlin su host.",
+        "evidence": [
+          {
+            "path": "docs/outdoor-55/stop/bench.txt",
+            "sha256": "33d7b6fbc94ca0f9efb20d429a079812291c7039ca13ea5cef1554ae280e4e37"
+          },
+          {
+            "path": "docs/outdoor-55/stop/stop.patch",
+            "sha256": "b3933100a05b463b7d75cc90f70d38f54dd5905714ac8ff2d4cacfbbd349b438"
+          },
+          {
+            "path": "docs/outdoor-55/stop/controls.py",
+            "sha256": "6a6c4856065d18da826fc29ef194eb9e10121a29590b12a92971ae5fc9603b63"
+          },
+          {
+            "path": "docs/outdoor-55/stop/StopProbe.java",
+            "sha256": "9cce903231a7d93dfe44aa4fe6a69e16685688d5db11365c386892c6177e7665"
+          },
+          {
+            "path": "docs/outdoor-55/stop/stop.sh",
+            "sha256": "01145cc0de93d7db07902ffedc079f640a2630469d15246859eaaa8503b950e2"
+          }
+        ]
+      }
+    ]
+  },
+  "operationalLessons": [],
+  "learningSignals": []
+}

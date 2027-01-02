@@ -1,0 +1,151 @@
+diff --git a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+index 3999b1b78138a8ec1d8a82ca10041be4a380141d..1e8e4c59ae51c3a4f2a5566f0b168604c8e24ff7 100644
+--- a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
++++ b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+@@ -220,6 +220,8 @@ class SharedOutingController extends ChangeNotifier {
+   static const _rendezvousMs = _detectionMs + _pulseMs;
+
+   Future<void> _tail = Future.value();
++  Future<void>? _closing;
++  String? _samplingRun;
+   Completer<void>? _pendingIo;
+   bool _ending = false;
+   StreamSubscription<Map<String, Object?>>? _events;
+@@ -391,7 +393,14 @@ class SharedOutingController extends ChangeNotifier {
+   }
+
+   Future<void> start(SharedOutingStart mode, int flags, {String? room, String? displayName}) async {
+-    if (active) return;
++    if (_disposed || active) return;
++    // Finish owns the old diagnostic window until its final sample and notify.
++    final closing = _closing;
++    if (closing != null) {
++      final ticket = _serial;
++      await closing;
++      if (_disposed || active || ticket != _serial) return;
++    }
+     if (mode == SharedOutingStart.join &&
+         !WifiDirectGroupOnboarding.validRoom(room ?? '')) {
+       throw ArgumentError('Codice di ingresso non valido');
+@@ -403,9 +412,11 @@ class SharedOutingController extends ChangeNotifier {
+     _lostAt = lastRecoveryMs = null;
+     final run = _generation =
+         'outing-${DateTime.now().microsecondsSinceEpoch}-${++_serial}';
++    bool current() => !_disposed && run == _generation;
+     try {
+-      final result = await _queue(
+-        () => _call(
++      final result = await _queue(() async {
++        if (!current()) return null;
++        return _call(
+           'start',
+           generation: run,
+           args: {
+@@ -413,9 +424,9 @@ class SharedOutingController extends ChangeNotifier {
+             'flags': flags,
+             if (checkedName(displayName) case final name?) 'displayName': name,
+           },
+-        ),
+-      );
+-      if (run != _generation) return;
++        );
++      });
++      if (!current() || result == null) return;
+       deliveringWithdrawal =
+           mode == SharedOutingStart.resume &&
+           result['withdrawalPending'] == true;
+@@ -426,14 +437,17 @@ class SharedOutingController extends ChangeNotifier {
+         );
+       }
+       await _apply(result);
++      // A synchronous change listener may have stopped this run inside _apply.
++      if (!current()) return;
+       _events ??= _platform.events.listen(
+         _onRadioEvent,
+         onError: (Object _) => _lost('Eventi Wi-Fi Direct non disponibili'),
+       );
++      _samplingRun = run;
+       _runtimeTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+-        // Pulse is independent of ready socket writes and SQLite.
++        if (!current()) return;
+         unawaited(runtimePulse());
+-        _sample();
++        if (current()) _sample();
+       });
+       if (mode == SharedOutingStart.join) {
+         _beginLater(
+@@ -451,6 +465,8 @@ class SharedOutingController extends ChangeNotifier {
+         );
+       }
+     } catch (_) {
++      // A cancelled start is inert, including in the caller's failure handler.
++      if (!current()) return;
+       diagnostics?.count(P9Metric.startError);
+       await stop();
+       rethrow;
+@@ -756,16 +772,27 @@ class SharedOutingController extends ChangeNotifier {
+     );
+   }
+
+-  Future<void> stop() async {
++  Future<void> stop() {
++    final closing = _closing;
++    if (closing != null) {
++      ++_serial; // Invalidate any start waiting for this same close.
++      return closing;
++    }
+     final run = _generation;
+-    if (run == null) return;
++    if (run == null) return Future.value();
++    return _closing = _finishRun(run).whenComplete(() {
++      _closing = null;
++    });
++  }
++
++  Future<void> _finishRun(String run) async {
+     _generation =
+         null; // Reject late GPS, socket events and writes immediately.
+     _participantNames = const {};
+     _displayName = null;
+-    // Sampling starts only after the native start reply has been applied.
+     // On refusal, finish may return the previously restored outing.
+-    final sampleOuting = _runtimeTimer?.isActive == true;
++    final sampleOuting = _samplingRun == run;
++    _samplingRun = null;
+     _runtimeTimer?.cancel();
+     _liveTimer?.cancel();
+     _radioTimer?.cancel();
+@@ -2100,6 +2127,7 @@ class SharedOutingController extends ChangeNotifier {
+
+   Future<void> _refreshViews() async {
+     if (!_projectionVisible) return;
++    final run = _generation;
+     final scope = _scope;
+     final expected = Map<String, int>.of(_wantedViews);
+     for (final author in expected.keys) {
+@@ -2111,6 +2139,10 @@ class SharedOutingController extends ChangeNotifier {
+         final points = await _channel.invokeMethod<Int64List>('view', {
+           'author': author,
+         });
++        if (run != _generation) {
++          _scheduleViews();
++          return;
++        }
+         if (_projectionVisible &&
+             !_disposed &&
+             scope == _scope &&
+@@ -2120,7 +2152,13 @@ class SharedOutingController extends ChangeNotifier {
+           _views[author] = expected[author]!;
+         }
+       } on PlatformException {
+-        diagnostics?.count(P9Metric.viewError);
++        if (run != _generation || _disposed || !_projectionVisible) {
++          _scheduleViews();
++          return;
++        }
++        if (run != null && run == _samplingRun) {
++          diagnostics?.count(P9Metric.viewError);
++        }
+         trails.remove(author);
+       }
+     }

@@ -1,0 +1,214 @@
+{
+  "schemaVersion": 4,
+  "scope": "P0_OUTDOOR_53_CI_REPLAY",
+  "review": "https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8161484370",
+  "gateResults": {
+    "decision": "CI_REPLAY_PASS",
+    "independentStaticReview": "STATIC_PASS_SCOPED",
+    "B6": "OPEN",
+    "hardware": "RF_UNVERIFIED",
+    "candidate54": "NOT_STARTED",
+    "signing": "HOLD",
+    "distribution": "HOLD",
+    "merge": "HOLD",
+    "next": "SEPARATE_OWNER_DECISION_ON_CANDIDATE_54"
+  },
+  "enterpriseMain": "bd57d47e9a4b53911f4f0eef4519c91b60d043f8",
+  "contextReceipts": {
+    "PLANNING": {
+      "contextFingerprint": "da4330a3601548a86803260763d8a2b9781ab884ae37f03ffb53e27d07c9ee17",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-001-canonical-source-and-artifact-roles",
+        "EP-003-human-sentinel-and-regression",
+        "EP-004-end-to-end-reality-check",
+        "EP-005-bounded-recovery-and-reversibility",
+        "EP-006-diminishing-returns-stop-gate",
+        "EP-007-minimal-context-and-reuse-first",
+        "EP-009-executable-proof-escalation",
+        "EP-010-exact-authority-and-fresh-permit"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012",
+        "JON-2026-09-08-001"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    },
+    "EXECUTION": {
+      "contextFingerprint": "f18c31f8c4672e22873798aabb31f3944b74c42ff3de4e2af62e65c4d561ae37",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-005-bounded-recovery-and-reversibility",
+        "EP-006-diminishing-returns-stop-gate",
+        "EP-007-minimal-context-and-reuse-first",
+        "EP-009-executable-proof-escalation",
+        "EP-010-exact-authority-and-fresh-permit"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012",
+        "JON-2026-09-08-001"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    },
+    "VALIDATION": {
+      "contextFingerprint": "fa2ca09b8ba2e8a7d1a6f024469915615cb9ed9c9d4b54003f559311450a9851",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-001-canonical-source-and-artifact-roles",
+        "EP-002-evidence-state-and-absence-gate",
+        "EP-003-human-sentinel-and-regression",
+        "EP-004-end-to-end-reality-check",
+        "EP-009-executable-proof-escalation"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012",
+        "JON-2026-09-08-001"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    },
+    "POST_RUN": {
+      "contextFingerprint": "1365f92d5b2f7f3cd76bce9183eef35c037defffd8b89e820dd9e93f4b9130bc",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-008-local-first-global-after-transfer"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012",
+        "JON-2026-09-08-001"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    }
+  },
+  "profileBlob": "48e433bb41f076df083d190d7d1e29f57ca37857",
+  "operationalParent": "71481f587ba847f338f7c52fb79423f59c54d3ed",
+  "proofCommit": "a27dd04b3b8694dc212887508165b04254dfd7d2",
+  "proofTree": "4bd6a30f07685d8c012d43908e1547e6260df4c2",
+  "source": "fb091f1dfff0c23c3a8d374b8b1130d51eca7cf5",
+  "sourceApp": "407b6ffe036497c0497750932b39a0d9cc043d05",
+  "comparison": "3c72a3405588a3ce249d135f7591c708b7ea7eff",
+  "comparisonTree": "3baa9a371a3c1af53ded4206ce456c93329441f7",
+  "comparisonApp": "38936d93435c36bfa6cae04f7061308acc867373",
+  "prApp": "cd65d6d34287ab3bac2c300baaff99018f91db5e",
+  "workflowBlob": "7e8007443deab5ac2b2e3f153c7720726ff057c9",
+  "appChangedThisGate": false,
+  "inputs": {
+    "docs/outdoor-53/p0/tests.patch": {
+      "blob": "774ff6f08544bae4db44672b6f77ec22d3b9c182",
+      "sha256": "1c2a45c61cf1a3c88653a5619279a489a6465c21355c2ab033ad3f2bfe38a1dd"
+    },
+    "docs/outdoor-53/p0/fix.patch": {
+      "blob": "99f3fa3b25bac46050bcbceaa0dc341d840b5a49",
+      "sha256": "09af9e4cce0fb076924ad4b874609326cbf60e5d2e45ac87123751dd17e11b7c"
+    },
+    "docs/outdoor-53/p0/replay.sh": {
+      "blob": "9ed310e86071fbd0f488ea07b5405c5e3f5ee080",
+      "sha256": "41ff7facc5a52fa0bccc7ce68178318628fd827bdce228056ea90bc39384b9df"
+    }
+  },
+  "execution": {
+    "run": {
+      "id": 52371094850,
+      "url": "https://github.com/Arduino89/convoy-mesh/actions/runs/52371094850",
+      "name": "Outdoor 53 P0 isolated replay",
+      "workflow": ".github/workflows/outdoor53-p0-replay.yml",
+      "event": "push",
+      "attempt": 1,
+      "branch": "experiment/wifi-direct-offline-lab-20261121",
+      "sha": "3a190d84c1fca921559953bf510805c2807b3567",
+      "created": "2026-12-28T19:41:55Z",
+      "completed": "2026-12-28T19:49:01Z",
+      "conclusion": "success",
+      "artifacts": 0
+    },
+    "job": {
+      "id": 161987222839,
+      "url": "https://github.com/Arduino89/convoy-mesh/actions/runs/52371094850/job/161987222839",
+      "name": "replay",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "started": "2026-12-28T19:41:57Z",
+      "completed": "2026-12-28T19:49:01Z",
+      "conclusion": "success",
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success",
+          "started": "2026-12-28T19:41:58Z",
+          "completed": "2026-12-28T19:41:58Z"
+        },
+        {
+          "name": "Verify the reviewed replay and reconstruct the exact source tree",
+          "conclusion": "success",
+          "started": "2026-12-28T19:41:58Z",
+          "completed": "2026-12-28T19:41:59Z"
+        },
+        {
+          "name": "Prepare the locked Flutter and field50 toolchain",
+          "conclusion": "success",
+          "started": "2026-12-28T19:41:59Z",
+          "completed": "2026-12-28T19:43:14Z"
+        },
+        {
+          "name": "Run the unmodified red and green replay once",
+          "conclusion": "success",
+          "started": "2026-12-28T19:43:14Z",
+          "completed": "2026-12-28T19:48:59Z"
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success",
+          "started": "2026-12-28T19:48:59Z",
+          "completed": "2026-12-28T19:48:59Z"
+        }
+      ]
+    },
+    "command": "bash docs/outdoor-53/p0/replay.sh",
+    "expectedFailures": {
+      "controller": 1,
+      "wifi": 1,
+      "rotation": 1
+    },
+    "replayExit": 0,
+    "measurements": {
+      "p0WifiMatrixMs": 4970,
+      "p0RotationMatrixMs": 4979,
+      "wifiMs": 5272,
+      "rotationMs": 38067,
+      "flutterPassed": 161,
+      "junitPassed": 42,
+      "flowCountWifi": 6,
+      "flowCountRotation": 6
+    }
+  },
+  "excerptSha256": "1f830e7a269cdfa2c8467d6f01f90f2c9232dbcce44cfe63c79f9d6d0ea17d7e",
+  "learningSweep": {
+    "reason": "Riuso dello stesso replay P0 e del precedente job temporaneo. Prova circoscritta a Convoy. Nessun aggiornamento della governance o estensione dei poteri di rilascio.",
+    "dispositions": [
+      "NO_REUSABLE_LESSON"
+    ],
+    "triggerDecisions": []
+  },
+  "operationalLessons": [],
+  "learningSignals": []
+}

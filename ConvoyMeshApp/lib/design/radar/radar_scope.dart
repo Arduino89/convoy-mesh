@@ -278,12 +278,12 @@ class _RadarScopeState extends State<RadarScope>
     const labelWidth = 84.0;
     final toLeft = cx > size * 0.56;
     final rawLeft =
-        showLabel && toLeft ? cx - d / 2 - labelWidth - 4 : cx - d / 2;
-    final totalWidth = showLabel ? d + 4 + labelWidth : d;
+        showLabel && toLeft ? cx - 24 - labelWidth - 4 : cx - 24;
+    final totalWidth = showLabel ? 48.0 + 4 + labelWidth : 48.0;
     final clampedLeft =
         rawLeft.clamp(2.0, math.max(2.0, size - totalWidth - 2.0)).toDouble();
     final clampedTop =
-        (cy - d / 2).clamp(2.0, math.max(2.0, size - d - 2.0)).toDouble();
+        (cy - 24).clamp(2.0, math.max(2.0, size - 48 - 2.0)).toDouble();
 
     return Positioned(
       left: clampedLeft,
@@ -299,7 +299,7 @@ class _RadarScopeState extends State<RadarScope>
             AnimatedOpacity(
               duration: t.effectiveMotionMedium,
               opacity: p.online ? 1 : 0.78,
-              child: dot,
+              child: SizedBox.square(dimension:48,child:Center(child:dot)),
             ),
             if (showLabel && !toLeft) const SizedBox(width: 4),
             if (showLabel && !toLeft)
@@ -431,6 +431,13 @@ class _StaticContourRingsPainter extends CustomPainter {
           ..strokeWidth = 1.6
           ..color = radarGrid.withValues(alpha: 0.55),
       );
+    }
+
+    final ticks = Paint()..color=heroInk.withValues(alpha:.68)..strokeWidth=1;
+    for(int i=0;i<72;i++){
+      final a=i*math.pi/36;
+      final v=Offset(math.cos(a),math.sin(a));
+      canvas.drawLine(c+v*r,c+v*(r-(i%6==0?9:4)),ticks);
     }
 
     // Dotted guides for the four BLE RSSI quality buckets.

@@ -1,0 +1,23 @@
+WITH raw AS (
+SELECT properties.installation_id AS inst, properties.session_id AS sid, arrayJoin(JSONExtractArrayRaw(ifNull(toString(properties.radio_trace_v2),'[]'))) AS row
+FROM events WHERE timestamp >= '2026-12-28 17:08:00' AND timestamp < '2026-12-28 17:22:30' AND event='cm_diag_p9_window' AND toString(properties.version_code)='53' AND properties.transport='wifi_direct_p9' AND properties.diag_channel='private_beta_auto'
+), traced AS (
+SELECT inst,sid,JSONExtractInt(row,1) AS ms,JSONExtractInt(row,2) AS mono, JSONExtractInt(row,3) AS att, JSONExtractString(row,4) AS stage, JSONExtractString(row,5) AS result,JSONExtractInt(row,6) AS val FROM raw
+)
+SELECT min(t.ms) AS first_ms,
+  countIf(t.stage='admitted') AS admits,
+  countIf(t.stage='rotation') AS rotations,
+  if(rotations>0, minIf(t.mono,t.stage='rotation')-maxIf(t.mono,t.stage='admitted'),NULL) AS since_last_admit_ms,
+  countIf(t.stage='state' AND t.result='disabled') AS p2p_disabled,
+  countIf(t.stage='radio' AND t.result='disabled') AS wifi_unavailable,
+  countIf(t.att BETWEEN 4 AND 7 AND t.stage='attempt' AND t.result='owner') AS owners4to7,
+  countIf(t.att BETWEEN 4 AND 7 AND t.stage='attempt' AND t.result='client') AS scans4to7,
+  countIf(t.att=6 AND t.stage='requestPeers' AND t.result='received' AND t.val>0) AS raw6_positive,
+  maxIf(t.val,t.att=6 AND t.stage='requestPeers' AND t.result='received') AS raw6_max,
+  maxIf(t.val,t.att=6 AND t.stage='requestPeers' AND t.result='filtered') AS filtered6_max,
+  countIf(t.att=6 AND t.stage='dnsTxt') AS txt6_all,
+  countIf(t.att=6 AND t.stage='connect') AS connect6_all,
+  countIf(t.att=6 AND t.stage='query' AND t.result='accepted') AS query6_accepted
+FROM traced AS t
+GROUP BY t.inst, t.sid
+ORDER BY first_ms LIMIT 8

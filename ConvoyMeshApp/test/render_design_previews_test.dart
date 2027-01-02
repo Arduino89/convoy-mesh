@@ -50,7 +50,7 @@ Future<void> _loadFont(String family, List<String> paths) async {
   if (loadedAny) await loader.load();
 }
 
-Future<void> _loadAllFonts() async {
+Future<void> loadPreviewFonts() async {
   await _loadFont('Fraunces', [
     'assets/fonts/Fraunces-500.ttf',
     'assets/fonts/Fraunces-700.ttf',
@@ -77,7 +77,7 @@ Future<void> _loadAllFonts() async {
   }
 }
 
-Future<void> _captureBoundary(
+Future<void> capturePreviewBoundary(
   WidgetTester tester,
   GlobalKey boundaryKey,
   String fileName,
@@ -144,7 +144,7 @@ void main() {
   testWidgets(
       'render real Flutter PNG previews across Original and full Outdoor Premium',
       (tester) async {
-    await tester.runAsync(_loadAllFonts);
+    await tester.runAsync(loadPreviewFonts);
     SharedPreferences.setMockInitialValues({});
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1.0;
@@ -195,7 +195,7 @@ void main() {
         ),
       );
       await tester.pump(const Duration(milliseconds: 500));
-      await _captureBoundary(tester, key, '01_original_radar.png');
+      await capturePreviewBoundary(tester, key, '01_original_radar.png');
     }
 
     // 2 & 3. Outdoor Premium (Pino & Carta) Radar Hero + Scrolled Peers
@@ -221,12 +221,12 @@ void main() {
         ),
       );
       await tester.pump(const Duration(milliseconds: 520));
-      await _captureBoundary(tester, key, '02_outdoor_radar.png');
+      await capturePreviewBoundary(tester, key, '02_outdoor_radar.png');
 
       await tester.drag(
           find.byKey(const Key('designed-radar-list')), const Offset(0, -470));
       await tester.pump(const Duration(milliseconds: 520));
-      await _captureBoundary(tester, key, '03_outdoor_peers.png');
+      await capturePreviewBoundary(tester, key, '03_outdoor_peers.png');
     }
 
     // 4 & 5. Outdoor Premium Maps: Cresta Alba (daylight) & Abete Notturno (dark)
@@ -280,7 +280,7 @@ void main() {
         ),
       );
       await tester.pump(const Duration(milliseconds: 350));
-      await _captureBoundary(tester, key, file);
+      await capturePreviewBoundary(tester, key, file);
     }
 
     // 6. Real DiagnosticPage recording active in Outdoor Premium
@@ -322,7 +322,7 @@ void main() {
         ),
       );
       await tester.pump(const Duration(milliseconds: 350));
-      await _captureBoundary(tester, key, '06_outdoor_diagnostic_top.png');
+      await capturePreviewBoundary(tester, key, '06_outdoor_diagnostic_top.png');
       recorder.stop(reason: 'manual_stop');
     }
 
@@ -402,7 +402,7 @@ void main() {
         ),
       );
       await tester.pump(const Duration(milliseconds: 350));
-      await _captureBoundary(tester, key, '07_outdoor_diagnostic_summary_cloud.png');
+      await capturePreviewBoundary(tester, key, '07_outdoor_diagnostic_summary_cloud.png');
     }
 
     // 8. Interactive Outdoor Studio Customizer
@@ -422,7 +422,7 @@ void main() {
         ),
       );
       await tester.pump(const Duration(milliseconds: 450));
-      await _captureBoundary(tester, key, '08_outdoor_studio_customizer.png');
+      await capturePreviewBoundary(tester, key, '08_outdoor_studio_customizer.png');
     }
   });
 }

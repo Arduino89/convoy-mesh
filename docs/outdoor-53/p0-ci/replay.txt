@@ -1,0 +1,111 @@
+GitHub Actions | https://github.com/Arduino89/convoy-mesh/actions/runs/52371094850/job/161987222839
+Run 52371094850 | attempt 1 | commit 3a190d84c1fca921559953bf510805c2807b3567
+Estratti selezionati dal log del job. Rimossi prefissi temporali, colori e directory temporanee.
+Le righe ripetute derivano dai controlli grep del replay e delle asserzioni finali.
+I codici 1 dei tre controlli red sono attesi. Il risultato del replay è P0_REPLAY_EXIT.
+Le impronte dei singoli file di log sono quelle emesse dal runner prima della sua rimozione.
+
+version: 0.7.7-outdoor+53
+tests.patch: OK
+fix.patch: OK
+replay.sh: OK
+source=fb091f1dfff0c23c3a8d374b8b1130d51eca7cf5 comparison=3c72a3405588a3ce249d135f7591c708b7ea7eff tree=3baa9a371a3c1af53ded4206ce456c93329441f7 app=38936d93435c36bfa6cae04f7061308acc867373
+openjdk version "17.0.21.1" 2026-11-17
+kotlin-compiler-2.2.20.zip: OK
+androidx-core.jar: OK
+junit-4.13.2.jar: OK
+hamcrest-core-1.3.jar: OK
+flutter.tar.xz: OK
+Flutter 3.47.4 • channel stable • https://github.com/flutter/flutter.git
+Tools • Dart 3.13.3 • DevTools 2.60.0
+androidx-core.jar: OK
+junit-4.13.2.jar: OK
+hamcrest-core-1.3.jar: OK
+unit-red exit=1
+00:00 +2 -3: Some tests failed.
+00:00 +2 -3: Some tests failed.
+00:00 +0 -1: P9 pairing P0 Wi-Fi returns to a verified trio after two disabled starts (false) [E]
+00:00 +0 -2: P9 pairing P0 Wi-Fi returns to a verified trio after two disabled starts (true) [E]
+00:00 +0 -3: P9 pairing P0 three live peers with four tickets still rotate then scan after an empty offer [E]
+wifi-red exit=1
+Shell: GATE p0Wifi 012 readyAfterDisabled scans=0 offers=1
+00:21 +0 -1: Some tests failed.
+owner cannot find a surviving pair
+rot-red exit=1
+Shell: GATE p0Rotation 012 third scans=0 offers=2
+01:39 +0 -1: Some tests failed.
+third must search after an empty private offer
+Patched tree 3baa9a371a3c1af53ded4206ce456c93329441f7
+00:03 +161: All tests passed!
+No issues found!
+Shell: GATE p0Wifi 012 join=B ms=603
+Shell: GATE p0Wifi 012 join=C ms=541
+Shell: GATE p0Wifi 012 authenticated directed=6 ms=4984
+Shell: GATE p0Wifi 012 pairOffline directed=2 ms=3212
+Shell: GATE p0Wifi 012 node=2 discoverPeers
+Shell: GATE p0Wifi 012 readyAfterDisabled scans=1 offers=0
+Shell: GATE p0Wifi 012 node=2 connectPeer
+Shell: GATE p0Wifi 012 returnMs=5272 rawOnlyDials=0 afterTxtDials=1
+Shell: GATE p0Wifi 012 pair uninterrupted
+Shell: GATE p0Wifi 012 recovered directed=6 ms=4970
+Shell: GATE p0Wifi 012 no new invitation or SAS during automatic recovery
+Shell: GATE p0Wifi 012 native error closeLink
+Shell: GATE p0Wifi 012 native error closeLink
+Shell: GATE p0Wifi 012 native error closeLink
+Shell: GATE p0Wifi 012 Stop finished on all three, released and disconnected
+00:26 +1: All tests passed!
+Shell: GATE p0Rotation 012 join=B ms=605
+Shell: GATE p0Rotation 012 join=C ms=543
+Shell: GATE p0Rotation 012 authenticated directed=6 ms=4977
+Shell: GATE p0Rotation 012 native error closeLink
+Shell: GATE p0Rotation 012 node=2 discoverPeers
+Shell: GATE p0Rotation 012 node=2 connectPeer
+Shell: GATE p0Rotation 012 join=C ms=454
+Shell: GATE p0Rotation 012 afterManualReinvite directed=6 ms=4000
+Shell: GATE p0Rotation 012 pairDuringManualReinvite uninterrupted
+Shell: GATE p0Rotation 012 roster=4 live=3 verifiedSlots=2/1/1
+Shell: GATE p0Rotation 012 node=1 createOwnerGroup
+Shell: GATE p0Rotation 012 node=2 discoverPeers
+Shell: GATE p0Rotation 012 rotation=1/1/0 offsetMs=125000 wallMs=56111
+Shell: GATE p0Rotation 012 node=0 discoverPeers
+Shell: GATE p0Rotation 012 node=2 createOwnerGroup
+Shell: GATE p0Rotation 012 node=0 connectPeer
+Shell: GATE p0Rotation 012 firstPair directed=2 ms=5019
+Shell: GATE p0Rotation 012 node=1 discoverPeers
+Shell: GATE p0Rotation 012 node=1 connectPeer
+Shell: GATE p0Rotation 012 third scans=1 offers=1
+Shell: GATE p0Rotation 012 rotationToTrioMs=38067
+Shell: GATE p0Rotation 012 recovered with projection hidden and runtime pulses on all three
+Shell: GATE p0Rotation 012 reformedPair uninterrupted
+Shell: GATE p0Rotation 012 recovered directed=6 ms=4979
+Shell: GATE p0Rotation 012 no new invitation or SAS during automatic recovery
+Shell: GATE p0Rotation 012 native error closeLink
+Shell: GATE p0Rotation 012 native error closeLink
+Shell: GATE p0Rotation 012 native error closeLink
+Shell: GATE p0Rotation 012 Stop finished on all three, released and disconnected
+01:44 +1: All tests passed!
+PASS codec, consent, no peers, late info, filter, match, late connect, wrong role, client, release, busy, role swap, timeout, retry
+query samePrefix=true sameRadio=true late=true silent=true [startSharedOutingRadio/ok, event/dns_sd_status, event/dns_sd_status, discoverPeers/DISCOVER_PEERS_FAILED_UNAVAILABLE, event/p2p_disconnected] [addRequest, discover, clearLocal, clearReq, stopDiscovery, cancel, remove, count] 0 0
+add_request samePrefix=true sameRadio=true late=true silent=true [startSharedOutingRadio/ok, event/dns_sd_status, discoverPeers/DISCOVER_PEERS_FAILED_UNAVAILABLE, event/p2p_disconnected] [addRequest, clearLocal, clearReq, stopDiscovery, cancel, remove, count] 0 0
+advertisement samePrefix=true sameRadio=true late=true silent=true [startSharedOutingRadio/ok, event/dns_sd_status, createOwnerGroup/P2P_HOST_NOT_ADVERTISED, event/p2p_disconnected] [ad, clearLocal, clearReq, stopDiscovery, cancel, remove, count] 0 0
+createGroup samePrefix=true sameRadio=true late=true silent=true [startSharedOutingRadio/ok, event/dns_sd_status, createOwnerGroup/P2P_CREATE_GROUP_FAILED] [ad, create] 0 1
+removeGroup samePrefix=true sameRadio=true late=true silent=true [startSharedOutingRadio/ok, event/dns_sd_status, event/dns_sd_status, discoverPeers/ok, event/peers_updated, stopAll/ok] [addRequest, discover, clearLocal, clearReq, stopDiscovery, cancel, remove, count] 1 0
+cleanupCheck samePrefix=true sameRadio=true late=true silent=true [startSharedOutingRadio/ok, event/dns_sd_status, event/dns_sd_status, discoverPeers/ok, event/peers_updated, stopAll/ok] [addRequest, discover, clearLocal, clearReq, stopDiscovery, cancel, remove, count, count] 1 0
+invalidated connect old handle only, no operational effect
+JUnit version 4.13.2
+OK (42 tests)
+P0_REPLAY_EXIT=0
+e045e53398d4952044b5a0b9b6bd551f944ab0f694ffc32c185ea21b601ecbe9  analyze.log
+6dcfee19686f6ec5cf0ec16359a78f264868f51d84244940f02cfe24251de48b  flutter.log
+290d1191f5e973045a261d9deb49ba7bd1a017a2a65f0ae225ce0abcdf558f81  jvm.log
+745d86db7769cc45ab15c17d7a157fab29634b475098ae2dec85dcf502da5664  pub.log
+fd9854184bf9b66d6979c1632684b8c42390044b0e9f678bb3b734144a4ab635  rot-green.log
+06b4cd85e102508de8d18e91baa3875a3ca28a7e326237fb01131b8ac215463b  rot-red.log
+676c3a99f95a68b40a15e74df16c358d9252387d66518b33b4c0bb76376b489b  unit-red.log
+3ee8e01b9fd9616aa8cdad2a65afd3ad03aa8b2ecf5d61915c99cbf0c070624b  wifi-green.log
+28e3b0d6ac3f5d5382a67c31af4613f74c72f19673dc1428bc7031bf1791996d  wifi-red.log
+00:03 +161: All tests passed!
+OK (42 tests)
+Shell: GATE p0Wifi 012 recovered directed=6 ms=4970
+Shell: GATE p0Rotation 012 recovered directed=6 ms=4979
+CI_REPLAY_PASS RF_UNVERIFIED

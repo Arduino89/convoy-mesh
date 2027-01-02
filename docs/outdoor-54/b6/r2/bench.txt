@@ -1,0 +1,91 @@
+B6-R2 | 2026-12-30 | producer | host only | no APK or live telemetry
+PR parent 82f2a2d1b05ee7b1d829da6cd4a31cdbb56675d7
+Flutter 3.47.4 / Dart 3.13.3 / JVM 17 / Kotlin 2.2.20 / SQLite 3.53.4
+bash docs/outdoor-54/b6/r2/replay.sh
+One clean checkout, one seed, fresh copy per case. Red requires the named isolation assertion plus the corresponding observable failure.
+R2 timersAt15 and listening before advancing the periodic clock, pulses after 15 simulated seconds. Bactive before cleanup, resumable after.
+
+androidx-core.jar: OK
+source=0211d69415c87ea210d38f5401e336541ff8e6f4 B6=e9cd9717161153e1bc342bc262baeaf8a4657fa2 R1=e2c28d558fc4b507dc2a988e0a390f66050c3140
+seed rows=20 activePair=true stored=true
+red exit=1 R2 stop timersAt15=1 pulses=1 listening=true starts=2 stops=2 errors=1 sessions=2 windows=2 tagged=true oldCounts=true staleView=false nativeStarts=2 resumable=false AerrorEscaped=false Bactive=false
+red exit=1 R2 late-error timersAt15=0 pulses=0 listening=false starts=1 stops=1 errors=1 sessions=1 windows=1 tagged=false oldCounts=false staleView=false nativeStarts=2 resumable=false AerrorEscaped=true Bactive=false
+red exit=1 R2 late-success timersAt15=0 pulses=0 listening=false starts=1 stops=1 errors=0 sessions=1 windows=1 tagged=false oldCounts=false staleView=false nativeStarts=2 resumable=false AerrorEscaped=false Bactive=false
+red exit=1 R2 cancel timersAt15=0 pulses=0 listening=false starts=1 stops=1 errors=1 sessions=1 windows=1 tagged=false oldCounts=false staleView=false nativeStarts=2 resumable=false AerrorEscaped=true Bactive=false
+red exit=1 R2 dispose timersAt15=1 pulses=1 listening=true starts=1 stops=1 errors=0 sessions=1 windows=1 tagged=false oldCounts=false staleView=false nativeStarts=1 resumable=false AerrorEscaped=false Bactive=false
+red exit=1 R2 view timersAt15=0 pulses=0 listening=false starts=1 stops=1 errors=1 sessions=1 windows=1 tagged=false oldCounts=false staleView=true nativeStarts=1 resumable=true AerrorEscaped=false Bactive=false
+R2=a55b39c5b9a2653c34cccf0e0d8fdf2b5c0850a4 app=e51a1405f26bfa0cd200bfdf8ad827885f0e5489
+Analyzing shared_outing_controller.dart, isolation_test.dart, controller_test.dart, seed_test.dart...
+No issues found!
+green exit=0 R2 stop timersAt15=0 pulses=0 listening=false starts=2 stops=2 errors=1 sessions=2 windows=2 tagged=false oldCounts=false staleView=false nativeStarts=2 resumable=false AerrorEscaped=false Bactive=false
+green exit=0 R2 late-error timersAt15=1 pulses=1 listening=true starts=2 stops=2 errors=0 sessions=2 windows=3 tagged=false oldCounts=false staleView=false nativeStarts=2 resumable=false AerrorEscaped=false Bactive=true
+green exit=0 R2 late-success timersAt15=0 pulses=0 listening=false starts=2 stops=2 errors=1 sessions=2 windows=2 tagged=false oldCounts=false staleView=false nativeStarts=2 resumable=false AerrorEscaped=false Bactive=false
+green exit=0 R2 cancel timersAt15=0 pulses=0 listening=false starts=1 stops=1 errors=0 sessions=1 windows=1 tagged=false oldCounts=false staleView=false nativeStarts=1 resumable=true AerrorEscaped=false Bactive=false
+green exit=0 R2 dispose timersAt15=0 pulses=0 listening=false starts=1 stops=1 errors=0 sessions=1 windows=1 tagged=false oldCounts=false staleView=false nativeStarts=1 resumable=false AerrorEscaped=false Bactive=false
+green exit=0 R2 view timersAt15=0 pulses=0 listening=false starts=1 stops=1 errors=1 sessions=1 windows=1 tagged=false oldCounts=false staleView=false nativeStarts=1 resumable=true AerrorEscaped=false Bactive=false
+R1 action=resume fault=full exit=0
+R1 pending=false fault=full visible=true tagged=false oldGauges=false rowsSame=1 pointsSame=1 consentSame=1 addedKeys=0 radio=0 sends=0
+R1 resumed=1 sameMember=1 pair=1 stored=1
+R1 explicitJoin=1 sameScope=1 other19Same=1 rows=20 SAS=1
+R1 action=resume fault=read exit=0
+R1 pending=false fault=read visible=true tagged=false oldGauges=false rowsSame=1 pointsSame=1 consentSame=1 addedKeys=0 radio=0 sends=0
+R1 resumed=1 sameMember=1 pair=1 stored=1
+R1 action=withdraw fault=full exit=0
+R1 pending=true fault=full visible=true tagged=false oldGauges=false rowsSame=1 pointsSame=1 consentSame=1 addedKeys=0 radio=0 sends=0
+R1 withdrawalReceipt=1 acknowledged=1 pendingAfterReopen=0
+R1 action=withdraw fault=read exit=0
+R1 pending=true fault=read visible=true tagged=false oldGauges=false rowsSame=1 pointsSame=1 consentSame=1 addedKeys=0 radio=0 sends=0
+R1 withdrawalReceipt=1 acknowledged=1 pendingAfterReopen=0
+full cold=false extraIdentities=0 explicit=true unchanged=true
+full cold=true extraIdentities=0 explicit=true unchanged=true
+ownerLost env=255 mode=true error=true group=false radio=0
+before env=255 mode=false error=true group=false radio=0
+after env=255 mode=true error=true group=true radio=0
+refusedCreates=2 extraIdentities=0
+guest=20 approvals=2 receiveFailed=1 linked=0 unchanged=true
++1: All tests passed!
++8: All tests passed!
+B6-R2 PASS_SCOPED host
+
+Controller selection (focused.log)
+P9 pairing Stop releases a pending Android connect before its reply
+P9 pairing Stop cancels pending owner creation and ignores a late group
+P9 pairing live withdrawal finishes safely with receipt
+P9 pairing live withdrawal finishes safely with stop
+P9 pairing two restored members use the scoped role for the initial rendezvous only
+hidden maps defer geometry copies until the projection is visible
+P9 traces a completed empty scan before Stop without a dial
+an isolated withdrawal resumes as one bounded contact window
+
+Caught closeLink refusals, by log (separate observation)
+seed.log 1
+red-cancel.log 0
+red-dispose.log 0
+red-late-error.log 0
+red-late-success.log 0
+red-stop.log 0
+red-view.log 0
+green-cancel.log 0
+green-dispose.log 0
+green-late-error.log 0
+green-late-success.log 0
+green-stop.log 0
+green-view.log 0
+r1-resume-full.log 2
+r1-resume-read.log 2
+r1-withdraw-full.log 2
+r1-withdraw-read.log 2
+startup.log 0
+focused.log 0
+
+sha256
+fb1403f10f603d69141e59bb86bd236953aa46a985ca0145b7d0f2fe67a212ee  ../startup.patch
+5f3fde76d6c747410e9d8e4b3fa46173276f7b6d75618b506351a46d592e4f26  ../startup.sh
+094ce466f177b0f0ce79af39d9851281ee4653e1e686fbfba9c2e867ccb5652f  ../startup_test.dart
+e9c5912aa5ad82c3147aa55a9b27047c60a61b206396b56cc895d934b9cb0aa3  ../r1/fix.patch
+cfcfffcfae361e9ea25e852ca65312d30cfcf9617e273d479821abc5950eb9f0  ../r1/prepare.sh
+2d9875e048dd5de7d54620397444cd08dfd5f849c3bdf3a2648de597a9682ccf  ../r1/seed_test.dart
+93c3bac27434f35a21473321410094d04577d7d60287dd274f0dbff23791f304  ../r1/controller_test.dart
+1703cb7608bcff7cff76d19ceaae5218f080a568c0d0088bf8665b5fc5d2b38d  fix.patch
+f22178243484d21a62225973e425fb4da095dd7769aacd2f34e224aced6d2e42  isolation_test.dart
+49c53f01821687a767b10a78a23880524983ee7d02bbc0a8d5e27def67e5bfbe  replay.sh

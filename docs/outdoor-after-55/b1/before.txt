@@ -1,0 +1,15 @@
+Expected: every element(<false>)
+  Actual: MappedListIterable<Polyline, bool>:[false, true, true]
+00:01 +0 -1: P9 solid edges, breaks and return • premium=false me=a4f20001 [E]
+Expected: every element(<false>)
+  Actual: MappedListIterable<Polyline, bool>:[true, false, false]
+00:01 +0 -2: P9 solid edges, breaks and return • premium=false me=a4f20002 [E]
+Expected: every element(<false>)
+  Actual: MappedListIterable<Polyline, bool>:[false, true, true]
+00:01 +0 -3: P9 solid edges, breaks and return • premium=true me=a4f20001 [E]
+Expected: every element(<false>)
+  Actual: MappedListIterable<Polyline, bool>:[true, false, false]
+00:02 +0 -4: P9 solid edges, breaks and return • premium=true me=a4f20002 [E]
+Expected: every element(<false>)
+  Actual: MappedListIterable<Polyline, bool>:[false, true, true, true]
+00:02 +0 -5: partitioning a long P9 line never skips or bridges a break [E]

@@ -1,0 +1,52 @@
+    companion object {
+        @JvmStatic fun main(args: Array<String>) = SharedOutingIntegrationTest().projection()
+    }
+
+    private fun projection() {
+        val a = Phone().apply { replica.create(flags) }
+        val b = Phone()
+        a.invite(b).close()
+        val bridge = SharedOutingBridge(android.content.Context()) { true }
+        val target = bridge.javaClass
+        val replica = target.getDeclaredField("replica").apply { isAccessible = true }
+        val view = target.getDeclaredMethod("view", String::class.java).apply { isAccessible = true }
+        val codec = io.flutter.plugin.common.StandardMethodCodec.INSTANCE
+        fun read(phone: Phone, author: Phone): LongArray {
+            replica.set(bridge, phone.replica)
+            val projected = view.invoke(bridge, author.key.id) as LongArray
+            return codec.decodeEnvelope(codec.encodeSuccessEnvelope(projected).apply { flip() }) as LongArray
+        }
+        fun checkSides(phase: String, expected: List<Long>) {
+            for (author in listOf(a,b)) {
+                val local = read(author, author)
+                val remote = read(if (author == a) b else a, author)
+                assertArrayEquals(local, remote)
+                assertEquals(expected.size * 3, local.size)
+                assertEquals(expected, local.toList().chunked(3).map { it[2] })
+                val expectedLat = if (author == a) 11000000L else 22000000L
+                assertTrue(local.toList().chunked(3).all { it[0] == expectedLat })
+            }
+            println("PASS $phase both authors, both perspectives, adjacency=$expected")
+        }
+        for ((phone, lat) in listOf(a to 11000000, b to 22000000)) {
+            fun p(id: Int, at: Long, segment: Int = 1) =
+                assertTrue(phone.replica.capture(segment, at, lat, id*100, 40, sourceId=id))
+            p(1,100000); p(2,105000)
+            p(4,110000) // intentional missing ID 3
+            p(5,115000); p(6,145000) // exactly 30 seconds
+            p(7,175001); p(8,180001,2); p(9,185001,2)
+        }
+        val initial = listOf(0L,1L,0L,1L,1L,0L,0L,1L)
+        a.reconnect(b).close()
+        checkSides("history",initial)
+        a.reboot(); b.reboot()
+        a.reconnect(b).close()
+        checkSides("restore",initial)
+        for ((phone, lat) in listOf(a to 11000000, b to 22000000)) {
+            assertTrue(phone.replica.capture(2,190001,lat,1000,40))
+            assertTrue(phone.replica.capture(2,195001,lat,1100,40))
+        }
+        b.reconnect(a).close()
+        checkSides("new points after restart",initial + listOf(0L,1L))
+    }
+}

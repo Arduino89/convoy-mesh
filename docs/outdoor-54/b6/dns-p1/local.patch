@@ -1,0 +1,665 @@
+diff --git a/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/ConvoyWifiDirectLabAdapter.kt b/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/ConvoyWifiDirectLabAdapter.kt
+index 1bdd33b614be6973b4777d08ae513581c75a2a0c..da532ffd3fc4407abe1cba48e9712dad3622d9af 100644
+--- a/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/ConvoyWifiDirectLabAdapter.kt
++++ b/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/ConvoyWifiDirectLabAdapter.kt
+@@ -82,6 +82,8 @@ class ConvoyWifiDirectLabAdapter(
+     // A separate, non-authoritative observer. Never pass a peer, TXT payload,
+     // error string or invitation to it. Enabled only for a consented attempt.
+     private var trace: P9RadioObserver? = null
++    private var book: P1Book? = null
++    private var turn: P1Book.Scope? = null
+     private var sharedSessionId: String? = null
+     private var pendingPermissionResult: MethodChannel.Result? = null
+
+@@ -162,6 +164,21 @@ class ConvoyWifiDirectLabAdapter(
+     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
+         try {
+             when (call.method) {
++                "p1Arm" -> {
++                    val ready = sharedSessionId == null && p2pSession == null && pendingCleanup == null
++                    if (ready) {
++                        book?.clear()
++                        book = P1Book { android.os.SystemClock.elapsedRealtime() }
++                    }
++                    result.success(ready)
++                }
++                "p1Clear" -> {
++                    book?.clear()
++                    book = null
++                    turn = null
++                    result.success(true)
++                }
++                "p1Read" -> result.success(book?.read())
+                 "getEnvironmentStatus" -> result.success(buildEnvironmentStatus())
+                 "requestRequiredPermission" -> handleRequestRequiredPermission(result)
+                 "openWifiSettings" -> {
+@@ -209,10 +226,13 @@ class ConvoyWifiDirectLabAdapter(
+                             WifiDirectLabService.isActive -> result.error("P2P_OPERATION_IN_PROGRESS", null, null)
+                         else -> {
+                             sharedSessionId = id
+-                            trace = if (call.argument<Boolean>("observe") == true) {
++                            val observe = call.argument<Boolean>("observe") == true
++                            turn = call.argument<Int>("p1Turn")?.let { book?.turn(it) }
++                            turn?.p9 = observe
++                            trace = if (observe || turn != null) {
+                                 P9RadioObserver({ System.nanoTime() / 1_000_000L }) { row ->
+-                                    eventSink?.success(row + ("session_id" to id))
+-                                }
++                                    if (observe) eventSink?.success(row + ("session_id" to id))
++                                }.also { it.local = turn }
+                             } else null
+                             // A Wi-Fi fallback in the preflight is not a P2P broadcast.
+                             trace?.note("state", when (p2pBroadcastEnabled) {
+@@ -1015,23 +1035,45 @@ class ConvoyWifiDirectLabAdapter(
+         current: () -> Boolean,
+         complete: (String) -> Unit,
+     ) {
++        val local = turn?.listener()
++        val revision = session.nameDiscoveryRevision
++        fun admit(kind: String): Boolean {
++            local?.entry(kind)
++            val ok = current()
++            if (local != null) {
++                val reason = when {
++                    ok -> "ok"
++                    !session.isActive -> "session_inactive"
++                    revision != session.nameDiscoveryRevision -> "revision_stale"
++                    session.wasGroupFormed -> "group_formed"
++                    !session.nameDiscoveryAllowed -> "discovery_off"
++                    else -> "unknown"
++                }
++                local.count("$kind.$reason")
++            }
++            return ok
++        }
+         try {
+             val observer = trace
+             observer?.note("dnsListener", "call")
+             manager.setDnsSdResponseListeners(channel, { _, _, _ ->
+-                if (current()) observer?.note("dnsService", "received")
++                if (admit("svc")) {
++                    val sent = observer?.note("dnsService", "received")
++                    local?.delivery("svc", eventSink != null, sent)
++                }
+             }) { domain, txt, peer ->
+-                if (!current()) return@setDnsSdResponseListeners
++                if (!admit("txt")) return@setDnsSdResponseListeners
+                 val matches = domain.trimEnd('.').equals("$CONVOY_NAME_INSTANCE.${nameService(session)}.local", ignoreCase = true)
+                 val address = peer.deviceAddress?.trim()?.lowercase(Locale.ROOT).orEmpty()
+                 val groupChanged = matches && session.receiveGroupCode(address, txt["room"])
+-                observer?.note("dnsTxt", when {
++                val sent = observer?.note("dnsTxt", when {
+                     !matches -> "otherDomain"
+                     address.isEmpty() -> "noAddress"
+                     session.groupCodeForAddress(address) == null -> "missing"
+                     session.groupCodeForAddress(address) != session.expectedCode -> "different"
+                     else -> "match"
+                 })
++                local?.delivery("txt", eventSink != null, sent)
+                 val mapping = if (matches) session.mapDeclaredName(address, txt[CONVOY_NAME_FIELD]) else null
+                 session.countTxt(matches, mapping)?.let { emitDnsSdStatus(session, "txt", "received", it) }
+                 if (groupChanged || (matches && session.recheckMissingPeer(address)) ||
+@@ -1039,9 +1081,18 @@ class ConvoyWifiDirectLabAdapter(
+                     mapping == WifiDirectSession.NameMapping.WAITING_PEER
+                 ) requestCurrentPeers(session)
+             }
++            local?.installed()
+             observer?.note("dnsListener", "accepted")
+             fun query() {
+-                runDnsAction(session, "query", current, { manager.discoverServices(channel, it) }) { outcome -> complete(outcome) }
++                runDnsAction(session, "query", current, {
++                    local?.count("query.call")
++                    manager.discoverServices(channel, it)
++                }) { outcome ->
++                    local?.count("query.$outcome")
++                    local?.time("query.replyMs")
++                    if (current()) discoveryState(local, "state", manager, channel)
++                    complete(outcome)
++                }
+             }
+             if (session.nameRequestRegistered) {
+                 query()
+@@ -1053,12 +1104,35 @@ class ConvoyWifiDirectLabAdapter(
+                 }
+             }
+         } catch (_: RuntimeException) {
++            local?.gap()
+             if (current()) trace?.note("dnsListener", "exception")
+             if (current()) emitDnsSdStatus(session, "query", "unavailable")
+             complete("unavailable")
+         }
+     }
+
++    private fun discoveryState(
++        local: P1Book.Scope?, label: String, manager: WifiP2pManager?, channel: WifiP2pManager.Channel?,
++    ) {
++        if (local == null || !local.enabled) return
++        if (Build.VERSION.SDK_INT < 29) return local.count("$label.unsupported")
++        if (manager == null || channel == null) return local.count("$label.unavailable")
++        val reply = local.request(label)
++        try {
++            manager.requestDiscoveryState(channel) { state ->
++                reply(when (state) {
++                    WifiP2pManager.WIFI_P2P_DISCOVERY_STARTED -> "started"
++                    WifiP2pManager.WIFI_P2P_DISCOVERY_STOPPED -> "stopped"
++                    else -> "unknown"
++                })
++            }
++        } catch (_: RuntimeException) {
++            reply("error")
++        } catch (_: LinkageError) {
++            reply("unsupported")
++        }
++    }
++
+     private fun nameService(session: WifiDirectSession) =
+         if (session.shared) SHARED_NAME_SERVICE else CONVOY_NAME_SERVICE
+
+@@ -1097,6 +1171,8 @@ class ConvoyWifiDirectLabAdapter(
+             channel = manager.initialize(app, Looper.getMainLooper()) {
+                 session.post(handler::post) {
+                     if (generation != p2pChannelGeneration) return@post
++                    turn?.count("channelLost")
++                    turn?.gap()
+                     if (backgroundSessionId == session.id) {
+                         p2pChannel = null
+                         resetP2pTransport(session)
+@@ -1152,6 +1228,10 @@ class ConvoyWifiDirectLabAdapter(
+
+         val shared = sessionId == sharedSessionId
+         val observer = trace
++        val local = turn
++        turn = null
++        local?.time("end")
++        discoveryState(local, "final", p2pManager, p2pChannel)
+         trace = null
+         inviteKeys.clear()
+         backgroundSessionId = null
+@@ -1214,11 +1294,16 @@ class ConvoyWifiDirectLabAdapter(
+                 if (manager == null || channel == null) {
+                     finish(false)
+                 } else {
+-                    releaseP2p(manager, channel, observer, { !settled }) { cleared ->
++                    val cleanupProbe = local?.cleanup()
++                    releaseP2p(manager, channel, observer, cleanupProbe, { !settled }) { cleared ->
+                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+                             try {
+                                 channel.close()
++                                local?.closed = true
++                                cleanupProbe?.closed = true
++                                cleanupProbe?.count("closed")
+                             } catch (_: RuntimeException) {
++                                cleanupProbe?.count("closeError")
+                             }
+                         }
+                         if (!cleared) finish(false)
+@@ -1239,20 +1324,25 @@ class ConvoyWifiDirectLabAdapter(
+         manager: WifiP2pManager,
+         channel: WifiP2pManager.Channel,
+         observer: P9RadioObserver?,
++        local: P1Book.Scope?,
+         current: () -> Boolean,
+         complete: (Boolean) -> Unit,
+     ) {
+-        for (request in listOf<() -> Unit>(
+-            { manager.clearLocalServices(channel, null) },
+-            { manager.clearServiceRequests(channel, null) },
+-            { manager.stopPeerDiscovery(channel, null) },
+-            { manager.cancelConnect(channel, null) },
+-        )) {
++        fun request(name: String, send: (WifiP2pManager.ActionListener?) -> Unit) {
++            val reply = local?.takeIf { it.enabled }?.request(name)
+             try {
+-                request()
++                send(if (reply == null) null else object : WifiP2pManager.ActionListener {
++                    override fun onSuccess() = reply("ack")
++                    override fun onFailure(reason: Int) = reply("rejected")
++                })
+             } catch (_: RuntimeException) {
++                reply?.invoke("error")
+             }
+         }
++        request("clearLocalServices") { manager.clearLocalServices(channel, it) }
++        request("clearServiceRequests") { manager.clearServiceRequests(channel, it) }
++        request("stopPeerDiscovery") { manager.stopPeerDiscovery(channel, it) }
++        request("cancelConnect") { manager.cancelConnect(channel, it) }
+         runP2pAction(current, onBusyRetry = {}, observer = observer, stage = "removeGroup",
+             start = { manager.removeGroup(channel, it) },
+         ) { _, _ ->
+diff --git a/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/WifiDirectSession.kt b/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/WifiDirectSession.kt
+index 9669fe8c7aa83c5a3da3924b1d7e5ca852ecadd0..20cfa7a36f1707c02199d1f3bc0b33746cc94f85 100644
+--- a/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/WifiDirectSession.kt
++++ b/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/WifiDirectSession.kt
+@@ -199,6 +199,7 @@ internal class P9RadioObserver(
+ ) {
+     private var serial = 0
+     private val origin = now()
++    var local: P1Book.Scope? = null
+     private var budgetAt = origin
+     private var remaining = 128
+
+@@ -222,21 +223,134 @@ internal class P9RadioObserver(
+             note(result, value)
+         }
+
+-        fun note(result: String, value: Int = -1) {
++        fun note(result: String, value: Int = -1): Boolean? {
++            // Fixed classes from this adapter only. No raw fields or extra events.
++            local?.let {
++                when (stage) {
++                    "advertisement", "removeGroup", "cleanupCheck", "createGroup" -> {
++                        it.count("$stage.$result")
++                        if (stage == "advertisement" && result == "accepted") it.time("advertisedMs")
++                    }
++                    "requestPeers" -> if (value > 0) it.count("peers.$result")
++                }
++            }
+             val t = now()
+             if (t - budgetAt >= 15000L) {
+                 budgetAt = t
+                 remaining = 128
+             }
+-            if (remaining == 0) return
++            if (remaining == 0) return false
+             remaining--
+             try {
+                 emit(mapOf("type" to "p9_observation", "stage" to stage,
+                     "outcome" to if (remaining == 0) "truncated" else result,
+                     "value" to value.coerceIn(-1, 255), "call" to id,
+                     "native_ms" to t - origin, "duration_ms" to t - at))
++                return remaining != 0
+             } catch (_: RuntimeException) {
+-                // A missing event sink must never block radio or cleanup.
++                return null // Missing sink cannot block radio or cleanup.
++            }
++        }
++    }
++}
++
++
++/** One explicitly armed local run. Main looper only. No disk, P9 rows or raw fields. */
++internal class P1Book(private val now: () -> Long) {
++    private val origin = now()
++    private val fields = linkedMapOf<String, Int>()
++    private val waiting = mutableMapOf<String, Int>()
++    private var current = 0
++    private var partial = false
++    private var open = true
++    private fun elapsed() = (now() - origin).coerceIn(0L, 240_001L).toInt()
++    private fun live(): Boolean {
++        if (elapsed() > 240_000) partial = true
++        return open && !partial
++    }
++
++    fun clear() {
++        open = false
++        fields.clear()
++        waiting.clear()
++    }
++
++    fun turn(index: Int): Scope? {
++        if (index != current + 1 || index !in 1..12) partial = true
++        if (!live()) return null
++        current = index
++        return Scope("T$index").also { it.time("begin") }
++    }
++
++    fun read(): Map<String, Int> {
++        val at = elapsed()
++        live()
++        val out = fields.toMutableMap()
++        for ((key, start) in waiting) {
++            out[key + if (at - start >= 1500) ".timeout" else ".pending"] = 1
++        }
++        out["atMs"] = at
++        out["partial"] = if (partial) 1 else 0
++        return out
++    }
++
++    inner class Scope(private val prefix: String, private val parent: Scope? = null) {
++        private var listener = 0
++        private var cleanup = 0
++        var closed = false
++        var p9 = false
++        val enabled get() = live()
++        fun listener() = Scope("$prefix.L${++listener}", this).also { it.p9 = p9 }
++        fun cleanup() = Scope("$prefix.C${++cleanup}")
++        fun gap() { partial = true }
++        private fun put(name: String, value: Int) {
++            if (!live()) return
++            val key = "$prefix.$name"
++            if (fields.size >= 480 && key !in fields) gap()
++            else fields[key] = value
++        }
++        fun time(name: String) = put(name, elapsed())
++        fun count(name: String) {
++            val n = fields["$prefix.$name"] ?: 0
++            if (n >= 65535) gap() else put(name, n + 1)
++        }
++        fun installed() {
++            count("installed")
++            time("installedMs")
++            for (kind in listOf("txt", "svc")) {
++                if ("$prefix.$kind.in" !in fields) put("$kind.in", 0)
++            }
++        }
++
++        // Capture the original turn/listener, even when a later turn is active.
++        fun entry(kind: String) {
++            count("$kind.in")
++            time("$kind.lastMs")
++            put("$kind.during", current)
++            if (!prefix.startsWith("T$current.")) count("$kind.lateT$current")
++        }
++
++        fun delivery(kind: String, sink: Boolean, sent: Boolean?) {
++            count("$kind." + when {
++                !p9 -> "off"
++                sent == false -> "budget"
++                !sink || sent == null -> "sink"
++                else -> "sent" // submission only, not a Flutter acknowledgement
++            })
++        }
++
++        // No scheduling. A read classifies outstanding requests at that instant.
++        fun request(name: String): (String) -> Unit {
++            val key = "$prefix.$name"
++            val start = elapsed()
++            count("$name.call")
++            if (live()) waiting[key] = start
++            return { result ->
++                if (waiting.remove(key) != null) {
++                    val late = closed || parent?.closed == true || elapsed() - start >= 1500
++                    count("$name." + (if (late) "late_" else "") + result)
++                    time("$name.replyMs")
++                }
+             }
+         }
+     }
+diff --git a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+index 1e8e4c59ae51c3a4f2a5566f0b168604c8e24ff7..0ca9805659e03649b9c9a7c81f65464d88d0d50a 100644
+--- a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
++++ b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+@@ -961,6 +961,7 @@ class SharedOutingController extends ChangeNotifier {
+           _notify();
+           try {
+             diagnostics?.mark('radio', 'call');
++            _platform.localTurn = diagnostics?.localTurn;
+             if (!await _platform.startSharedOutingRadio(id)) {
+               throw PlatformException(code: 'RADIO_NOT_READY');
+             }
+diff --git a/ConvoyMeshApp/lib/pages/diagnostic_page.dart b/ConvoyMeshApp/lib/pages/diagnostic_page.dart
+index c0d10ef1b88089e39ad58a6f836e584bf0de0dfb..4cc80411dd3ef37e2acb3470aff80efd438e10d8 100644
+--- a/ConvoyMeshApp/lib/pages/diagnostic_page.dart
++++ b/ConvoyMeshApp/lib/pages/diagnostic_page.dart
+@@ -228,6 +228,43 @@ class _DiagnosticPageState extends State<DiagnosticPage> {
+             ),
+         ],
+         if (beta.collecting) ...[
++          if (beta.p9Allowed) ...[
++            const Text(
++              'Prova DNS locale facoltativa · Solo contatori e tempi in memoria. '
++              'Una uscita, massimo 4 minuti o 12 tentativi. Nessun invio aggiuntivo.',
++            ),
++            if (!beta.p1.armed)
++              OutlinedButton(
++                onPressed: () async {
++                  final ok = await beta.p1.arm();
++                  if (!mounted) return;
++                  setState(() {});
++                  if (!ok) message('Prova non disponibile. Attivala prima dell’uscita.');
++                },
++                child: const Text('Attiva prova DNS locale'),
++              )
++            else ...[
++              OutlinedButton(
++                onPressed: () async {
++                  final rows = await beta.p1.read();
++                  if (!mounted) return;
++                  setState(() {});
++                  if (rows == null || rows['partial'] != 0) {
++                    message('Copertura incompleta. Nessuna conclusione sui TXT.');
++                  }
++                },
++                child: const Text('Leggi prova DNS locale'),
++              ),
++              TextButton(
++                onPressed: () async {
++                  await beta.p1.clear();
++                  if (mounted) setState(() {});
++                },
++                child: const Text('Chiudi prova e svuota i contatori DNS'),
++              ),
++              if (beta.p1.preview case final text?) Text(text),
++            ],
++          ],
+           if (!beta.p9Allowed)
+             const Text(
+               'P9 escluso dal consenso precedente. Per includerlo, esporta i dati da conservare, revoca e rinnova il consenso.',
+diff --git a/ConvoyMeshApp/lib/services/beta_diagnostics.dart b/ConvoyMeshApp/lib/services/beta_diagnostics.dart
+index 484e3903076e4a5df555e2323904385544461c63..ba64400681ad4212f0801e3fc07c42657b3ea236 100644
+--- a/ConvoyMeshApp/lib/services/beta_diagnostics.dart
++++ b/ConvoyMeshApp/lib/services/beta_diagnostics.dart
+@@ -115,6 +115,8 @@ class BetaDiagnostics extends ChangeNotifier {
+   Directory? _directory;
+   String? _installation;
+   String? _installationTag;
++  P1Local? _p1;
++  P1Local get p1 => _p1 ??= P1Local._(this);
+   String? _generation;
+   String? _tester;
+   String? _distinct;
+@@ -521,6 +523,7 @@ class BetaDiagnostics extends ChangeNotifier {
+   Future<bool> revoke() async {
+     if (_directory == null || _loading || _revocationPending) return false;
+     _revocationPending = true;
++    unawaited(_p1?.clear());
+     _timer?.cancel();
+     // In-memory gate closes before any await, including a request in DNS/TLS.
+     try {
+@@ -1280,6 +1283,7 @@ class BetaDiagnostics extends ChangeNotifier {
+
+   @override
+   void dispose() {
++    unawaited(_p1?.clear());
+     _timer?.cancel();
+     super.dispose();
+   }
+diff --git a/ConvoyMeshApp/lib/services/p9_diagnostics.dart b/ConvoyMeshApp/lib/services/p9_diagnostics.dart
+index c4095816718ffb3550f8adfed8d74c66a9eb25c8..edc59bfeee209d9c42531650335b2154ea8a76b4 100644
+--- a/ConvoyMeshApp/lib/services/p9_diagnostics.dart
++++ b/ConvoyMeshApp/lib/services/p9_diagnostics.dart
+@@ -92,6 +92,7 @@ enum P9Metric {
+ class P9Diagnostics {
+   P9Diagnostics(this.beta, this.manual);
+   final BetaDiagnostics beta;
++  int? get localTurn => beta._p1?.turn;
+   final DiagnosticRecorder manual;
+   final _bucket = <P9Metric, int>{};
+   final _last = <P9Metric, int>{};
+@@ -239,6 +240,7 @@ class P9Diagnostics {
+       );
+
+   void attempt(String contact, {required bool host}) {
++    if (_enabled) beta._p1?._attempt(host);
+     if (!tracing) return;
+     _contact = contact;
+     _attempt++;
+@@ -264,7 +266,12 @@ class P9Diagnostics {
+       for (final k in ['value', 'call', 'native_ms', 'duration_ms']) event[k],
+     ];
+     if (values.any((v) => v is! int || v < -1 || v > 0x7fffffff)) return;
++    final before = _trace.length;
+     _record(step, result, values.cast<int>());
++    if (result != 'truncated' && (step == 'dnsTxt' || step == 'dnsService')) {
++      final kind = step == 'dnsTxt' ? 'txt' : 'svc';
++      beta._p1?._add('$kind.${_trace.length == before ? "budget" : "kept"}');
++    }
+   }
+
+   void mark(String step, String result, [int value = -1]) {
+@@ -323,6 +330,9 @@ class P9Diagnostics {
+
+   void count(P9Metric key, [int delta = 1]) {
+     if (!recording) return;
++    if (key == P9Metric.linkUp || key == P9Metric.linkDown) {
++      beta._p1?._add(key.name);
++    }
+     if (_milestones.contains(key)) mark(key.name, 'received');
+     _bucket[key] = ((_bucket[key] ?? 0) + delta).clamp(0, 0x7fffffff);
+   }
+@@ -441,6 +451,7 @@ class P9Diagnostics {
+     _bucket.clear();
+     _since = end ? null : now;
+     if (end) {
++      beta._p1?._ended = true;
+       _session = _manualId = _contact = null;
+       _attempt = 0;
+       _providerAt = null;
+@@ -449,3 +460,129 @@ class P9Diagnostics {
+     }
+   }
+ }
++
++// Explicit, one-outing view. No diagnostic events, files, alias or handles.
++class P1Local {
++  P1Local._(this._beta);
++  final BetaDiagnostics _beta;
++  static const _channel = MethodChannel('convoy_mesh/wifi_direct_lab');
++  final _counts = <String, int>{};
++  final _clock = Stopwatch();
++  int _epoch = 0, _turn = 0;
++  bool _armed = false, _ended = false;
++  bool get armed => _armed && _beta.p9Allowed;
++  bool get _expired => _clock.elapsedMilliseconds > 240000;
++  int? get turn =>
++      armed && !_ended && !_expired && _turn > 0 && _turn <= 12 ? _turn : null;
++  String? preview;
++
++  Future<T?> _call<T>(String method) async {
++    try {
++      return await _channel.invokeMethod<T>(method);
++    } on Exception {
++      return null;
++    }
++  }
++
++  Future<bool> arm() async {
++    if (!_beta.p9Allowed || _beta._session != null || _armed) return false;
++    final epoch = ++_epoch;
++    final ok = await _call<bool>('p1Arm');
++    if (ok != true ||
++        epoch != _epoch ||
++        !_beta.p9Allowed ||
++        _beta._session != null) {
++      if (epoch == _epoch) await clear();
++      return false;
++    }
++    _armed = true;
++    _ended = false;
++    _clock
++      ..reset()
++      ..start();
++    _beta.addListener(_checkConsent);
++    return true;
++  }
++
++  void _checkConsent() {
++    if (!armed) unawaited(clear());
++  }
++
++  Future<void> clear() async {
++    ++_epoch;
++    if (_armed) _beta.removeListener(_checkConsent);
++    _armed = false;
++    _turn = 0;
++    _clock.stop();
++    _counts.clear();
++    preview = null;
++    await _call<bool>('p1Clear');
++  }
++
++  void _attempt(bool host) {
++    if (!armed || _ended || _expired || _turn > 12) return;
++    _turn++;
++    _add(host ? 'owner' : 'client');
++  }
++
++  void _add(String key) {
++    if (turn == null) return;
++    final k = 'T$_turn.dart.$key';
++    final value = _counts[k] ?? 0;
++    if (value >= 65535) {
++      _counts['overflow'] = 1;
++      return;
++    }
++    _counts[k] = value + 1;
++    if (key == 'linkUp' || key == 'linkDown') {
++      _counts['${k}Ms'] = _clock.elapsedMilliseconds;
++    }
++  }
++
++  Future<Map<String, int>?> read() async {
++    if (!armed) return null;
++    preview = null;
++    final epoch = _epoch;
++    final rows = await _call<Map>('p1Read');
++    if (!armed ||
++        epoch != _epoch ||
++        rows == null ||
++        rows.length > 1000 ||
++        rows.entries.any((e) => e.key is! String || e.value is! int) ||
++        rows['partial'] != 0 && rows['partial'] != 1) {
++      return null;
++    }
++    final data = <String, int>{...rows.cast<String, int>(), ..._counts};
++    if (_expired || _turn == 0 || _turn > 12 || data.containsKey('overflow')) {
++      data['partial'] = 1;
++    }
++    for (var i = 1; i <= _turn && i <= 12; i++) {
++      final t = 'T$i';
++      if (!data.containsKey('$t.begin') || !data.containsKey('$t.end')) {
++        data['partial'] = 1;
++      }
++      if (data.containsKey('$t.dart.client') &&
++          !data.containsKey('$t.L1.installed')) {
++        data['partial'] = 1;
++      }
++      // The sink can accept a row without Dart ever seeing it. Never call that zero.
++      for (final k in ['txt', 'svc']) {
++        int sum(String suffix) => data.entries
++            .where(
++              (e) => e.key.startsWith('$t.L') && e.key.endsWith('.$k.$suffix'),
++            )
++            .fold(0, (v, e) => v + e.value);
++        final gap = sum('ok') - (data['$t.dart.$k.kept'] ?? 0);
++        if (gap != 0) data['$t.dart.$k.gap'] = gap;
++      }
++    }
++    final status = data['partial'] != 0
++        ? 'Copertura locale parziale · esito inconcludente'
++        : 'Contatori locali · verificare gli esiti di ogni turno';
++    preview = [
++      status,
++      ...data.entries.map((e) => '${e.key}=${e.value}'),
++    ].join('\n');
++    return data;
++  }
++}
+diff --git a/ConvoyMeshApp/lib/wifi_direct_lab/wifi_direct_lab_transport.dart b/ConvoyMeshApp/lib/wifi_direct_lab/wifi_direct_lab_transport.dart
+index 0253d1a82599f27d11a3cdf3f31f87b0f1385de5..0d0976d2958a75316fa5d4e58e74e0d7128b5af0 100644
+--- a/ConvoyMeshApp/lib/wifi_direct_lab/wifi_direct_lab_transport.dart
++++ b/ConvoyMeshApp/lib/wifi_direct_lab/wifi_direct_lab_transport.dart
+@@ -183,10 +183,12 @@ class MethodChannelWifiDirectPlatformBridge implements WifiDirectPlatformBridge,
+   }
+
+   bool observeSharedRadio = false;
++  int? localTurn;
+   Future<bool> startSharedOutingRadio(String sessionId) async =>
+       await _method.invokeMethod<bool>('startSharedOutingRadio', {
+         'sessionId': sessionId,
+         if (observeSharedRadio) 'observe': true,
++        if (localTurn != null) 'p1Turn': localTurn,
+       }) ?? false;
+
+   Future<bool> openSharedInvite(String sessionId, String hint, String room) async =>

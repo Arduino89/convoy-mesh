@@ -1,0 +1,93 @@
+name: Convoy Aware LAB2 private candidate
+on:
+  push:
+    branches: [experiment/wifi-direct-offline-lab-20261121]
+    paths: [.github/aware-lab2-eu.activate]
+permissions:
+  contents: read
+concurrency:
+  group: convoy-aware-lab2
+  cancel-in-progress: false
+jobs:
+  candidate:
+    if: >-
+      github.repository == 'Arduino89/convoy-mesh' &&
+      github.ref == 'refs/heads/experiment/wifi-direct-offline-lab-20261121' &&
+      github.event.head_commit.message == 'Activate aware_lab_v2 EU 330212 a400df001cfae2a4a1bc2269d92dc7b9bbfcd645' &&
+      github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: convoy-beta-signing
+    env:
+      SOURCE: a400df001cfae2a4a1bc2269d92dc7b9bbfcd645
+      LAB: experiments/wifi_direct_offline_lab/research
+      CERT: docs/delivery/convoy-transport-recipient.pem
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.SOURCE }}
+          persist-credentials: false
+      - name: Check immutable LAB source, Lean recipient and tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          test "$(openssl x509 -in "$CERT" -outform DER | sha256sum | cut -d' ' -f1)" = 7f4441ae6dea4a2821c8b03d41ddcdad8bf19d7b543352155048fab39bb95921
+          openssl x509 -in "$CERT" -checkend 86400 -noout
+          echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
+          echo "LAB_TOOLS=$RUNNER_TEMP/lab-tools" >> "$GITHUB_ENV"
+          cd "$LAB"
+          python3 check-queue.py
+          python3 -B test_destination.py
+          LAB_TOOLS="$RUNNER_TEMP/lab-tools" bash prepare-lab.sh
+      - name: Test and package private aware_lab_v2 EU 330212
+        shell: bash
+        env:
+          CONVOY_LAB_POSTHOG_TOKEN: ${{ secrets.CONVOY_LAB_POSTHOG_TOKEN }}
+          CONVOY_EU_330212_TOKEN_SHA256: ${{ secrets.CONVOY_EU_330212_TOKEN_SHA256 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 -B "$LAB/destination.py" --check
+          bash "$LAB/build-lab.sh" >"$RUNNER_TEMP/private-build.log" 2>&1 || { echo "Private compile/test failed"; exit 1; }
+          grep -Fx 'OK (10 tests)' "$RUNNER_TEMP/private-build.log"
+          python3 - <<'PY'
+          import glob, os, zipfile
+          [apk] = glob.glob(os.environ["LAB_TOOLS"] + "/aware.*/unsigned.apk")
+          with zipfile.ZipFile(apk) as z:
+              assert sorted(z.namelist()) == ["AndroidManifest.xml","classes.dex","resources.arsc"]
+              dex = z.read("classes.dex")
+              for item in ("SOURCE","CONVOY_LAB_POSTHOG_TOKEN"):
+                  assert os.environ[item].encode() in dex
+              assert b"aware_lab_v2" in dex and b"wifi_direct_p9" not in dex
+          PY
+          python3 -B "$LAB/destination.py" --probe
+      - name: Verify payload and seal for private custody
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          files=("$LAB_TOOLS"/aware.*/unsigned.apk)
+          test "${#files[@]}" = 1
+          apk=${files[0]}
+          "$LAB_TOOLS/android-15/zipalign" -c 4 "$apk"
+          "$LAB_TOOLS/android-15/aapt2" dump badging "$apk" | grep -F "package: name='lab.convoy.aware' versionCode='2' versionName='2.0-lab'"
+          payload=$(python3 tools/apk_payload_sha256.py "$apk")
+          python3 tools/apk_payload_sha256.py --verify-input "$apk" "$payload"
+          mkdir sealed
+          openssl cms -encrypt -binary -aes-256-gcm -outform DER -in "$apk" -out sealed/aware2.apk.cms "$CERT"
+          {
+            echo "HOLD until EU 330212 exact probe UUID readback"
+            echo "aware_lab_v2 lab.convoy.aware 2.0-lab 2 unsigned $SOURCE $GITHUB_RUN_ID $GITHUB_JOB"
+            echo "bytes $(stat -c%s "$apk") payload $payload"
+            sha256sum "$apk" sealed/aware2.apk.cms
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: aware-lab2-encrypted
+          path: sealed/aware2.apk.cms
+          if-no-files-found: error
+          retention-days: 7
+      - if: always()
+        shell: bash
+        run: rm -rf -- "$RUNNER_TEMP/lab-tools" "$RUNNER_TEMP/private-build.log"

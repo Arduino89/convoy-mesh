@@ -1,0 +1,153 @@
+{
+  "schemaVersion": 4,
+  "enterpriseMain": "c474402c0cde18133ed4d1226e7186fbf2371748",
+  "operationalParent": "9ab5b86e82ebdd2c5dc194b5cbe4955e8be670d8",
+  "technicalParent": "7a3e1f78d854e95f60bfab2a7dc65f41f43e20fa",
+  "source": "e4c0c1180edacc68e1e7bb5b409873008a500a7d",
+  "sourceTree": "3400cfe827c377e3d456cfe9784581857e4a5f6d",
+  "appTree": "6b9cd5a5c96e64719b1081484f7f7578126db375",
+  "productionChanged": false,
+  "prAppUnchanged": true,
+  "gateResults": {
+    "scope": "OUTDOOR_55_GPS_PREVIEW_SMOKE_ONLY",
+    "decision": "HOLD_INDEPENDENT_REVIEW",
+    "candidate": "FAILED",
+    "hardware": "RF_UNVERIFIED",
+    "B6": "OPEN",
+    "priorRun": 52846406386,
+    "priorAttempt": 1,
+    "failedJob": 163592743498,
+    "successfulJob": 163592743868,
+    "independentParentControl": 52850625930,
+    "producerRuns": [],
+    "existingFlutterHost": 56,
+    "addedHostPerVersion": 7,
+    "childShellCases": 11
+  },
+  "contextProfile": "docs/outdoor-53/profile.json at technicalParent",
+  "contextReceipts": {
+    "PLANNING": {
+      "contextFingerprint": "9856ac058fbaca15fa846fa8747b5d14f845b91ef54eb02ef3928c9920245a2a",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-001-canonical-source-and-artifact-roles",
+        "EP-003-human-sentinel-and-regression",
+        "EP-004-end-to-end-reality-check",
+        "EP-005-bounded-recovery-and-reversibility",
+        "EP-006-diminishing-returns-stop-gate",
+        "EP-007-minimal-context-and-reuse-first",
+        "EP-009-executable-proof-escalation",
+        "EP-010-exact-authority-and-fresh-permit"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012",
+        "JON-2026-09-08-001"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    },
+    "EXECUTION": {
+      "contextFingerprint": "03ce4da3b1e75ea48136e9b952ef82eaf8a5bcd2e89d2064a9783f62d1996d1f",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-005-bounded-recovery-and-reversibility",
+        "EP-006-diminishing-returns-stop-gate",
+        "EP-007-minimal-context-and-reuse-first",
+        "EP-009-executable-proof-escalation",
+        "EP-010-exact-authority-and-fresh-permit"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012",
+        "JON-2026-09-08-001"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    },
+    "VALIDATION": {
+      "contextFingerprint": "048faaee018971dfde342143c0779ca77c63a84ad051925e71be1cf16af8bdf6",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-001-canonical-source-and-artifact-roles",
+        "EP-002-evidence-state-and-absence-gate",
+        "EP-003-human-sentinel-and-regression",
+        "EP-004-end-to-end-reality-check",
+        "EP-009-executable-proof-escalation"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012",
+        "JON-2026-09-08-001"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    },
+    "POST_RUN": {
+      "contextFingerprint": "7428bf478ddaa1a9df5c01cfecefe96db3d06f5dbb9f86c069f04728ed9d2b1f",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-008-local-first-global-after-transfer"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012",
+        "JON-2026-09-08-001"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    }
+  },
+  "qaCriticalEscapes": [
+    "Sul banco host lo smoke esauriva due impulsi prima della richiesta GPS tardiva. Riprodotto e corretto il difetto di sincronizzazione. Attribuzione storica non accertata."
+  ],
+  "learningSweep": {
+    "reason": "Rilievo locale sullo smoke. Nessun cambio globale.",
+    "dispositions": [
+      "LOCAL_FIX"
+    ],
+    "triggerDecisions": [
+      {
+        "trigger": "QA_CRITICAL_ESCAPE",
+        "disposition": "LOCAL_FIX",
+        "reason": "Sul banco host lo smoke esauriva due impulsi prima della richiesta GPS tardiva. Riprodotto e corretto il difetto di sincronizzazione. Attribuzione storica non accertata.",
+        "evidence": [
+          {
+            "path": "docs/outdoor-55/gps/bench.txt",
+            "sha256": "796f5acd3f5abb42d0dbc3f21037583a3145969abe88159f3dc4bde28810720b"
+          },
+          {
+            "path": "docs/outdoor-55/gps/preview.patch",
+            "sha256": "17e97369c91e917086b537c178322721eeb89681d63d377f9e8b707dd30b5691"
+          },
+          {
+            "path": "docs/outdoor-55/gps/smoke_host.py",
+            "sha256": "a9c62bc2433b2a9ae5c1dcfdd34d239887d1c822114987d9626cabe83a2401e0"
+          },
+          {
+            "path": "docs/outdoor-55/gps/gps_preview_widget_test.dart",
+            "sha256": "1923fb8a4c790bd565837af1f93b22e6d28e38c7961bb576d362d10905d24108"
+          },
+          {
+            "path": "docs/outdoor-55/gps/gps_preview_record_test.dart",
+            "sha256": "eca0fa04857291d198e1938f935b28bfeb462d365283c1fde3327a3803990ed2"
+          }
+        ]
+      }
+    ]
+  },
+  "operationalLessons": [],
+  "learningSignals": []
+}

@@ -1,0 +1,181 @@
+{
+  "schemaVersion": 4,
+  "enterpriseMain": "d81aece3d75d63d3119c98730a4f81e6c55f5129",
+  "operationalStart": "0ee303913b017602b54c35ab1a068257f82a7f6e",
+  "operationalParent": "0ee303913b017602b54c35ab1a068257f82a7f6e",
+  "technicalParent": "c50fb625abb7c25a83e3a329372c20ca170a6b0a",
+  "source": "965a058f609c9519c81311ba188a5915076ef333",
+  "sourceTree": "94c6c46a3561fd4706a8d59f281161124e8cf1c3",
+  "appTree": "64612380dee5221885839559dc075b64ead91068",
+  "commits": {
+    "lab": "2a36938527f50eb472b7f7cb2481da97bfd88546",
+    "retainedTcpTests": "d7aefab081e1ec225068091a4adad2163f82298f",
+    "traces": "bb5fb09d8230fcd8e393830900fc1a5f47334b7b",
+    "online": "87ff722f3031da770e4f86069b722cc02e4a30a5",
+    "compass": "be266cc32d920e586efa0e5477b1a44b0530f6cd",
+    "onlineCorrection": "c50fb625abb7c25a83e3a329372c20ca170a6b0a",
+    "onlineExpiry": "965a058f609c9519c81311ba188a5915076ef333"
+  },
+  "productionChanged": true,
+  "prAppUnchanged": true,
+  "gateResults": {
+    "scope": "OUTDOOR_AFTER_55_B2_SILENT_EXPIRY_AND_DECODE",
+    "decision": "READY_FOR_CM_WORK1_REVIEW",
+    "producer": "PASS_HOST_SCOPED",
+    "hardware": "RF_UNVERIFIED",
+    "B6": "OPEN",
+    "P1": "NOT_CERTIFIED",
+    "delivery55": "LIVE_UNCHANGED",
+    "producerRuns": [],
+    "newApk": false,
+    "flutterHost": 223,
+    "mapUi": 63,
+    "controller": 158,
+    "appShell": 2,
+    "realServiceCalls": 0,
+    "androidDeviceRun": false,
+    "independentReview": "PENDING_B2_EXPIRY_DELTA",
+    "previousOutcomeAt": "0ee303913b017602b54c35ab1a068257f82a7f6e"
+  },
+  "contextProfile": "docs/outdoor-after-55/profile.json",
+  "contextReceipts": {
+    "PLANNING": {
+      "contextFingerprint": "32965f551e7085df7db11f4a7ca3b441346332984fc3b02fba98099217010401",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-001-canonical-source-and-artifact-roles",
+        "EP-003-human-sentinel-and-regression",
+        "EP-004-end-to-end-reality-check",
+        "EP-005-bounded-recovery-and-reversibility",
+        "EP-006-diminishing-returns-stop-gate",
+        "EP-007-minimal-context-and-reuse-first",
+        "EP-009-executable-proof-escalation",
+        "EP-010-exact-authority-and-fresh-permit"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012",
+        "JON-2026-09-08-001"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    },
+    "EXECUTION": {
+      "contextFingerprint": "b0c3a2135fcca9c779ef02e965549b3aa4aa124a2a4f9fd51a95845235a189a4",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-005-bounded-recovery-and-reversibility",
+        "EP-006-diminishing-returns-stop-gate",
+        "EP-007-minimal-context-and-reuse-first",
+        "EP-009-executable-proof-escalation",
+        "EP-010-exact-authority-and-fresh-permit"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012",
+        "JON-2026-09-08-001"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    },
+    "VALIDATION": {
+      "contextFingerprint": "af48d6d1c331efa4145880366abe5cf04ac81a2a32c3959911917fdf14691571",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-001-canonical-source-and-artifact-roles",
+        "EP-002-evidence-state-and-absence-gate",
+        "EP-003-human-sentinel-and-regression",
+        "EP-004-end-to-end-reality-check",
+        "EP-009-executable-proof-escalation"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012",
+        "JON-2026-09-08-001"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    },
+    "POST_RUN": {
+      "contextFingerprint": "b7f5be74c8a174a353bc1db5ad11279b0a4a3e65f7f2ed0a523ce9a20548c07f",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-008-local-first-global-after-transfer"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012",
+        "JON-2026-09-08-001"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    }
+  },
+  "camaCorrections": [],
+  "qaCriticalEscapes": [
+    "Il primo ON dopo la scadenza silenziosa manteneva il centro a 8 gradi con otto richieste obsolete. Anche le immagini già in decodifica potevano apparire. Verificati orologio P9, gesto ON, decoder e cache sul figlio. Al primo ON sul nuovo punto si osservano zero richieste obsolete e dodici nella sola nuova area."
+  ],
+  "discoveredCapabilityGaps": [
+    "Android e radio fisici non disponibili. Verificato il percorso di ingresso con AppShell e P9 reali su Flutter host, canali simulati e socket in memoria. Cache HTTP reale, RF, OEM e coesistenza di reti da verificare separatamente."
+  ],
+  "learningSweep": {
+    "dispositions": [
+      "LOCAL_FIX"
+    ],
+    "reason": "Il timer e le operazioni asincrone della mappa devono rispettare la stessa scadenza P9. Verifica e correzione locali. Nessuna modifica al governo Enterprise.",
+    "triggerDecisions": [
+      {
+        "trigger": "QA_CRITICAL_ESCAPE",
+        "reason": "Il primo ON dopo la scadenza silenziosa manteneva il centro a 8 gradi con otto richieste obsolete. Anche le immagini già in decodifica potevano apparire. Verificati orologio P9, gesto ON, decoder e cache sul figlio. Al primo ON sul nuovo punto si osservano zero richieste obsolete e dodici nella sola nuova area.",
+        "disposition": "LOCAL_FIX",
+        "evidence": [
+          {
+            "path": "docs/outdoor-after-55/b2/entry_test.dart",
+            "sha256": "d7c3fa1b91377548a771bb40867499d5a1cddf1ee59242e0e3cbbde514c437ab"
+          },
+          {
+            "path": "docs/outdoor-after-55/bench.txt",
+            "sha256": "6badb99a33a22e15da8f62d6f31588c5219f1b9155cc4d4355f81825179e47e9"
+          },
+          {
+            "path": "docs/outdoor-after-55/verify.py",
+            "sha256": "9dd12fea66a56e74fdd4f24a2e44cf9a7e4c3f6a2b18ea90a13fbf0eaceadee1"
+          }
+        ]
+      },
+      {
+        "trigger": "DISCOVERED_CAPABILITY_GAP",
+        "reason": "Android e radio fisici non disponibili. Verificato il percorso di ingresso con AppShell e P9 reali su Flutter host, canali simulati e socket in memoria. Cache HTTP reale, RF, OEM e coesistenza di reti da verificare separatamente.",
+        "disposition": "LOCAL_FIX",
+        "evidence": [
+          {
+            "path": "docs/outdoor-after-55/README.md",
+            "sha256": "6300e41695379fd0faf379ff5ad1f9c61d6f5286f3262ca8d9b2a47770c15d6c"
+          },
+          {
+            "path": "docs/outdoor-after-55/b2/entry_test.dart",
+            "sha256": "d7c3fa1b91377548a771bb40867499d5a1cddf1ee59242e0e3cbbde514c437ab"
+          },
+          {
+            "path": "docs/outdoor-after-55/bench.txt",
+            "sha256": "6badb99a33a22e15da8f62d6f31588c5219f1b9155cc4d4355f81825179e47e9"
+          }
+        ]
+      }
+    ]
+  },
+  "operationalLessons": [],
+  "learningSignals": []
+}

@@ -1,0 +1,423 @@
+diff --git a/ConvoyMeshApp/test/shared_outing_controller_test.dart b/ConvoyMeshApp/test/shared_outing_controller_test.dart
+index 57c2d0fd5b69845f39819120182a49c6a0cfd2f7..0c437033c247765fe71bee9ccac550a01bf354c1 100644
+--- a/ConvoyMeshApp/test/shared_outing_controller_test.dart
++++ b/ConvoyMeshApp/test/shared_outing_controller_test.dart
+@@ -1054,6 +1054,110 @@ void main() {
+       });
+     }
+
++    for (final successor in [false, true]) {
++      pairing('P0 Wi-Fi returns to a verified trio after two disabled starts ($successor)', (tester) async {
++        await joinedTrio(tester, successor: successor);
++        final old = radio.acquired.single;
++        radio.preflightError = 'WIFI_DISABLED';
++        radio.callbacks.add({
++          'type': 'p2p_state_changed', 'enabled': false, 'session_id': old,
++        });
++        await tick(tester, 0);
++        await tick(tester, 3000);
++        await tick(tester, 6000);
++        expect(radio.stopRequests, hasLength(3));
++        expect(radio.scans, 1);
++        radio.preflightError = null;
++        await tick(tester, 12000);
++        expect(radio.scans, 2, reason: 'A surviving owner cannot scan for us');
++        expect(radio.advertised, isEmpty);
++        final first = radio.acquired.last;
++        privateList(old, 'stale');
++        privateList(first, 'foreign', hint: 'bbbbbbbbbbbbbbbb');
++        await tick(tester, 16000);
++        await tick(tester, 5000);
++        expect(radio.scans, 3, reason: 'repeat a missed TXT in a fresh session');
++        expect(radio.dialed, ['first']);
++        final active = radio.acquired.last;
++        privateList(first, 'expired');
++        privateList(active, 'return');
++        await tick(tester, 0);
++        expect(radio.dialed, ['first', 'return']);
++        expect(outing.connected, false, reason: 'a match is not authentication');
++        await outing.stop();
++        privateList(active, 'after-stop');
++        await tick(tester, 120000);
++        expect(radio.scans, 3);
++        expect(radio.dialed, ['first', 'return']);
++      });
++    }
++
++    pairing('P0 three live peers with four tickets still rotate then scan after an empty offer', (tester) async {
++      await joinedTrio(tester);
++      onReceive = onControl = {
++        ...survivor, ...trio(true), 'members': 4,
++      };
++      await socket.peerLine!('AQ==');
++      now = 179999;
++      await socket.peerLine!('AQ==');
++      await tester.pump(const Duration(seconds: 5));
++      expect(outing.rotations, 0);
++      expect(outing.present, 2);
++      now++;
++      await tester.pump(const Duration(seconds: 5));
++      expect(outing.rotations, 1, reason: 'the fourth ticket is still valid');
++      await tick(tester, 3000);
++      expect(radio.advertised, ['aaaaaaaaaaaaaaaa']);
++      await tick(tester, 32000);
++      expect(radio.released, radio.acquired);
++      await tick(tester, 6000);
++      expect(radio.scans, 2, reason: 'no unbounded run of owner-only attempts');
++      final scan = radio.acquired.last;
++      privateList(scan, 'foreign', hint: 'bbbbbbbbbbbbbbbb');
++      await tick(tester, 0);
++      expect(radio.dialed, ['first']);
++      privateList(scan, 'matching');
++      await tick(tester, 0);
++      expect(radio.dialed, ['first', 'matching']);
++      expect(outing.connected, false);
++    });
++
++    pairing('P0 a full trio never yields at the idle or hard limit', (tester) async {
++      await joinedTrio(tester);
++      onReceive = onControl = {...survivor, ...trio(true)};
++      for (final deadline in [180000, 300000, 600000]) {
++        now = deadline;
++        await socket.peerLine!('AQ==');
++        await tester.pump(const Duration(seconds: 5));
++        expect(outing.present, 2);
++        expect(outing.rotations, 0);
++        expect(radio.released, isEmpty);
++      }
++    });
++
++    pairing('P0 local Wi-Fi loss waits for cleanup and Stop cancels recovery', (tester) async {
++      await joinedTrio(tester);
++      final old = radio.acquired.single;
++      radio.blockCleanup = true;
++      radio.callbacks.add({
++        'type': 'p2p_state_changed', 'enabled': false, 'session_id': old,
++      });
++      await tick(tester, 0);
++      await tick(tester, 3000);
++      expect(radio.stopRequests, [old, old]);
++      expect(radio.acquired, [old]);
++      expect(outing.canRetryRelease, true);
++      radio.blockCleanup = false;
++      await outing.stop();
++      privateList(old, 'stale');
++      await tick(tester, 90000);
++      expect(radio.acquired, [old]);
++      expect(outing.radioReleased, false);
++      expect(await outing.confirmRadioReleased(), true);
++      expect(radio.released, [old]);
++      expect(radio.dialed, ['first']);
++    });
++
+     for (final (seed, back) in [
+       (1, 42000), (1, 44500), (42, 92500), (99991, 95000),
+     ]) {
+diff --git a/experiments/wifi_direct_offline_lab/field50/TcpRig.java b/experiments/wifi_direct_offline_lab/field50/TcpRig.java
+index 78545d701753dccc3ec29c74232edf2a4749a907..19bb3dea373daed9c7df3bd6d8db7a341f652778 100644
+--- a/experiments/wifi_direct_offline_lab/field50/TcpRig.java
++++ b/experiments/wifi_direct_offline_lab/field50/TcpRig.java
+@@ -72,6 +72,25 @@ class TcpRig implements EventChannel.EventSink {
+    if(call.method.equals("missAd")) missAd=true;
+    if(call.method.equals("peersReady"))
+     c.receiver.onReceive(c,new android.content.Intent("android.net.wifi.p2p.PEERS_CHANGED"));
++   if(call.method.equals("wifi")){
++    c.wifi.on=(Integer)call.arguments!=0;
++    if(!c.wifi.on)m.state.groupFormed=false;
++    if(c.receiver!=null)c.receiver.onReceive(c,new android.content.Intent("android.net.wifi.p2p.STATE_CHANGED"){
++     @Override public int getIntExtra(String key,int fallback){return c.wifi.on?2:1;}
++    });
++   }
++   if(call.method.equals("rawOnly")){
++    if(m.txt==null || m.state.groupFormed)throw new AssertionError("not scanning");
++    var other=new android.net.wifi.p2p.WifiP2pDevice();
++    other.deviceAddress="02:00:00:00:00:11";
++    m.devices.devices.clear();
++    for(var d:List.of(m.device,other)){
++     m.devices.devices.add(d);
++     int before=m.snapshots;
++     c.receiver.onReceive(c,new android.content.Intent("android.net.wifi.p2p.PEERS_CHANGED"));
++     if(m.snapshots<=before)throw new AssertionError("requestPeers absent");
++    }
++   }
+    if(call.method.equals("loss")){m.state.groupFormed=false;c.info();}
+    if(call.method.equals("advertising")){
+     // Compare in the harness, never print the discovery value.
+diff --git a/experiments/wifi_direct_offline_lab/field50/bank.dart b/experiments/wifi_direct_offline_lab/field50/bank.dart
+index d911330c214fb63f55590caa3beb58c26028109b..506b7d53bf0678be2c84b9a141ae0b07464f5e82 100644
+--- a/experiments/wifi_direct_offline_lab/field50/bank.dart
++++ b/experiments/wifi_direct_offline_lab/field50/bank.dart
+@@ -28,6 +28,7 @@ const codec = StandardMethodCodec();
+ // Count fallback draws without choosing an authenticated role. The native
+ // inner link still elects the successor with fresh keys on each run.
+ class ObservedRetry extends SharedOutingRetry {
++  bool? fallback;
+   ObservedRetry(int i)
+     : super(
+         Random(
+@@ -46,6 +47,9 @@ class ObservedRetry extends SharedOutingRetry {
+   @override
+   bool hostNext() {
+     draws++;
++    // Fix only the fallback draw. Leave guided roles and real P9 intact.
++    if (scenario == 'p0Wifi') return true;
++    if (scenario == 'p0Rotation') return fallback ?? true;
+     return lastDraw = super.hostNext();
+   }
+ }
+@@ -318,7 +322,7 @@ class Phone {
+         StreamController<Map<String, Object?>>.broadcast();
+     o = SharedOutingController(
+       channel: MethodChannel('p9$i'),
+-      elapsedMillis: scenario == 'b5Fast'
++      elapsedMillis: scenario == 'b5Fast' || scenario == 'p0Rotation'
+           ? () => age.elapsedMilliseconds + offset
+           : null,
+       // Reproduce two ordinary, unlucky draws (both owners, then both
+@@ -328,7 +332,7 @@ class Phone {
+           ? SharedOutingRetry(Random([3, 5, 9][i]))
+           : scenario == 'b4Restart'
+           ? SharedOutingRetry(Random(i + 1))
+-          : scenario.startsWith('b2') || scenario == 'b6Back'
++          : scenario.startsWith('b2') || scenario == 'b6Back' || scenario.startsWith('p0')
+           ? retry
+           : null,
+       platform: Radio(MethodChannel('radio$i'), rx),
+diff --git a/experiments/wifi_direct_offline_lab/field50/p0_test.dart b/experiments/wifi_direct_offline_lab/field50/p0_test.dart
+new file mode 100644
+index 0000000000000000000000000000000000000000..0f4de511927a6436ed0c292f2084dec298936560
+--- /dev/null
++++ b/experiments/wifi_direct_offline_lab/field50/p0_test.dart
+@@ -0,0 +1,232 @@
++import 'package:flutter_test/flutter_test.dart';
++import 'package:convoy_mesh/ledger/shared_outing_controller.dart';
++
++import 'bank.dart';
++import 'field_test.dart' show join, matrix, real, Start, PairGuard;
++
++void main() {
++  testWidgets('P0 $scenario authenticated recovery', (tester) async {
++    final j = JVM();
++    await real(tester, () async {
++      final phones = List.generate(3, (i) => Phone(j, i));
++      final [a, b, c] = phones;
++      await j.start();
++      try {
++        for (final p in phones) {
++          await j.command(p.i, 'mode', 7);
++        }
++        await a.start(SharedOutingStart.create);
++        await join(a, b);
++        await join(a, c);
++        await matrix(phones, 'authenticated');
++        expect(phones.map((p) => p.state['members']), [3, 3, 3]);
++        final ids = phones.map((p) => p.state['own']).toList();
++        final guard = PairGuard(a, b);
++        final pre = j.dialed(2);
++        var starts = 0, admissions = 0, opens = 0;
++        j.phase = (_, op) {
++          if (op == 'sas') admissions++;
++          if (op == 'openSharedInvite') opens++;
++        };
++        j.radioCall = (n, call) {
++          if (n == 2 && call.method == 'startSharedOutingRadio') starts++;
++          if (const {
++            'createOwnerGroup',
++            'discoverPeers',
++            'connectPeer',
++          }.contains(call.method)) {
++            note('node=$n ${call.method}');
++          }
++        };
++        if (scenario == 'p0Wifi') {
++          await j.command(2, 'wifi', 0);
++          await until(
++            () => !c.o.connected && a.o.present == 1 && b.o.present == 1,
++            'Wi-Fi off',
++          );
++          await until(() => starts >= 2, 'two unavailable starts');
++          await Future<void>.delayed(const Duration(milliseconds: 220));
++          expect(j.created(2), 0);
++          expect(j.dialed(2), pre);
++          await matrix([a, b], 'pairOffline');
++          await j.command(2, 'away', 1);
++          await j.command(2, 'wifi', 1);
++          final elapsed = Stopwatch()..start();
++          final scans = c.o.scans;
++          await until(
++            () => c.o.scans > scans || j.created(2) > 0,
++            'ready',
++            limit: 26000,
++          );
++          note(
++            'readyAfterDisabled scans=${c.o.scans - scans} offers=${j.created(2)}',
++          );
++          expect(j.created(2), 0, reason: 'owner cannot find a surviving pair');
++          await Future<void>.delayed(const Duration(milliseconds: 300));
++          await j.command(2, 'rawOnly');
++          await Future<void>.delayed(const Duration(milliseconds: 300));
++          expect(j.dialed(2), pre);
++          expect(c.o.connected, false);
++          await j.command(2, 'away', 0);
++          await until(
++            () => phones.every((p) => p.o.present == 2),
++            'return with TXT',
++          );
++          expect(j.dialed(2), pre + 1);
++          expect(elapsed.elapsedMilliseconds, lessThanOrEqualTo(45000));
++          note(
++            'returnMs=${elapsed.elapsedMilliseconds} rawOnlyDials=0 afterTxtDials=1',
++          );
++          guard.finish('pair');
++          expect(phones.map((p) => p.state['own']), ids);
++        } else {
++          expect(scenario, 'p0Rotation');
++          await rotation(j, phones, guard, () {
++            admissions = opens = 0;
++          });
++        }
++        await matrix(phones, 'recovered');
++        expect(phones.every((p) => p.o.sas == null), true);
++        expect(admissions, 0);
++        expect(opens, 0);
++        note('no new invitation or SAS during automatic recovery');
++      } finally {
++        await Future.wait(phones.map((p) => p.o.stop()));
++        for (final p in phones) {
++          p.o.dispose();
++        }
++        await j.p.stdin.close();
++        await j.p.exitCode.timeout(
++          const Duration(seconds: 5),
++          onTimeout: () {
++            j.p.kill();
++            return -1;
++          },
++        );
++        for (final p in phones) {
++          expect(p.o.active, false);
++          expect(p.o.radioReleased, true);
++          expect(p.state['connected'], false);
++        }
++        note('Stop finished on all three, released and disconnected');
++      }
++    });
++  }, timeout: const Timeout(Duration(minutes: 4)));
++}
++
++Future<void> rotation(
++  JVM j,
++  List<Phone> phones,
++  PairGuard guard,
++  void Function() armed,
++) async {
++  final [a, b, c] = phones;
++  // Reproduce the *manual* workaround seen in the field before the later
++  // rotation. A fresh join grants a new key. Stop has not withdrawn the old one.
++  c.previousIdentity = c.state['own'] as String;
++  await c.o.stop();
++  expect(c.o.radioReleased, true);
++  expect(c.state['connected'], false);
++  await until(
++    () => a.o.present == 1 && b.o.present == 1,
++    'prior contact retired',
++  );
++  await join(a, c);
++  for (final p in phones) {
++    p.o.setProjectionVisible(true);
++  }
++  await matrix(phones, 'afterManualReinvite');
++  expect(c.state['own'] != c.previousIdentity, true);
++  expect(phones.map((p) => p.state['members']), [4, 4, 4]);
++  final identities = phones.map((p) => p.state['own']).toList();
++  guard.finish('pairDuringManualReinvite');
++  note(
++    'roster=4 live=3 verifiedSlots=${phones.map((p) => (p.state["verifiedSlots"] as List).length).join("/")}',
++  );
++  armed();
++  // Reproduce the controller inputs from main.dart on pause and resume.
++  // This is not a device lock, Doze or a test of Android service liveness.
++  final pulses = [for (final p in phones) p.pulses];
++  for (final p in phones) {
++    p.o.setProjectionVisible(false);
++  }
++  // Keep the original client B as the returning phone. The new key on
++  // C may have a longer lease after meeting the same owner a second time.
++  // Choose a compatible random fallback for the first pair, then exercise
++  // repeated owner draws only on B. No native election or reply is changed.
++  final latePeer = b, first = c;
++  final successor = c.state['relayOwnerNext'] as bool;
++  expect(b.state['relayOwnerNext'], !successor);
++  a.retry.fallback = !successor;
++  c.retry.fallback = successor;
++  final ended = <int>{};
++  final monitor = j.phase;
++  final watch = Stopwatch();
++  j.phase = (i, method) {
++    monitor?.call(i, method);
++    if (method == 'closeLink') {
++      ended.add(i);
++      if (!watch.isRunning) watch.start();
++    }
++  };
++  await j.command(latePeer.i, 'away', 1);
++  // Advance controller lease age in small increments, with real frames
++  // between advances. Stagger expiry by one pulse so the client yields
++  // first. No Android suspend or OEM power behavior is emulated.
++  final elapsed = Stopwatch()..start();
++  final before = j.created(latePeer.i);
++  final scans = latePeer.o.scans;
++  while (a.o.rotations == 0 && elapsed.elapsedMilliseconds < 105000) {
++    await Future<void>.delayed(const Duration(milliseconds: 5100));
++    if (a.o.rotations != 0) break;
++    if (ended.isEmpty) expect(phones.every((p) => p.o.present == 2), true);
++    a.offset += 12500;
++    if (latePeer.o.rotations == 0) latePeer.offset += 15500;
++  }
++  await until(() => ended.length == 3, 'all original contacts closed');
++  final counts = phones.map((p) => p.o.rotations).toList();
++  note(
++    'rotation=${counts.join("/")} offsetMs=${a.offset} wallMs=${elapsed.elapsedMilliseconds}',
++  );
++  expect(a.o.rotations, 1);
++  expect(latePeer.o.rotations, 1);
++  expect(first.o.rotations, 0);
++  await until(
++    () => a.o.present == 1 && first.o.present == 1,
++    'first pair',
++    limit: 39000,
++  );
++  final pair = PairGuard(a, first);
++  expect(latePeer.o.connected, false);
++  await j.command(latePeer.i, 'away', 0);
++  await matrix([a, first], 'firstPair');
++  await until(
++    () => j.created(latePeer.i) > before + 1 || latePeer.o.scans > scans,
++    'next role',
++    limit: 49000,
++  );
++  note(
++    'third scans=${latePeer.o.scans - scans} offers=${j.created(latePeer.i) - before}',
++  );
++  expect(
++    latePeer.o.scans,
++    greaterThan(scans),
++    reason: 'third must search after an empty private offer',
++  );
++  await until(
++    () => phones.every((p) => p.o.present == 2),
++    'third returns',
++    limit: 12000,
++  );
++  expect(phones.map((p) => p.state['own']), identities);
++  expect(phones.map((p) => p.state['members']), [4, 4, 4]);
++  note('rotationToTrioMs=${watch.elapsedMilliseconds}');
++  expect(watch.elapsedMilliseconds, lessThanOrEqualTo(45000));
++  for (final p in phones) {
++    expect(p.pulses, greaterThan(pulses[p.i]));
++    p.o.clearDirect();
++    p.o.setProjectionVisible(true);
++  }
++  note('recovered with projection hidden and runtime pulses on all three');
++  pair.finish('reformedPair');
++}

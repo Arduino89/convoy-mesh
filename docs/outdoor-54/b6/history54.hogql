@@ -1,0 +1,34 @@
+WITH raw AS (
+SELECT properties.installation_id AS inst, properties.session_id AS sid,
+       properties.group_corr_id AS grp, toInt64OrZero(ifNull(toString(properties.trace_omitted),'0')) AS omitted,
+       arrayJoin(JSONExtractArrayRaw(ifNull(toString(properties.radio_trace_v2),'[]'))) AS row
+FROM events WHERE timestamp >= '2026-12-29 16:43:00'
+  AND timestamp < '2026-12-29 17:18:00'
+  AND event='cm_diag_p9_window'
+  AND toString(properties.version_code)='54'
+  AND toString(properties.build_commit)='0211d69415c87ea210d38f5401e336541ff8e6f4'
+  AND properties.transport='wifi_direct_p9'
+  AND properties.diag_channel='private_beta_auto'
+), traced AS (
+SELECT inst,sid,grp,omitted,
+       JSONExtractInt(row,1) AS ms,JSONExtractInt(row,2) AS mono,
+       JSONExtractInt(row,3) AS att, JSONExtractString(row,4) AS stage,
+       JSONExtractString(row,5) AS result,JSONExtractInt(row,6) AS val FROM raw
+), history AS (
+SELECT toString(properties.version_code) AS v, toString(properties.build_commit) AS build,
+       properties.session_id AS runKey, toString(properties.group_corr_id) AS tag,
+       timestamp AS seen
+FROM events
+WHERE event='cm_diag_p9_window' AND properties.transport='wifi_direct_p9'
+  AND timestamp < '2026-12-29 17:18:00'
+  AND properties.installation_id IN (SELECT DISTINCT inst FROM traced WHERE stage='startError')
+  AND notEmpty(ifNull(toString(properties.group_corr_id),''))
+)
+SELECT uniqExact(tag) AS total,
+ uniqExactIf(tag,seen<'2026-12-29 16:52:50') AS beforeFirstFailure,
+ uniqExactIf(tag,v!='54') AS prior,
+ uniqExactIf(tag,v='50') AS v50, uniqExactIf(tag,v='51') AS v51,
+ uniqExactIf(tag,v='52') AS v52, uniqExactIf(tag,v='53') AS v53,
+ uniqExactIf(tag,v='54') AS v54, uniqExact(runKey) AS taggedSessions,
+ uniqExact(build) AS builds, count() AS taggedWindows
+FROM history

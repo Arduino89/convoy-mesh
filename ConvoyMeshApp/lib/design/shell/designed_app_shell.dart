@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../design_tokens.dart';
 import '../outdoor_components.dart';
-import '../radar/radar_components.dart';
 
 /// Bottom controls (Outing action + navigation bar) styled for Outdoor Premium.
 ///
@@ -12,6 +11,7 @@ import '../radar/radar_components.dart';
 class DesignedBottomDock extends StatelessWidget {
   const DesignedBottomDock({
     super.key,
+    this.sharedMode = false,
     required this.tokens,
     required this.selectedIndex,
     required this.onSelectIndex,
@@ -24,6 +24,7 @@ class DesignedBottomDock extends StatelessWidget {
   final ConvoyDesignTokens tokens;
   final int selectedIndex;
   final ValueChanged<int> onSelectIndex;
+  final bool sharedMode;
   final bool outingActive;
   final bool busy;
   final String? error;
@@ -38,8 +39,8 @@ class DesignedBottomDock extends StatelessWidget {
     final buttonLabel = busy
         ? 'Preparazione…'
         : outingActive
-            ? 'Uscita attiva • Termina uscita'
-            : 'Avvia uscita';
+        ? 'Uscita attiva • Termina uscita'
+        : 'Avvia uscita';
 
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -51,7 +52,7 @@ class DesignedBottomDock extends StatelessWidget {
                   ),
                   blurRadius: 16,
                   offset: const Offset(0, -4),
-                )
+                ),
               ]
             : const [],
       ),
@@ -60,11 +61,7 @@ class DesignedBottomDock extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Divider(
-              height: t.borderWidth,
-              thickness: t.borderWidth,
-              color: t.outline,
-            ),
+            Divider(height: t.borderWidth, thickness: t.borderWidth, color: t.outline),
             SafeArea(
               top: false,
               child: Padding(
@@ -78,112 +75,108 @@ class DesignedBottomDock extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-              if (error != null) ...[
-                OutdoorCallout(
-                  tokens: t,
-                  icon: Icons.error_outline,
-                  text: error!,
-                  tone: OutdoorTone.critical,
-                  padding: EdgeInsets.symmetric(
-                    horizontal: t.space(3),
-                    vertical: t.space(1.75),
-                  ),
-                ),
-                SizedBox(height: t.space(2)),
-              ],
-              Semantics(
-                container: true,
-                excludeSemantics: true,
-                button: true,
-                label: buttonLabel,
-                child: Material(
-                  color: busy ? t.outline : outingBg,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(t.radiusMedium),
-                  ),
-                  child: InkWell(
-                    key: const Key('designed-outing-toggle'),
-                    borderRadius: BorderRadius.circular(t.radiusMedium),
-                    onTap: busy ? null : onToggleOuting,
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(minHeight: t.minTouchTarget),
-                      child: Padding(
+                    if (error != null) ...[
+                      OutdoorCallout(
+                        tokens: t,
+                        icon: Icons.error_outline,
+                        text: error!,
+                        tone: OutdoorTone.critical,
                         padding: EdgeInsets.symmetric(
-                            horizontal: t.space(4), vertical: t.space(2)),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            if (outingActive && !busy) ...[
-                              LiveDot(
-                                active: true,
-                                pulseEnabled: t.shouldPulseLive,
-                                color: outingFg,
-                                size: 7,
+                          horizontal: t.space(3),
+                          vertical: t.space(1.75),
+                        ),
+                      ),
+                      SizedBox(height: t.space(2)),
+                    ],
+                    Semantics(
+                      container: true,
+                      excludeSemantics: true,
+                      button: true,
+                      label: buttonLabel,
+                      onTap: busy ? null : onToggleOuting,
+                      child: Material(
+                        color: busy ? t.outline : outingBg,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(t.radiusMedium),
+                        ),
+                        child: InkWell(
+                          key: const Key('designed-outing-toggle'),
+                          borderRadius: BorderRadius.circular(t.radiusMedium),
+                          onTap: busy ? null : onToggleOuting,
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(
+                              minHeight: t.minTouchTarget.clamp(54.0, 64.0),
+                            ),
+                            child: Padding(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: t.space(4),
+                                vertical: t.space(2),
                               ),
-                              SizedBox(width: t.space(1.5)),
-                            ] else
-                              Padding(
-                                padding: EdgeInsets.only(right: t.space(2)),
-                                child: Icon(
-                                  busy
-                                      ? Icons.hourglass_top_rounded
-                                      : outingActive
-                                          ? Icons.stop_circle_outlined
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Padding(
+                                    padding: EdgeInsets.only(right: t.space(2)),
+                                    child: Icon(
+                                      busy
+                                          ? Icons.hourglass_top_rounded
+                                          : outingActive
+                                          ? Icons.stop_rounded
                                           : Icons.play_circle_outline,
-                                  color: busy ? t.inkMuted : outingFg,
-                                  size: t.iconSize(21),
-                                ),
-                              ),
-                            Flexible(
-                              child: Text(
-                                t.label(buttonLabel),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: t
-                                    .body(
-                                      14.5,
                                       color: busy ? t.inkMuted : outingFg,
-                                      weight: FontWeight.w800,
-                                    )
-                                    .copyWith(
-                                        letterSpacing:
-                                            t.uppercaseLabels ? 0.9 : 0),
+                                      size: t.iconSize(21),
+                                    ),
+                                  ),
+                                  Flexible(
+                                    child: Text(
+                                      t.label(buttonLabel),
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: t
+                                          .body(
+                                            14.5,
+                                            color: busy ? t.inkMuted : outingFg,
+                                            weight: FontWeight.w800,
+                                          )
+                                          .copyWith(letterSpacing: t.uppercaseLabels ? 0.9 : 0),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                          ],
+                          ),
                         ),
                       ),
                     ),
-                  ),
+                    SizedBox(height: t.space(1.75)),
+                    Row(
+                      children: [
+                        _navItem(
+                          index: 0,
+                          icon: sharedMode ? Icons.groups_outlined : Icons.radar,
+                          label: sharedMode ? 'Gruppo' : 'Radar BLE',
+                          selected: selectedIndex == 0,
+                        ),
+                        _navItem(
+                          index: 1,
+                          icon: Icons.map_outlined,
+                          activeIcon: Icons.map,
+                          label: 'Mappa',
+                          selected: selectedIndex == 1,
+                        ),
+                        _navItem(
+                          index: 2,
+                          icon: Icons.monitor_heart_outlined,
+                          activeIcon: Icons.monitor_heart,
+                          label: 'Test log',
+                          selected: selectedIndex == 2,
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
               ),
-              SizedBox(height: t.space(1.75)),
-              Row(children: [
-                _navItem(
-                  index: 0,
-                  icon: Icons.radar,
-                  label: 'Radar BLE',
-                  selected: selectedIndex == 0,
-                ),
-                _navItem(
-                  index: 1,
-                  icon: Icons.map_outlined,
-                  activeIcon: Icons.map,
-                  label: 'Mappa',
-                  selected: selectedIndex == 1,
-                ),
-                _navItem(
-                  index: 2,
-                  icon: Icons.bug_report_outlined,
-                  activeIcon: Icons.bug_report,
-                  label: 'Test log',
-                  selected: selectedIndex == 2,
-                ),
-              ]),
-            ],
-          ),
-        ),
-      ),
+            ),
           ],
         ),
       ),
@@ -198,7 +191,7 @@ class DesignedBottomDock extends StatelessWidget {
     required bool selected,
   }) {
     final t = tokens;
-    final activeBg = t.accent.withValues(alpha: 0.12);
+
     return Expanded(
       child: Semantics(
         container: true,
@@ -206,6 +199,7 @@ class DesignedBottomDock extends StatelessWidget {
         button: true,
         selected: selected,
         label: label,
+        onTap: () => onSelectIndex(index),
         child: InkWell(
           borderRadius: BorderRadius.circular(t.radiusMedium),
           onTap: () => onSelectIndex(index),
@@ -214,13 +208,11 @@ class DesignedBottomDock extends StatelessWidget {
             curve: t.motionCurve,
             constraints: const BoxConstraints(minHeight: 48),
             alignment: Alignment.center,
-            padding: EdgeInsets.symmetric(
-              vertical: t.space(1.75),
-              horizontal: t.space(1.5),
-            ),
+            padding: EdgeInsets.symmetric(vertical: t.space(1.75), horizontal: t.space(1.5)),
             decoration: BoxDecoration(
-              color: selected ? activeBg : Colors.transparent,
-              borderRadius: BorderRadius.circular(t.radiusMedium),
+              border: Border(
+                top: BorderSide(width: 3, color: selected ? t.accent : Colors.transparent),
+              ),
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,

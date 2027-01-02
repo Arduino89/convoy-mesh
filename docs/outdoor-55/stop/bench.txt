@@ -1,0 +1,61 @@
+Outdoor +55 Stop | producer | 30 December 2026 | independent delta review pending
+Candidate 52829872032/1, request commit 2dac9a3cf5b3d4ca85f3d6f40b0068c0f9842bf0
+163536572869 release-candidate FAILURE at step 12, +586 -1, Release build skipped
+163536573380 invite-methodchannel-api35 SUCCESS
+Run artifacts 0
+Source (not request commit) 10d36cbd6c4c1c69fb075f6f48cc5c43f9d93f75
+Test-only child 7a3e1f78d854e95f60bfab2a7dc65f41f43e20fa
+Tree f3df1cb7a18129a1182ebc7a7328aa0ab8fbc2c9
+ConvoyMeshApp 6b9cd5a5c96e64719b1081484f7f7578126db375
+31	9	ConvoyMeshApp/test/wifi_direct_android_sequence_test.dart
+All paths except this file: git diff --exit-code 0
+Identical Git objects on both commits
+040000 tree 05d5fe396c874c85ed719f92655723ceed99a741	ConvoyMeshApp/android
+040000 tree 9bbabb27ab2113547f8e2c00368538f928753193	ConvoyMeshApp/lib
+100644 blob 88ade33cd6fad2015149fd22e06eeca49128874a	ConvoyMeshApp/pubspec.lock
+100644 blob 84a91bde5e0578e7f8b36460116c62936ae517fa	ConvoyMeshApp/pubspec.yaml
+Application of stop.patch reproduces child tree; reverse reproduces parent.
+Host Flutter 3.47.4 / Dart 3.13.3 / JVM 17 / Kotlin 2.2.20 / compile SDK 36
+RED isolated on original +55, Flutter exit 1
+00:00 +0 -1: native Stop cancels the pending reply and requests P2P cleanup [E]
+Expected: a string containing 'manager.stopPeerDiscovery(channel, null)', 'manager.cancelConnect(channel, null)', 'onBusyRetry = {}', 'manager.removeGroup(channel, it)', 'manager.requestGroupInfo(channel)' in order
+test/wifi_direct_android_sequence_test.dart 94:5
+GREEN on corrected tree
+00:00 +6: All tests passed!
+02:45 +587: All tests passed! (Flutter exit 0)
+Candidate analyzer flags: exit 0, 0 errors, 5 warnings, 16 info; 0 in changed test
+Static fixture controls
+old guard, +54 adapter accepted
+new guard, +55 adapter accepted
+inverted order rejected by assertion
+missing cancel rejected by assertion
+always null rejected by assertion
+disabled guard removed rejected by assertion
+early success rejected by assertion
+group present accepted rejected by assertion
+Host JVM / simulated API28; ordered calls and outcome; retry after negative outcome also checked
+PASS OFF ABSENT [CONNECT_CANCELLED, clearLocal, clearReq, stopDiscovery, cancel, remove, check, close, done]
+PASS OFF BUSY_ABSENT [CONNECT_CANCELLED, clearLocal, clearReq, stopDiscovery, cancel, remove, remove, check, close, done]
+PASS OFF STILL_PRESENT [CONNECT_CANCELLED, clearLocal, clearReq, stopDiscovery, cancel, remove, check, check, check, check, close, P2P_CLEANUP_INCOMPLETE]
+PASS OFF NO_REPLY [CONNECT_CANCELLED, clearLocal, clearReq, stopDiscovery, cancel, remove, check, check, check, check, close, P2P_CLEANUP_INCOMPLETE]
+PASS ON ABSENT [CONNECT_CANCELLED, clearLocal, clearReq, stopDiscovery, cancel, remove, check, close, done]
+PASS ON BUSY_ABSENT [CONNECT_CANCELLED, clearLocal, clearReq, stopDiscovery, cancel, remove, remove, check, close, done]
+PASS ON STILL_PRESENT [CONNECT_CANCELLED, clearLocal, clearReq, stopDiscovery, cancel, remove, check, check, check, check, close, P2P_CLEANUP_INCOMPLETE]
+PASS ON NO_REPLY [CONNECT_CANCELLED, clearLocal, clearReq, stopDiscovery, cancel, remove, check, check, check, check, close, P2P_CLEANUP_INCOMPLETE]
+PASS SEALED ABSENT [CONNECT_CANCELLED, clearLocal, clearReq, stopDiscovery, cancel, remove, check, close, done]
+PASS SEALED BUSY_ABSENT [CONNECT_CANCELLED, clearLocal, clearReq, stopDiscovery, cancel, remove, remove, check, close, done]
+PASS SEALED STILL_PRESENT [CONNECT_CANCELLED, clearLocal, clearReq, stopDiscovery, cancel, remove, check, check, check, check, close, P2P_CLEANUP_INCOMPLETE]
+PASS SEALED NO_REPLY [CONNECT_CANCELLED, clearLocal, clearReq, stopDiscovery, cancel, remove, check, check, check, check, close, P2P_CLEANUP_INCOMPLETE]
+Local preflight on untracked temporary input only; remote caches not checked
+version_code=55
+source_sha=7a3e1f78d854e95f60bfab2a7dc65f41f43e20fa
+profile=private-p9-eu-330212
+shared_outing=true
+use_pinned_cache=true
+Transport recipient expires 2027-01-07T15:05:25Z (warning)
+sha256
+92609c25d885f80ce5b5d23acaf10f56fdc0a77acac2f3b5267a0b4995706a26  README.md
+b3933100a05b463b7d75cc90f70d38f54dd5905714ac8ff2d4cacfbbd349b438  stop.patch
+6a6c4856065d18da826fc29ef194eb9e10121a29590b12a92971ae5fc9603b63  controls.py
+9cce903231a7d93dfe44aa4fe6a69e16685688d5db11365c386892c6177e7665  StopProbe.java
+01145cc0de93d7db07902ffedc079f640a2630469d15246859eaaa8503b950e2  stop.sh

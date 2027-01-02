@@ -1,0 +1,41 @@
+diff --git a/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/SharedOutingBridge.kt b/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/SharedOutingBridge.kt
+index 85662ab95b921fb2bb1849e52e59df5edb4f846b..350dd7395873c4c552ffb64cb346df8b31a86d9f 100644
+--- a/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/SharedOutingBridge.kt
++++ b/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/SharedOutingBridge.kt
+@@ -61,8 +61,7 @@ internal class SharedOutingBridge(context: Context, private val ownerRunning: ()
+                         // Only create necessarily needs a new row. Do not allocate a
+                         // permanent member key for an already full journal.
+                         if (call.text("mode") == "create" && !store.canCreate()) {
+-                            // A failed start's finish must not label it with the prior group.
+-                            if (generation == null) replica = null
++                            // Keep the restored member or pending withdrawal available to finish.
+                             throw JournalFull()
+                         }
+                         flags = options and SharedOutingAuthority.allRights
+diff --git a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+index d7118b58a34048f3145f68b021ace14e4073c6f8..3999b1b78138a8ec1d8a82ca10041be4a380141d 100644
+--- a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
++++ b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+@@ -763,6 +763,9 @@ class SharedOutingController extends ChangeNotifier {
+         null; // Reject late GPS, socket events and writes immediately.
+     _participantNames = const {};
+     _displayName = null;
++    // Sampling starts only after the native start reply has been applied.
++    // On refusal, finish may return the previously restored outing.
++    final sampleOuting = _runtimeTimer?.isActive == true;
+     _runtimeTimer?.cancel();
+     _liveTimer?.cancel();
+     _radioTimer?.cancel();
+@@ -786,7 +789,11 @@ class SharedOutingController extends ChangeNotifier {
+       diagnostics?.count(P9Metric.finishError);
+       status = 'Verifica chiusura del registro';
+     } finally {
+-      _sample(end: true);
++      if (sampleOuting) {
++        _sample(end: true);
++      } else {
++        diagnostics?.window(_elapsed, null, end: true);
++      }
+       _notify();
+     }
+   }

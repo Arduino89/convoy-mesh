@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../design_tokens.dart';
+import '../segnavia.dart';
 import '../outdoor_components.dart';
 import 'radar_actions.dart';
 import 'radar_components.dart';
@@ -58,9 +59,10 @@ class _DesignedRadarViewState extends State<DesignedRadarView> {
           child: ListView(
             key: const Key('designed-radar-list'),
             padding:
-                EdgeInsets.fromLTRB(t.hPad, t.space(2), t.hPad, t.space(6)),
+                EdgeInsets.only(bottom:t.space(6)),
             children: [
               ..._heroCardTop(context),
+              ...<Widget>[
               _modeBlock(),
               SectionHeader(
                 tokens: t,
@@ -174,6 +176,7 @@ class _DesignedRadarViewState extends State<DesignedRadarView> {
                   ),
                 ],
               ),
+              ].map((w)=>Padding(padding:EdgeInsets.symmetric(horizontal:t.hPad),child:w)),
             ],
           ),
         ),
@@ -181,25 +184,19 @@ class _DesignedRadarViewState extends State<DesignedRadarView> {
     );
   }
 
-  Widget _topBar(BuildContext context, {required String kicker}) {
+  Widget _topBar(BuildContext context) {
     final t = tokens;
     return LayoutBuilder(builder: (context, constraints) {
-      final maxChipW = (constraints.maxWidth * 0.42).clamp(96.0, 160.0);
-      return Row(children: [
-        Expanded(
-          child: Text(
-            t.label(kicker),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: t.caption(color: t.inkMutedOnCanvas).copyWith(
-                  letterSpacing: 1.1,
-                ),
-          ),
-        ),
-        SizedBox(width: t.space(2)),
+      final maxChipW=(constraints.maxWidth-270).clamp(48.0,130.0);
+      return Row(children:[
+        Expanded(child:SegnaviaBrand(t)),
         ConstrainedBox(
           constraints: BoxConstraints(maxWidth: maxChipW),
-          child: _NameChip(
+          child: maxChipW<110 ? IconButton(
+            key:const Key('design-edit-name'),
+            tooltip:'Modifica nome: ${data.myName}',
+            icon:const Icon(Icons.person_outline),onPressed:actions.onEditName,
+          ): _NameChip(
             tokens: t,
             name: data.myName,
             onTap: actions.onEditName,
@@ -228,20 +225,15 @@ class _DesignedRadarViewState extends State<DesignedRadarView> {
     final t = tokens;
     final copy = t.copy;
     return [
-      _topBar(context, kicker: copy.appKicker),
-      SizedBox(height: t.space(2.5)),
-      Text(copy.radarTitle, style: t.display(31, color: t.inkOnCanvas)),
-      SizedBox(height: t.space(1)),
-      Text(copy.radarSubtitle, style: t.body(14, color: t.inkMutedOnCanvas)),
-      SizedBox(height: t.space(3.5)),
+      Padding(padding:EdgeInsets.symmetric(horizontal:t.hPad,vertical:6),
+        child:_topBar(context)),
       Container(
-        decoration: BoxDecoration(
-          gradient: t.heroBackground,
-          borderRadius: BorderRadius.circular(t.radiusLarge),
-          boxShadow: t.shadow,
-        ),
-        padding: EdgeInsets.all(t.cardPad),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        decoration:BoxDecoration(gradient:t.heroBackground),
+        padding:EdgeInsets.fromLTRB(t.hPad,16,t.hPad,16),
+        child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          Text(copy.radarTitle,style:t.display(33,color:t.heroInk)),
+          Text(copy.radarSubtitle,style:t.body(14,color:t.heroInk)),
+          const SizedBox(height:8),
           Wrap(
             spacing: t.space(2),
             runSpacing: t.space(2),
@@ -273,17 +265,15 @@ class _DesignedRadarViewState extends State<DesignedRadarView> {
               ]),
             ],
           ),
-          SizedBox(height: t.space(2.5)),
           Center(
-            child: RadarScope(
+            child: ConstrainedBox(constraints:const BoxConstraints(maxWidth:285),child:RadarScope(
               tokens: t,
               peers: data.peers,
               scanning: data.scanning,
               selectedPeerId: _selectedPeerId,
               onPeerTap: _togglePeerSelection,
-            ),
+            )),
           ),
-          SizedBox(height: t.space(2)),
           Row(children: [
             _heroStat(data.onlineCount, 'presenti'),
             Container(
@@ -319,7 +309,7 @@ class _DesignedRadarViewState extends State<DesignedRadarView> {
           Text(
             copy.radarCaption,
             textAlign: TextAlign.center,
-            style: t.body(11.5, color: t.heroInk.withValues(alpha: 0.86)),
+            style: t.body(13, color: t.heroInk),
           ),
         ]),
       ),
@@ -328,7 +318,7 @@ class _DesignedRadarViewState extends State<DesignedRadarView> {
 
   Widget _heroStat(int value, String label) => Expanded(
         child: Column(children: [
-          Text('$value', style: tokens.display(30, color: tokens.heroInk)),
+          Text('$value', style: tokens.display(24, color: tokens.heroInk)),
           Text(
             label,
             textAlign: TextAlign.center,

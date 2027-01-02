@@ -682,7 +682,7 @@ void main() {
     var scope = tester.widget<RadarScope>(find.byType(RadarScope));
     expect(scope.selectedPeerId, isNull);
 
-    await tester.tap(find.text('MR'));
+    await tester.tap(find.descendant(of: find.byType(RadarScope), matching: find.text('MR')));
     await tester.pump();
     scope = tester.widget<RadarScope>(find.byType(RadarScope));
     expect(scope.selectedPeerId, 1042);

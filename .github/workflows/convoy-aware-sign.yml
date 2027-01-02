@@ -1,0 +1,40 @@
+name: Convoy Aware LAB2 protected signature
+on:
+  push:
+    branches: [experiment/wifi-direct-offline-lab-20261121]
+    paths: [.github/aware-lab2-sign.json]
+permissions:
+  contents: read
+  issues: read
+  actions: read
+concurrency: convoy-aware-lab2-sign
+jobs:
+  sign:
+    if: github.repository == 'Arduino89/convoy-mesh' && github.run_attempt == 1
+    environment: convoy-beta-signing
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Validate owner, source and encrypted archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tools/aware2-sign.sh gate
+      - name: Verify recovered candidate and sign once
+        env:
+          RECIPIENT: ${{ secrets.CONVOY_WIFI23_RECIPIENT_PEM }}
+          LAB_STORE: ${{ secrets.CONVOY_AWARE_KEYSTORE_BASE64 }}
+          LAB_PASSWORD: ${{ secrets.CONVOY_AWARE_KEYSTORE_PASSWORD }}
+        run: bash tools/aware2-sign.sh sign
+      - uses: actions/upload-artifact@v7
+        with:
+          name: aware-lab2-signed-encrypted
+          path: |
+            sealed/lab2.apk.cms
+            sealed/receipt.json
+          if-no-files-found: error
+          retention-days: 14
+      - if: always()
+        run: rm -rf -- "$RUNNER_TEMP/aware2-sign"

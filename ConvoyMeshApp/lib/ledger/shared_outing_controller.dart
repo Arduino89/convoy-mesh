@@ -1,0 +1,1056 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+
+import '../services/beta_diagnostics.dart';
+import '../services/location_fusion_service.dart' show TrackPoint;
+import '../wifi_direct_lab/wifi_direct_group_onboarding.dart';
+import '../wifi_direct_lab/wifi_direct_lab_transport.dart';
+import 'ledger_foundation.dart';
+
+const sharedOutingEnabled = bool.fromEnvironment('CONVOY_SHARED_OUTING');
+
+enum SharedOutingStart { create, join, resume }
+
+/// Randomizes both roles and start times. Devices without a link take short
+/// opportunities, then back off. An authenticated contact never runs discovery.
+class SharedOutingRetry {
+  SharedOutingRetry([Random? random]) : _random = random ?? Random.secure();
+  final Random _random;
+  int _misses = 0;
+  bool hostNext() => _random.nextBool();
+
+  Duration nextDelay() {
+    final base = 2 << min(_misses++, 3);
+    return Duration(seconds: base + _random.nextInt(base ~/ 2 + 1));
+  }
+
+  void linked() => _misses = 0;
+}
+
+/// A quiet contact can yield early. Repeated encounters with the same peer
+/// lengthen the lease when no other member has been found.
+class SharedOutingRotation {
+  String? _lastPeer;
+  int _leaseScale = 1;
+
+  void linked(String peer) {
+    _leaseScale = peer == _lastPeer ? min(4, _leaseScale * 2) : 1;
+    _lastPeer = peer;
+  }
+
+  bool shouldYield(int members, int contactMs, {required bool idle}) =>
+      members > 2 &&
+      (contactMs >= 300000 * _leaseScale ||
+          idle && contactMs >= 180000 * _leaseScale);
+}
+
+/// Owns the contact and projection of the native shared replica. The shell
+/// owns GPS and the existing foreground runtime. No shared callback starts
+/// either service or starts a permission prompt in the background.
+class SharedOutingController extends ChangeNotifier {
+  SharedOutingController({
+    MethodChannel channel = const MethodChannel('convoy_mesh/shared_outing'),
+    MethodChannelWifiDirectPlatformBridge? platform,
+    WifiDirectSocketTransport? socket,
+    SharedOutingRetry? retry,
+    int Function()? elapsedMillis,
+    this.diagnostics,
+    this.readLiveFix,
+    required this.runtimePulse,
+  }) : _channel = channel,
+       _platform = platform ?? MethodChannelWifiDirectPlatformBridge(),
+       _listener = socket == null
+           ? WifiDirectGroupListener(maxLineBytes: 21900)
+           : null,
+       _socket =
+           socket ??
+           (TcpWifiDirectSocketTransport(
+             maxLineBytes: 21900,
+             clientMaxAttempts: 3,
+           )..pairedOnly = true),
+       _retry = retry ?? SharedOutingRetry(),
+       _elapsedMillis = elapsedMillis;
+
+  final P9Diagnostics? diagnostics;
+  final TrackPoint? Function()? readLiveFix;
+  void _sample({bool end = false}) {
+    final d = diagnostics;
+    if (d == null) return;
+    if (d.recording) {
+      final age = connected ? (direct?['ageMs'] as int?) : null;
+      d.gauge(P9Metric.linked, connected ? 1 : 0);
+      d.gauge(P9Metric.rxAgeMs, connected ? _elapsed - _lastRx : -1);
+      d.gauge(P9Metric.directAgeMs, age ?? -1);
+      d.gauge(P9Metric.directFresh, age != null && age ~/ 1000 <= 15 ? 1 : 0);
+      d.gauge(P9Metric.syncIdle, _syncIdle ? 1 : 0);
+      d.gauge(P9Metric.stored, stored);
+      d.gauge(P9Metric.verified, verified);
+      d.gauge(P9Metric.projected, trails.length);
+      d.gauge(
+        P9Metric.vertices,
+        trails.values.fold<int>(0, (n, line) => n + line.length ~/ 3),
+      );
+    }
+    d.window(_elapsed, _scope, end: end);
+  }
+
+  final MethodChannel _channel;
+  final MethodChannelWifiDirectPlatformBridge _platform;
+  final WifiDirectSocketTransport _socket;
+  final WifiDirectGroupListener? _listener;
+  final _clients = <int, WifiDirectIncomingSocket>{};
+  final _lastFrame = <int, int>{};
+  Set<int> _verified = {};
+  Set<String> _peers = {};
+  int get present => _peers.length;
+  final SharedOutingRetry _retry;
+  final Future<void> Function() runtimePulse;
+  final _clock = Stopwatch()..start();
+  final int Function()? _elapsedMillis;
+  int get _elapsed => _elapsedMillis?.call() ?? _clock.elapsedMilliseconds;
+  final _rotation = SharedOutingRotation();
+  static const _port = 41072;
+
+  Future<void> _tail = Future.value();
+  StreamSubscription<Map<String, Object?>>? _events;
+  Timer? _radioTimer, _runtimeTimer, _viewTimer, _deliveryTimer;
+  bool _withdrawalPending = false;
+  bool deliveringWithdrawal = false;
+  void Function()? onWithdrawalContactEnded;
+  String? _generation, _radio, _hint, _scope, _own, _match, _room;
+  bool _host = false, _admission = false, _dialing = false;
+  bool _discoveryReady = false, _socketArmed = false;
+  int _serial = 0, _members = 0, _lastRx = 0, _connectedAt = 0;
+  int _scanningSince = -1;
+  bool _disposed = false, _member = false, _mayInvite = false;
+  bool _projectionVisible = false;
+  bool connected = false, approved = false;
+  bool _syncIdle = false;
+  final _fixes = <String, (Map<String, Object?>, int)>{};
+  Map<String, Map<String, Object?>> get directs {
+    final now = _elapsed;
+    return {
+      for (final e in _fixes.entries)
+        if (now - e.value.$2 >= 0 && now - e.value.$2 <= 30000)
+          e.key: {...e.value.$1, 'ageMs': now - e.value.$2},
+    };
+  }
+
+  Map<String, Object?>? get direct => directs.values.firstOrNull;
+
+  void clearDirect() {
+    if (_fixes.isEmpty) return;
+    _fixes.clear();
+    _notify();
+  }
+
+  int _radioStart = 0, _openedAt = 0;
+  String lastFailure = '';
+  String _phase = 'radio';
+  int socketMs = 0, authMs = 0, firstFixMs = -1, maxIntervalMs = 0;
+  final _lastUpdate = <String, int>{};
+  bool _pulseQueued = false;
+  Timer? _liveTimer;
+
+  int rotations = 0;
+  String? _cleanupId;
+  bool get radioReleased => _cleanupId == null && _radio == null;
+  String? sas;
+  String status = 'Registro locale';
+  int scans = 0, scanMs = 0, attempts = 0, framesIn = 0, framesOut = 0;
+  int bytesIn = 0, bytesOut = 0, stored = 0, verified = 0;
+  int ramAck = 0, diskAck = 0, lastRecoveryMs = 0;
+  int? _lostAt;
+  int _authorityRevision = -1;
+  Map<String, String> revocable = {};
+  Map<String, int> _wantedViews = {};
+  final Map<String, int> _views = {};
+  final Map<String, Int64List> trails = {};
+
+  bool get active => _generation != null;
+  bool get canInvite => active && _mayInvite;
+  bool get canResume => !active && _member;
+  bool get canDeliverWithdrawal =>
+      !active && _withdrawalPending && _members > 0;
+  bool get privateMap => active || _scope != null;
+  bool owns(String author) => author == _own;
+  bool get awaitingInvite => active && _scope == null;
+  String? get room => _admission && _host ? _room : null;
+
+  void beginDiagnostics() => diagnostics?.begin(_elapsed);
+
+  void failedStartup() {
+    diagnostics?.count(P9Metric.startError);
+    if (!active) diagnostics?.window(_elapsed, null, end: true);
+  }
+
+  Future<bool> requestPermission() async {
+    final env = await _platform.requestRequiredPermission();
+    return env.requiredRuntimePermissionGranted &&
+        env.wifiDirectFeatureSupported &&
+        env.wifiP2pServiceAvailable;
+  }
+
+  Future<void> restore() => _queue(() async {
+    await _apply(await _call('latest'));
+  });
+
+  void setProjectionVisible(bool visible) {
+    if (_projectionVisible == visible) return;
+    _projectionVisible = visible;
+    if (visible) {
+      _scheduleViews();
+    } else {
+      _viewTimer?.cancel();
+      _viewTimer = null;
+    }
+  }
+
+  Future<void> start(SharedOutingStart mode, int flags, {String? room}) async {
+    if (active) return;
+    if (mode == SharedOutingStart.join &&
+        !WifiDirectGroupOnboarding.validRoom(room ?? '')) {
+      throw ArgumentError('Codice di ingresso non valido');
+    }
+    diagnostics?.begin(_elapsed);
+    final run = _generation =
+        'outing-${DateTime.now().microsecondsSinceEpoch}-${++_serial}';
+    try {
+      final result = await _queue(
+        () => _call(
+          'start',
+          generation: run,
+          args: {'mode': mode.name, 'flags': flags},
+        ),
+      );
+      if (run != _generation) return;
+      deliveringWithdrawal =
+          mode == SharedOutingStart.resume &&
+          result['withdrawalPending'] == true;
+      if (deliveringWithdrawal) {
+        _deliveryTimer = Timer(
+          const Duration(seconds: 60),
+          () => _endWithdrawalContact(run),
+        );
+      }
+      await _apply(result);
+      _events ??= _platform.events.listen(
+        _onRadioEvent,
+        onError: (Object _) => _lost('Eventi Wi-Fi Direct non disponibili'),
+      );
+      _runtimeTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+        // Pulse is independent of ready socket writes and SQLite.
+        unawaited(runtimePulse());
+        _sample();
+      });
+      if (mode == SharedOutingStart.join) {
+        _beginLater(
+          Duration.zero,
+          host: false,
+          code: 'inv-$room',
+          admission: true,
+        );
+      } else {
+        _resumeKnown(Duration.zero);
+      }
+    } catch (_) {
+      diagnostics?.count(P9Metric.startError);
+      await stop();
+      rethrow;
+    }
+  }
+
+  Future<void> invite() => _queue(() async {
+    if (!canInvite) return;
+    await _releaseContact();
+    if (!canInvite) return;
+    _room = WifiDirectGroupOnboarding.roomCode();
+    _beginLater(
+      Duration.zero,
+      host: true,
+      code: 'inv-${_room!}',
+      admission: true,
+    );
+  });
+
+  Future<void> retryJoin(String room) => _queue(() async {
+    if (!awaitingInvite || !WifiDirectGroupOnboarding.validRoom(room)) return;
+    await _releaseContact();
+    if (awaitingInvite) {
+      _beginLater(
+        Duration.zero,
+        host: false,
+        code: 'inv-$room',
+        admission: true,
+      );
+    }
+  });
+
+  Future<void> approve() => _queue(() async {
+    if (sas == null || approved || _radio == null || !active) return;
+    diagnostics?.count(P9Metric.confirmed);
+    approved = true;
+    _notify();
+    await _onContactCommand('approve', _radio!);
+  });
+
+  Future<void> revoke(String ticket) => _queue(() async {
+    if (active && revocable.containsKey(ticket)) {
+      await _apply(
+        await _call('revoke', args: {'ticket': ticket}),
+        radio: _radio,
+      );
+    }
+  });
+
+  Future<void> withdraw() async {
+    await _queue(() async {
+      if (active && _member) {
+        await _apply(await _call('withdraw'), radio: _radio);
+        diagnostics?.count(P9Metric.withdrawn);
+      }
+    });
+    await stop();
+  }
+
+  void capture(LedgerPoint point, DateTime measuredAt) {
+    final run = _generation;
+    if (run == null || !_member) return;
+    unawaited(
+      _queue(() async {
+        if (_generation != run || !_member) return;
+        try {
+          diagnostics?.count(P9Metric.captured);
+          await _apply(
+            await _call(
+              'capture',
+              args: {
+                'segment': point.segmentId + 1,
+                'sourceId': point.key.pointId,
+                'time': measuredAt.millisecondsSinceEpoch,
+                'latitude': point.latE7,
+                'longitude': point.lonE7,
+                'accuracy': point.accuracyDm.clamp(0, 65535),
+              },
+            ),
+            radio: _radio,
+          );
+        } on PlatformException {
+          diagnostics?.count(P9Metric.captureError);
+          status = 'Registro condiviso non aggiornato';
+          _notify();
+        }
+      }),
+    );
+  }
+
+  void _endWithdrawalContact(String run) {
+    if (_generation != run || !deliveringWithdrawal) return;
+    _deliveryTimer?.cancel();
+    unawaited(
+      stop().whenComplete(() {
+        if (!_disposed) onWithdrawalContactEnded?.call();
+      }),
+    );
+  }
+
+  Future<void> stop() async {
+    final run = _generation;
+    if (run == null) return;
+    _generation =
+        null; // Reject late GPS, socket events and writes immediately.
+    _runtimeTimer?.cancel();
+    _liveTimer?.cancel();
+    _radioTimer?.cancel();
+    _deliveryTimer?.cancel();
+    deliveringWithdrawal = false;
+    final close = _socket.close();
+    try {
+      await _queue(() async {
+        await close;
+        await _releaseContact();
+        await _apply(await _call('finish', generation: run));
+        status = radioReleased
+            ? 'Uscita terminata'
+            : 'Attendo il rilascio del gruppo Wi-Fi Direct';
+      });
+    } on PlatformException {
+      _wantedViews = {};
+      _views.clear();
+      trails.clear();
+      diagnostics?.count(P9Metric.finishError);
+      status = 'Verifica chiusura del registro';
+    } finally {
+      _sample(end: true);
+      _notify();
+    }
+  }
+
+  void _resumeKnown(Duration delay) {
+    final code = _hint;
+    if (!active || code == null || _members < (deliveringWithdrawal ? 1 : 2)) {
+      status = active && _scope == null
+          ? 'In attesa di una nuova richiesta'
+          : 'Registro locale · apri un invito per aggiungere partecipanti';
+      _notify();
+      return;
+    }
+    _beginLater(delay, host: _retry.hostNext(), code: code, admission: false);
+  }
+
+  void _beginLater(
+    Duration delay, {
+    required bool host,
+    required String code,
+    required bool admission,
+  }) {
+    _radioTimer?.cancel();
+    _radioTimer = Timer(
+      delay,
+      () => unawaited(
+        _queue(() async {
+          if (!active) return;
+          final id = _radio = '${_generation!}-${++_serial}';
+          _radioStart = _elapsed;
+          _phase = host ? 'annuncio' : 'ricerca';
+          diagnostics?.contactStarted();
+          diagnostics?.count(P9Metric.radioStart);
+          _host = host;
+          _admission = admission;
+          _match = code;
+          _dialing = _discoveryReady = _socketArmed = false;
+          status = admission
+              ? (host ? 'Invito aperto' : 'Ricerca dell’invito')
+              : 'Ricerca dei membri ammessi';
+          _notify();
+          try {
+            await _confirmCleanup();
+            if (_cleanupId != null ||
+                !await _platform.startSharedOutingRadio(id)) {
+              throw PlatformException(code: 'RADIO_NOT_READY');
+            }
+            if (!_current(id)) return;
+            _radioTimer = Timer(
+              Duration(seconds: admission ? 60 : (host ? 32 : 16)),
+              () => _lost('Finestra Wi-Fi Direct terminata', id: id),
+            );
+            if (host) {
+              attempts++;
+              diagnostics?.count(P9Metric.create);
+              await _platform.createOwnerGroup(id, code, null);
+            } else {
+              diagnostics?.count(P9Metric.discover);
+              scans++;
+              _scanningSince = _elapsed;
+              await _platform.discoverGroupPeers(
+                sessionId: id,
+                declaredName: null,
+                hostCode: code,
+              );
+              _discoveryReady = true;
+            }
+          } catch (_) {
+            if (_current(id)) await _retryAfter('Wi-Fi Direct in attesa');
+          }
+        }),
+      ),
+    );
+  }
+
+  void _onRadioEvent(Map<String, Object?> event) {
+    final id = _radio;
+    if (id == null || event['session_id'] != id || !_current(id)) return;
+    unawaited(
+      _queue(() async {
+        if (!_current(id)) return;
+        switch (event['type']) {
+          case 'peers_updated':
+            if (_host ||
+                _dialing ||
+                !_discoveryReady ||
+                event['peers'] is! List) {
+              return;
+            }
+            final peers = event['peers']! as List;
+            for (final peer in peers) {
+              if (peer is! Map ||
+                  peer['group_hint'] != _match ||
+                  peer['peer_id'] is! String) {
+                continue;
+              }
+              _phase = 'negoziazione';
+              _dialing = true;
+              _stopScanClock();
+              if (!_admission) {
+                _contactDeadline(id, const Duration(seconds: 22));
+              }
+              attempts++;
+              try {
+                diagnostics?.count(P9Metric.dial);
+                await _platform.connectPeer(
+                  sessionId: id,
+                  peerId: peer['peer_id'] as String,
+                  userConsented: true,
+                );
+              } catch (_) {
+                await _retryAfter('Connessione Wi-Fi Direct in attesa');
+              }
+              return;
+            }
+          case 'group_formed':
+            if (_socketArmed) return;
+            final addr = event['group_owner_host'];
+            if (addr is! String ||
+                InternetAddress.tryParse(addr) == null ||
+                (event['role'] == 'group_owner') != _host) {
+              return;
+            }
+            _stopScanClock();
+            diagnostics?.count(P9Metric.formed);
+            _phase = 'socket';
+            _socketArmed = true;
+            final transport = _socket;
+            if (_host && _listener != null) {
+              try {
+                await _listener.listen(
+                  addr,
+                  _port,
+                  (client, first) => _accept(id, client, first),
+                  () => _lost('Listener chiuso', id: id),
+                );
+              } catch (_) {
+                if (_current(id)) await _retryAfter('Listener non disponibile');
+              }
+            } else if (_host) {
+              if (transport is TcpWifiDirectSocketTransport) {
+                transport.pairedOwnerAddress = addr;
+              }
+              await transport.startGroupOwnerServer(
+                port: _port,
+                onSocketOpen: (_) => _opened(id),
+                onLineReceived: (line) => _line(id, line),
+                onSocketDisconnected: (reason) => _lost(reason, id: id),
+                onSocketError: (code, _) => _lost(code, id: id),
+              );
+            } else {
+              await transport.connectAsClient(
+                host: addr,
+                port: _port,
+                onSocketOpen: (_) => _opened(id),
+                onLineReceived: (line) => _line(id, line),
+                onSocketDisconnected: (reason) => _lost(reason, id: id),
+                onSocketError: (code, _) => _lost(code, id: id),
+              );
+            }
+          case 'p2p_disconnected':
+            await _retryAfter('Collegamento interrotto');
+          case 'p2p_state_changed':
+            if (event['enabled'] == false) {
+              await _retryAfter('Wi-Fi Direct disattivato');
+            }
+        }
+      }),
+    );
+  }
+
+  // The client sends its P9 commitment first. Keep the listener bound to
+  // the P2P address and accept a second socket only after authentication.
+  bool _accept(String id, WifiDirectIncomingSocket client, String first) {
+    if (!_current(id) ||
+        _clients.length >= 2 ||
+        (_clients.isNotEmpty &&
+            (!connected || _admission || deliveringWithdrawal))) {
+      return false;
+    }
+    try {
+      final commit = base64Decode(first);
+      if (commit.length != 33 || commit.first != 1) return false;
+    } on FormatException {
+      return false;
+    }
+    final slot = _clients.containsKey(0) ? 1 : 0;
+    _clients[slot] = client;
+    _lastFrame[slot] = _elapsed;
+    void lost(String reason) => unawaited(
+      _queue(() async {
+        if (_current(id) && identical(_clients[slot], client)) {
+          await _drop(id, slot, reason);
+        }
+      }),
+    );
+    client.bind(
+      line: (line) => _line(id, line, slot, client),
+      disconnected: lost,
+      failed: (code, _) => lost(code),
+    );
+    _opened(id, slot, client);
+    unawaited(_line(id, first, slot, client));
+    return true;
+  }
+
+  Future<void> _drop(String id, int slot, String reason) async {
+    if (_clients.length < 2 || !_verified.any((s) => s != slot)) {
+      await _retryAfter(reason);
+      return;
+    }
+    if (reason == 'Collegamento scaduto' ||
+        reason == 'Collegamento rifiutato') {
+      lastFailure = 'secondo socket · $reason';
+    }
+    _lastFrame.remove(slot);
+    await _clients.remove(slot)?.close();
+    await _onContactCommand('drop', id, args: {'slot': slot});
+  }
+
+  void _opened(String id, [int slot = 0, WifiDirectIncomingSocket? client]) =>
+      unawaited(
+        _queue(() async {
+          if (!_current(id)) return;
+          if (client != null && !identical(client, _clients[slot])) return;
+          if (!connected) {
+            _phase = 'autenticazione';
+            _openedAt = _elapsed;
+            socketMs = _openedAt - _radioStart;
+          }
+          if (!_admission && !connected) {
+            _contactDeadline(id, const Duration(seconds: 12));
+          }
+          _lastRx = _elapsed;
+          diagnostics?.count(P9Metric.socketOpen);
+          status = 'Verifica del collegamento';
+          await _onContactCommand(
+            'open',
+            id,
+            args: {'slot': slot, 'host': _host, 'admission': _admission},
+          );
+        }),
+      );
+
+  Future<void> _line(
+    String id,
+    String line, [
+    int slot = 0,
+    WifiDirectIncomingSocket? client,
+  ]) => _queue(() async {
+    if (client != null && !identical(client, _clients[slot])) return;
+    if (!_current(id)) return;
+    try {
+      if (line.length > 21900) {
+        throw const FormatException('Frame troppo grande');
+      }
+      final frame = base64Decode(line);
+      diagnostics?.count(P9Metric.rx);
+      framesIn++;
+      bytesIn += line.length + 1;
+      // Native code consumes this estimate only on an authenticated pulse.
+      final fix = connected && _member && !deliveringWithdrawal
+          ? readLiveFix?.call()
+          : null;
+      await _onContactCommand(
+        'receive',
+        id,
+        args: {
+          'frame': frame,
+          'slot': slot,
+          if (fix != null) ...{
+            'time': fix.ts.millisecondsSinceEpoch,
+            'segment': fix.segment + 1,
+            'latitude': (fix.lat * 1e7).round(),
+            'longitude': (fix.lon * 1e7).round(),
+            'accuracy': (fix.accuracyM * 10).round(),
+          },
+        },
+      );
+      if (_current(id) &&
+          (client == null || identical(client, _clients[slot]))) {
+        if (client != null && _verified.contains(slot)) {
+          _lastFrame[slot] = _elapsed;
+        }
+        if (client == null || _verified.contains(slot)) _lastRx = _elapsed;
+      }
+    } catch (_) {
+      if (_current(id)) await _drop(id, slot, 'Collegamento rifiutato');
+    }
+  });
+
+  Future<void> _onContactCommand(
+    String method,
+    String id, {
+    Map<String, Object?> args = const {},
+  }) async {
+    if (!_current(id)) return;
+    try {
+      final result = await _call(method, contact: id, args: args);
+      if (_current(id)) await _apply(result, radio: id);
+    } catch (_) {
+      if (!_current(id)) return;
+      if (method == 'receive' && _clients.length == 2) {
+        await _drop(id, args['slot'] as int, 'Collegamento rifiutato');
+      } else {
+        await _retryAfter('Collegamento rifiutato');
+      }
+    }
+  }
+
+  Future<void> _heartbeat() async {
+    if (!active || !connected || _radio == null) return;
+    final now = _elapsed;
+    for (final entry in _lastFrame.entries.toList()) {
+      if (now - entry.value >=
+          (_verified.contains(entry.key) ? 30000 : 12000)) {
+        await _drop(_radio!, entry.key, 'Collegamento scaduto');
+        return;
+      }
+    }
+    if (now - _lastRx >= 30000) {
+      await _retryAfter('Collegamento scaduto');
+    } else if (present < _members - 1 &&
+        _rotation.shouldYield(_members, now - _connectedAt, idle: _syncIdle)) {
+      rotations++;
+      await _retryAfter('Ricerca degli altri membri');
+    } else {
+      await _onContactCommand('pulse', _radio!);
+      if (connected && _fixes.isNotEmpty) _notify();
+    }
+  }
+
+  bool _current(String id) => active && _radio == id;
+
+  void _contactDeadline(String id, Duration duration) {
+    _radioTimer?.cancel();
+    _radioTimer = Timer(
+      duration,
+      () => _lost('Collegamento in attesa', id: id),
+    );
+  }
+
+  void _lost(String reason, {String? id}) {
+    final contact = id ?? _radio;
+    if (contact == null) return;
+    unawaited(
+      _queue(() async {
+        if (_current(contact)) await _retryAfter(reason);
+      }),
+    );
+  }
+
+  Future<void> _retryAfter(String reason) async {
+    final cause = switch (reason) {
+      'Wi-Fi Direct in attesa' => P9Metric.radioError,
+      'Connessione Wi-Fi Direct in attesa' => P9Metric.connectError,
+      'Collegamento interrotto' => P9Metric.disconnected,
+      'Wi-Fi Direct disattivato' => P9Metric.disabled,
+      'Ricerca degli altri membri' => P9Metric.rotation,
+      'Finestra Wi-Fi Direct terminata' ||
+      'Collegamento in attesa' ||
+      'Collegamento scaduto' => P9Metric.timeout,
+      'Collegamento rifiutato' ||
+      'Autorizzazione terminata' => P9Metric.rejected,
+      _ => P9Metric.socketLost,
+    };
+    if (cause != P9Metric.rotation) lastFailure = '$_phase · ${cause.name}';
+    diagnostics?.count(cause);
+    if (connected) {
+      final now = _lostAt = _elapsed;
+      if (now - _connectedAt >= 45000) _retry.linked();
+    }
+    await _releaseContact();
+    if (!active) return;
+    final hint = _hint;
+    if (hint == null || _members < (deliveringWithdrawal ? 1 : 2)) {
+      status = _scope == null
+          ? 'Richiesta chiusa · riprova con un invito aperto'
+          : reason;
+      _notify();
+      return;
+    }
+    status = 'Registro locale · riconnessione in attesa';
+    _notify();
+    diagnostics?.count(P9Metric.retry);
+    _resumeKnown(_retry.nextDelay());
+  }
+
+  void _stopScanClock() {
+    if (_scanningSince < 0) return;
+    scanMs += _elapsed - _scanningSince;
+    _scanningSince = -1;
+  }
+
+  Future<void> _releaseContact() async {
+    final id = _radio;
+    _radio = null;
+    _radioTimer?.cancel();
+    _stopScanClock();
+    if (connected) diagnostics?.count(P9Metric.linkDown);
+    connected = approved = _admission = false;
+    _liveTimer?.cancel();
+    _fixes.clear();
+    _lastUpdate.clear();
+    _peers.clear();
+    _verified.clear();
+    _lastFrame.clear();
+    final clients = _clients.values.toList();
+    _clients.clear();
+    await _listener?.close();
+    await Future.wait(clients.map((client) => client.close()));
+    _syncIdle = false;
+    _room = sas = null;
+    await _socket.close();
+    if (id == null) return;
+    await _call(
+      'closeLink',
+      contact: id,
+    ).onError<PlatformException>((_, _) => {});
+    _cleanupId ??= id;
+    await _confirmCleanup();
+  }
+
+  Future<bool> confirmRadioReleased() => _queue(() async {
+    if (active) return false;
+    await _confirmCleanup();
+    return radioReleased;
+  });
+
+  Future<void> _confirmCleanup() async {
+    final id = _cleanupId;
+    if (id == null) return;
+    try {
+      await _platform.stopAll(sessionId: id, reason: 'shared_contact_closed');
+      diagnostics?.count(P9Metric.cleanup);
+      _cleanupId = null;
+    } catch (_) {
+      diagnostics?.count(P9Metric.cleanupPending);
+      status = 'Android deve ancora rilasciare il gruppo';
+    }
+  }
+
+  Future<T> _queue<T>(Future<T> Function() action) {
+    final operation = _tail.then((_) => action());
+    _tail = operation.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+    return operation;
+  }
+
+  Future<Map<String, Object?>> _call(
+    String method, {
+    String? generation,
+    String? contact,
+    Map<String, Object?> args = const {},
+  }) async =>
+      await _channel.invokeMapMethod<String, Object?>(method, {
+        'generation': generation ?? _generation,
+        'contact': contact,
+        ...args,
+      }) ??
+      {};
+
+  Future<void> _apply(Map<String, Object?> result, {String? radio}) async {
+    final scope = result['scope'] as String?;
+    var transitioned =
+        scope != _scope ||
+        _member != (result['member'] == true) ||
+        _mayInvite != (result['invite'] == true);
+    if (scope != _scope) {
+      trails.clear();
+      _views.clear();
+      _scope = scope;
+    }
+    _own = result['own'] as String?;
+    _hint = result['hint'] as String?;
+    _member = result['member'] == true;
+    _withdrawalPending = result['withdrawalPending'] == true;
+    _mayInvite = result['invite'] == true;
+    _members = result['members'] as int? ?? 0;
+    stored = result['stored'] as int? ?? 0;
+    verified = result['verified'] as int? ?? 0;
+    ramAck = result['volatileAck'] as int? ?? ramAck;
+    diskAck = result['durableAck'] as int? ?? diskAck;
+    revocable = (result['revocable'] as Map?)?.cast<String, String>() ?? {};
+    if (radio != null && _current(radio)) {
+      diagnostics?.observeLink(result);
+      if (sas == null && result['sas'] != null) {
+        diagnostics?.count(P9Metric.sasShown);
+      }
+      final wasConnected = connected;
+      connected = result['connected'] == true;
+      final idle = result['idle'] == true;
+      if (_syncIdle != idle) transitioned = true;
+      _syncIdle = idle;
+      final peers = (result['peers'] as List?)?.cast<String>().toSet() ?? {};
+      if (!setEquals(_peers, peers)) transitioned = true;
+      _peers = peers;
+      final priorSlots = _verified;
+      _verified = (result['verifiedSlots'] as List?)?.cast<int>().toSet() ?? {};
+      final now = _elapsed;
+      for (final slot in _verified.difference(priorSlots)) {
+        if (_clients.containsKey(slot)) _lastFrame[slot] = now;
+      }
+      if (connected && !wasConnected) {
+        authMs = now - _openedAt;
+        firstFixMs = -1;
+        maxIntervalMs = 0;
+      }
+      final seen = <String>{};
+      for (final raw in (result['directs'] as List? ?? [result['direct']])) {
+        if (raw is! Map || !connected) continue;
+        final position = Map<String, Object?>.of(raw.cast<String, Object?>());
+        final age = position.remove('ageMs') as int;
+        final author = position['author'] as String;
+        if (age < 0 || age > 30000) continue;
+        seen.add(author);
+        final old = _fixes[author];
+        if (old != null && mapEquals(old.$1, position)) {
+          _fixes[author] = (position, min(old.$2, now - age));
+          continue;
+        }
+        _fixes[author] = (position, now - age);
+        if (firstFixMs < 0) firstFixMs = wasConnected ? now - _connectedAt : 0;
+        final prior = _lastUpdate[author];
+        if (prior != null) maxIntervalMs = max(maxIntervalMs, now - prior);
+        _lastUpdate[author] = now;
+        transitioned = true;
+        diagnostics?.count(P9Metric.directUpdates);
+      }
+      if (_fixes.keys.any((key) => !seen.contains(key))) transitioned = true;
+      _fixes.removeWhere((key, _) => !seen.contains(key));
+      sas = result['sas'] as String?;
+      if (connected && !wasConnected) {
+        final now = _elapsed;
+        diagnostics?.count(P9Metric.linkUp);
+        if (_admission) diagnostics?.count(P9Metric.admitted);
+        if (_lostAt != null) {
+          diagnostics?.gauge(P9Metric.recoveryMs, now - _lostAt!);
+        }
+        _lastRx = _connectedAt = now;
+        _phase = 'sessione';
+        final run = _generation;
+        _liveTimer?.cancel();
+        _liveTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+          if (!connected || _pulseQueued || run != _generation) return;
+          _pulseQueued = true;
+          unawaited(
+            _queue(_heartbeat).whenComplete(() => _pulseQueued = false),
+          );
+        });
+
+        if (result['peer'] case final String peer) _rotation.linked(peer);
+        final lost = _lostAt;
+        if (lost != null) lastRecoveryMs = now - lost;
+        _lostAt = null;
+        _radioTimer?.cancel();
+        _room = null;
+        status = 'Membro verificato · presenza sul collegamento';
+        transitioned = true;
+      } else if (!connected && wasConnected) {
+        diagnostics?.count(P9Metric.linkDown);
+        status = 'Autorizzazione del collegamento terminata';
+      }
+      if (connected) {
+        status = idle
+            ? 'Membro presente · scambio corrente completato'
+            : 'Membro presente · sincronizzazione in corso';
+      }
+      if ((!deliveringWithdrawal && !_member && _scope != null) ||
+          (wasConnected && !connected)) {
+        _lost('Autorizzazione terminata', id: radio);
+      }
+    }
+    final expected = (result['authors'] as Map?)?.cast<String, int>() ?? {};
+    final authorityRevision = result['authorityRevision'] as int? ?? -1;
+    final policyChanged = _authorityRevision != authorityRevision;
+    _authorityRevision = authorityRevision;
+    if (!mapEquals(expected, _wantedViews) || policyChanged) {
+      _wantedViews = expected;
+      // Hide a stale projection immediately on policy changes. Coalesce
+      // native-to-Dart copies under bursts; rebuild each author only once.
+      trails.removeWhere(
+        (author, _) =>
+            !expected.containsKey(author) ||
+            policyChanged && expected[author] != _views[author],
+      );
+      _scheduleViews();
+      transitioned = transitioned || _projectionVisible;
+    }
+    if (deliveringWithdrawal && !_withdrawalPending && active) {
+      final run = _generation!;
+      scheduleMicrotask(() => _endWithdrawalContact(run));
+    }
+    if (transitioned || sas != null) _notify();
+    if (radio != null && _current(radio)) {
+      final frames = result['frames'] as List? ?? const [];
+      final slots = result['slots'] as List?;
+      for (var i = 0; i < frames.length; i++) {
+        final frame = frames[i];
+        if (!_current(radio)) break;
+        final line = base64Encode(frame as Uint8List);
+        final transport = _host && _listener != null
+            ? _clients[slots![i]]!
+            : _socket;
+        await transport.sendJsonLine(line).timeout(const Duration(seconds: 4));
+        diagnostics?.count(P9Metric.tx);
+        framesOut++;
+        bytesOut += line.length + 1;
+      }
+      if (transitioned && connected && _host && _admission) {
+        _admission = false;
+        if (!await _platform.closeSharedInvite(radio, hint: _hint)) {
+          _lost('Chiusura dell’invito da confermare', id: radio);
+        }
+      }
+    }
+  }
+
+  void _scheduleViews() {
+    if (!_projectionVisible || _disposed) return;
+    _viewTimer ??= Timer(const Duration(milliseconds: 350), () {
+      _viewTimer = null;
+      unawaited(_queue(_refreshViews));
+    });
+  }
+
+  Future<void> _refreshViews() async {
+    if (!_projectionVisible) return;
+    final scope = _scope;
+    final expected = Map<String, int>.of(_wantedViews);
+    for (final author in expected.keys) {
+      if (!_projectionVisible || _disposed) return;
+      if (_views[author] == expected[author] && trails.containsKey(author)) {
+        continue;
+      }
+      try {
+        final points = await _channel.invokeMethod<Int64List>('view', {
+          'author': author,
+        });
+        if (_projectionVisible &&
+            !_disposed &&
+            scope == _scope &&
+            points != null &&
+            _wantedViews[author] == expected[author]) {
+          trails[author] = points;
+          _views[author] = expected[author]!;
+        }
+      } on PlatformException {
+        diagnostics?.count(P9Metric.viewError);
+        trails.remove(author);
+      }
+    }
+    _notify();
+  }
+
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _viewTimer?.cancel();
+    unawaited(_events?.cancel());
+    unawaited(stop());
+    super.dispose();
+  }
+}

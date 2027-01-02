@@ -1,0 +1,183 @@
+{
+  "schemaVersion": 4,
+  "gateResults": {
+    "decision": "HOLD_INDEPENDENT_REVIEW",
+    "scope": "P0_RECOVERY_53",
+    "baseField": "WIFI_REJOIN_FAIL / SCREEN_OFF_TRIO_RECOVERY_FAIL",
+    "replay": "PASS_BENCH",
+    "hardware": "RF_UNVERIFIED",
+    "B6": "OPEN",
+    "candidate": "NOT_STARTED",
+    "signature": "HOLD",
+    "delivery": "HOLD",
+    "EU": "READ_ONLY",
+    "runs": [],
+    "jobs": []
+  },
+  "enterpriseMain": "bd57d47e9a4b53911f4f0eef4519c91b60d043f8",
+  "mandate": "https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8160155338",
+  "technicalParent": "fb091f1dfff0c23c3a8d374b8b1130d51eca7cf5",
+  "operationalParent": "d64ad3d002620311b3b5ade495d88af3dd3432ae",
+  "appChanged": true,
+  "source": "3c72a3405588a3ce249d135f7591c708b7ea7eff",
+  "appTree": "38936d93435c36bfa6cae04f7061308acc867373",
+  "sourceTree": "3baa9a371a3c1af53ded4206ce456c93329441f7",
+  "prAppUnchanged": true,
+  "contextReceipts": {
+    "PLANNING": {
+      "contextFingerprint": "9856ac058fbaca15fa846fa8747b5d14f845b91ef54eb02ef3928c9920245a2a",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-001-canonical-source-and-artifact-roles",
+        "EP-003-human-sentinel-and-regression",
+        "EP-004-end-to-end-reality-check",
+        "EP-005-bounded-recovery-and-reversibility",
+        "EP-006-diminishing-returns-stop-gate",
+        "EP-007-minimal-context-and-reuse-first",
+        "EP-009-executable-proof-escalation",
+        "EP-010-exact-authority-and-fresh-permit"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012",
+        "JON-2026-09-08-001"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    },
+    "EXECUTION": {
+      "contextFingerprint": "03ce4da3b1e75ea48136e9b952ef82eaf8a5bcd2e89d2064a9783f62d1996d1f",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-005-bounded-recovery-and-reversibility",
+        "EP-006-diminishing-returns-stop-gate",
+        "EP-007-minimal-context-and-reuse-first",
+        "EP-009-executable-proof-escalation",
+        "EP-010-exact-authority-and-fresh-permit"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012",
+        "JON-2026-09-08-001"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    },
+    "VALIDATION": {
+      "contextFingerprint": "048faaee018971dfde342143c0779ca77c63a84ad051925e71be1cf16af8bdf6",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-001-canonical-source-and-artifact-roles",
+        "EP-002-evidence-state-and-absence-gate",
+        "EP-003-human-sentinel-and-regression",
+        "EP-004-end-to-end-reality-check",
+        "EP-009-executable-proof-escalation"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012",
+        "JON-2026-09-08-001"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    },
+    "POST_RUN": {
+      "contextFingerprint": "7428bf478ddaa1a9df5c01cfecefe96db3d06f5dbb9f86c069f04728ed9d2b1f",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-008-local-first-global-after-transfer"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012",
+        "JON-2026-09-08-001"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    }
+  },
+  "learningSweep": {
+    "reason": "Conservare nel progetto le evidenze P9. Verifica del rientro con i test esistenti e due riproduzioni locali. Nessuna modifica di governance o promozione dopo il banco.",
+    "dispositions": [
+      "LOCAL_FIX"
+    ],
+    "triggerDecisions": [
+      {
+        "trigger": "QA_CRITICAL_ESCAPE",
+        "disposition": "LOCAL_FIX",
+        "reason": "La +53 ricostituiva una coppia ma lasciava il terzo come owner. Aggiunti controesempi con Wi-Fi indisponibile e con quattro identità su tre istanze.",
+        "evidence": [
+          {
+            "path": "docs/outdoor-53/p0/README.md",
+            "sha256": "7fe1570e3681b4e7b79f3f402494d3d49a1a57f1837834b311c783f5f9d30c90"
+          },
+          {
+            "path": "docs/outdoor-53/p0/bench.txt",
+            "sha256": "5087f9178daa8f80c1e73813590eb0b60d20cc50aa66253d7507adc75da89226"
+          },
+          {
+            "path": "docs/outdoor-53/p0/tests.patch",
+            "sha256": "1c2a45c61cf1a3c88653a5619279a489a6465c21355c2ab033ad3f2bfe38a1dd"
+          }
+        ]
+      },
+      {
+        "trigger": "DISCOVERED_CAPABILITY_GAP",
+        "disposition": "LOCAL_FIX",
+        "reason": "I contatori aggregati non espongono il registro al battito della rotazione né certificano la disponibilità RF di un TXT. Delimitato il verdetto alle riproduzioni locali.",
+        "evidence": [
+          {
+            "path": "docs/outdoor-53/p0/README.md",
+            "sha256": "7fe1570e3681b4e7b79f3f402494d3d49a1a57f1837834b311c783f5f9d30c90"
+          },
+          {
+            "path": "docs/outdoor-53/p0/windows.hogql",
+            "sha256": "8e5317b0ec7f4e34ee47be9103be93a36de27241cd48d54a8189a7a99734e133"
+          },
+          {
+            "path": "docs/outdoor-53/p0/attempts.hogql",
+            "sha256": "40e35176f1730cbb0f1a1b4dd1ec5f58be7e7d317268739156ab4a3c12393574"
+          }
+        ]
+      },
+      {
+        "trigger": "REJECTED_OUTPUT",
+        "disposition": "LOCAL_FIX",
+        "reason": "Il primo tentativo più ampio disturbava il turno guidato dopo perdita del ponte. Ridotto il cambio dopo offerta vuota ai tentativi ordinari con più di tre identità.",
+        "evidence": [
+          {
+            "path": "docs/outdoor-53/p0/fix.patch",
+            "sha256": "09af9e4cce0fb076924ad4b874609326cbf60e5d2e45ac87123751dd17e11b7c"
+          },
+          {
+            "path": "docs/outdoor-53/p0/bench.txt",
+            "sha256": "5087f9178daa8f80c1e73813590eb0b60d20cc50aa66253d7507adc75da89226"
+          }
+        ]
+      }
+    ]
+  },
+  "operationalLessons": [],
+  "learningSignals": [],
+  "qaCriticalEscapes": [
+    "La +53 ricostituiva una coppia ma lasciava il terzo come owner. Aggiunti controesempi con Wi-Fi indisponibile e con quattro identità su tre istanze."
+  ],
+  "discoveredCapabilityGaps": [
+    "I contatori aggregati non espongono il registro al battito della rotazione né certificano la disponibilità RF di un TXT. Delimitato il verdetto alle riproduzioni locali."
+  ],
+  "rejectedOutputs": [
+    "Il primo tentativo più ampio disturbava il turno guidato dopo perdita del ponte. Ridotto il cambio dopo offerta vuota ai tentativi ordinari con più di tre identità."
+  ]
+}

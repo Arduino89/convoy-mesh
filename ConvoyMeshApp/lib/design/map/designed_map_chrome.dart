@@ -1,8 +1,8 @@
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
 import '../../location/gps_visual_state.dart';
+import '../segnavia.dart';
 import '../design_presets.dart';
 import '../design_tokens.dart';
 import '../outdoor_components.dart';
@@ -15,9 +15,12 @@ class DesignedMapScaffold extends StatelessWidget {
     required this.tokens,
     required this.gpsVisual,
     required this.gpsStatusText,
+    this.historyStatusText,
+    this.sharedStatus,
     required this.onlineBasemap,
     required this.peerCountWithFix,
     required this.hasOwnTrail,
+    this.keepsArchive = false,
     required this.mapChild,
     required this.onLocate,
     required this.onToggleBasemap,
@@ -28,12 +31,15 @@ class DesignedMapScaffold extends StatelessWidget {
   final ConvoyDesignTokens tokens;
   final GpsVisualState gpsVisual;
   final String gpsStatusText;
+  final String? sharedStatus;
+  final String? historyStatusText;
   final bool onlineBasemap;
   final int peerCountWithFix;
   final bool hasOwnTrail;
+  final bool keepsArchive;
   final Widget mapChild;
   final VoidCallback onLocate;
-  final ValueChanged<bool> onToggleBasemap;
+  final ValueChanged<bool>? onToggleBasemap;
   final VoidCallback onClearTrail;
   final VoidCallback onChooseDesign;
 
@@ -73,7 +79,8 @@ class DesignedMapScaffold extends StatelessWidget {
                       tokens: t,
                       gpsVisual: gpsVisual,
                       gpsStatusText: gpsStatusText,
-                      peerCountWithFix: peerCountWithFix,
+                      historyStatusText: historyStatusText,
+                      peerCountWithFix: sharedStatus==null?peerCountWithFix:0,
                       onTap: onLocate,
                     ),
                   ),
@@ -92,20 +99,30 @@ class DesignedMapScaffold extends StatelessWidget {
         ),
         // Bottom one-handed thumb dock
         Positioned(
-          left: sidePad,
-          right: sidePad,
-          bottom: t.space(3),
+          left: 0,
+          right: 0,
+          bottom: 0,
           child: Container(
-            padding: EdgeInsets.all(t.space(2.5)),
+            padding: EdgeInsets.fromLTRB(t.hPad,12,t.hPad,6),
             decoration: BoxDecoration(
               color: t.surface.withValues(alpha: dark ? 0.94 : 0.96),
-              borderRadius: BorderRadius.circular(t.radiusLarge),
+              borderRadius: BorderRadius.vertical(top:Radius.circular(t.radiusLarge)),
               border: Border.all(color: t.outline, width: t.borderWidth),
               boxShadow: t.elevated ? t.shadow : const [],
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                if(sharedStatus case final status?)...[
+                  Row(children:[
+                    Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+                      Text('Uscita condivisa',style:t.display(22)),
+                      Text(status,style:t.body(14,color:t.inkMuted)),
+                    ])),
+                    Icon(Icons.groups_outlined,color:t.accent),
+                  ]),
+                  const SizedBox(height:10),
+                ],
                 Row(children: [
                   Expanded(
                     child: _PrimaryLocateButton(
@@ -121,15 +138,15 @@ class DesignedMapScaffold extends StatelessWidget {
                     tooltip: 'Legenda mappa e mappe offline',
                     onTap: () => _showLegend(context),
                   ),
-                  SizedBox(width: t.space(1.5)),
+                  if(sharedStatus==null)...[SizedBox(width: t.space(1.5)),
                   _DockIconButton(
                     tokens: t,
                     icon: Icons.delete_outline,
-                    tooltip: 'Cancella la mia traccia',
+                    tooltip: keepsArchive ? 'Rimuovi traccia dalla mappa' : 'Cancella la mia traccia',
                     destructive: true,
                     enabled: hasOwnTrail,
                     onTap: () => _confirmClearTrail(context),
-                  ),
+                  )],
                 ]),
                 SizedBox(height: t.space(2)),
                 Row(children: [
@@ -149,7 +166,7 @@ class DesignedMapScaffold extends StatelessWidget {
                       style: t.body(13, color: t.ink, weight: FontWeight.w600),
                     ),
                   ),
-                  Switch.adaptive(
+                  if(onToggleBasemap!=null) Switch.adaptive(
                     value: onlineBasemap,
                     onChanged: onToggleBasemap,
                   ),
@@ -248,12 +265,14 @@ class DesignedMapScaffold extends StatelessWidget {
         title: OutdoorDialogTitle(
           tokens: t,
           icon: Icons.delete_outline,
-          title: 'Cancellare la tua traccia?',
+          title: keepsArchive ? 'Rimuovere la traccia dalla mappa?' : 'Cancellare la tua traccia?',
           tone: OutdoorTone.critical,
         ),
         content: SingleChildScrollView(
           child: Text(
-            'Verranno rimossi i punti della tua traccia visibili in mappa e invalidati eventuali pacchetti HISTORY in coda.',
+            keepsArchive
+                ? 'La traccia verrà rimossa dalla mappa. La copia cifrata del test resta sul telefono.'
+                : 'Verranno rimossi i punti della tua traccia visibili in mappa e invalidati eventuali pacchetti HISTORY in coda.',
             style: t.body(14),
           ),
         ),
@@ -268,7 +287,7 @@ class DesignedMapScaffold extends StatelessWidget {
               foregroundColor: t.onCritical,
             ),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Cancella traccia'),
+            child: Text(keepsArchive ? 'Rimuovi dalla mappa' : 'Cancella traccia'),
           ),
         ],
       ),
@@ -300,24 +319,20 @@ class DesignedMapMarker extends StatelessWidget {
     final dark = t.brightness == Brightness.dark;
     final iconFg =
         isSelf ? t.onAccent : DesignPresets.contrastingInkOn(colour);
-    final labelBg = dark
-        ? t.surface.withValues(alpha: 0.94)
-        : const Color(0xE817211B);
-    final labelFg =
-        dark ? DesignPresets.contrastingInkOn(t.surface) : Colors.white;
-    return Opacity(
-      opacity: fresh ? 1 : 0.65,
+    final labelBg = fresh ? colour : t.inkMuted;
+    final labelFg = DesignPresets.contrastingInkOn(labelBg);
+    return Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           Container(
-            width: 32,
-            height: 32,
+            width: 26,
+            height: 26,
             decoration: BoxDecoration(
-              color: colour,
-              shape: BoxShape.circle,
+              color: fresh?colour:t.surface,
+              borderRadius: BorderRadius.circular(fresh?15:5),
               border: Border.all(
-                color: dark ? t.canvas : Colors.white,
+                color: fresh?(dark ? t.canvas : Colors.white):t.inkMuted,
                 width: 2.5,
               ),
               boxShadow: [
@@ -329,8 +344,8 @@ class DesignedMapMarker extends StatelessWidget {
               ],
             ),
             child: Icon(
-              isSelf ? Icons.navigation_rounded : Icons.person,
-              color: iconFg,
+              isSelf ? Icons.person : Icons.circle,
+              color: fresh?iconFg:t.inkMuted,
               size: 17,
             ),
           ),
@@ -353,7 +368,7 @@ class DesignedMapMarker extends StatelessWidget {
               style: TextStyle(
                 fontFamily: t.dataFamily ?? t.bodyFamily,
                 color: labelFg,
-                fontSize: t.sp(10.5),
+                fontSize: t.sp(12),
                 fontWeight: ConvoyDesignTokens.resolveWeight(
                   t.dataFamily ?? t.bodyFamily,
                   FontWeight.w700,
@@ -372,6 +387,7 @@ class _GpsStatusPill extends StatelessWidget {
     required this.tokens,
     required this.gpsVisual,
     required this.gpsStatusText,
+    required this.historyStatusText,
     required this.peerCountWithFix,
     required this.onTap,
   });
@@ -379,6 +395,7 @@ class _GpsStatusPill extends StatelessWidget {
   final ConvoyDesignTokens tokens;
   final GpsVisualState gpsVisual;
   final String gpsStatusText;
+  final String? historyStatusText;
   final int peerCountWithFix;
   final VoidCallback onTap;
 
@@ -386,7 +403,7 @@ class _GpsStatusPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = tokens;
     final dark = t.brightness == Brightness.dark;
-    final tone = gpsVisual.isGreen ? t.positive : t.critical;
+    final tone = gpsVisual.isGreen ? t.positive : t.warning;
     return Material(
       color: t.surface.withValues(alpha: dark ? 0.94 : 0.96),
       shape: RoundedRectangleBorder(
@@ -435,6 +452,8 @@ class _GpsStatusPill extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: t.body(12, color: t.inkMuted),
                   ),
+                  if (historyStatusText case final status?)
+                    Text(status, style: t.body(12, color: t.inkMuted)),
                 ],
               ),
             ),
@@ -627,7 +646,7 @@ class _OfflineCartoPainter extends CustomPainter {
       ..color = gridColor
       ..strokeWidth = 1.2;
 
-    const step = 36.0;
+    const step = 45.0;
     for (var x = 0.0, i = 0; x <= size.width; x += step, i++) {
       canvas.drawLine(
         Offset(x, 0),
@@ -644,30 +663,7 @@ class _OfflineCartoPainter extends CustomPainter {
     }
 
     if (t.showTopoContours) {
-      final center = Offset(size.width * 0.56, size.height * 0.44);
-      for (var k = 1; k <= 5; k++) {
-        final r = 55.0 * k;
-        final path = Path();
-        for (var i = 0; i <= 90; i++) {
-          final a = i / 90 * 2 * math.pi;
-          final rr =
-              r * (1 + 0.09 * math.sin(2 * a + k) + 0.04 * math.cos(3 * a - k));
-          final p = center + Offset(rr * math.cos(a), rr * 0.72 * math.sin(a));
-          if (i == 0) {
-            path.moveTo(p.dx, p.dy);
-          } else {
-            path.lineTo(p.dx, p.dy);
-          }
-        }
-        path.close();
-        canvas.drawPath(
-          path,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.1
-            ..color = t.accent.withValues(alpha: 0.14),
-        );
-      }
+      SegnaviaContours(t.accent.withValues(alpha:0.14)).paint(canvas,size);
     }
   }
 

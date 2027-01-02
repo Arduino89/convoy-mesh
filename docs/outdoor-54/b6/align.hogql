@@ -1,0 +1,41 @@
+WITH raw AS (
+SELECT properties.installation_id AS inst, properties.session_id AS sid,
+       properties.group_corr_id AS grp, toInt64OrZero(ifNull(toString(properties.trace_omitted),'0')) AS omitted,
+       arrayJoin(JSONExtractArrayRaw(ifNull(toString(properties.radio_trace_v2),'[]'))) AS row
+FROM events WHERE timestamp >= '2026-12-29 16:43:00'
+  AND timestamp < '2026-12-29 17:18:00'
+  AND event='cm_diag_p9_window'
+  AND toString(properties.version_code)='54'
+  AND toString(properties.build_commit)='0211d69415c87ea210d38f5401e336541ff8e6f4'
+  AND properties.transport='wifi_direct_p9'
+  AND properties.diag_channel='private_beta_auto'
+), traced AS (
+SELECT inst,sid,grp,omitted,
+       JSONExtractInt(row,1) AS ms,JSONExtractInt(row,2) AS mono,
+       JSONExtractInt(row,3) AS att, JSONExtractString(row,4) AS stage,
+       JSONExtractString(row,5) AS result,JSONExtractInt(row,6) AS val FROM raw
+), pair AS (
+SELECT inst,sid, minIf(ms, stage='linkDown') AS loss, anyIf(result,stage='mode') AS side
+FROM traced GROUP BY inst,sid
+HAVING countIf(stage='linkDown')=1
+  AND loss>1798564000000
+), stamps AS (
+SELECT p.side AS kind,
+ max(t.ms-t.mono)-min(t.ms-t.mono) AS drift, max(omitted) AS gap,
+ countIf(stage='socketOpen' AND ms>1798564098000 AND ms<1798564133000) AS sockets,
+ countIf(stage='sasShown' AND ms>1798564098000 AND ms<1798564133000) AS challenges,
+ maxIf(ms,stage='socketOpen' AND ms>1798564098000 AND ms<1798564133000) AS opened,
+ maxIf(ms,stage='sasShown' AND ms>1798564098000 AND ms<1798564133000) AS shown,
+ countIf(stage='dnsTxt' AND result='match' AND ms<loss) AS matches,
+ countIf(stage='dnsService' AND ms<loss) AS ptr,
+ countIf(stage='linkUp' AND ms<loss) AS connected
+FROM traced t INNER JOIN pair p ON p.inst=t.inst AND p.sid=t.sid
+GROUP BY kind
+)
+SELECT min(sockets) AS minOpens,max(sockets) AS maxOpens,
+ min(challenges) AS minSAS,max(challenges) AS maxSAS,
+ max(drift) AS spread,max(gap) AS omittedMax,
+ maxIf(opened,kind='join')-maxIf(shown,kind='create') AS low,
+ maxIf(shown,kind='join')-maxIf(opened,kind='create') AS high,
+ sum(matches) AS matched,sum(ptr) AS service,sum(connected) AS up
+FROM stamps

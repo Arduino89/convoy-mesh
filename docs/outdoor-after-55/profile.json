@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "ideaId": "convoy_ledger_p9_field_readiness",
+  "title": "Convoy Outdoor dalla +55 · rimozione LAB, mappa e bussola",
+  "summary": "Separare le dipendenze condivise, preservare la schermata, rendere espliciti tracce, consenso e orientamento.",
+  "stage": "PILOT",
+  "domains": [
+    "general_software"
+  ],
+  "requestedArtifacts": [
+    "code",
+    "test_evidence",
+    "decision_report"
+  ],
+  "userContext": {
+    "targetUser": "Gruppi in cammino",
+    "environment": "personal",
+    "platforms": [
+      "Android"
+    ],
+    "usageFrequency": "per uscita"
+  },
+  "signals": {
+    "requiresCode": true,
+    "interactionLevel": "HIGH",
+    "freshResearch": false,
+    "externalData": true,
+    "realWorldIntegration": true,
+    "dataSensitivity": "HIGH",
+    "novelty": "MEDIUM",
+    "technicalComplexity": "HIGH",
+    "safetyImpact": "MEDIUM",
+    "monetizationIntent": "NONE",
+    "regulatedContext": false,
+    "multiDevice": true,
+    "voiceOrMedia": false
+  },
+  "constraints": [
+    "Preserve the two ordinary outings, home and chooser, cleanup and diagnostics.",
+    "Synthetic fixtures only. No PostHog, downloads, new APK, release, signing, deploy, spending or merge. Explicit opt-in before online tiles.",
+    "Keep +55 intact. Independent review of each source delta."
+  ],
+  "knownUnknowns": [
+    "Android Wi-Fi Direct on physical devices",
+    "GNSS and magnetic quality on devices",
+    "Routing over mobile data during P2P"
+  ],
+  "requestedOutcome": "Reviewable source commits in order and focused executable evidence on the delivered base",
+  "humanDecisionRequired": true,
+  "metadata": {
+    "updatedAt": "2027-01-01",
+    "profiledBy": "Codex"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "status": "REVIEWED",
+  "sweepRequired": false,
+  "triggers": [],
+  "dispositions": [
+    "NO_REUSABLE_LESSON"
+  ]
+}

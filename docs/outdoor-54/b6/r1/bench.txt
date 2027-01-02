@@ -1,0 +1,59 @@
+B6-R1 | 2026-12-29 | producer | host only | no APK or live telemetry
+PR parent 8d8ce96bbe80a9b3f787615faa6a80e4785f4efc
++54 0211d69415c87ea210d38f5401e336541ff8e6f4
+App after R1 437121aa9c4f2011beb65de1d478790cf96d7e1a
+Flutter 3.47.4 / Dart 3.13.3 / JVM 17 / Kotlin 2.2.20 / SQLite 3.53.4
+bash docs/outdoor-54/b6/r1/replay.sh
+Red expected only at R1 visibility and attribution, not an infrastructure error.
+CASE=p0Rotation uses only the existing selectable role draw.
+
+androidx-core.jar: OK
+seed rows=20 activePair=true stored=true
+B6 tree e9cd9717161153e1bc342bc262baeaf8a4657fa2
+red action=resume fault=full exit=1
+R1 pending=false fault=full visible=false tagged=false oldGauges=false rowsSame=1 pointsSame=1 consentSame=1 addedKeys=0 radio=0 sends=0
+red action=resume fault=read exit=1
+R1 pending=false fault=read visible=true tagged=true oldGauges=true rowsSame=1 pointsSame=1 consentSame=1 addedKeys=0 radio=0 sends=0
+red action=withdraw fault=full exit=1
+R1 pending=true fault=full visible=false tagged=false oldGauges=false rowsSame=1 pointsSame=1 consentSame=1 addedKeys=0 radio=0 sends=0
+red action=withdraw fault=read exit=1
+R1 pending=true fault=read visible=true tagged=true oldGauges=true rowsSame=1 pointsSame=1 consentSame=1 addedKeys=0 radio=0 sends=0
+R1 tree e2c28d558fc4b507dc2a988e0a390f66050c3140
+No issues found!
+green action=resume fault=full exit=0
+R1 pending=false fault=full visible=true tagged=false oldGauges=false rowsSame=1 pointsSame=1 consentSame=1 addedKeys=0 radio=0 sends=0
+R1 resumed=1 sameMember=1 pair=1 stored=1
+R1 explicitJoin=1 sameScope=1 other19Same=1 rows=20 SAS=1
+green action=resume fault=read exit=0
+R1 pending=false fault=read visible=true tagged=false oldGauges=false rowsSame=1 pointsSame=1 consentSame=1 addedKeys=0 radio=0 sends=0
+R1 resumed=1 sameMember=1 pair=1 stored=1
+green action=withdraw fault=full exit=0
+R1 pending=true fault=full visible=true tagged=false oldGauges=false rowsSame=1 pointsSame=1 consentSame=1 addedKeys=0 radio=0 sends=0
+R1 withdrawalReceipt=1 acknowledged=1 pendingAfterReopen=0
+green action=withdraw fault=read exit=0
+R1 pending=true fault=read visible=true tagged=false oldGauges=false rowsSame=1 pointsSame=1 consentSame=1 addedKeys=0 radio=0 sends=0
+R1 withdrawalReceipt=1 acknowledged=1 pendingAfterReopen=0
+full cold=false extraIdentities=0 explicit=true unchanged=true
+full cold=true extraIdentities=0 explicit=true unchanged=true
+ownerLost env=255 mode=true error=true group=false radio=0
+before env=255 mode=false error=true group=false radio=0
+after env=255 mode=true error=true group=true radio=0
+refusedCreates=2 extraIdentities=0
+guest=20 approvals=2 receiveFailed=1 linked=0 unchanged=true
+00:04 +1: All tests passed!
+00:00 +8: All tests passed!
+B6-R1 PASS_SCOPED host
+
+Stop control | caught closeLink refusals, by phase (includes fixture preparation)
+red 2
+green 7
+
+sha256
+fb1403f10f603d69141e59bb86bd236953aa46a985ca0145b7d0f2fe67a212ee  ../startup.patch
+5f3fde76d6c747410e9d8e4b3fa46173276f7b6d75618b506351a46d592e4f26  ../startup.sh
+094ce466f177b0f0ce79af39d9851281ee4653e1e686fbfba9c2e867ccb5652f  ../startup_test.dart
+93c3bac27434f35a21473321410094d04577d7d60287dd274f0dbff23791f304  controller_test.dart
+e9c5912aa5ad82c3147aa55a9b27047c60a61b206396b56cc895d934b9cb0aa3  fix.patch
+cfcfffcfae361e9ea25e852ca65312d30cfcf9617e273d479821abc5950eb9f0  prepare.sh
+60564fd1576681fa8750484c8eb08eef2e78961604bc4edb8e89d59c3dea76e2  replay.sh
+2d9875e048dd5de7d54620397444cd08dfd5f849c3bdf3a2648de597a9682ccf  seed_test.dart

@@ -1,0 +1,2 @@
+B1 RED 2/2. Private switch disabled in classic, absent in Outdoor
+B3 GREEN 2/2. Both private switches OFF and enabled

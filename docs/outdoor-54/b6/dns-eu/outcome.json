@@ -1,0 +1,167 @@
+{
+  "schemaVersion": 4,
+  "gateResults": {
+    "decision": "HOLD_INDEPENDENT_REVIEW",
+    "scope": "B6_DNS_P1_EU_54",
+    "baseField": "+54 with B6, R1, R2 and P1 local",
+    "replay": "PASS_SCOPED",
+    "hardware": "RF_UNVERIFIED",
+    "B6": "OPEN",
+    "candidate": "NOT_STARTED",
+    "signature": "HOLD",
+    "delivery": "HOLD",
+    "EU": "NOT_ACCESSED",
+    "runs": [],
+    "jobs": []
+  },
+  "enterpriseMain": "c474402c0cde18133ed4d1226e7186fbf2371748",
+  "mandate": "https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8220455201",
+  "technicalParent": "0211d69415c87ea210d38f5401e336541ff8e6f4",
+  "operationalParent": "fc7871d3fab6ee34074c873aecf0f4b226e9f239",
+  "source": "0211d69415c87ea210d38f5401e336541ff8e6f4",
+  "sourceTree": "2ede813f8284ded231a8ce859e401f5e227212ae",
+  "appTree": "fd9b4d45f379e327be68fc8324416a35978ac1b4",
+  "appChanged": false,
+  "prAppUnchanged": true,
+  "proposalOnly": true,
+  "b6Tree": "e9cd9717161153e1bc342bc262baeaf8a4657fa2",
+  "r1Tree": "e2c28d558fc4b507dc2a988e0a390f66050c3140",
+  "r1AppTree": "437121aa9c4f2011beb65de1d478790cf96d7e1a",
+  "r2Tree": "a55b39c5b9a2653c34cccf0e0d8fdf2b5c0850a4",
+  "r2AppTree": "e51a1405f26bfa0cd200bfdf8ad827885f0e5489",
+  "p1Tree": "6e116051a78f4e45085e2466c67e880dc120ecc7",
+  "p1AppTree": "b7ae5dddfff962471dd86860214716506076d942",
+  "patchTree": "dacdce248371300dd751ab635c95f6f43e6ad25b",
+  "patchAppTree": "4b24080ccda30509e1317bda47375c769c1e64f4",
+  "producer": {
+    "sender": "FAKE_AND_IPV4_LOOPBACK_ONLY",
+    "EU_readback": "SYNTHETIC_ONLY",
+    "next": "WORK_REVIEW_INTEGRATED_P1"
+  },
+  "contextProfile": "docs/outdoor-53/profile.json at technicalParent (reused, no release authorization)",
+  "contextReceipts": {
+    "PLANNING": {
+      "contextFingerprint": "9856ac058fbaca15fa846fa8747b5d14f845b91ef54eb02ef3928c9920245a2a",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-001-canonical-source-and-artifact-roles",
+        "EP-003-human-sentinel-and-regression",
+        "EP-004-end-to-end-reality-check",
+        "EP-005-bounded-recovery-and-reversibility",
+        "EP-006-diminishing-returns-stop-gate",
+        "EP-007-minimal-context-and-reuse-first",
+        "EP-009-executable-proof-escalation",
+        "EP-010-exact-authority-and-fresh-permit"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012",
+        "JON-2026-09-08-001"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    },
+    "EXECUTION": {
+      "contextFingerprint": "03ce4da3b1e75ea48136e9b952ef82eaf8a5bcd2e89d2064a9783f62d1996d1f",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-005-bounded-recovery-and-reversibility",
+        "EP-006-diminishing-returns-stop-gate",
+        "EP-007-minimal-context-and-reuse-first",
+        "EP-009-executable-proof-escalation",
+        "EP-010-exact-authority-and-fresh-permit"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012",
+        "JON-2026-09-08-001"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    },
+    "VALIDATION": {
+      "contextFingerprint": "048faaee018971dfde342143c0779ca77c63a84ad051925e71be1cf16af8bdf6",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-001-canonical-source-and-artifact-roles",
+        "EP-002-evidence-state-and-absence-gate",
+        "EP-003-human-sentinel-and-regression",
+        "EP-004-end-to-end-reality-check",
+        "EP-009-executable-proof-escalation"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012",
+        "JON-2026-09-08-001"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    },
+    "POST_RUN": {
+      "contextFingerprint": "7428bf478ddaa1a9df5c01cfecefe96db3d06f5dbb9f86c069f04728ed9d2b1f",
+      "status": "READY",
+      "mode": "CONTROLLED",
+      "selectedPatternIds": [
+        "EP-008-local-first-global-after-transfer"
+      ],
+      "selectedNoteIds": [
+        "JON-2026-08-25-003",
+        "JON-2026-08-25-005",
+        "JON-2026-08-25-010",
+        "JON-2026-08-25-011",
+        "JON-2026-08-25-012",
+        "JON-2026-09-08-001"
+      ],
+      "routingMemory": "EVIDENCE_AVAILABLE"
+    }
+  },
+  "learningSweep": {
+    "reason": "Conservare la verifica della coppia attesa e della completezza per ogni sessione. Proposta e prove simulate, nessun invio al servizio.",
+    "dispositions": [
+      "LOCAL_FIX"
+    ],
+    "triggerDecisions": [
+      {
+        "trigger": "QA_CRITICAL_ESCAPE",
+        "disposition": "LOCAL_FIX",
+        "reason": "Due ricevute valide di sessioni diverse possono riferirsi alle stesse installazioni e allo stesso periodo. Il controllo esige il riferimento atteso del primo contatto autenticato e rifiuta abbinamenti misti.",
+        "evidence": [
+          {
+            "path": "docs/outdoor-54/b6/dns-eu/README.md",
+            "sha256": "047dfcc0e08fa708a5d1bbde4f71e584c667f631543c1b87e80ea2f136224cbc"
+          },
+          {
+            "path": "docs/outdoor-54/b6/dns-eu/bench.txt",
+            "sha256": "5b90f3c9ed6eb6de5873a52537ce54e0d89883d91aa19c79a3374124f8cfbbf7"
+          },
+          {
+            "path": "docs/outdoor-54/b6/dns-eu/eu.patch",
+            "sha256": "5ee0a1f68f695254c8c7dc6eba8524c174009865165c2f11cbd0310c406cba75"
+          },
+          {
+            "path": "docs/outdoor-54/b6/dns-eu/verify.py",
+            "sha256": "f664fd72435eeeccbc7470ef02bde6a8d3edbd66e2708ed8795ec78c326a1937"
+          },
+          {
+            "path": "docs/outdoor-54/b6/dns-eu/replay.sh",
+            "sha256": "4972538f1d863744fbd8247b9404c54eb3f6aea72b706acb46ff3fde1d606eae"
+          }
+        ]
+      }
+    ]
+  },
+  "operationalLessons": [],
+  "learningSignals": [],
+  "qaCriticalEscapes": [
+    "Due ricevute valide di sessioni diverse possono riferirsi alle stesse installazioni e allo stesso periodo. Il controllo esige il riferimento atteso del primo contatto autenticato e rifiuta abbinamenti misti."
+  ]
+}

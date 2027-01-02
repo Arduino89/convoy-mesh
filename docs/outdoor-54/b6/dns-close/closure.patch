@@ -1,0 +1,908 @@
+diff --git a/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/ConvoyWifiDirectLabAdapter.kt b/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/ConvoyWifiDirectLabAdapter.kt
+index da532ffd3fc4407abe1cba48e9712dad3622d9af..f242d1f7676797041add416cc5c3755a4323325a 100644
+--- a/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/ConvoyWifiDirectLabAdapter.kt
++++ b/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/ConvoyWifiDirectLabAdapter.kt
+@@ -170,7 +170,13 @@ class ConvoyWifiDirectLabAdapter(
+                         book?.clear()
+                         book = P1Book { android.os.SystemClock.elapsedRealtime() }
+                     }
+-                    result.success(ready)
++                    if (ready && call.argument<Boolean>("deadline") == true) {
++                        result.success(book?.deadline)
++                    } else result.success(ready)
++                }
++                "p1Seal" -> {
++                    book?.seal()
++                    result.success(true)
+                 }
+                 "p1Clear" -> {
+                     book?.clear()
+@@ -178,7 +184,9 @@ class ConvoyWifiDirectLabAdapter(
+                     turn = null
+                     result.success(true)
+                 }
+-                "p1Read" -> result.success(book?.read())
++                "p1Read" -> result.success(
++                    if (call.argument<Boolean>("final") == true) book?.finish() else book?.read()
++                )
+                 "getEnvironmentStatus" -> result.success(buildEnvironmentStatus())
+                 "requestRequiredPermission" -> handleRequestRequiredPermission(result)
+                 "openWifiSettings" -> {
+@@ -227,7 +235,9 @@ class ConvoyWifiDirectLabAdapter(
+                         else -> {
+                             sharedSessionId = id
+                             val observe = call.argument<Boolean>("observe") == true
+-                            turn = call.argument<Int>("p1Turn")?.let { book?.turn(it) }
++                            val index = call.argument<Int>("p1Turn")
++                            if (index == null) book?.seal()
++                            turn = index?.let { book?.turn(it) }
+                             turn?.p9 = observe
+                             trace = if (observe || turn != null) {
+                                 P9RadioObserver({ System.nanoTime() / 1_000_000L }) { row ->
+diff --git a/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/SharedOutingArchive.kt b/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/SharedOutingArchive.kt
+index 62083f18a741939b40a183f90f21efb5a58dd6b4..142d8b72975d571941c140ab7d6d0d5762cd0756 100644
+--- a/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/SharedOutingArchive.kt
++++ b/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/SharedOutingArchive.kt
+@@ -19,12 +19,13 @@ import javax.crypto.SecretKey
+ internal class SharedOutingArchive(context: Context, private val clock: SharedOutingClock) : SharedOutingStore {
+     private val file = File(context.noBackupFilesDir, "shared-outing-v1.db")
+     private val keyStore by lazy { KeyStore.getInstance("AndroidKeyStore").apply { load(null) } }
++    private val archiveAlias = "convoy-shared-outing-archive-v1"
++    private fun existingKey() = keyStore.getKey(archiveAlias, null) as? SecretKey
+     private val encryptionKey by lazy {
+-        val alias = "convoy-shared-outing-archive-v1"
+-        keyStore.getKey(alias, null) as? SecretKey ?: run {
++        existingKey() ?: run {
+             check(!file.exists())
+             KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").run {
+-                init(KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
++                init(KeyGenParameterSpec.Builder(archiveAlias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                     .setKeySize(256).setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                     .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build())
+                 generateKey()
+@@ -64,8 +65,45 @@ internal class SharedOutingArchive(context: Context, private val clock: SharedOu
+         return hasCapacity()
+     }
+
+-    private fun hasCapacity() =
+-        DatabaseUtils.longForQuery(db, "SELECT count(*) FROM outings", null) < 20
++    private fun used(database: SQLiteDatabase) =
++        DatabaseUtils.longForQuery(database, "SELECT count(*) FROM outings", null)
++    private fun hasCapacity() = used(db) < capacity
++
++    private val capacity = 20
++
++    // Same serial worker as resume. Never touch the creating DB/key getters,
++    // the live replica, or its signing alias. Return no journal records.
++    fun preflight(): Map<String, Any> {
++        if (!file.exists()) return mapOf("status" to "missing")
++        val key = checkNotNull(existingKey())
++        return SQLiteDatabase.openDatabase(file.path, null,
++            SQLiteDatabase.OPEN_READONLY or SQLiteDatabase.NO_LOCALIZED_COLLATORS) { _ ->
++            // The Android default corruption handler may delete files. A
++            // diagnostic read must only surface the failure to the caller.
++        }.use { readOnly ->
++            val count = used(readOnly)
++            val facts = mapOf("used" to count, "capacity" to capacity)
++            if (count >= capacity) return@use facts + ("status" to "full")
++            val local = latest(readOnly, key, false)
++            when {
++                local == null -> facts + ("status" to "missing")
++                !local.isMember() -> facts + ("status" to "inactive")
++                else -> {
++                    val first = local.pairOwner() ?: return@use facts + ("status" to "members")
++                    // Pair roles must differ and this private fingerprint must match.
++                    // Bind the scope, verified authority and existing discovery context.
++                    val digest = SharedOutingWire.hash(SharedOutingWire.pack {
++                        writeUTF("Convoy P1 local pair v1")
++                        writeUTF(checkNotNull(local.scope))
++                        write(checkNotNull(local.authority).digest)
++                        writeUTF(checkNotNull(local.discoveryHint()))
++                    })
++                    facts + mapOf("status" to "pair", "first" to first,
++                        "pair" to SharedOutingWire.hex(digest))
++                }
++            }
++        }
++    }
+
+     override fun commit(state: SharedOutingState?, points: List<SharedOutingPoint>, scope: String) {
+         val key = encryptionKey
+@@ -119,13 +157,17 @@ internal class SharedOutingArchive(context: Context, private val clock: SharedOu
+     fun latest(): SharedOutingReplica? {
+         if (!file.exists()) return null
+         val key = encryptionKey
++        return latest(db, key, true)
++    }
++
++    private fun latest(db: SQLiteDatabase, key: SecretKey, remember: Boolean): SharedOutingReplica? {
+         return db.rawQuery("SELECT scope, entry FROM outings ORDER BY rowid DESC LIMIT 1", null).use { row ->
+             if (!row.moveToFirst()) return null
+             val scope = row.getString(0)
+             val (state, alias) = decodeState(scope, OutingArchiveEnvelope.open(key, context(scope), row.getBlob(1)))
+             val signer = checkNotNull(keyStore.getKey(alias, null) as? PrivateKey)
+             val identity = checkNotNull(keyStore.getCertificate(alias)?.publicKey)
+-            currentAlias = alias
++            if (remember) currentAlias = alias
+             val member = SharedOutingAuthority.MemberKeys(identity, signer)
+             db.rawQuery("SELECT author,point,digest,entry FROM points WHERE scope=? ORDER BY author,point", arrayOf(scope)).use { rows ->
+                 val entries = sequence {
+diff --git a/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/SharedOutingBridge.kt b/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/SharedOutingBridge.kt
+index 7f50790a811d7fd2f7b99196ce80cb50ec721273..7c30271673e65623659a303d3fbb6950c2a54b9b 100644
+--- a/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/SharedOutingBridge.kt
++++ b/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/SharedOutingBridge.kt
+@@ -41,6 +41,7 @@ internal class SharedOutingBridge(context: Context, private val ownerRunning: ()
+         val token = call.argument<String>("generation")
+         val runContact = call.argument<String>("contact")
+         when (call.method) {
++            "preflight" -> return if (generation == null) store.preflight() else mapOf("status" to "busy")
+             "latest" -> {
+                 check(generation == null)
+                 replica = store.latest()
+@@ -149,7 +150,7 @@ internal class SharedOutingBridge(context: Context, private val ownerRunning: ()
+         // A Stop arriving while SQLite was working invalidates any queued
+         // reply. Once committed, eligible rows remain available offline.
+         check(ownerRunning())
+-        return reply(frames, call.argument<Boolean>("p1Witness") == true)
++        return reply(frames, call.argument<Number>("p1Witness")?.toLong())
+     }
+
+     private fun closeLink() {
+@@ -159,11 +160,15 @@ internal class SharedOutingBridge(context: Context, private val ownerRunning: ()
+         lastInviteAttempt = 0
+     }
+
+-    private fun reply(frames: List<SharedOutingRoom.Write> = emptyList(), witness: Boolean = false): Map<String, Any?> {
++    private fun reply(frames: List<SharedOutingRoom.Write> = emptyList(), witnessUntil: Long? = null): Map<String, Any?> {
+         val links = room?.links.orEmpty()
+         val active = links.filter { it.authenticated }
+         val now = clock.elapsedMillis()
+-        val tag = if (witness) active.singleOrNull()?.trialTag() else null
++        // Even a call delayed in the worker queue must respect the original
++        // Android elapsedRealtime deadline before deriving a reference.
++        val tag = if (witnessUntil != null && now < witnessUntil) {
++            active.singleOrNull()?.trialTag()
++        } else null
+         return mapOf(
+             "frames" to frames.map { it.frame },
+             "slots" to frames.map { it.slot },
+diff --git a/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/WifiDirectSession.kt b/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/WifiDirectSession.kt
+index 20cfa7a36f1707c02199d1f3bc0b33746cc94f85..181c99442023bd2e72a0cadeae0e107aec7b9b50 100644
+--- a/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/WifiDirectSession.kt
++++ b/ConvoyMeshApp/android/app/src/main/kotlin/com/example/convoy_mesh/WifiDirectSession.kt
+@@ -258,19 +258,30 @@ internal class P9RadioObserver(
+ /** One explicitly armed local run. Main looper only. No disk, P9 rows or raw fields. */
+ internal class P1Book(private val now: () -> Long) {
+     private val origin = now()
++    val deadline = origin + 240_000L
++    private var frozenAt: Int? = null
++    private var receipt: Map<String, Int>? = null
+     private val fields = linkedMapOf<String, Int>()
+     private val waiting = mutableMapOf<String, Int>()
+     private var current = 0
+     private var partial = false
+     private var open = true
+     private fun elapsed() = (now() - origin).coerceIn(0L, 240_001L).toInt()
++    // Keep admitted observations readable. In particular a late callback
++    // must not remove an outstanding entry after the observation boundary.
++    fun seal() {
++        if (frozenAt == null) frozenAt = elapsed().coerceAtMost(240_000)
++        partial = true
++    }
++
+     private fun live(): Boolean {
+-        if (elapsed() > 240_000) partial = true
++        if (partial || now() >= deadline) seal()
+         return open && !partial
+     }
+
+     fun clear() {
+         open = false
++        receipt = null
+         fields.clear()
+         waiting.clear()
+     }
+@@ -282,14 +293,24 @@ internal class P1Book(private val now: () -> Long) {
+         return Scope("T$index").also { it.time("begin") }
+     }
+
++    // One atomic capture on the main looper. No callback after this point
++    // can change either the EU receipt or a subsequent panel read.
++    fun finish() = read().also {
++        open = false
++        receipt = it
++        waiting.clear()
++        fields.clear()
++    }
++
+     fun read(): Map<String, Int> {
+-        val at = elapsed()
++        receipt?.let { return it }
+         live()
++        val at = frozenAt ?: elapsed()
+         val out = fields.toMutableMap()
+         for ((key, start) in waiting) {
+             out[key + if (at - start >= 1500) ".timeout" else ".pending"] = 1
+         }
+-        out["atMs"] = at
++        out["atMs"] = elapsed() // read time, not an observed field
+         out["partial"] = if (partial) 1 else 0
+         return out
+     }
+@@ -346,7 +367,7 @@ internal class P1Book(private val now: () -> Long) {
+             count("$name.call")
+             if (live()) waiting[key] = start
+             return { result ->
+-                if (waiting.remove(key) != null) {
++                if (live() && waiting.remove(key) != null) {
+                     val late = closed || parent?.closed == true || elapsed() - start >= 1500
+                     count("$name." + (if (late) "late_" else "") + result)
+                     time("$name.replyMs")
+diff --git a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+index d882f24ff577487d7a17a868484c20ec5ef7d38b..8cd2f7e15e0c5b478317b6e69a7f7ee374630a41 100644
+--- a/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
++++ b/ConvoyMeshApp/lib/ledger/shared_outing_controller.dart
+@@ -1797,7 +1797,8 @@ class SharedOutingController extends ChangeNotifier {
+       await _channel.invokeMapMethod<String, Object?>(method, {
+         'generation': generation ?? _generation,
+         'contact': contact,
+-        if (contact != null && diagnostics?.needsWitness == true) 'p1Witness': true,
++        if (contact != null)
++          if (diagnostics?.witnessDeadline case final deadline?) 'p1Witness': deadline,
+         ...args,
+       }) ??
+       {};
+diff --git a/ConvoyMeshApp/lib/pages/diagnostic_page.dart b/ConvoyMeshApp/lib/pages/diagnostic_page.dart
+index 4d77a7c61cbdf1e6576f6dbfa697858c7071acad..157b5726c70965cd8b9daf8b80eac518a6d6f912 100644
+--- a/ConvoyMeshApp/lib/pages/diagnostic_page.dart
++++ b/ConvoyMeshApp/lib/pages/diagnostic_page.dart
+@@ -2,6 +2,7 @@ import 'dart:convert';
+ import 'dart:typed_data';
+
+ import 'package:flutter/material.dart';
++import 'package:flutter/services.dart' show MethodChannel;
+ import 'package:share_plus/share_plus.dart';
+
+ import '../design/design_direction_picker.dart';
+@@ -153,6 +154,13 @@ class _DiagnosticPageState extends State<DiagnosticPage> {
+         'Invio · $result · ultimo OK $sent',
+       ),
+       children: [
++        OutlinedButton(
++          onPressed: () => showDialog<void>(
++            context: context,
++            builder: (_) => _P1Preflight(beta),
++          ),
++          child: const Text('Controllo preliminare P1'),
++        ),
+         const Text(
+           'Usa un alias di prova distinto su ciascun telefono, senza dati personali o codici. '
+           'Non cambia il nome nel gruppo. Raccolta locale fino a 7 giorni entro i limiti della coda. '
+@@ -229,6 +237,8 @@ class _DiagnosticPageState extends State<DiagnosticPage> {
+         ],
+         if (beta.p1Status case final state?) ...[
+           Text('Ultima prova P1 EU · $state. ACK indica solo la risposta del server.'),
++          if (beta.p1SessionReference case final id?)
++            SelectableText('Sessione P1 EU privata · $id'),
+           if (beta.p1Reference case final ref?)
+             SelectableText('Riferimento privato della prova · $ref'),
+         ],
+@@ -285,13 +295,16 @@ class _DiagnosticPageState extends State<DiagnosticPage> {
+                 },
+                 child: const Text('Leggi prova DNS locale'),
+               ),
+-              TextButton(
+-                onPressed: () async {
+-                  await beta.p1.clear();
+-                  if (mounted) setState(() {});
+-                },
+-                child: const Text('Chiudi prova e svuota i contatori DNS'),
+-              ),
++              if (beta.p1.inProgress)
++                const Text('Prima usa Stop per conservare i turni. Puoi sempre revocare il consenso.')
++              else
++                TextButton(
++                  onPressed: () async {
++                    await beta.p1.clear();
++                    if (mounted) setState(() {});
++                  },
++                  child: const Text('Chiudi prova e svuota i contatori DNS'),
++                ),
+               if (beta.p1.preview case final text?) Text(text),
+             ],
+           ],
+@@ -1148,3 +1161,117 @@ class _DiagnosticPageState extends State<DiagnosticPage> {
+     );
+   }
+ }
++
++// The prior reference is supplied independently, before the current one is
++// revealed. Nothing here initializes diagnostics or invokes resume/start.
++class _P1Preflight extends StatefulWidget {
++  const _P1Preflight(this.beta);
++  final BetaDiagnostics beta;
++
++  @override
++  State<_P1Preflight> createState() => _P1PreflightState();
++}
++
++class _P1PreflightState extends State<_P1Preflight> {
++  static const _channel = MethodChannel('convoy_mesh/shared_outing');
++  static final _reference = RegExp(r'^[a-f0-9]{64}$');
++  final _prior = TextEditingController();
++  bool _busy = false;
++  String? _result;
++
++  @override
++  void dispose() {
++    _prior.dispose();
++    super.dispose();
++  }
++
++  Future<void> _inspect() async {
++    if (_busy) return;
++    setState(() => _busy = true);
++    final expected = _prior.text.trim().toLowerCase();
++    _prior.clear();
++    String result;
++    try {
++      final facts = await _channel.invokeMapMethod<String, Object?>('preflight');
++      if (!mounted) return;
++      result = _describe(facts ?? const {}, widget.beta.installationReference, expected);
++    } on Exception {
++      result = 'Errore · Impossibile leggere il registro. Interrompi la prova.';
++    }
++    if (mounted) setState(() => _result = result);
++  }
++
++  String _describe(Map<String, Object?> facts, String? id, String expected) {
++    final present = id != null && _reference.hasMatch(id);
++    final match = present && expected == id;
++    final build = RegExp(r'^[0-9a-f]{40}$').hasMatch(DiagnosticRecorder.buildCommit) &&
++        RegExp(r'^\d{1,3}\.\d{1,3}\.\d{1,3}-outdoor\+[1-9]\d{0,6}$')
++            .hasMatch(DiagnosticRecorder.appVersion);
++    final count = facts['used'], limit = facts['capacity'];
++    final validCount = count is int && count >= 0 && limit == 20;
++    final pair = facts['pair'], first = facts['first'];
++    final ready = validCount && count > 0 && count < 20 &&
++        facts['status'] == 'pair' && first is bool &&
++        pair is String && _reference.hasMatch(pair);
++    final verdict = switch (facts['status']) {
++      'busy' => 'Non verificabile · Uscita in corso.',
++      'missing' => 'Non verificabile · Nessuna uscita salvata.',
++      'inactive' => 'Non verificabile · Ultima uscita non ripristinabile.',
++      'members' => 'Non verificabile · Occorrono due membri autorizzati.',
++      'full' when validCount && count >= 20 => 'Pieno · Nessun posto libero.',
++      _ when !ready => 'Errore · Stato del registro non valido.',
++      _ when !build => 'Non verificabile · Build non identificata.',
++      _ when !match => 'Non verificabile · Continuità non attestata.',
++      _ => 'Pronto localmente · Verifica anche l’altro telefono.',
++    };
++    return [
++      verdict,
++      if (validCount) 'Registro delle uscite · $count/$limit',
++      if (present) 'Installazione attuale · $id' else 'Installazione non disponibile.',
++      if (match) 'Continuità · Riferimento precedente coincidente.'
++      else if (expected.isEmpty) 'Continuità ignota · Nessun riferimento precedente.'
++      else 'Continuità ignota · Riferimento non confermato.',
++      if (ready) ...[
++        'Ultima uscita ripristinabile · 2 membri · Lato ${first ? 1 : 2}',
++        'Impronta privata della coppia · $pair',
++        'Servono due esiti pronti, stessa build e impronta, lati e installazioni diversi. '
++        'Verifica a parte i consensi e le condizioni Android.',
++      ],
++    ].join('\n\n');
++  }
++
++  @override
++  Widget build(BuildContext context) => AlertDialog(
++    title: const Text('Controllo locale P1'),
++    scrollable: true,
++    content: Column(
++      mainAxisSize: MainAxisSize.min,
++      crossAxisAlignment: CrossAxisAlignment.start,
++      children: [
++        Text('${DiagnosticRecorder.appVersion}\n${DiagnosticRecorder.buildCommit}'),
++        const Text('Verifica in sola lettura. Mantieni privati i riferimenti.'),
++        if (_result case final result?)
++          SelectableText(result, key: const Key('p1-local-result'))
++        else if (_busy)
++          const Text('Verifica del registro in corso…')
++        else ...[
++          const Text('Inserisci solo il riferimento P9 attendibile di questa installazione '
++              'annotato prima dell’aggiornamento. Se manca, lascia vuoto.'),
++          TextField(
++            key: const Key('p1-prior'),
++            controller: _prior,
++            maxLength: 64,
++            autocorrect: false,
++            enableSuggestions: false,
++            enableIMEPersonalizedLearning: false,
++            decoration: const InputDecoration(labelText: 'Riferimento precedente'),
++          ),
++        ],
++      ],
++    ),
++    actions: [
++      TextButton(onPressed: () => Navigator.pop(context), child: const Text('Chiudi')),
++      if (!_busy) FilledButton(onPressed: _inspect, child: const Text('Verifica locale')),
++    ],
++  );
++}
+diff --git a/ConvoyMeshApp/lib/services/beta_diagnostics.dart b/ConvoyMeshApp/lib/services/beta_diagnostics.dart
+index e46239040a953ff9b7997c26bd9cf7bd8cf91847..ee9f9920f741010d895b8118eeb8c152e5e653ab 100644
+--- a/ConvoyMeshApp/lib/services/beta_diagnostics.dart
++++ b/ConvoyMeshApp/lib/services/beta_diagnostics.dart
+@@ -596,6 +596,23 @@ class BetaDiagnostics extends ChangeNotifier {
+     return partial && state != 'partial' ? '$state · partial' : state;
+   }
+
++  // Explicit local preflight only. Never repair/create the installation here.
++  String? get installationReference {
++    if (!available || _storageError || _loading || _revocationPending) {
++      return null;
++    }
++    try {
++      return _file('installation').readAsStringSync() == _installation
++          ? _installationTag
++          : null;
++    } catch (_) {
++      return null;
++    }
++  }
++
++  String? get p1SessionReference =>
++      collecting && _p1Sessions.isNotEmpty ? _p1Sessions.last : null;
++
+   String? get p1Reference {
+     if (_p1Sessions.isEmpty || !collecting) return null;
+     final id = _p1Sessions.last;
+@@ -1303,6 +1320,7 @@ class BetaDiagnostics extends ChangeNotifier {
+     final generation = _generation;
+     final sender = _send;
+     bool permitted() =>
++        !_disposed &&
+         collecting &&
+         _uploadConsent &&
+         generation == _generation &&
+@@ -1330,6 +1348,7 @@ class BetaDiagnostics extends ChangeNotifier {
+         attempt < _maxRequestsPerDrain && permitted();
+         attempt++
+       ) {
++        _expire();
+         final batch = _rows
+             .where((row) => row.$1 > _acked)
+             .take(limit)
+@@ -1350,13 +1369,25 @@ class BetaDiagnostics extends ChangeNotifier {
+           _everDispatched = true;
+           _revision++;
+         }
++        // A selected batch can age out or lose its first row while waiting for
++        // disk, network validation or HTTP. Reuse the sender's last body gate.
++        // Check the oldest timestamp even when a wall-clock change reordered it.
++        final oldest = batch
++            .map((r) => DateTime.parse(r.$2['timestamp']! as String))
++            .reduce((a, b) => a.isBefore(b) ? a : b);
++        bool retainedBatch() =>
++            permitted() && _rows.isNotEmpty && _rows.first.$1 <= batch.first.$1;
++        bool bodyAllowed() =>
++            retainedBatch() && !oldest.isBefore(_now().subtract(retention));
+         await flush();
+-        if (!permitted() || !await _validatedInternet() || !permitted()) return;
++        if (!bodyAllowed() || !await _validatedInternet() || !bodyAllowed()) {
++          return;
++        }
+         final result = await sender(
+           batch.map((row) => row.$2).toList(),
+-          permitted,
++          bodyAllowed,
+         );
+-        if (!permitted()) return;
++        if (!retainedBatch()) return;
+         _lastResult = result;
+         _revision++;
+         switch (result) {
+@@ -1404,7 +1435,11 @@ class BetaDiagnostics extends ChangeNotifier {
+       }
+     } finally {
+       _syncing = false;
+-      if (permitted() && _revision != _storedRevision) await flush();
++      if (permitted()) {
++        // Persist an expired prefix on every exit, including a refused body.
++        _expire();
++        if (_revision != _storedRevision) await flush();
++      }
+     }
+   }
+
+diff --git a/ConvoyMeshApp/lib/services/p1_receipt.dart b/ConvoyMeshApp/lib/services/p1_receipt.dart
+index 6e3da019df7c275577d89eaf328ff36a057aefc0..a59161c685ab402e7f4ab377bd4a39e1c1fb67aa 100644
+--- a/ConvoyMeshApp/lib/services/p1_receipt.dart
++++ b/ConvoyMeshApp/lib/services/p1_receipt.dart
+@@ -117,7 +117,7 @@ class _P1Receipt {
+     final values = <String, int>{
+       'owner': get('dart.owner'),
+       'begin': get('begin'),
+-      'end': get('end'),
++      'end': raw['${t}end'] ?? -1,
+       'up': get('dart.linkUp'),
+       'down': get('dart.linkDown'),
+       'up_ms': get('dart.linkUpMs'),
+@@ -225,6 +225,7 @@ class _P1Receipt {
+     if (!isTurn) return extra.isEmpty;
+     final i = props['p1_turn'];
+     if (!extra.remove('p1_turn') || i is! int || i < 1 || i > n) return false;
++    if (props['p1_end'] == -1 && props['p1_partial'] != true) return false;
+     return extra.length == keys.length && validValues(props);
+   }
+
+@@ -232,7 +233,10 @@ class _P1Receipt {
+     for (final k in keys) {
+       final v = props['p1_$k'];
+       if (v is! int) return false;
+-      if (v < 0 && !(v == -1 && (k == 'txt_in' || k == 'svc_in'))) return false;
++      if (v < 0 &&
++          !(v == -1 && (k == 'txt_in' || k == 'svc_in' || k == 'end'))) {
++        return false;
++      }
+       if (k == 'owner' && v > 1 ||
+           k == 'listeners' && v > 480 ||
+           cleanup.containsKey(k) && (v & ~0x1f1f) != 0 ||
+diff --git a/ConvoyMeshApp/lib/services/p9_diagnostics.dart b/ConvoyMeshApp/lib/services/p9_diagnostics.dart
+index ca3148e80d1ab4e14c9f141fbc4046e9f942783c..b7e394496203c5d93b8956c73d353585c0e5d1f3 100644
+--- a/ConvoyMeshApp/lib/services/p9_diagnostics.dart
++++ b/ConvoyMeshApp/lib/services/p9_diagnostics.dart
+@@ -94,6 +94,7 @@ class P9Diagnostics {
+   final BetaDiagnostics beta;
+   int? get localTurn => beta._p1?.turn;
+   bool get needsWitness => _enabled && beta._p1?._wantsTag == true;
++  int? get witnessDeadline => needsWitness ? beta._p1?._deadline : null;
+   void firstContact(Object? tag) {
+     if (!needsWitness) return;
+     final local = beta._p1!;
+@@ -126,7 +127,8 @@ class P9Diagnostics {
+   bool get tracing =>
+       _enabled &&
+       beta._dedicated &&
+-      (beta.traceAlias != null || beta._p1Sessions.contains(_session));
++      (beta.traceAlias != null ||
++          (beta._p1Sessions.contains(_session) && beta._p1?.turn != null));
+
+   static const _nativeStages = {
+     'state',
+@@ -492,17 +494,40 @@ class P1Local {
+   final _counts = <String, int>{};
+   final _clock = Stopwatch();
+   int _epoch = 0, _turn = 0;
++  int? _deadline;
+   bool _armed = false, _ended = false;
+   bool get armed => _armed && _beta.p9Allowed;
+   bool get euEnabled => armed && (_reserved != null || _trialSession != null);
+-  bool get _expired => _clock.elapsedMilliseconds > 240000;
++  late DateTime _started;
++  bool _sealed = false;
++  bool _arming = false;
++  Future<Map<String, int>?>? _closing;
++  Map<String, int>? _receipt;
++  bool get inProgress => euEnabled && !_ended && _trialSession != null;
++  bool get _expired {
++    // The stopwatch is monotonic. Also fail closed after suspension or a
++    // forward clock step. A later rollback cannot reopen acquisition.
++    if (!_sealed &&
++        (_clock.elapsedMilliseconds >= 240000 ||
++            _beta._now().difference(_started).inMilliseconds >= 240000)) {
++      _seal();
++    }
++    return _sealed;
++  }
++
++  void _seal() {
++    if (_sealed) return;
++    _sealed = true;
++    if (_armed) unawaited(_call<bool>('p1Seal'));
++  }
++
+   int? get turn =>
+       armed && !_ended && !_expired && _turn > 0 && _turn <= 12 ? _turn : null;
+   String? preview;
+
+-  Future<T?> _call<T>(String method) async {
++  Future<T?> _call<T>(String method, [Object? args]) async {
+     try {
+-      return await _channel.invokeMethod<T>(method);
++      return await _channel.invokeMethod<T>(method, args);
+     } on Exception {
+       return null;
+     }
+@@ -510,11 +535,29 @@ class P1Local {
+
+   Future<bool> arm({bool eu = false}) async {
+     if (eu && !_beta.canArmEu) return false;
+-    if (!_beta.p9Allowed || _beta._session != null || _armed) return false;
++    if (_beta._disposed ||
++        !_beta.p9Allowed ||
++        _beta._session != null ||
++        _armed ||
++        _arming) {
++      return false;
++    }
+     final epoch = ++_epoch;
+-    final ok = await _call<bool>('p1Arm');
+-    if (ok != true ||
+-        epoch != _epoch ||
++    final consent = _beta.captureGeneration;
++    _arming = true;
++    _sealed = false;
++    _started = _beta._now();
++    _clock
++      ..reset()
++      ..start();
++    final ok = await _call<Object>('p1Arm', eu ? {'deadline': true} : null);
++    _arming = false;
++    if (epoch != _epoch) return false;
++    _deadline = ok is int && ok > 0 ? ok : null;
++    if ((ok != true && _deadline == null) ||
++        _beta._disposed ||
++        consent != _beta.captureGeneration ||
++        _expired ||
+         !_beta.p9Allowed ||
+         _beta._session != null) {
+       if (epoch == _epoch) await clear();
+@@ -528,9 +571,6 @@ class P1Local {
+     _reserved = session;
+     _armed = true;
+     _ended = _failed = _first = false;
+-    _clock
+-      ..reset()
+-      ..start();
+     _beta.addListener(_checkConsent);
+     return true;
+   }
+@@ -540,7 +580,18 @@ class P1Local {
+   }
+
+   Future<void> clear() async {
++    // Do not race a user clearing the preview after Stop with the admitted
++    // native read. Revocation and disposal always preempt this wait.
++    final closing = _closing;
++    if (closing != null && !_beta._disposed && _beta.collecting) {
++      final epoch = _epoch;
++      await closing;
++      if (_epoch != epoch) return;
++    }
+     ++_epoch;
++    _deadline = null;
++    _receipt = null;
++    _closing = null;
+     if (_armed) _beta.removeListener(_checkConsent);
+     _armed = false;
+     _reserved = _trialSession = _tag = null;
+@@ -554,8 +605,7 @@ class P1Local {
+   String? _reserved, _trialSession, _tag;
+   bool _failed = false, _first = false;
+   bool get _wantsTag =>
+-      armed &&
+-      !_ended &&
++      turn != null &&
+       !_first &&
+       _trialSession != null &&
+       _trialSession == _beta._session;
+@@ -563,6 +613,11 @@ class P1Local {
+   Future<void> get settled => _settled;
+   String? _takeSession() {
+     if (!armed || _ended || _reserved == null) return null;
++    if (_expired) {
++      _reserved = null;
++      _ended = true;
++      return null;
++    }
+     _trialSession = _reserved;
+     _reserved = null;
+     return _trialSession;
+@@ -579,25 +634,36 @@ class P1Local {
+         _beta._p1Sessions.contains(tail.id);
+     bool same() => armed && epoch == _epoch && _trialSession == tail.id;
+     final turns = same() ? min(_turn, 12) : 0;
++    if (same()) _ended = true;
+     final tag = same() ? _tag : null;
+-    // Existing passive cleanup threshold is 1500 ms. Never delay Stop/retry.
+-    await Future<void>.delayed(const Duration(milliseconds: 1700));
+-    if (!valid()) return;
+-    Map<String, int>? data;
+-    if (same()) {
++    Future<Map<String, int>?> capture() async {
++      // Preserve the passive cleanup window. Stop and ordinary P9 never wait.
++      await Future<void>.delayed(const Duration(milliseconds: 1700));
++      if (!valid() || !same()) return null;
+       try {
+-        data = await read().timeout(const Duration(seconds: 2));
++        return await _read(finalize: true).timeout(const Duration(seconds: 2));
+       } on Exception {
+-        data = null;
++        return null;
+       }
+     }
++
++    final future = capture();
++    if (same()) _closing = future;
++    final data = await future;
++    if (identical(_closing, future)) _closing = null;
+     if (!valid()) return;
+-    final rows = <Map<String, int>>[];
++    final rows = <int, Map<String, int>>{};
+     if (data != null && same()) {
+       for (var n = 1; n <= turns; n++) {
++        final t = 'T$n';
++        if (data.containsKey('$t.invalid') ||
++            !data.containsKey('$t.begin') ||
++            (!data.containsKey('$t.dart.owner') &&
++                !data.containsKey('$t.dart.client'))) {
++          continue;
++        }
+         final row = _P1Receipt.project(data, n);
+-        if (!_P1Receipt.validValues(row)) break;
+-        rows.add(row);
++        if (_P1Receipt.validValues(row)) rows[n] = row;
+       }
+     }
+     final loss = _beta._lossBySession[tail.id];
+@@ -611,18 +677,18 @@ class P1Local {
+         loss != null ||
+         _beta._lossDetailsPartial ||
+         _beta._partialWriteRecovered ||
+-        rows.any((r) => !_P1Receipt.covered(r));
++        rows.values.any((r) => !_P1Receipt.covered(r));
+     final common = <String, Object?>{
+       if (tag != null) 'p1_trial_id': tag,
+       'p1_partial': partial,
+       'p1_turns': turns,
+     };
+-    for (var i = 0; i < rows.length; i++) {
++    for (final entry in rows.entries) {
+       _beta._append(
+         BetaDiagnosticEvent.p1Turn,
+         const {},
+         tail: tail,
+-        receipt: {...common, 'p1_turn': i + 1, ...rows[i]},
++        receipt: {...common, 'p1_turn': entry.key, ...entry.value},
+       );
+     }
+     final dropped = _beta._lossBySession[tail.id];
+@@ -643,7 +709,10 @@ class P1Local {
+
+   void _attempt(bool host) {
+     if (!armed || _ended || _expired || _turn > 12) return;
+-    _turn++;
++    if (++_turn > 12) {
++      _seal();
++      return;
++    }
+     _add(host ? 'owner' : 'client');
+   }
+
+@@ -661,11 +730,21 @@ class P1Local {
+     }
+   }
+
+-  Future<Map<String, int>?> read() async {
++  Future<Map<String, int>?> read() {
++    if (armed && _ended && _trialSession != null) {
++      return _closing ?? Future.value(_receipt);
++    }
++    return _read(finalize: false);
++  }
++
++  Future<Map<String, int>?> _read({required bool finalize}) async {
+     if (!armed) return null;
++    if (_receipt != null) return _receipt;
+     preview = null;
+     final epoch = _epoch;
+-    final rows = await _call<Map>('p1Read');
++    final rows = await _call<Map>('p1Read', finalize ? {'final': true} : null);
++    if (finalize && _closing == null) return null; // timed out or revoked
++    if (_receipt != null && armed && epoch == _epoch) return _receipt;
+     if (!armed ||
+         epoch != _epoch ||
+         rows == null ||
+@@ -674,16 +753,24 @@ class P1Local {
+         rows['partial'] != 0 && rows['partial'] != 1) {
+       return null;
+     }
+-    if (euEnabled &&
+-        rows.entries.any(
+-          (e) =>
+-              (e.key as String).contains('.dart.') ||
+-              (e.value as int) < 0 ||
+-              (e.value as int) > 240000,
+-        )) {
+-      return null;
+-    }
+     final data = <String, int>{...rows.cast<String, int>(), ..._counts};
++    if (euEnabled) {
++      // atMs is read metadata (Kotlin saturates at 240001), never a
++      // measurement to upload. A bad value quarantines only its own turn.
++      for (final entry in rows.cast<String, int>().entries) {
++        final key = entry.key, value = entry.value;
++        if (key == 'atMs') {
++          if (value >= 240000 || value < 0) data['partial'] = 1;
++          continue;
++        }
++        if (key.contains('.dart.') || value < 0 || value > 240000) {
++          data['partial'] = 1;
++          data.remove(key);
++          final t = RegExp(r'^T([1-9]|1[0-2])\.').firstMatch(key);
++          if (t != null) data['${t[0]}invalid'] = 1;
++        }
++      }
++    }
+     if (_expired || _turn == 0 || _turn > 12 || data.containsKey('overflow')) {
+       data['partial'] = 1;
+     }
+@@ -714,6 +801,7 @@ class P1Local {
+       status,
+       ...data.entries.map((e) => '${e.key}=${e.value}'),
+     ].join('\n');
++    if (finalize) _receipt = Map.unmodifiable(data);
+     return data;
+   }
+ }
+diff --git a/experiments/wifi_direct_offline_lab/field50/Sqlite.kt.in b/experiments/wifi_direct_offline_lab/field50/Sqlite.kt.in
+index 2de292666b2b5cdaa949a893debcc7750d1121cc..b11da4037b709513da9de4f394a547dad2855244 100644
+--- a/experiments/wifi_direct_offline_lab/field50/Sqlite.kt.in
++++ b/experiments/wifi_direct_offline_lab/field50/Sqlite.kt.in
+@@ -16,12 +16,22 @@ private class Rows(val data: List<List<String>>) : java.io.Closeable {
+     fun getBlob(i: Int) = java.util.HexFormat.of().parseHex(data[at][i].substring(2).dropLast(1))
+     override fun close() {}
+ }
+-private class SQLiteDatabase(file: File) {
++private class SQLiteDatabase(file: File, readOnly: Boolean = false) : java.io.Closeable {
++    override fun close() {
++        send.close()
++        check(child.waitFor() == 0)
++    }
+     companion object {
++        const val OPEN_READONLY = 1
++        const val NO_LOCALIZED_COLLATORS = 16
++        fun openDatabase(path: String, unused: Nothing?, flags: Int, onCorrupt: (SQLiteDatabase) -> Unit): SQLiteDatabase {
++            check(flags == OPEN_READONLY or NO_LOCALIZED_COLLATORS)
++            return SQLiteDatabase(File(path), true)
++        }
+         const val CONFLICT_IGNORE = 4
+         fun openOrCreateDatabase(file: File, unused: Nothing?) = SQLiteDatabase(file)
+     }
+-    private val child = ProcessBuilder("sqlite3", "-batch", "-bail", "-quote", "-init", "/dev/null", file.path)
++    private val child = ProcessBuilder("sqlite3", "-batch", "-bail", "-quote", "-init", "/dev/null", *(if (readOnly) arrayOf("-readonly") else emptyArray()), file.path)
+         .redirectError(File("/dev/null")).start()
+     private val send = child.outputStream.bufferedWriter()
+     private val replies = child.inputStream.bufferedReader()
+diff --git a/experiments/wifi_direct_offline_lab/field50/Store.kt.in b/experiments/wifi_direct_offline_lab/field50/Store.kt.in
+index e295ecc2e878ff4d4cb59f87ef82c84b9c13b6da..cf26a503d554a2ab593c78148abd04ce3d9757df 100644
+--- a/experiments/wifi_direct_offline_lab/field50/Store.kt.in
++++ b/experiments/wifi_direct_offline_lab/field50/Store.kt.in
+@@ -13,6 +13,7 @@ import java.security.spec.X509EncodedKeySpec
+ internal class SharedOutingArchive(context: Context, private val clock: SharedOutingClock): SharedOutingStore {
+     private val dir = File(checkNotNull(System.getenv("BANK_STATE")), context.bankSlot.toString()).apply { mkdirs() }
+     private val latest = File(dir, "latest")
++    fun preflight(): Map<String, Any> = error("SQLite fixture required")
+     fun canCreate() = dir.listFiles()!!.count { it.isDirectory } < 20
+     private var alias = ""
+     fun newMember():SharedOutingAuthority.MemberKeys {
+diff --git a/experiments/wifi_direct_offline_lab/field50/archive-b4.sh b/experiments/wifi_direct_offline_lab/field50/archive-b4.sh
+index 24a437190b6e8e3d44cf0f9e651de6e84fdfd7e6..967905dcf857d7abb63c77c0f45b787d4b8b82e3 100644
+--- a/experiments/wifi_direct_offline_lab/field50/archive-b4.sh
++++ b/experiments/wifi_direct_offline_lab/field50/archive-b4.sh
+@@ -18,6 +18,8 @@ sed -n '/^internal object OutingArchiveEnvelope/,$p' "$1/OutingArchive.kt"
+ sed -n '/^internal class SharedOutingArchive/,/^    private val dir /p' "$here/Store.kt.in"
+ cat <<'KT'
+     private val file = File(dir, "shared-outing-v1.db")
++    private fun existingKey() =
++        javax.crypto.spec.SecretKeySpec(File(dir, "test.aes").readBytes(), "AES")
+     private val encryptionKey by lazy {
+         val path = File(dir, "test.aes")
+         if (!path.exists()) { check(!file.exists()); path.writeBytes(SharedOutingWire.random(32)) }
+@@ -32,4 +34,4 @@ cat <<'KT'
+             val signer = factory.generatePrivate(PKCS8EncodedKeySpec(File(dir,"$alias.pk8").readBytes()))
+             val identity = factory.generatePublic(X509EncodedKeySpec(File(dir,"$alias.pub").readBytes()))
+ KT
+-sed -n '/^            currentAlias = alias$/,$p' "$sourceFile"
++sed -n '/^            if (remember) currentAlias = alias$/,$p' "$sourceFile"
