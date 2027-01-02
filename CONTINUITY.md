@@ -2,6 +2,12 @@
 
 ## STATUS
 
+### 2 gennaio 2027 · Outdoor +56 · Candidate PASS · +55 privata conservata
+
+[Mandato](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8302634724) · [Scheda](docs/outdoor-after-55/README.md) · [Ricevuta verificata](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8303004619). Sorgente `f864b6ed8df42d16bf477b9372adb303dbff9f9e`, solo versione dal genitore `965a058f`. Host 603/603, analyzer exit 0 con 5 warning e 15 info. Attivazione `5a2ebc0a1e237ca6a95e11d326081587830beb5d`. [Candidate 53272564970/1](https://github.com/Arduino89/convoy-mesh/actions/runs/53272564970), due job API 35 superati, una Release, artifact cifrato `18454794256`. [Ricevuta originale](docs/outdoor-after-55/candidate-56-receipt.json) archiviata per il CLI.
+
+[Riga personale Arduino89](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8303009877) verificata sul payload della Candidate. Resta vincolante l’ambiente protetto. Usare `sign-and-upgrade` con la stessa Candidate e la +55 validata 52907348547/1, senza disinstallare. Nessuna seconda build. Ricontrollare almeno 24 ore residue sul certificato di trasporto, scadenza 7 gennaio 2027 15:05:25 UTC. [R2 resta un limite visivo noto della beta privata](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8302510713). B6 OPEN · RF_UNVERIFIED · P1_FIELD_NOT_CERTIFIED.
+
 ### 2 gennaio 2027 · +56 version-only source creato · Candidate NON avviata
 
 [Accettazione CM_Work1 del rischio visivo beta R2](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8302510713) **NON chiude il precedente HOLD tecnico**, ma dichiara R2 non materialmente bloccante per la beta privata. Cama ha chiesto di procedere verso l'APK; [decisione e ricevuta sorgente +56](https://github.com/Arduino89/convoy-mesh/pull/10#issuecomment-8302634724). **Sorgente eseguibile +56** [`f864b6ed8df42d16bf477b9372adb303dbff9f9e`](https://github.com/Arduino89/convoy-mesh/commit/f864b6ed8df42d16bf477b9372adb303dbff9f9e), figlio **diretto** di `965a058f609c9519c81311ba188a5915076ef333` (esatto sorgente già revisionato), **tree** `4c2a715b03a11e8e30ee3561ca133e7a06cd0c97`. GitHub confrontato: solo `ConvoyMeshApp/pubspec.yaml` **+1/−1**, `0.7.7-outdoor+55` → `0.7.7-outdoor+56`, blob `81f13e3537d46794b0c94da92efdfcaa73c3c7f4`. `pubspec.lock`, `main.dart`, Android e resto invariati. **ATTENZIONE:** HEAD del ramo di controllo/PR conserva l'app +46; testare e compilare **il commit sorgente specifico**, non HEAD.

@@ -1,0 +1,28 @@
+{
+  "schema": "convoy-lean-candidate-receipt-v1",
+  "stage": "candidate_tested",
+  "distributable": false,
+  "upgrade_verified": false,
+  "owner_signed": false,
+  "source_sha": "f864b6ed8df42d16bf477b9372adb303dbff9f9e",
+  "candidate_run": "53272564970",
+  "candidate_attempt": 1,
+  "package": "com.example.convoy_mesh.outdoor",
+  "version_name": "0.7.7-outdoor",
+  "version_code": 56,
+  "profile": "private-p9-eu-330212",
+  "cloud_mode": "p9-eu-330212",
+  "build_type": "release",
+  "abis": [
+    "arm64-v8a",
+    "armeabi-v7a",
+    "x86_64"
+  ],
+  "shared_outing_enabled": true,
+  "apk_sha256": "be5c6082c46b95bd160ad93935dfb03c66668d84eb8fe390c86bfc7e91f709e2",
+  "apk_bytes": 59148161,
+  "payload_sha256": "88254a1efe4992daf21283939bdce613f9d9606d991dd8a0717c320de769133a",
+  "ciphertext_sha256": "48b9645d248a345a30eee8cdb5e7933dbc84556c1c582cd75961bd36effe96a8",
+  "recipient_certificate_sha256": "7f4441ae6dea4a2821c8b03d41ddcdad8bf19d7b543352155048fab39bb95921",
+  "smoke_api": 35
+}
